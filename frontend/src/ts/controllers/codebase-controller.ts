@@ -1,0 +1,141 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  CodebaseIndexSchema,
+  CodebaseManifest,
+  CodebaseManifestSchema,
+  CodebaseSpineSchema,
+  CodeFile,
+  CodeFileSchema,
+  CodebaseProgress,
+  CodeCatalog,
+  CodeCatalogSchema,
+} from "@monkeytype/schemas/codebases";
+import { envConfig } from "virtual:env-config";
+
+import { memoizeAsync } from "../utils/json-data";
+
+//pin implementation
+const fetch = window.fetch;
+
+const BASE = "/code_sequential";
+
+function indexUrl(language: string, codebase: string): string {
+  return `${BASE}/${language}/${codebase}/index.json`;
+}
+function spineUrl(language: string, codebase: string, spine: string): string {
+  return `${BASE}/${language}/${codebase}/${spine}`;
+}
+function fileUrl(language: string, codebase: string, fileId: string): string {
+  return `${BASE}/${language}/${codebase}/files/${fileId}.json`;
+}
+/**
+ * Fetches + parses JSON from a URL. Mirrors utils/json-data.ts (content-type
+ * guard, status check).
+ */
+async function fetchJsonRaw(url: string): Promise<{ data: unknown }> {
+  if (!url) throw new Error("No URL");
+  // All code JSON is cacheable (CDN-served): the catalog + index.json carry a
+  // small browser max-age + near-infinite edge s-maxage, and spine + files are
+  // content-hashed/immutable. The CDN absorbs reads; corpus updates are pushed
+  // live by purging the CDN cache. So we use the browser HTTP cache normally.
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  if (!res.headers.get("content-type")?.startsWith("application/json")) {
+    throw new Error("Content is not JSON");
+  }
+  return { data: (await res.json()) as unknown };
+}
+
+/**
+ * Loads the project-picker catalog (`code_catalog.json`): every catalogued
+ * language + codebase with an `available` flag plus whole-codebase totals.
+ * The CDN edge-caches `.json` for ~a year, so we bust the cache per build with a
+ * `?v=<clientVersion>` query (clientVersion changes every build): each deploy
+ * serves a fresh catalog with no CDN purge. Memoized for the page lifetime under
+ * a single constant key (the catalog is global, not per-project).
+ */
+const getCatalog = memoizeAsync<string, [], CodeCatalog>(
+  async () => {
+    const { data } = await fetchJsonRaw(
+      `/code_catalog.json?v=${envConfig.clientVersion}`,
+    );
+    return CodeCatalogSchema.parse(data);
+  },
+  () => "catalog",
+);
+
+/**
+ * Loads the codebase manifest. The served form is split for cacheability: a
+ * tiny, revalidated `index.json` bootstrap that points at a content-hashed,
+ * immutable `*.spine.json` (the file list). We fetch both and assemble the
+ * in-memory {@link CodebaseManifest} the UI expects. Per-file token/line/chunk
+ * counts are NOT in the spine (they live in `files/<id>.json`, read on open),
+ * so they are 0 here — completion-% comes from saved progress and crediting
+ * reads the opened file's own totals.
+ */
+const getManifest = memoizeAsync<
+  string,
+  [language: string, codebase: string],
+  CodebaseManifest
+>(
+  async (language, codebase) => {
+    const { data: indexData } = await fetchJsonRaw(
+      indexUrl(language, codebase),
+    );
+    const index = CodebaseIndexSchema.parse(indexData);
+    const { data: spineData } = await fetchJsonRaw(
+      spineUrl(language, codebase, index.spine),
+    );
+    const spine = CodebaseSpineSchema.parse(spineData);
+    return CodebaseManifestSchema.parse({
+      language: index.language,
+      codebase: index.codebase,
+      repo: index.repo,
+      commit: index.commit,
+      license: index.license,
+      totals: index.totals,
+      files: spine.map((e) => ({
+        order: e.order,
+        fileId: e.fileId,
+        path: e.path,
+        tokens: 0,
+        codeLines: 0,
+        chunkCount: 0,
+        tokenized: true,
+      })),
+    });
+  },
+  (language, codebase) => `${language}/${codebase}`,
+);
+
+const getFile = memoizeAsync<
+  string,
+  [language: string, codebase: string, fileId: string],
+  CodeFile
+>(
+  async (language, codebase, fileId) => {
+    const { data } = await fetchJsonRaw(fileUrl(language, codebase, fileId));
+    return CodeFileSchema.parse(data);
+  },
+  (language, codebase, fileId) => `${language}/${codebase}/${fileId}`,
+);
+
+/**
+ * The next not-completed, openable file in manifest order (logical progression),
+ * or the first openable file if there is no progress. Files without a published
+ * tokenized json (`tokenized === false`) are skipped — they appear in the tree
+ * for navigation but cannot be typed yet. Undefined if no openable file remains.
+ */
+function getNextFile(
+  manifest: CodebaseManifest,
+  progress?: CodebaseProgress,
+): CodebaseManifest["files"][number] | undefined {
+  const ordered = [...manifest.files]
+    .filter((f) => f.tokenized)
+    .sort((a, b) => a.order - b.order);
+  if (ordered.length === 0) return undefined;
+  if (progress === undefined) return ordered[0];
+  return ordered.find((f) => progress.files[f.fileId]?.completed !== true);
+}
+
+export { getCatalog, getManifest, getFile, getNextFile };

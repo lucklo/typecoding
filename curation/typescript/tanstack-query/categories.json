@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["packages/query-codemods/**/__testfixtures__/**"] },
+    { "category": "excluded", "match": ["packages/query-test-utils/**"] },
+    { "category": "others", "match": ["packages/query-codemods/**"] },
+    { "category": "others", "match": ["integrations/**"] },
+    { "category": "others", "match": ["scripts/**"] },
+    { "category": "excluded", "match": ["eslint.config.js", "prettier.config.js", "**/eslint.config.js", "**/.eslintrc.cjs", "**/vite.config.ts", "**/vite.config.js", "**/next.config.js", "**/webpack.config.js"] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/actiontype_string.go", "src/tui/eventtype_string.go"] },
+    { "category": "excluded", "match": ["src/algo/normalize.go"] }
+  ]
+}

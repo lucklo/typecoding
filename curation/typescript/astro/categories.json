@@ -1,0 +1,30 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "packages/astro/src/core/errors/errors-data.ts",
+        "packages/astro/src/runtime/client/dev-toolbar/ui-library/icons.ts",
+        "packages/astro/src/types/public/config.ts"
+      ]
+    },
+    {
+      "category": "tests",
+      "match": [
+        "packages/astro/e2e/test-utils.ts",
+        "packages/astro/e2e/shared-component-tests.ts"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "packages/astro/performance/**",
+        "packages/astro/playwright.config.js",
+        "packages/astro/playwright.firefox.config.js",
+        "packages/astro/templates/**",
+        "eslint.config.js"
+      ]
+    }
+  ]
+}

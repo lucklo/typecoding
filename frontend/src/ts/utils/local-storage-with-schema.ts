@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ZodIssue } from "zod";
 import { isZodError } from "@monkeytype/util/zod";
 import { showErrorNotification } from "../states/notifications";
@@ -13,6 +14,9 @@ export class LocalStorageWithSchema<T> {
     zodIssues?: ZodIssue[],
   ) => T;
   private cache?: T;
+  /** Serialized form of `cache`, kept in lockstep so `set()` can detect a no-op
+   *  write with a single JSON.stringify (of the new value) instead of two. */
+  private cacheSerialized?: string;
 
   constructor(options: {
     key: string;
@@ -29,19 +33,22 @@ export class LocalStorageWithSchema<T> {
     this.migrate = options.migrate;
   }
 
+  /** Update the in-memory cache and its serialized twin together. */
+  private setCache(value: T): T {
+    this.cache = value;
+    this.cacheSerialized = JSON.stringify(value);
+    return value;
+  }
+
   public get(): T {
     if (this.cache !== undefined) {
-      console.debug(`LS ${this.key} Got cached value:`, this.cache);
       return structuredClone(this.cache);
     }
 
-    console.debug(`LS ${this.key} Getting value from localStorage`);
     const value = window.localStorage.getItem(this.key);
 
     if (value === null) {
-      console.debug(`LS ${this.key} No value found, returning fallback`);
-      this.cache = this.fallback;
-      return structuredClone(this.cache);
+      return structuredClone(this.setCache(this.fallback));
     }
 
     let migrated = false;
@@ -49,20 +56,13 @@ export class LocalStorageWithSchema<T> {
       parseJsonWithSchema(value, this.schema, {
         fallback: this.fallback,
         migrate: (oldData, zodIssues) => {
-          console.debug(`LS ${this.key} Schema validation failed`);
           migrated = true;
           if (this.migrate) {
-            console.debug(
-              `LS ${this.key} Migrating from old format to new format`,
+            return structuredClone(
+              this.setCache(this.migrate(oldData, zodIssues)),
             );
-            this.cache = this.migrate(oldData, zodIssues);
-            return structuredClone(this.cache);
           } else {
-            console.debug(
-              `LS ${this.key} No migration function provided, returning fallback`,
-            );
-            this.cache = this.fallback;
-            return structuredClone(this.cache);
+            return structuredClone(this.setCache(this.fallback));
           }
         },
       }),
@@ -73,29 +73,25 @@ export class LocalStorageWithSchema<T> {
         `LS ${this.key} Failed to parse from localStorage: ${error.message}`,
       );
       window.localStorage.setItem(this.key, JSON.stringify(this.fallback));
-      this.cache = this.fallback;
-      return structuredClone(this.cache);
+      return structuredClone(this.setCache(this.fallback));
     }
 
+    this.setCache(parsed as T);
     if (migrated || parsed === this.fallback) {
-      console.debug(`LS ${this.key} Setting in localStorage`);
-      window.localStorage.setItem(this.key, JSON.stringify(parsed));
+      // Persist the migrated/fallback shape (cacheSerialized is now its JSON).
+      window.localStorage.setItem(this.key, this.cacheSerialized as string);
     }
-
-    console.debug(`LS ${this.key} Got value:`, parsed);
-    this.cache = parsed as T;
-    return structuredClone(this.cache);
+    return structuredClone(this.cache as T);
   }
 
   public set(data: T): boolean {
     try {
-      console.debug(`LS ${this.key} Parsing to set in localStorage`);
       const parsed = this.schema.parse(data);
       const newValue = JSON.stringify(parsed);
-      if (newValue !== JSON.stringify(this.cache)) {
-        console.debug(`LS ${this.key} Setting in localStorage`);
+      if (newValue !== this.cacheSerialized) {
         window.localStorage.setItem(this.key, newValue);
         this.cache = parsed;
+        this.cacheSerialized = newValue;
       }
       return true;
     } catch (e) {

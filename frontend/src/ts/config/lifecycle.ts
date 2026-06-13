@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as ConfigSchemas from "@monkeytype/schemas/configs";
 import { parseWithSchema as parseJsonWithSchema } from "@monkeytype/util/json";
 import {

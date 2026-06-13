@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { GenericContainer, StartedTestContainer, Wait } from "testcontainers";
 
 let startedMongoContainer: StartedTestContainer | undefined;

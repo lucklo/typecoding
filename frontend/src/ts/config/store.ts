@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { Config as ConfigSchema } from "@monkeytype/schemas/configs";
 import { getDefaultConfig } from "../constants/default-config";
 import { createStore, reconcile } from "solid-js/store";

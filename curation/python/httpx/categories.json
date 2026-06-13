@@ -1,0 +1,17 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "httpx/__version__.py",
+        "httpx/_status_codes.py",
+        "httpx/_transports/__init__.py",
+        "tests/__init__.py",
+        "tests/client/__init__.py",
+        "tests/models/__init__.py",
+        "tests/common.py"
+      ]
+    }
+  ]
+}

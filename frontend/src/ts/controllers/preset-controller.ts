@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config } from "../config/store";
 import { applyConfig } from "../config/lifecycle";
 import * as DB from "../db";
 import { showSuccessNotification } from "../states/notifications";
-import * as TestLogic from "../test/test-logic";
 import {
   clearActiveTags,
   setTagActive,
@@ -41,7 +41,6 @@ export async function apply(_id: string): Promise<void> {
       saveActiveToLocalStorage();
     }
   }
-  TestLogic.restart();
   showSuccessNotification("Preset applied", { durationMs: 2000 });
   saveFullConfigToLocalStorage();
 }

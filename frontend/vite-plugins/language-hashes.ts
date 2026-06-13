@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Plugin } from "vite";
 import { readdirSync, readFileSync } from "fs";
 import { TextEncoder } from "util";

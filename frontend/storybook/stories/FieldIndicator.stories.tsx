@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import preview from "#.storybook/preview";
 import { AnyFieldApi } from "@tanstack/solid-form";
 import { Component } from "solid-js";

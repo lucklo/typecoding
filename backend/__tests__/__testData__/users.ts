@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as DB from "../../src/init/db";
 import * as UserDAL from "../../src/dal/user";
 import { ObjectId } from "mongodb";

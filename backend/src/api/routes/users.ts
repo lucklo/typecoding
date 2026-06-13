@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { usersContract } from "@monkeytype/contracts/users";
 import { initServer } from "@ts-rest/express";
 import * as UserController from "../controllers/user";
@@ -7,9 +8,6 @@ const s = initServer();
 export default s.router(usersContract, {
   get: {
     handler: async (r) => callController(UserController.getUser)(r),
-  },
-  create: {
-    handler: async (r) => callController(UserController.createNewUser)(r),
   },
   getNameAvailability: {
     handler: async (r) => callController(UserController.checkName)(r),
@@ -26,11 +24,14 @@ export default s.router(usersContract, {
   updateLeaderboardMemory: {
     handler: async (r) => callController(UserController.updateLbMemory)(r),
   },
-  updateEmail: {
-    handler: async (r) => callController(UserController.updateEmail)(r),
+  getDataExport: {
+    handler: async (r) => callController(UserController.getDataExport)(r),
   },
   updatePassword: {
     handler: async (r) => callController(UserController.updatePassword)(r),
+  },
+  updateConsents: {
+    handler: async (r) => callController(UserController.updateConsents)(r),
   },
   getPersonalBests: {
     handler: async (r) => callController(UserController.getPersonalBests)(r),
@@ -76,15 +77,6 @@ export default s.router(usersContract, {
   },
   editCustomTheme: {
     handler: async (r) => callController(UserController.editCustomTheme)(r),
-  },
-  getDiscordOAuth: {
-    handler: async (r) => callController(UserController.getOauthLink)(r),
-  },
-  linkDiscord: {
-    handler: async (r) => callController(UserController.linkDiscord)(r),
-  },
-  unlinkDiscord: {
-    handler: async (r) => callController(UserController.unlinkDiscord)(r),
   },
   getStats: {
     handler: async (r) => callController(UserController.getStats)(r),

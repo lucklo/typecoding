@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["android/**"] },
+    { "category": "excluded", "match": ["guava-gwt/**"] },
+    { "category": "excluded", "match": ["futures/listenablefuture1/**"] }
+  ]
+}

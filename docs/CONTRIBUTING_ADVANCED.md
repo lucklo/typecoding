@@ -8,11 +8,11 @@
     - [Git](#git)
     - [NodeJS and PNPM](#nodejs-and-pnpm)
     - [Docker (Recommended but Optional)](#docker-recommended-but-optional)
-    - [Firebase (optional)](#firebase-optional)
-    - [Config file](#config-file)
+    - [Network access (optional)](#network-access-optional)
     - [Databases (optional if running frontend only)](#databases-optional-if-running-frontend-only)
-  - [Building and Running Monkeytype](#building-and-running-monkeytype)
+  - [Building and Running typecode.sh](#building-and-running-typecodesh)
     - [Dependencies (if running manually)](#dependencies-if-running-manually)
+    - [Code corpus](#code-corpus)
     - [Both Frontend and Backend](#both-frontend-and-backend)
     - [Backend only](#backend-only)
     - [Frontend only](#frontend-only)
@@ -21,14 +21,14 @@
 
 ## Prerequisites
 
-This contribution guide is for cases in which you need to test the functionality of your changes, or if you need to take screenshots of your changes. You will need a computer with a stable internet connection, a text editor, Git, and NodeJS with version 24.11.0. There are some additional requirements depending on what you're looking to contribute, such as Firebase for authentication, and Mongo and Docker for the backend. Read the below sections to understand how to set up each of these tools.
+This contribution guide is for cases in which you need to test the functionality of your changes, or if you need to take screenshots of your changes. You will need a computer with a stable internet connection, a text editor, Git, and NodeJS with version 24.11.0. There are some additional requirements depending on what you're looking to contribute, such as Mongo and Docker for the backend. Authentication is handled by self-hosted **better-auth** and needs no extra setup for local dev (a dev secret is auto-generated). Read the below sections to understand how to set up each of these tools.
 
 ### Git
 
 > [!WARNING]
 > **If you are on Windows, run `git config --global core.autocrlf false` before cloning this repo to prevent CRLF errors.**
 
-Git is optional but we recommend you utilize it. Monkeytype uses the Git source control management (SCM) system for its version control. Assuming you don't have experience typing commands in the command line, we suggest installing [Sourcetree](https://www.sourcetreeapp.com/). You will be able to utilize the power of Git without needing to remember any cryptic commands. Using a Git client such as Sourcetree won't give you access to the full functionality of Git, but provides an easy-to-understand graphical user interface (GUI). Once you have downloaded Sourcetree, run the installer. While installing Sourcetree, keep your eyes peeled for the option to also install Git with Sourcetree. This is the option you will need to look for in order to install Git. **Make sure to click yes in the installer to install Git with Sourcetree.**
+Git is optional but we recommend you utilize it. typecode.sh uses the Git source control management (SCM) system for its version control. Assuming you don't have experience typing commands in the command line, we suggest installing [Sourcetree](https://www.sourcetreeapp.com/). You will be able to utilize the power of Git without needing to remember any cryptic commands. Using a Git client such as Sourcetree won't give you access to the full functionality of Git, but provides an easy-to-understand graphical user interface (GUI). Once you have downloaded Sourcetree, run the installer. While installing Sourcetree, keep your eyes peeled for the option to also install Git with Sourcetree. This is the option you will need to look for in order to install Git. **Make sure to click yes in the installer to install Git with Sourcetree.**
 
 ### NodeJS and PNPM
 
@@ -44,53 +44,17 @@ For package management, we use `pnpm` instead of `npm` or `yarn`. You can instal
 
 You can use docker to run the frontend and backend. This will take care of OS-specific problems but might be a bit more resource-intensive. You can download it from the [Docker website](https://www.docker.com/get-started/#h_installation).
 
-### Firebase (optional)
+### Network access (optional)
 
-The account system will not let you create an account without a Firebase project. You can skip this if you don't think you will need it (you can always set it up later)
+Authentication runs on self-hosted **better-auth** (email/password, plus optional
+GitHub/Google) — there is no Firebase and nothing to set up for local dev. In
+`MODE=dev` the backend auto-generates a secret into `backend/.dev-auth-secret`.
+New-user registration is gated by the `users.signUp` config flag (see
+[Databases](#databases-optional-if-running-frontend-only) below) — you can train
+anonymously without it.
 
-1. Create a Firebase account if you already haven't done so.
-1. [Create a new Firebase project.](https://console.firebase.google.com/u/0/)
-   - The project name doesn't matter, but the name `monkeytype` would be preferred.
-   - Google Analytics is not necessary.
-
-1. Enable Firebase Authentication
-   - In the Firebase console, go to `Build > Authentication > Sign-in method`
-   - Click on `Email/Password`, enable it, and save
-   - Click on `Google`, add a support email, and save
-
-1. Generate a Firebase Admin private key (optional, only needed if you want to work on the backend)
-   - In your Firebase console, go to Project Settings > Service Accounts
-   - Click "Generate New Private Key"
-   - Save as `serviceAccountKey.json` inside the `backend/src/credentials/` directory.
-
-1. Run `pnpm add -g firebase-tools` to install the Firebase Command Line Interface.
-1. Run `firebase login` on your terminal to log in to the same Google account you just used to create the project.
-1. Within the `frontend` directory, duplicate `.firebaserc_example`, rename the new file to `.firebaserc` and change the project name to the firebase project id you just created.
-   - Run `firebase projects:list` to find your firebase project ID.
-   - If `.firebaserc_example` does not exist after cloning, create your own with:
-
-   ```.firebaserc
-    {
-        "projects": {
-            "default": "your-firebase-project-id"
-        }
-    }
-   ```
-
-### Config file
-
-Within the `frontend/src/ts/constants` directory, duplicate `firebase-config-example.ts`, rename it to `firebase-config.ts`
-
-- If you skipped the Firebase step, you can leave the fields blank
-- Otherwise:
-  1. Navigate to `Project Settings > General > Your apps`
-  2. If there are no apps in your project, create a new web app
-  3. In the `SDK setup and configuration` section, select `npm`
-  4. The Firebase config will be visible below
-  5. Paste the config into `firebase-config.ts`
-  6. Ensure there is an `export` statement before `const firebaseConfig`
-
-If you want to access the frontend from other machines on your network create a file `frontend/.env` with this content:
+If you want to access the frontend from other machines on your network, create a
+file `frontend/.env` with this content:
 
 ```
 BACKEND_URL="http://<Your IP>:5005"
@@ -111,15 +75,39 @@ Follow these steps if you want to work on anything involving the database/accoun
 | <ol><li>Install [MongoDB Community Edition](https://docs.mongodb.com/manual/administration/install-community/)</li><li>Install [Redis](https://redis.io/docs/latest/operate/oss_and_stack/install/install-stack/)</li><li>Make sure both are running</li></ol> | <ol><li>Install [Docker](http://www.docker.io/gettingstarted/#h_installation) on your machine</li><li>Run `npm run docker-db-only` from the `./backend` directory</li></ol> |
 
 3. (Optional) Install [MongoDB-compass](https://www.mongodb.com/try/download/compass?tck=docs_compass). This tool can be used to see and manipulate your database visually.
-   - To connect, type `mongodb://localhost:27017` in the connection string box and press connect. The Monkeytype database will be created and shown after the server is started.
+   - To connect, type `mongodb://localhost:27017` in the connection string box and press connect. The typecode database will be created and shown after the server is started.
 
-## Building and Running Monkeytype
+4. (Optional) Enable user registration. Sign-up is disabled by default
+   (`users.signUp = false`). To allow creating accounts locally, flip the flag in
+   the live config (with Mongo running):
 
-It's time to run Monkeytype. Just like with the databases, you can run the frontend and backend manually or with Docker.
+   ```bash
+   mongosh "mongodb://localhost:27017/monkeytype" \
+     --eval 'db.configuration.updateOne({}, {$set:{"users.signUp":true}}, {upsert:true})'
+   ```
+
+   You can train anonymously without this — an account is only needed to save progress.
+
+## Building and Running typecode.sh
+
+It's time to run typecode.sh. Just like with the databases, you can run the frontend and backend manually or with Docker.
 
 ### Dependencies (if running manually)
 
 Run `pnpm i` in the project root to install all dependencies.
+
+### Code corpus
+
+The trainer types real source code that is **built locally and not committed**
+(`frontend/static/code_sequential/` is gitignored). After installing
+dependencies, generate the corpus once so the trainer has something to serve:
+
+```bash
+pnpm build-pkg                                # build the shared schemas first
+pnpm --filter @monkeytype/frontend dev-data   # offline samples for every codebase
+```
+
+For full, real codebases (not just samples) see [CODEBASES.md](./CODEBASES.md).
 
 ### Both Frontend and Backend
 
@@ -156,4 +144,4 @@ For guidelines on commit messages, adding themes, languages, or quotes, please r
 
 ## Questions
 
-If you have any questions, comments, concerns, or problems let me know on [GitHub](https://github.com/Miodec), [Discord](https://discord.gg/monkeytype) in the `#development` channel, or ask a question on Monkeytype's [GitHub discussions](https://github.com/monkeytypegame/monkeytype/discussions) and a contributor will be happy to assist you.
+If you have any questions, comments, concerns, or problems, reach out on our [Discord](https://discord.gg/qgEqMRdsm) or open a [GitHub issue](https://github.com/radiant-sh/typecode.sh/issues) and a contributor will be happy to assist you.

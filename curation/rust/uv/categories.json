@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["crates/uv-python/src/sysconfig/generated_mappings.rs"] },
+    { "category": "others", "match": ["crates/uv-dev/**"] },
+    { "category": "others", "match": ["crates/uv-test/**"] },
+    { "category": "others", "match": ["**/build.rs"] }
+  ]
+}

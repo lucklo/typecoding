@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // oxlint-disable no-require-imports
 const fs = require("fs");
 

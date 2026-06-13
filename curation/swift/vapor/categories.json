@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["Sources/Development/**"] },
+    { "category": "others", "match": ["Sources/XCTVapor/**", "Sources/VaporTesting/**", "Sources/VaporTestUtils/**"] }
+  ]
+}

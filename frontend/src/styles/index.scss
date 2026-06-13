@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 @layer hidden {
   // custom layer to hide elements without using !important
   // (as long as this layer is higher than custom-styles)
@@ -17,8 +18,9 @@
 
 @layer custom-styles {
   @import "buttons", "404", "ads", "test-activity", "animations", "caret",
-    "commandline", "core", "fonts", "inputs", "keymap", "monkey", "popups",
-    "scroll", "account-settings", "test", "loading", "friends", "media-queries";
+    "commandline", "core", "fonts", "inputs", "keymap", "popups",
+    "scroll", "account-settings", "test", "loading", "friends", "code",
+    "footer", "media-queries";
 
   .chartCanvas {
     width: 100% !important;

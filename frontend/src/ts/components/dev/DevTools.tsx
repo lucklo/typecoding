@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, lazy, onMount, Suspense } from "solid-js";
 
 let DevComponents: (() => JSXElement) | undefined;

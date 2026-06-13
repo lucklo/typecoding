@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z } from "zod";
 import {
   safeParse as parseUrlSearchParams,
@@ -7,17 +8,20 @@ import { ElementWithUtils } from "../utils/dom";
 
 export type PageName =
   | "loading"
+  // "test" is retained only for the dormant (unreachable) legacy word-typing
+  // modules; there is no test route, nav entry, or page registration.
   | "test"
   | "settings"
-  | "about"
   | "account"
   | "login"
   | "profile"
   | "profileSearch"
   | "404"
   | "accountSettings"
-  | "leaderboards"
-  | "friends";
+  | "friends"
+  | "code"
+  | "dashboard"
+  | "resetPassword";
 
 type Options<T> = {
   params?: Record<string, string>;

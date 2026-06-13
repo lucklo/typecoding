@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 
@@ -34,7 +35,6 @@ export const AddQuoteRequestSchema = z.object({
   text: z.string().min(60),
   source: z.string(),
   language: LanguageSchema,
-  captcha: z.string(), //we don't generate the captcha so there should be no validation
 });
 export type AddQuoteRequest = z.infer<typeof AddQuoteRequestSchema>;
 
@@ -82,7 +82,6 @@ export const ReportQuoteRequestSchema = z.object({
     .max(250)
     .optional()
     .or(z.string().length(0)),
-  captcha: z.string(), //we don't generate the captcha so there should be no validation
 });
 export type ReportQuoteRequest = z.infer<typeof ReportQuoteRequestSchema>;
 

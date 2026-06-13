@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Accessor, createEffect, onCleanup } from "solid-js";
 import { AnimationParams, JSAnimation } from "animejs";
 import { ElementWithUtils } from "../utils/dom";

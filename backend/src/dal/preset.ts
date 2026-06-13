@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import MonkeyError from "../utils/error";
 import * as db from "../init/db";
 import { ObjectId, type Filter, Collection, type WithId } from "mongodb";

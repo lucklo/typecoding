@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { For, JSXElement, Show } from "solid-js";
 
 import { AlertPsa, getPsas } from "../../../states/psas";

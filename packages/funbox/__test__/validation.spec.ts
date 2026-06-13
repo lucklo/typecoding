@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import * as List from "../src/list";
 import * as Validation from "../src/validation";

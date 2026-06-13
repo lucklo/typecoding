@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["imstb_rectpack.h", "imstb_textedit.h", "imstb_truetype.h"] },
+    { "category": "excluded", "match": ["backends/imgui_impl_sdlgpu3_shaders.h"] },
+    { "category": "excluded", "match": ["backends/imgui_impl_opengl3_loader.h"] },
+    { "category": "excluded", "match": ["backends/imgui_impl_null.cpp", "backends/imgui_impl_null.h"] },
+    { "category": "excluded", "match": ["misc/single_file/**"] },
+    { "category": "excluded", "match": ["examples/libs/**"] },
+    { "category": "others", "match": ["imgui_demo.cpp"] },
+    { "category": "others", "match": ["misc/fonts/**"] }
+  ]
+}

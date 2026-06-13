@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["compat/utf8proc.c"] },
+    { "category": "others",   "match": ["compat/**"] },
+    { "category": "others",   "match": ["fuzz/**"] }
+  ]
+}

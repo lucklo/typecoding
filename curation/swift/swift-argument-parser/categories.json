@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["Examples/**"] },
+    { "category": "others", "match": ["Tools/**"] },
+    { "category": "others", "match": ["Plugins/**"] },
+    { "category": "others", "match": ["Package.swift"] },
+    { "category": "tests", "match": ["Sources/ArgumentParserTestHelpers/**"] }
+  ]
+}

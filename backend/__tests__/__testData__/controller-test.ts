@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import request from "supertest";
 import app from "../../src/app";
 import { ObjectId } from "mongodb";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { defineConfig, Options } from "tsup";
 
 export function extendConfig(

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import Page from "./page";
 import * as Skeleton from "../utils/skeleton";
 import { qs, qsr } from "../utils/dom";

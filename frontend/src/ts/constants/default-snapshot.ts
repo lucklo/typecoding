@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { User, UserProfileDetails } from "@monkeytype/schemas/users";
 import { getDefaultConfig } from "./default-config";
 import { Mode } from "@monkeytype/schemas/shared";
@@ -87,6 +88,7 @@ const defaultSnap = {
   email: "",
   uid: "",
   isPremium: false,
+  isAdmin: false,
   config: getDefaultConfig(),
   banned: undefined,
   verified: undefined,

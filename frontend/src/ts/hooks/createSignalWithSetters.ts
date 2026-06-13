@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal } from "solid-js";
 
 /** The raw SolidJS setter, accepting a value or an updater function. */

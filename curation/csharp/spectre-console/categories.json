@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/Generated/**"] },
+    { "category": "excluded", "match": ["src/Spectre.Console.Tests/Legacy/*.Generated.cs"] },
+    { "category": "excluded", "match": ["**/Properties/Usings.cs"] },
+    { "category": "others", "match": ["src/Benchmarks/**"] },
+    { "category": "others", "match": ["src/Spectre.Console.Testing/**"] },
+    { "category": "others", "match": ["build.cs"] }
+  ]
+}

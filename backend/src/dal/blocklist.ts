@@ -1,16 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Collection } from "mongodb";
 import * as db from "../init/db";
-import { createHash } from "crypto";
+import { createHmac } from "crypto";
 import { User } from "@monkeytype/schemas/users";
 import { WithObjectId } from "../utils/misc";
+import { resolveAuthSecret } from "../init/auth-secret";
 
-type BlocklistEntryProperties = Pick<User, "name" | "email" | "discordId">;
+type BlocklistEntryProperties = Pick<User, "name" | "email">;
 
 type BlocklistEntry = {
   _id: string;
   usernameHash?: string;
   emailHash?: string;
-  discordIdHash?: string;
   timestamp: number;
 };
 
@@ -45,19 +46,6 @@ export async function add(user: BlocklistEntryProperties): Promise<void> {
     ),
   );
 
-  if (user.discordId !== undefined && user.discordId !== "") {
-    const discordIdHash = hash(user.discordId);
-    inserts.push(
-      getCollection().replaceOne(
-        { discordIdHash },
-        {
-          discordIdHash,
-          timestamp,
-        },
-        { upsert: true },
-      ),
-    );
-  }
   await Promise.all(inserts);
 }
 
@@ -81,8 +69,22 @@ export async function contains(
     })) !== 0
   );
 }
+// Keyed (HMAC) hash rather than a plain SHA-256, so the stored digests of
+// blocked emails/usernames cannot be reversed/confirmed offline by anyone who
+// only has DB read access (a plain unsalted hash of an email is trivially
+// reversible for known/targeted values). Determinism — needed for lookups — is
+// preserved because the key is fixed. Keyed off the server secret by default;
+// set BLOCKLIST_HASH_SECRET to rotate independently.
+// NOTE: changing the key invalidates existing blocklist digests — entries must
+// be re-added after a key change.
+function blocklistHashSecret(): string {
+  return process.env["BLOCKLIST_HASH_SECRET"] ?? resolveAuthSecret();
+}
+
 export function hash(value: string): string {
-  return createHash("sha256").update(value.toLocaleLowerCase()).digest("hex");
+  return createHmac("sha256", blocklistHashSecret())
+    .update(value.toLocaleLowerCase())
+    .digest("hex");
 }
 
 function getFilter(
@@ -94,9 +96,6 @@ function getFilter(
   }
   if (user.name !== undefined) {
     filter.push({ usernameHash: hash(user.name) });
-  }
-  if (user.discordId !== undefined) {
-    filter.push({ discordIdHash: hash(user.discordId) });
   }
   return filter;
 }
@@ -114,13 +113,6 @@ export async function createIndicies(): Promise<void> {
     {
       unique: true,
       partialFilterExpression: { emailHash: { $exists: true } },
-    },
-  );
-  await getCollection().createIndex(
-    { discordIdHash: 1 },
-    {
-      unique: true,
-      partialFilterExpression: { discordIdHash: { $exists: true } },
     },
   );
 }

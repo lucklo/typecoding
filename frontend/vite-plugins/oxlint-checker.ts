@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Plugin, ViteDevServer, normalizePath } from "vite";
 import { spawn, execSync, ChildProcess } from "child_process";
 import { fileURLToPath } from "url";

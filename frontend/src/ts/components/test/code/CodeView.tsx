@@ -1,0 +1,503 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { CodeFile } from "@monkeytype/schemas/codebases";
+import {
+  For,
+  JSXElement,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+} from "solid-js";
+
+import { setCodeColumnFont } from "../../../states/code-layout";
+import { cn } from "../../../utils/cn";
+import { CodeChunkView } from "./CodeChunkView";
+import { CodeEngineState } from "./types";
+
+/**
+ * IDE-style, teleprompter renderer for a CodeFile. The active line is anchored
+ * in the upper third of the viewport (so the start doesn't sit too low and
+ * there's room for upcoming code below); completed code scrolls above (done
+ * styling), upcoming code sits below (dim). Pure: renders only from `file`
+ * (static) + `state` (mutable, reconciled into a store so per-keystroke updates
+ * stay granular).
+ *
+ * Real-estate model: the code column fills the full available width and is
+ * LEFT-aligned (it starts at the left edge; short lines leave empty space on the
+ * right, like a real editor). The font auto-scales DOWN so the widest CODE line
+ * still fits that width without horizontal scroll — clamped to a readable range.
+ * Within that range a normal line stays on one row; a line still too wide at the
+ * minimum font soft-wraps within the column (so its end is always reachable)
+ * instead of clipping. Comments wrap within the column too, so a long comment
+ * never dictates the font. Because lines can wrap, the widest-line width is
+ * computed analytically (char count × monospace advance) rather than measured,
+ * and vertical centering anchors on the caret's row, not the line's block-center.
+ */
+// Fraction of the VISIBLE viewport height at which the active line's center
+// sits. Keeps a little already-typed context above and lots of lookahead below;
+// 0.5 (dead center) left the first line too low with empty space above it.
+const ACTIVE_LINE_ANCHOR = 0.3;
+// Readable bounds for the auto-scaled code font (px): the widest code line is
+// fit DOWN to the available width within this range. Below MIN a pathological
+// line soft-wraps; at MAX a short-line file stops growing and left-aligns with
+// empty space on the right (it never scales up past a comfortable read size).
+const MIN_FONT_PX = 15;
+const MAX_FONT_PX = 28;
+// Soft top/bottom edge fade: completed lines dissolve into the page background as
+// they scroll past the top (behind the file tab), upcoming lines fade in at the
+// bottom. Rendered as two background-gradient OVERLAY divs (see render) rather
+// than a `mask-image` on the content — a CSS mask forces the live content layer
+// through an extra offscreen-raster + masked-composite pass, which delays the
+// per-keystroke active-char repaint (the "typed char appears late" latency). The
+// overlays composite cheaply over the solid theme-bg page and look identical; the
+// `h-[9%]` / `h-[16%]` heights below reproduce the old mask's opaque band
+// (`#000 9% .. 84%`).
+// Visual columns a tab occupies, matching CodeSegmentView's tab glyph (arrow +
+// trailing spaces). Used only to size the column for the analytic width below.
+const TAB_COLS = 4;
+// Above this many lines, off-screen chunks are virtualized with CSS
+// `content-visibility: auto`: the browser skips their style/layout/paint while
+// reserving their (remembered) size, so a large file no longer pays per-keystroke
+// render cost for code that isn't visible. The active chunk (± KEEP_RENDERED_CHUNKS,
+// see below) is NEVER virtualized so its descendants stay laid out and sync() reads
+// a real offsetTop. Below the threshold the file renders in full with no extra
+// styling (zero behavior change, zero overhead on the common small-file case).
+const VIRTUALIZE_THRESHOLD = 80;
+// Rough px height of one rendered row at the current font (≈ leading-relaxed line
+// box + the inter-line gap), used only as the content-visibility intrinsic-size
+// fallback for chunks that have never been rendered; `auto` then remembers the
+// real size once a chunk has been on-screen. NOTE: a reserved intrinsic size sizes
+// the SKIPPED box only — it does NOT give the box's descendants a laid-out
+// offsetTop. So the active char's row can only be measured if its chunk is actually
+// rendered, which is why the active chunk is exempted from virtualization below.
+const ROW_PX_PER_EM = 1.8;
+// Never virtualize the active chunk or its immediate neighbours. content-visibility
+// skips an off-screen chunk's layout, so a skipped *active* chunk reports
+// offsetTop≈0 and the resume/centering math deadlocks (the chunk stays off-screen so
+// it stays skipped). 1 (not 0) so the next chunk is already laid out before the
+// engine advances into it: sync() runs synchronously on an activeChunkIndex change,
+// so the about-to-be-active chunk must already be rendered, not un-skipped that frame.
+const KEEP_RENDERED_CHUNKS = 1;
+export function CodeView(props: {
+  file: CodeFile;
+  state: CodeEngineState;
+}): JSXElement {
+  const [viewportEl, setViewportEl] = createSignal<HTMLDivElement>();
+  const [columnEl, setColumnEl] = createSignal<HTMLDivElement>();
+  const [offset, setOffset] = createSignal(0);
+  const [fontSize, setFontSize] = createSignal(18);
+  // Gate the slide animation: the initial centering must NOT animate (else the
+  // content visibly jumps top->center on load). Enabled one frame after the
+  // first centering, so only subsequent line advances animate.
+  const [animate, setAnimate] = createSignal(false);
+  // Adaptive slide duration (ms) for the centering translateY, sized to the jump
+  // in sync() — short for a line advance, capped for a big skip, 0 at mount. See
+  // sync() and the transform layer in render.
+  const [glideMs, setGlideMs] = createSignal(0);
+  // Promote the transform layer to its own compositing layer ONLY while a slide
+  // is actually running. A PERMANENTLY-promoted layer (the old static
+  // `will-change`) routes every keystroke's active-char repaint through a slower
+  // compositing path, adding presentation latency to each keystroke; gating it
+  // keeps mid-line typing (which never moves the offset) on the fast path. Set in
+  // sync() on a real offset change, cleared shortly after the slide ends.
+  const [sliding, setSliding] = createSignal(false);
+  // Overlay caret geometry, in the transform layer's coordinate space. The
+  // caret is rendered OUT of the text flow (an absolutely-positioned overlay)
+  // so it can never perturb the line's wrapping — an inline caret shifted the
+  // wrap point as it advanced through an unbreakable block, "pulling" chars
+  // between rows. Its position is MEASURED from the active char each keystroke.
+  const [caretGeom, setCaretGeom] = createSignal<{
+    left: number;
+    top: number;
+    height: number;
+  }>();
+  // Visible viewport height, cached (plain, non-reactive). The centering anchor
+  // depends on it, but it only changes on resize/scroll — NOT per keystroke — so
+  // it's measured once (one getBoundingClientRect, the expensive read) on those
+  // events and read from this cache in the per-keystroke sync(), keeping that
+  // read off the typing hot path. Deliberately NOT a signal: a resize re-centers
+  // via the ResizeObserver's own sync() call; a pure scroll just refreshes the
+  // cache for the next keystroke and must NOT yank the active row mid-scroll
+  // (which a tracked signal driving the centering effect would do).
+  let visibleHeight = 0;
+  // Previous centering offset (plain local, NOT a tracked signal) so sync() can
+  // size the adaptive slide from the jump without self-triggering its own effect.
+  let lastOffset = 0;
+  // Timer that de-promotes the transform layer (`sliding` → false) after a slide.
+  let slideTimer: number | undefined;
+
+  // Sequential 1-based display line numbers for the left gutter. The data has no
+  // real source line numbers (chunks are non-contiguous excerpts, so real ones
+  // would jump), so lines are numbered as shown: each chunk continues from the
+  // previous chunk's last line. This yields each chunk's starting offset (the
+  // count of lines before it). Derived from the static `file` only — never from
+  // per-keystroke state — so the gutter doesn't churn the reconcile path.
+  const lineNumberBases = createMemo<number[]>(() => {
+    const bases: number[] = [];
+    let total = 0;
+    for (const chunk of props.file.chunks) {
+      bases.push(total);
+      total += chunk.lines.length;
+    }
+    return bases;
+  });
+
+  // Total display lines in the file (last chunk's base + its line count). Drives
+  // the virtualization threshold. Static-file-derived, so it never churns per
+  // keystroke.
+  const totalLines = createMemo<number>(() => {
+    const chunks = props.file.chunks;
+    if (chunks.length === 0) return 0;
+    const last = chunks.length - 1;
+    return (lineNumberBases()[last] ?? 0) + (chunks[last]?.lines.length ?? 0);
+  });
+  const virtualize = createMemo<boolean>(
+    () => totalLines() > VIRTUALIZE_THRESHOLD,
+  );
+
+  // Visual-column count of the widest CODE line (a line with ≥1 typeable char).
+  // Derived from the static `file` only. `fit()` turns this into the natural
+  // single-row pixel width (cols × monospace advance) without measuring rendered
+  // line widths — which is required now that code lines wrap (a wrapped line's
+  // measured width collapses to the column width). Comment-only lines are
+  // excluded: they wrap regardless and must never dictate the column width.
+  const maxCodeLineCols = createMemo<number>(() => {
+    let max = 0;
+    for (const chunk of props.file.chunks) {
+      for (const line of chunk.lines) {
+        let typeable = false;
+        let cols = 0;
+        for (const seg of line.segments) {
+          if (seg.typeable) typeable = true;
+          for (const ch of seg.text) cols += ch === "\t" ? TAB_COLS : 1;
+        }
+        if (typeable && cols > max) max = cols;
+      }
+    }
+    return max;
+  });
+
+  // Auto-scale the code font DOWN so the widest CODE line fits the full
+  // available width without horizontal scroll. Width is linear in font-size
+  // (monospace text + em-based gutter/padding), so one pass lands exactly:
+  // nextFont = font * avail / naturalCodeWidth, clamped to [MIN, MAX]. The widest
+  // line's natural single-row width is computed analytically — its column count
+  // (`maxCodeLineCols`, comments excluded so they never inflate it) × the
+  // monospace advance read off the hidden `[data-char-probe]` — because the
+  // rendered code now wraps, so its measured offsetWidth collapses to the column
+  // width and can't be used. `avail` is just the viewport width and never depends
+  // on the font, so there's no fit↔layout feedback loop. The column itself is
+  // full-width and left-aligned (see markup); fit() only sets the font.
+  const fit = (): void => {
+    const root = viewportEl();
+    const col = columnEl();
+    if (root === undefined || col === undefined) return;
+    // The full available width: the viewport already reflects the pinned-sidebar
+    // grid track and the rail inset, so no extra margins are reserved here.
+    const avail = root.clientWidth;
+    if (avail <= 0) return;
+
+    // Monospace advance at the current font, read off a hidden single-char probe
+    // (so it's independent of the now-wrapping line widths). The gutter width and
+    // horizontal padding are read directly from the DOM.
+    const charPx =
+      col.querySelector<HTMLElement>("[data-char-probe]")?.offsetWidth ?? 0;
+    const gutterW =
+      col.querySelector<HTMLElement>("[data-gutter]")?.offsetWidth ?? 0;
+    const cs = getComputedStyle(col);
+    const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const cols = maxCodeLineCols();
+    // Natural single-row width of the widest CODE line, computed analytically:
+    // gutter + cols·advance + padding. Fallback to the column's own width for the
+    // (rare) comment-only file, which has no code columns to measure.
+    const nat =
+      charPx > 0 && cols > 0 ? gutterW + cols * charPx + padX : col.scrollWidth;
+    if (nat <= 0) return;
+
+    const cur = fontSize();
+    // Scale the font so the widest line fits `avail`, clamped: above MAX the font
+    // stops growing (short-line file left-aligns with empty space on the right);
+    // below MIN it stops shrinking (a too-wide line soft-wraps within the column).
+    const nextFont = Math.min(
+      Math.max(cur * (avail / nat), MIN_FONT_PX),
+      MAX_FONT_PX,
+    );
+    // Apply (and publish to the header) only on a real change, so the header's
+    // font — which it uses to reproduce the column's em padding so the path lines
+    // up with the gutter — never drifts from the column's font.
+    if (Math.abs(nextFont - cur) > 0.3) {
+      setFontSize(nextFont);
+      setCodeColumnFont(nextFont);
+    }
+  };
+
+  // Re-measure the visible viewport height into the cache. The viewport can
+  // extend below the fold (the page layout is content-driven and not locked to
+  // the screen height), so anchor against the actually-visible height, not the
+  // raw clientHeight. Runs on resize/scroll only — its getBoundingClientRect is
+  // the read we keep out of the per-keystroke path.
+  const measureVisibleHeight = (): void => {
+    const vp = viewportEl();
+    if (vp === undefined) return;
+    visibleHeight = Math.min(
+      vp.clientHeight,
+      window.innerHeight - vp.getBoundingClientRect().top,
+    );
+  };
+
+  // Measure the active typing position (the next char to type, or the
+  // end-of-line marker when a line is complete) and, from that ONE measurement,
+  // (1) place the overlay caret there and (2) translate the content so that
+  // row sits at the anchor. Driving both from the same geometry means the caret
+  // and the centering can never disagree (the failure class of the old bug),
+  // and — because the caret is not in the text flow — typing never reflows the
+  // line, so chars no longer get pulled between wrapped rows. Reads layout
+  // (forced reflow); runs on caret move / line advance / resize / rescale. A
+  // wrapped line's continuation rows each become the anchored row in turn as the
+  // caret descends through them (works for 2, 3, 4+ rows).
+  const sync = (): void => {
+    const vp = viewportEl();
+    if (vp === undefined) return;
+    const line = vp.querySelector<HTMLElement>("[data-active-line]");
+    // The active char span (mid-line) or the zero-width end marker (caret past
+    // the last char). Both measure in the transform layer's coordinate space —
+    // nothing positioned sits between them and the layer — matching the overlay
+    // caret, which is a direct child of that same layer.
+    const target =
+      line?.querySelector<HTMLElement>("[data-active-char]") ??
+      line?.querySelector<HTMLElement>("[data-active-char-end]") ??
+      null;
+    if (target === null) {
+      setCaretGeom(undefined);
+      return;
+    }
+    const rowCenter = target.offsetTop + target.offsetHeight / 2;
+    // Caret height derived from the font (not the measured inline box, which
+    // varies) so it stays a consistent ~1.25em bar, centered on the row.
+    const caretHeight = fontSize() * 1.25;
+    setCaretGeom({
+      left: target.offsetLeft - 1, // straddle the boundary before the char
+      top: rowCenter - caretHeight / 2,
+      height: caretHeight,
+    });
+    // Anchor against the cached visible height (measured on resize/scroll, see
+    // measureVisibleHeight) so this keystroke-hot path does no getBoundingClientRect.
+    const nextOffset = visibleHeight * ACTIVE_LINE_ANCHOR - rowCenter;
+    // Adaptive glide: size the slide duration to the jump so a single-line /
+    // wrapped-row advance settles fast (~90ms) and only a big skip takes the
+    // ~160ms cap — a burst of Enters then retargets quickly instead of queueing a
+    // long ease per press. `lastOffset` is a plain local (not a tracked signal
+    // read) so this can't self-trigger the effect. A sub-pixel jump is a mid-line
+    // keystroke that didn't move the row: leave the layer un-promoted and don't
+    // restart the (no-op) transition.
+    const jump = Math.abs(nextOffset - lastOffset);
+    lastOffset = nextOffset;
+    if (jump >= 1) {
+      setGlideMs(Math.round(Math.min(90 + (jump / caretHeight) * 35, 160)));
+      setSliding(true);
+      if (slideTimer !== undefined) clearTimeout(slideTimer);
+      // Drop will-change shortly after the (≤160ms) transition ends so the layer
+      // de-promotes between slides and the per-keystroke char repaint stays on the
+      // fast (un-promoted) compositing path.
+      slideTimer = window.setTimeout(() => setSliding(false), 260);
+    }
+    setOffset(nextOffset);
+  };
+
+  // Re-place the caret + re-center whenever the active line changes, the caret
+  // moves (so a wrapped line keeps the caret's row anchored), or the font is
+  // rescaled (which shifts every line's offsetTop and re-wraps, moving the active
+  // char). A column-WIDTH change (viewport/sidebar resize) re-wraps too, but it's
+  // re-synced by the ResizeObserver's deferred sync() rather than tracked here.
+  // Runs synchronously per keystroke so the caret never lags the typed glyph:
+  // mid-line the active-line re-render only changes paint (color/opacity), not
+  // geometry, so these offset reads hit clean layout and don't force a reflow —
+  // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs here.
+  createEffect(() => {
+    void props.state.activeLineIndex;
+    void props.state.activeChunkIndex;
+    void props.state.caretCharIndex;
+    void viewportEl();
+    void fontSize();
+    sync();
+  });
+
+  // Re-fit when the file changes (its widest code line — and so the needed scale
+  // — changes); the ResizeObserver below doesn't fire because the root width is
+  // unchanged. Defer to the next frame so the new lines have laid out.
+  createEffect(
+    on(
+      () => props.file,
+      () => {
+        requestAnimationFrame(() => fit());
+      },
+      { defer: true },
+    ),
+  );
+
+  onMount(() => {
+    const vp = viewportEl();
+    // Recompute once layout is actually known (initial size + any later
+    // resize). This fits + centers the FIRST line at load — regardless of when
+    // the flex layout resolves the viewport's size.
+    const ro = new ResizeObserver(() => {
+      measureVisibleHeight();
+      fit();
+      // Defer sync one frame: fit() writes fontSize as an async signal, and the
+      // column re-wraps to the new width, so the line hasn't re-laid-out yet — a
+      // synchronous measure would read the active char's stale (pre-rewrap) row.
+      // In the wrap regime the font is pinned at MIN_FONT_PX, so the signal-driven
+      // sync effect may not re-fire to correct it. rAF measures after layout.
+      requestAnimationFrame(() => sync());
+    });
+    if (vp !== undefined) ro.observe(vp);
+    // Scrolling the (content-driven) page changes the viewport's distance below
+    // the fold, so refresh the cached visible height — the next sync() (next
+    // keystroke / line advance) picks it up. Passive: read-only, never blocks
+    // the scroll. Deliberately does NOT re-center mid-scroll.
+    const onScroll = (): void => measureVisibleHeight();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    onCleanup(() => {
+      ro.disconnect();
+      window.removeEventListener("scroll", onScroll);
+      if (slideTimer !== undefined) clearTimeout(slideTimer);
+    });
+    // Fit + center instantly first, then enable the transition for later moves.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        measureVisibleHeight();
+        fit();
+        sync();
+        setAnimate(true);
+      }),
+    );
+  });
+
+  return (
+    <div
+      ref={setViewportEl}
+      class="relative h-full w-full overflow-hidden font-mono"
+      style={{
+        "font-size": `${fontSize()}px`,
+      }}
+    >
+      {/* transform layer: full width, carries the vertical-centering translateY */}
+      <div
+        // Stable hook for the centering layer (will-change is now gated to slides,
+        // so it can't be selected by that class). Used by the verification script.
+        data-scroll-layer=""
+        class={cn(
+          "absolute inset-x-0 top-0",
+          // Promote to its own layer ONLY while a slide is running (gated by
+          // `sliding`), not permanently — a permanently-promoted layer routes the
+          // per-keystroke active-char repaint through a slower compositing path,
+          // adding presentation latency to every keystroke. Mid-line typing never
+          // changes the offset, so `sliding` stays false and the char repaint
+          // composites on the fast path.
+          sliding() && "will-change-transform",
+          animate() ? "transition-transform" : "transition-none",
+        )}
+        style={{
+          transform: `translateY(${offset()}px)`,
+          // Adaptive, snappy slide (duration set per-jump in sync(); instant at
+          // mount via animate()===false). cubic-bezier ≈ easeOutQuint: covers most
+          // of the distance up front then settles, so it reads as snappy, not a
+          // long glide.
+          "transition-duration": animate() ? `${glideMs()}ms` : "0ms",
+          "transition-timing-function": "cubic-bezier(0.22, 1, 0.36, 1)",
+        }}
+      >
+        {/* code column: full available width, LEFT-aligned (w-full, no mx-auto) —
+            lines start at the left and short lines leave empty space on the right.
+            The auto-fit font (set by fit) keeps the widest line within this width.
+            gap-0.5 == the per-line gap inside CodeChunkView, so chunk boundaries
+            add NO extra vertical space (the file reads as one continuous source;
+            chunks stay logical completion units, just not spaced out). em padding
+            so the gutter scales with the auto-fit font. */}
+        <div ref={setColumnEl} class="flex w-full flex-col gap-0.5 px-[1.5em]">
+          {/* Hidden single-char probe: gives fit() the monospace advance width at
+              the current font without depending on rendered (wrapping) line
+              widths. Absolute + invisible so it's out of the flex flow. */}
+          <span
+            data-char-probe=""
+            aria-hidden="true"
+            class="invisible absolute font-mono"
+          >
+            0
+          </span>
+          <For each={props.file.chunks}>
+            {(chunk, i) => (
+              <div
+                class="flex flex-col"
+                // On large files, let the browser skip render work for chunks
+                // that aren't near the viewport while reserving their height. The
+                // active chunk (± KEEP_RENDERED_CHUNKS) is exempted: a skipped chunk
+                // does NOT lay out its descendants, so a skipped active chunk would
+                // report offsetTop≈0 and break caret/centering on resume. The
+                // intrinsic-size fallback is a line-count estimate used only until a
+                // chunk has rendered once; `auto` then remembers the real size.
+                // No-op below the threshold.
+                style={
+                  virtualize() &&
+                  Math.abs(i() - props.state.activeChunkIndex) >
+                    KEEP_RENDERED_CHUNKS
+                    ? {
+                        "content-visibility": "auto",
+                        "contain-intrinsic-block-size": `auto ${Math.round(
+                          fontSize() *
+                            ROW_PX_PER_EM *
+                            (chunk.lines.length +
+                              (chunk.docComment?.length ?? 0)),
+                        )}px`,
+                      }
+                    : undefined
+                }
+              >
+                <CodeChunkView
+                  chunk={chunk}
+                  chunkIndex={i()}
+                  lineNumberBase={lineNumberBases()[i()] ?? 0}
+                  state={props.state}
+                />
+              </div>
+            )}
+          </For>
+        </div>
+        {/* Overlay caret: a direct child of the transform layer (so it rides the
+            centering translateY with the code) but OUT of the text flow, so it
+            never affects wrapping. Positioned from the measured active char via
+            sync(); height is font-derived (~1.25em). Reuses the inline caret's
+            look (bg-caret + caretFlashSmooth blink). */}
+        <Show when={caretGeom()}>
+          {(g) => (
+            <span
+              aria-hidden="true"
+              // Positioned with `transform` (NOT left/top) so each keystroke's
+              // caret move is a COMPOSITE-only write that doesn't dirty layout —
+              // otherwise writing left/top here would invalidate layout and force
+              // the NEXT keystroke's offset reads in sync() to flush a reflow. The
+              // own translate composes with the parent layer's centering translateY
+              // (transforms multiply down the tree); the blink animates opacity
+              // only, so it never contends with this transform.
+              class="pointer-events-none absolute top-0 left-0 w-[2px] rounded-full bg-caret motion-safe:animate-[caretFlashSmooth_1s_infinite]"
+              style={{
+                transform: `translate(${g().left}px, ${g().top}px)`,
+                height: `${g().height}px`,
+              }}
+            ></span>
+          )}
+        </Show>
+      </div>
+      {/* Soft edge fade as background-gradient overlays (NOT a content mask — see
+          the EDGE_FADE note up top): the top dissolves completed code into the
+          page bg behind the file tab, the bottom fades upcoming code in.
+          pointer-events-none so they never intercept clicks; z-10 to sit above the
+          code + caret at the very edges, exactly as the old mask did. */}
+      <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-[9%] bg-gradient-to-b from-bg to-transparent"></div>
+      <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[16%] bg-gradient-to-t from-bg to-transparent"></div>
+    </div>
+  );
+}

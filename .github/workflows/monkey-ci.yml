@@ -3,7 +3,7 @@ name: Monkey CI
 env:
   PNPM_VERSION: "10.28.1"
   NODE_VERSION: "24.11.0"
-  RECAPTCHA_SITE_KEY: "6Lc-V8McAAAAAJ7s6LGNe7MBZnRiwbsbiWts87aj"
+  RECAPTCHA_SITE_KEY: "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
 
 permissions:
   contents: read
@@ -177,10 +177,6 @@ jobs:
         uses: actions/setup-node@v6
         with:
           node-version: ${{ env.NODE_VERSION }}
-
-      - name: Create stub firebase config
-        working-directory: ./frontend/src/ts/constants
-        run: mv ./firebase-config-example.ts ./firebase-config.ts && cp ./firebase-config.ts ./firebase-config-live.ts
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v6

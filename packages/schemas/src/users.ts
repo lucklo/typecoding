@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z, ZodEffects, ZodOptional, ZodString } from "zod";
 import { IdSchema, nameWithSeparators, slug, StringNumberSchema } from "./util";
 import { LanguageSchema } from "./languages";
@@ -14,6 +15,11 @@ import {
 import { CustomThemeColorsSchema, FunboxNameSchema } from "./configs";
 import { doesNotContainDisallowedWords } from "./validation/validation";
 import { ConnectionSchema } from "./connections";
+import {
+  CodeProfileStatsSchema,
+  PartialCodeProgressDocSchema,
+  CodebaseHistoryEntrySchema,
+} from "./codebases";
 
 export const ResultFilterPresetNameSchema = slug().max(16);
 
@@ -249,10 +255,29 @@ export const UserNameSchema = doesNotContainDisallowedWords(
   UserNameWithoutFilterSchema,
 );
 
+export const MarketingConsentSchema = z.object({
+  /** Whether the user opted in to newsletter/marketing email. */
+  accepted: z.boolean(),
+  /** When consent was recorded (ms since epoch). */
+  timestamp: z.number().int().nonnegative(),
+  /** Consent copy/policy version in effect when the choice was made (GDPR). */
+  version: z.string(),
+});
+export type MarketingConsent = z.infer<typeof MarketingConsentSchema>;
+
+/**
+ * Public-profile visibility. `public` (the default) exposes the user's profile
+ * at `/users/:name/profile`; `private` makes it inaccessible to everyone but the
+ * owner. A missing field is treated as `public` (back-compat for accounts that
+ * predate the field — see the backfill migration).
+ */
+export const UserVisibilitySchema = z.enum(["public", "private"]);
+export type UserVisibility = z.infer<typeof UserVisibilitySchema>;
+
 export const UserSchema = z.object({
   name: UserNameSchema,
   email: UserEmailSchema,
-  uid: z.string(), //defined by firebase, no validation should be applied
+  uid: z.string(), //defined by the auth provider (better-auth), no validation should be applied
   addedAt: z.number().int().nonnegative(),
   personalBests: PersonalBestsSchema,
   lastReultHashes: z.array(z.string()).optional(), //TODO: fix typo (it's in the db too)
@@ -265,8 +290,6 @@ export const UserSchema = z.object({
     .describe("time typing in seconds"),
   streak: UserStreakSchema.optional(),
   xp: z.number().int().nonnegative().optional(),
-  discordId: z.string().optional(),
-  discordAvatar: z.string().optional(),
   tags: z.array(UserTagSchema).optional(),
   profileDetails: UserProfileDetailsSchema.optional(),
   customThemes: z.array(CustomThemeSchema).optional(),
@@ -284,8 +307,67 @@ export const UserSchema = z.object({
   quoteMod: QuoteModSchema.optional(),
   resultFilterPresets: z.array(ResultFiltersSchema).optional(),
   testActivity: TestActivitySchema.optional(),
+  marketingConsent: MarketingConsentSchema.optional(),
+  /** Public-profile visibility; absent is treated as "public". */
+  visibility: UserVisibilitySchema.optional(),
+  /**
+   * Whether the user has admin privileges (present in `admin-uids`). Computed
+   * server-side on the get-user response only; not stored on the user document.
+   */
+  isAdmin: z.boolean().optional(),
+  /**
+   * Set when the account was created through GitHub OAuth (better-auth social
+   * sign-in). Stored on the user document. The handle/profile-link below are
+   * captured from the GitHub profile at create time.
+   */
+  isGithubUser: z.boolean().optional(),
+  githubUsername: z.string().optional(),
+  githubUrl: z.string().url().optional(),
+  /** Set when the account was created through Google OAuth. */
+  isGoogleUser: z.boolean().optional(),
+  /**
+   * Whether the account has a password credential (email/password) it can sign
+   * in with. Computed server-side on the get-user response from the better-auth
+   * `account` collection; not stored on the user document. Social-only accounts
+   * start `false` until the user sets one in settings.
+   */
+  hasPassword: z.boolean().optional(),
 });
 export type User = z.infer<typeof UserSchema>;
+
+/**
+ * Downloadable account-data export (GET /users/export). A GDPR-style snapshot
+ * of everything tied to the account: profile/registration info, plus the
+ * code-typing progress and run history. Password is intentionally excluded
+ * (it lives in the better-auth `account` collection and is never read here).
+ */
+export const UserDataExportSchema = z.object({
+  /** Profile + registration info. */
+  account: z.object({
+    uid: z.string(),
+    name: UserNameSchema,
+    email: UserEmailSchema,
+    emailVerified: z.boolean(),
+    /** Registration timestamp (ms since epoch). */
+    addedAt: z.number().int().nonnegative(),
+    nameHistory: z.array(z.string()).optional(),
+    lastNameChange: z.number().int().nonnegative().optional(),
+    marketingConsent: MarketingConsentSchema.optional(),
+    visibility: UserVisibilitySchema.optional(),
+    xp: z.number().int().nonnegative().optional(),
+    streak: UserStreakSchema.optional(),
+    completedTests: z.number().int().nonnegative().optional(),
+    startedTests: z.number().int().nonnegative().optional(),
+    timeTyping: z.number().nonnegative().optional(),
+  }),
+  /** Per-codebase progress: which files the user typed and how far. */
+  codeProgress: PartialCodeProgressDocSchema.nullable(),
+  /** Per-file completion history. */
+  codeHistory: z.array(CodebaseHistoryEntrySchema),
+  /** When this export was generated (ms since epoch). */
+  exportedAt: z.number().int().nonnegative(),
+});
+export type UserDataExport = z.infer<typeof UserDataExportSchema>;
 
 export type ResultFiltersGroup = keyof ResultFilters;
 
@@ -304,27 +386,24 @@ export const UserProfileSchema = UserSchema.pick({
   name: true,
   banned: true,
   addedAt: true,
-  discordId: true,
-  discordAvatar: true,
-  xp: true,
   lbOptOut: true,
   isPremium: true,
   inventory: true,
-  allTimeLbs: true,
+  // `testActivity` carries CODE-typing activity for the profile (the word-typing
+  // experience is removed); the field/shape is reused so ActivityCalendar renders
+  // unchanged.
   testActivity: true,
 })
   .extend({
-    typingStats: TypingStatsSchema,
-    personalBests: PersonalBestsSchema.pick({ time: true, words: true }),
-    streak: z.number().int().nonnegative(),
-    maxStreak: z.number().int().nonnegative(),
+    // aggregate code-typing stats (tokens/lines/files + per-codebase breakdown)
+    codeStats: CodeProfileStatsSchema,
     details: UserProfileDetailsSchema,
   })
   .partial({
     //omitted for banned users
     inventory: true,
     details: true,
-    allTimeLbs: true,
+    codeStats: true,
     uid: true,
   });
 export type UserProfile = z.infer<typeof UserProfileSchema>;
@@ -379,8 +458,6 @@ export type Password = z.infer<typeof PasswordSchema>;
 export const FriendSchema = UserSchema.pick({
   uid: true,
   name: true,
-  discordId: true,
-  discordAvatar: true,
   startedTests: true,
   completedTests: true,
   timeTyping: true,

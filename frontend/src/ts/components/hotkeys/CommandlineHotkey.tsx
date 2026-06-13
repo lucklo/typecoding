@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Show } from "solid-js";
 
 import { hotkeys } from "../../states/hotkeys";

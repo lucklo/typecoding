@@ -1,0 +1,17 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["internal/barista/**"] },
+    { "category": "excluded", "match": ["internal/codespaces/rpc/codespace/*.proto.mock.go", "internal/codespaces/rpc/jupyter/*.proto.mock.go", "internal/codespaces/rpc/ssh/*.proto.mock.go"] },
+    { "category": "excluded", "match": ["pkg/httpmock/**"] },
+    { "category": "excluded", "match": ["pkg/jsonfieldstest/**"] },
+    { "category": "excluded", "match": ["**/*_mock.go", "**/mock_*.go"] },
+    { "category": "excluded", "match": ["internal/gh/mock/**"] },
+    { "category": "excluded", "match": ["internal/codespaces/connection/tunnels_api_server_mock.go"] },
+    { "category": "excluded", "match": ["pkg/cmd/run/shared/test.go", "pkg/cmd/workflow/shared/test.go"] },
+    { "category": "excluded", "match": ["test/helpers.go"] },
+    { "category": "others", "match": ["cmd/gen-docs/**"] },
+    { "category": "others", "match": ["script/build.go"] },
+    { "category": "others", "match": ["pkg/cmd/send-telemetry/**"] }
+  ]
+}

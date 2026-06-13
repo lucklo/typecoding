@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { TagNameSchema } from "@monkeytype/schemas/users";
 import { For, JSXElement } from "solid-js";
 import { z } from "zod";

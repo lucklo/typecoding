@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal, For, JSXElement } from "solid-js";
 import { envConfig } from "virtual:env-config";
 
@@ -5,8 +6,6 @@ import Ape from "../../ape";
 import { signIn } from "../../auth";
 import { refetchInboxCollection } from "../../collections/inbox";
 import { addXp } from "../../db";
-import { toggleCaretDebug } from "../../elements/caret";
-import { getInputElement } from "../../input/input-element";
 import { showPopup } from "../../modals/simple-modals";
 import { showLoaderBar, hideLoaderBar } from "../../states/loader-bar";
 import { hideModal, showModal } from "../../states/modals";
@@ -15,8 +14,6 @@ import {
   showErrorNotification,
   showSuccessNotification,
 } from "../../states/notifications";
-import { toggleUserFakeChartData } from "../../test/result";
-import { disableSlowTimerFail } from "../../test/test-timer";
 import { FaSolidIcon } from "../../types/font-awesome";
 import { setMediaQueryDebugLevel } from "../../ui";
 import { AnimatedModal } from "../common/AnimatedModal";
@@ -63,17 +60,6 @@ export function DevOptionsModal(): JSXElement {
         setLocalMediaQueryDebugLevel(next);
         showNoticeNotification(`Setting media query debug level to ${next}`);
         setMediaQueryDebugLevel(next);
-      },
-    },
-    {
-      icon: "fa-eye",
-      label: () => "Show Real Words Input",
-      onClick: () => {
-        const el = getInputElement();
-        el.style.opacity = "1";
-        el.style.marginTop = "1.5em";
-        el.style.caretColor = "red";
-        hideModal("DevOptions");
       },
     },
     {
@@ -147,21 +133,6 @@ export function DevOptionsModal(): JSXElement {
       onClick: () => {
         showModal("DevInboxPicker");
       },
-    },
-    {
-      icon: "fa-chart-bar",
-      label: () => "Toggle Fake Chart Data",
-      onClick: toggleUserFakeChartData,
-    },
-    {
-      icon: "fa-i-cursor",
-      label: () => "Toggle Caret Debug",
-      onClick: toggleCaretDebug,
-    },
-    {
-      icon: "fa-clock",
-      label: () => "Disable Slow Timer Fail",
-      onClick: disableSlowTimerFail,
     },
   ];
 

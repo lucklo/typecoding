@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal, JSXElement, onCleanup } from "solid-js";
 
 import { AnimeShow } from "../components/common/anime";

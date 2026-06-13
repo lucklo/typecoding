@@ -1,0 +1,18 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["autosetup/jimsh0.c"] },
+    { "category": "excluded", "match": ["ext/wasm/libcmpp.c"] },
+    { "category": "excluded", "match": ["test/optfuzz-db01.c"] },
+    { "category": "tests", "match": ["src/test*.c", "src/test*.h"] },
+    { "category": "tests", "match": ["src/tclsqlite.c", "src/tclsqlite.h"] },
+    { "category": "tests", "match": ["ext/**/test_*.c"] },
+    { "category": "tests", "match": ["ext/fts5/fts5_tcl.c"] },
+    { "category": "tests", "match": ["ext/fts5/fts5_test_*.c"] },
+    { "category": "tests", "match": ["ext/session/changesetfuzz.c"] },
+    { "category": "others", "match": ["tool/**"] },
+    { "category": "others", "match": ["ext/wasm/mkwasmbuilds.c"] },
+    { "category": "others", "match": ["ext/wasm/SQLTester/**"] },
+    { "category": "others", "match": ["mptest/**"] }
+  ]
+}

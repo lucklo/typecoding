@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Mode } from "@monkeytype/schemas/shared";
 import { createMemo, JSXElement } from "solid-js";
 

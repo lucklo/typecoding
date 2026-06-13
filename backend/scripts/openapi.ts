@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { generateOpenApi } from "@ts-rest/open-api";
 import { contract } from "@monkeytype/contracts/index";
 import { writeFileSync, mkdirSync } from "fs";
@@ -31,11 +32,11 @@ export function getOpenApi(): OpenAPIObject {
           email: "support@monkeytype.com",
         },
         "x-logo": {
-          url: "https://monkeytype.com/images/mtfulllogo.png",
+          url: "https://typecode.sh/images/logo.png",
         },
         license: {
-          name: "GPL-3.0",
-          url: "https://www.gnu.org/licenses/gpl-3.0.html",
+          name: "AGPL-3.0",
+          url: "https://www.gnu.org/licenses/agpl-3.0.html",
         },
       },
       servers: [

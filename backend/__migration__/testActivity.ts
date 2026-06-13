@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import "dotenv/config";
 import * as DB from "../src/init/db";
 import { Collection, Db } from "mongodb";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
   AppRouter,
   initClient,
@@ -5,7 +6,7 @@ import {
   type ApiFetcherArgs,
 } from "@ts-rest/core";
 import { envConfig } from "virtual:env-config";
-import { getIdToken } from "../../firebase";
+import { getIdToken } from "../../auth-client";
 import {
   COMPATIBILITY_CHECK,
   COMPATIBILITY_CHECK_HEADER,
@@ -64,7 +65,7 @@ function buildApi(timeout: number): (args: ApiFetcherArgs) => Promise<{
           const message =
             backendCheck > COMPATIBILITY_CHECK
               ? `Looks like the client and server versions are mismatched (backend is newer). Please refresh the page.`
-              : `Looks like our monkeys didn't deploy the new server version correctly. If this message persists contact support.`;
+              : `Looks like the server wasn't deployed correctly. If this message persists, contact support.`;
           addBanner({
             level: "error",
             text: message,

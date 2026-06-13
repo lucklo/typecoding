@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { roundTo2 } from "@monkeytype/util/numbers";
 import { TooltipItem } from "chart.js";
 import { format as dateFormat } from "date-fns/format";

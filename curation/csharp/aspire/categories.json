@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/Vendoring/**"] },
+    { "category": "excluded", "match": ["**/*.Generated.cs"] },
+    { "category": "excluded", "match": ["**/Migrations/*ModelSnapshot.cs"] },
+    { "category": "excluded", "match": ["**/Migrations/[0-9]*_*.cs"] },
+    { "category": "others",   "match": ["playground/**"] },
+    { "category": "others",   "match": ["src/Tools/**"] }
+  ]
+}

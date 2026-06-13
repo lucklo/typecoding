@@ -1,0 +1,22 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "crates/nu-command/tests/commands/table.rs",
+        "crates/nu-command/src/platform/input/list.rs",
+        "crates/nu-command/src/strings/ansi/ansi_.rs"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "crates/nu-test-support/**",
+        "crates/nu-test-support-macros/**",
+        "crates/nu_plugin_example/**",
+        "crates/nu_plugin_custom_values/**"
+      ]
+    }
+  ]
+}

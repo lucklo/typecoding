@@ -1,12 +1,10 @@
-import * as Focus from "../test/focus";
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as CommandlineLists from "./lists";
 import { Config } from "../config/store";
-import * as AnalyticsController from "../controllers/analytics-controller";
 import * as ThemeController from "../controllers/theme-controller";
 import { clearFontPreview } from "../ui";
 import AnimatedModal, { ShowOptions } from "../utils/animated-modal";
 import { showNoticeNotification } from "../states/notifications";
-import * as OutOfFocus from "../test/out-of-focus";
 import {
   getActivePage,
   getCommandlineSubgroup,
@@ -24,7 +22,6 @@ import { parseIntOptional } from "../utils/numbers";
 import { debounce } from "throttle-debounce";
 import { intersect } from "@monkeytype/util/arrays";
 import { createInputEventHandler } from "../elements/input-validation";
-import { isInputElementFocused } from "../input/input-element";
 import { qs } from "../utils/dom";
 import { createEffect } from "solid-js";
 import {
@@ -73,16 +70,10 @@ let lastState:
 
 function removeCommandlineBackground(): void {
   qs("#commandLine")?.addClass("noBackground");
-  if (Config.showOutOfFocusWarning) {
-    OutOfFocus.hide();
-  }
 }
 
 function addCommandlineBackground(): void {
   qs("#commandLine")?.removeClass("noBackground");
-  if (!isInputElementFocused()) {
-    OutOfFocus.show();
-  }
 }
 
 type ShowSettings = {
@@ -166,7 +157,6 @@ export function show(
         usingSingleList = settings.singleListOverride;
       }
       activeCommand = null;
-      Focus.set(false);
       CommandlineLists.setStackToDefault();
       await updateInput();
       await filterSubgroup();
@@ -650,9 +640,6 @@ function handleInputSubmit(): void {
     });
   }
 
-  void AnalyticsController.log("usedCommandLine", {
-    command: inputModeParams.command.id,
-  });
   hide();
 }
 
@@ -688,7 +675,6 @@ async function runActiveCommand(): Promise<void> {
     }
     const isSticky = command.sticky ?? false;
     if (!isSticky) {
-      void AnalyticsController.log("usedCommandLine", { command: command.id });
       if (!command.opensModal) {
         hide(true);
       }

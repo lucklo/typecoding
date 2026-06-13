@@ -1,0 +1,24 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "arrow-libs/core/arrow-functions/src/commonMain/kotlin/arrow/core/partials.kt",
+        "arrow-libs/core/arrow-functions/src/commonMain/kotlin/arrow/core/currying.kt",
+        "arrow-libs/core/arrow-functions/src/commonTest/kotlin/arrow/core/CurryingTest.kt",
+        "arrow-libs/core/arrow-core-high-arity/**"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "generator-scripts/**",
+        "buildSrc/**",
+        "gradle-test/**",
+        "arrow-libs/stack/**",
+        "arrow-libs/version-catalog/**"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["pydantic/v1/**"] },
+    { "category": "excluded", "match": ["pydantic-core/python/pydantic_core/_pydantic_core.pyi"] },
+    { "category": "excluded", "match": ["tests/mypy/outputs/**"] },
+    { "category": "others",   "match": ["pydantic/deprecated/**"] },
+    { "category": "others",   "match": ["release/**"] },
+    { "category": "others",   "match": ["docs/plugins/**"] },
+    { "category": "others",   "match": ["pydantic-core/wasm-preview/**"] }
+  ]
+}

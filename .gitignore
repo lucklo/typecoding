@@ -103,6 +103,10 @@ backend/lastId.txt
 backend/log_success.txt
 backend/credentials/*.json
 backend/.env
+backend/.dev-auth-secret
+
+# Local security audit report — enumerates live vulnerabilities, do not publish
+SECURITY_AUDIT.md
 
 static/adtest.html
 backend/migrationStats.txt
@@ -131,5 +135,18 @@ frontend/static/webfonts-preview
 
 .turbo
 frontend/.env.sentry-build-plugin
-.claude/worktrees
-1024MiB
+
+# raw codebases (local build input only)
+codebase/
+# generated code corpus: built locally (pnpm build-codebases) and rsynced to the
+# server's web root by deploy.sh — never committed (far too large for the repo)
+frontend/static/code_sequential/
+# per-codebase file listings: regenerable build-time input for authoring
+# categories.json (--emit-listing); only categories.json itself is committed
+curation/**/listing.json
+
+# deploy toolkit lives in a separate private repo, pulled in locally (as a
+# submodule or a plain clone). Never tracked here — keeps the repo public and
+# the deploy secrets private. Also ignore any submodule wiring so it can't leak.
+deploy/
+.gitmodules

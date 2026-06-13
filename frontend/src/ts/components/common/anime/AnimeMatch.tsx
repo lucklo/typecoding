@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { AnimationParams } from "animejs";
 import { JSXElement, Match, ParentProps, useContext } from "solid-js";
 

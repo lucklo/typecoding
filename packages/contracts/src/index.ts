@@ -1,7 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initContract } from "@ts-rest/core";
 import { adminContract } from "./admin";
 import { apeKeysContract } from "./ape-keys";
 import { configsContract } from "./configs";
+import { codeProgressContract } from "./code-progress";
+import { codeHistoryContract } from "./code-history";
 import { presetsContract } from "./presets";
 import { psasContract } from "./psas";
 import { publicContract } from "./public";
@@ -11,7 +14,6 @@ import { configurationContract } from "./configuration";
 import { devContract } from "./dev";
 import { usersContract } from "./users";
 import { quotesContract } from "./quotes";
-import { webhooksContract } from "./webhooks";
 import { connectionsContract } from "./connections";
 
 const c = initContract();
@@ -20,6 +22,8 @@ export const contract = c.router({
   admin: adminContract,
   apeKeys: apeKeysContract,
   configs: configsContract,
+  codeProgress: codeProgressContract,
+  codeHistory: codeHistoryContract,
   presets: presetsContract,
   psas: psasContract,
   public: publicContract,
@@ -29,7 +33,6 @@ export const contract = c.router({
   dev: devContract,
   users: usersContract,
   quotes: quotesContract,
-  webhooks: webhooksContract,
   connections: connectionsContract,
 });
 

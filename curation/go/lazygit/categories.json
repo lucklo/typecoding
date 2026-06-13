@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "tests", "match": ["pkg/integration/**"] },
+    { "category": "excluded", "match": ["pkg/i18n/english.go"] },
+    { "category": "excluded", "match": ["pkg/gui/presentation/icons/file_icons.go"] },
+    { "category": "excluded", "match": ["pkg/fakes/**"] },
+    { "category": "others", "match": ["pkg/cheatsheet/**"] },
+    { "category": "others", "match": ["pkg/jsonschema/**"] },
+    { "category": "others", "match": ["cmd/i18n/**"] },
+    { "category": "others", "match": ["pkg/snake/**"] }
+  ]
+}

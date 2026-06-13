@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ConfigSchema } from "@monkeytype/schemas/configs";
 import { createResource, For, JSXElement, Show } from "solid-js";
 import { z } from "zod";

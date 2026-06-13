@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  CodebaseManifest,
+  CodebaseManifestFile,
+  CodebaseProgress,
+  CodeQueue as CodeQueueData,
+} from "@monkeytype/schemas/codebases";
+import { JSXElement, Show, createSignal } from "solid-js";
+
+import { getFocus } from "../../../states/test";
+import { getCodeProjectMeta } from "../../../test/code/project-meta";
+import { cn } from "../../../utils/cn";
+import { Fa } from "../../common/Fa";
+import { CodeFileHeader } from "./CodeFileHeader";
+import { CodeSidebar } from "./CodeSidebar";
+import { CurrentFileStats } from "./ProgressPanel";
+
+/**
+ * Mock manifest so the shell renders standalone before any real data is wired.
+ * Mirrors /code_sequential/go/kubernetes/index.json.
+ */
+const MOCK_MANIFEST: CodebaseManifest = {
+  language: "go",
+  codebase: "kubernetes",
+  repo: "github.com/kubernetes/kubernetes",
+  commit: "MOCK",
+  license: "Apache-2.0",
+  totals: { tokens: 31, codeLines: 8, files: 1 },
+  files: [
+    {
+      order: 1,
+      fileId: "0001_greeter",
+      path: "MOCK/greeter.go",
+      tokens: 31,
+      codeLines: 8,
+      chunkCount: 2,
+      difficulty: 0.1,
+      tokenized: true,
+    },
+  ],
+};
+
+const noop = (): void => {
+  /* default no-op for standalone (mock) rendering */
+};
+
+export type CodePageProps = {
+  manifest?: CodebaseManifest;
+  progress?: CodebaseProgress;
+  /** live stats for the active file, shown in the sidebar progress panel */
+  currentFile?: CurrentFileStats;
+  /** the teleprompter code view is plugged in here; placeholder shown when empty */
+  children?: JSXElement;
+  selectedFileId?: string;
+  queue?: CodeQueueData;
+  onOpenFile?: (file: CodebaseManifestFile) => void;
+  onEnqueueFile?: (file: CodebaseManifestFile) => void;
+  onRemoveFromQueue?: (fileId: string) => void;
+  onAdvance?: () => void;
+  onRetypeFile?: (fileId: string) => void;
+};
+
+/**
+ * IDE-style page shell for the code-typing trainer.
+ * LEFT pane: a collapsible sidebar (icon rail that hover-peeks / pin-pushes the
+ * queue + file-tree explorer + progress). Session stats now live in the header.
+ * RIGHT pane: the teleprompter code view.
+ */
+export function CodePage(props: CodePageProps): JSXElement {
+  const [pinned, setPinned] = createSignal(false);
+
+  const manifest = (): CodebaseManifest => props.manifest ?? MOCK_MANIFEST;
+  const queue = (): CodeQueueData =>
+    props.queue ?? {
+      language: manifest().language,
+      codebase: manifest().codebase,
+      fileIds: [],
+    };
+
+  // Metadata for the always-visible file header (derived from the manifest we
+  // already hold — no extra prop threading).
+  const activeFile = (): CodebaseManifestFile | undefined =>
+    manifest().files.find((f) => f.fileId === props.selectedFileId);
+  const githubUrl = (): string | undefined => {
+    const m = manifest();
+    const f = activeFile();
+    if (f === undefined || m.repo === "") return undefined;
+    return `https://${m.repo}/blob/${m.commit}/${f.path}`;
+  };
+  // Editorial "about" blurb for the active project, shown in the header's
+  // info dialog. Keyed by language/codebase; undefined for unregistered projects.
+  const about = (): string | undefined =>
+    getCodeProjectMeta(manifest().language, manifest().codebase)?.about;
+
+  // The space RESERVED for the sidebar depends ONLY on `pinned()`, never on
+  // focus: pinned → its own grid track; unpinned → a left-edge overlay (which
+  // reserves no width) cleared by the section's constant pl-16 inset. Focus
+  // (typing) only flips the sidebar's VISIBILITY — it never changes the layout —
+  // so the editor's width is identical whether the chrome is shown or hidden,
+  // and starting to type / moving the mouse no longer resizes the editor or
+  // reflows the code.
+
+  const sidebar = (inline: boolean): JSXElement => (
+    <CodeSidebar
+      pinned={inline}
+      setPinned={setPinned}
+      manifest={manifest()}
+      progress={props.progress}
+      currentFile={props.currentFile}
+      queue={queue()}
+      selectedFileId={props.selectedFileId}
+      onOpenFile={props.onOpenFile ?? noop}
+      onEnqueueFile={props.onEnqueueFile ?? noop}
+      onRemoveFromQueue={props.onRemoveFromQueue ?? noop}
+      onAdvance={props.onAdvance ?? noop}
+      onRetypeFile={props.onRetypeFile}
+    />
+  );
+
+  return (
+    <div
+      class={cn(
+        // Two-column whenever pinned — at EVERY width, not only ≥lg (the old
+        // `lg:` gate let the grid collapse to one column below ~1105px, so the
+        // pinned sidebar became the full-width single column). The sidebar track
+        // scales 26→28→30→32rem up the breakpoints — the BASE 26rem is sized so
+        // the sidebar's content (queue/explorer/progress + the w-14 icon rail)
+        // fits without being clipped (a narrower track cut the explorer); the
+        // editor takes the rest. min-w-[50rem] enforces a sensible minimum page
+        // width (≈800px): below it the page scrolls horizontally (#pageCode,
+        // code.scss) instead of the sidebar being clipped or the editor crushed.
+        "relative grid h-full min-h-0 min-w-[50rem] grid-cols-1 gap-4",
+        pinned() &&
+          "grid-cols-[26rem_minmax(0,1fr)] lg:grid-cols-[28rem_minmax(0,1fr)] xl:grid-cols-[30rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_minmax(0,1fr)]",
+      )}
+    >
+      <Show
+        when={pinned()}
+        fallback={
+          // Unpinned: float the rail (+ hover panel) over the section's left
+          // edge so it reserves no width (the section's constant pl-16 clears
+          // it). While typing it's hidden via VISIBILITY only (the box stays),
+          // so its reserved inset never changes; a mouse move reveals it.
+          <div
+            class={cn(
+              "absolute top-0 left-0 z-30 h-full transition-[opacity,visibility] duration-200",
+              getFocus() && "pointer-events-none invisible opacity-0",
+            )}
+          >
+            {sidebar(false)}
+          </div>
+        }
+      >
+        {/* Pinned: the sidebar owns its grid track. While typing it's hidden via
+            VISIBILITY only — the track (and therefore the editor's width) stays
+            put, so the code never reflows when focus toggles. */}
+        <div
+          class={cn(
+            "h-full min-w-0 transition-[opacity,visibility] duration-200",
+            getFocus() && "pointer-events-none invisible opacity-0",
+          )}
+        >
+          {sidebar(true)}
+        </div>
+      </Show>
+
+      {/* RIGHT pane — code view slot. Full width, left-aligned; CodeView fills
+          it and left-aligns the code. When unpinned, the rail floats over the
+          left edge so we inset by ~the rail width (w-14=56px + a small gap) so
+          code/header clear it. The inset depends ONLY on pinned() (not focus),
+          so it stays constant while typing — the rail just fades to invisible in
+          its place — and the editor never resizes / the code never reflows. The
+          transition only animates the deliberate pin↔unpin toggle.
+          NOTE: this must NOT be a <main> — there is already one <main> in the
+          app shell, and a global `main { display: grid }` rule (core.scss, a
+          Safari fix) would turn a nested <main> into a 2-row grid. */}
+      <section
+        class={cn(
+          "flex h-full min-h-[24rem] min-w-0 flex-col overflow-hidden transition-[padding] duration-200",
+          !pinned() && "pl-16",
+        )}
+      >
+        <Show when={activeFile()}>
+          {(f) => (
+            <CodeFileHeader
+              path={f().path}
+              githubUrl={githubUrl()}
+              license={manifest().license}
+              about={about()}
+              repo={manifest().repo}
+            />
+          )}
+        </Show>
+        <div class="min-h-0 flex-1 overflow-hidden pt-4 font-mono">
+          <Show
+            when={props.children}
+            fallback={
+              <div class="flex h-full min-h-[18rem] items-center justify-center text-sub">
+                <span class="flex items-center gap-2 text-sm">
+                  <Fa icon="fa-code" fixedWidth />
+                  code view mounts here
+                </span>
+              </div>
+            }
+          >
+            {props.children}
+          </Show>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default CodePage;

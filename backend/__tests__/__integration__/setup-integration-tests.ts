@@ -1,9 +1,15 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { afterAll, beforeAll, afterEach, vi } from "vitest";
 import { Collection, Db, MongoClient, WithId } from "mongodb";
 import { setupCommonMocks } from "../setup-common-mocks";
 import { getConnection } from "../../src/init/redis";
 
 process.env["MODE"] = "dev";
+// Pin a fixed auth secret so secret-derived behavior (e.g. the blocklist HMAC
+// key) is deterministic across runs/machines and no .dev-auth-secret file is
+// written during tests.
+process.env["BETTER_AUTH_SECRET"] =
+  "test-better-auth-secret-0000000000000000";
 
 let db: Db;
 let client: MongoClient;

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createEffect, on, onCleanup } from "solid-js";
 import { debounce } from "throttle-debounce";
 

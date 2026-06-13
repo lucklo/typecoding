@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { UTCDateMini } from "@date-fns/utc/date/mini";
 import { safeNumber } from "@monkeytype/util/numbers";
 import {

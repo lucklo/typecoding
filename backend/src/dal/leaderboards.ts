@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as db from "../init/db";
 import Logger from "../utils/logger";
 import { performance } from "perf_hooks";
@@ -228,8 +229,6 @@ export async function update(
           [`${key}.timestamp`]: 1,
           uid: 1,
           name: 1,
-          discordId: 1,
-          discordAvatar: 1,
           inventory: 1,
           premium: 1,
         },
@@ -239,8 +238,6 @@ export async function update(
         $addFields: {
           "user.uid": "$uid",
           "user.name": "$name",
-          "user.discordId": { $ifNull: ["$discordId", "$$REMOVE"] },
-          "user.discordAvatar": { $ifNull: ["$discordAvatar", "$$REMOVE"] },
           [`${key}.consistency`]: {
             $ifNull: [`$${key}.consistency`, "$$REMOVE"],
           },
@@ -367,8 +364,6 @@ async function createIndex(
     timeTyping: 1,
     uid: 1,
     name: 1,
-    discordId: 1,
-    discordAvatar: 1,
     inventory: 1,
     premium: 1,
   };

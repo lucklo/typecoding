@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement } from "solid-js";
 
 import { setCommandlineSubgroup } from "../../states/core";
@@ -12,17 +13,13 @@ export function SupportModal(): JSXElement {
   const iconScale = 2;
 
   return (
-    <AnimatedModal
-      id="Support"
-      title="Support Monkeytype"
-      modalClass="max-w-4xl"
-    >
+    <AnimatedModal id="Support" title="Support typecode.sh" modalClass="max-w-4xl">
       <div>
         Thank you so much for thinking about supporting this project. It would
         not be possible without you and your continued support.{" "}
         <Fa icon="fa-heart" />
       </div>
-      <div class="grid grid-cols-1 gap-4 xs:grid-cols-2 md:grid-cols-4">
+      <div class="grid grid-cols-1 gap-4">
         <Button
           variant="button"
           onClick={() => {
@@ -35,40 +32,6 @@ export function SupportModal(): JSXElement {
             size: iconScale,
           }}
           text="Enable Ads"
-          class={buttonClass}
-        />
-        <Button
-          variant="button"
-          href="https://ko-fi.com/monkeytype"
-          fa={{
-            icon: "fa-donate",
-            fixedWidth: true,
-            size: iconScale,
-          }}
-          text="Donate"
-          class={buttonClass}
-        />
-        <Button
-          variant="button"
-          href="https://www.patreon.com/monkeytype"
-          fa={{
-            variant: "brand",
-            icon: "fa-patreon",
-            fixedWidth: true,
-            size: iconScale,
-          }}
-          text="Join Patreon"
-          class={buttonClass}
-        />
-        <Button
-          variant="button"
-          href="https://monkeytype.store"
-          fa={{
-            icon: "fa-tshirt",
-            fixedWidth: true,
-            size: iconScale,
-          }}
-          text="Buy Merch"
           class={buttonClass}
         />
       </div>

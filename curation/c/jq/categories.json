@@ -1,0 +1,17 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "src/parser.c",
+        "src/lexer.c",
+        "src/jv_dtoa.c",
+        "src/jv_dtoa.h",
+        "src/jv_dtoa_tsd.c",
+        "src/jv_dtoa_tsd.h",
+        "src/jv_utf8_tables.h"
+      ]
+    }
+  ]
+}

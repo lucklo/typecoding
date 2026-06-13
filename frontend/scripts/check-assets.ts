@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Example usage in root or frontend:
  * pnpm check-assets (npm run check-assets)

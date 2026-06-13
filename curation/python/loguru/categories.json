@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["loguru/__init__.pyi"] },
+    { "category": "others", "match": ["docs/**"] }
+  ]
+}

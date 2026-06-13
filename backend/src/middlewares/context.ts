@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { getCachedConfiguration } from "../init/configuration";
 import type {
   Response,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CronJob } from "cron";
 import * as db from "../init/db";
 import * as Prometheus from "../utils/prometheus";

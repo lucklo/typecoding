@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { JSX, ParentProps } from "solid-js";
 
 import { splitProps } from "solid-js";

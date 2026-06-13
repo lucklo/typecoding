@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["Example/**", "watchOS Example/**"] },
+    { "category": "others", "match": ["Package*.swift"] }
+  ]
+}

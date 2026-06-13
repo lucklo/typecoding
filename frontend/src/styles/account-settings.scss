@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 .pageAccountSettings {
   & > .content > .title {
     font-size: 2rem;
@@ -108,15 +109,7 @@
               color: var(--sub-color);
             }
           }
-          &.apeKeys {
-            .lostAccess {
-              grid-area: buttons;
-              text-align: center;
-              color: var(--error-color);
-            }
-          }
         }
-        &[data-tab="apeKeys"],
         &[data-tab="blockedUsers"] {
           table {
             width: 100%;
@@ -181,11 +174,6 @@
           }
         }
 
-        &[data-tab="apeKeys"] {
-          tr td:first-child {
-            text-align: center;
-          }
-        }
         &[data-tab="blockedUsers"] {
           tr td:first-child a {
             text-decoration: none;

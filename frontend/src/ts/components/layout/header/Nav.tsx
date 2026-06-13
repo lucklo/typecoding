@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { useQuery } from "@tanstack/solid-query";
 import {
   createMemo,
@@ -7,15 +8,10 @@ import {
   Show,
 } from "solid-js";
 
-import { restartTestEvent } from "../../../events/test";
 import { createEffectOn } from "../../../hooks/effects";
 import { useRefWithUtils } from "../../../hooks/useRefWithUtils";
-import {
-  prefetchAboutPage,
-  prefetchLeaderboardPage,
-} from "../../../queries/prefetch";
 import { getServerConfigurationQueryOptions } from "../../../queries/server-configuration";
-import { getActivePage } from "../../../states/core";
+import { getCodeSession } from "../../../states/code-session";
 import {
   getAccountButtonSpinner,
   getAnimatedLevel,
@@ -31,8 +27,10 @@ import { AnimePresence } from "../../common/anime/AnimePresence";
 import { Button } from "../../common/Button";
 import { NotificationBubble } from "../../common/NotificationBubble";
 import { User } from "../../common/User";
+import { SessionStats } from "../../pages/code/SessionStats";
 import { AccountMenu } from "./AccountMenu";
 import { AccountXpBar } from "./AccountXpBar";
+import { ProjectSelector } from "./ProjectSelector";
 
 export function Nav(): JSXElement {
   const [getAccountMenuOpen, setAccountMenuOpen] = createSignal(false);
@@ -86,55 +84,26 @@ export function Nav(): JSXElement {
   const showLoginButton = (): boolean =>
     serverConfig.data?.users.signUp ?? true;
 
+  // z-100: the nav owns the account + project dropdowns (both z-1000 *within*
+  // this stacking context). It must sit above all page content — the code
+  // editor's shadow/gradient (z-10), sidebar (z-30), progress bars (z-50) and
+  // completion screen (z-[60]) share the root stacking context, so a low z here
+  // would let them paint over the open menus. Kept under the modal/overlay tier
+  // (z-1000 modals, z-9999 loader, z-99999999 toasts) so those still cover it.
   return (
-    <nav class={cn("z-5 flex w-full items-center gap-1 md:gap-2")}>
+    <nav class={cn("z-100 flex w-full items-center gap-1 md:gap-2")}>
       <Button
         variant="text"
         fa={{
-          icon: "fa-keyboard",
-          fixedWidth: true,
-        }}
-        router-link
-        href="/"
-        class={buttonClass()}
-        dataset={{
-          "data-nav-item": "test",
-        }}
-        onClick={() => {
-          if (getActivePage() === "test") restartTestEvent.dispatch();
-        }}
-      />
-      <Button
-        variant="text"
-        fa={{
-          icon: "fa-crown",
-          fixedWidth: true,
-        }}
-        router-link
-        dataset={{
-          "data-nav-item": "leaderboards",
-        }}
-        class={buttonClass()}
-        href="/leaderboards"
-        onMouseEnter={() => {
-          prefetchLeaderboardPage();
-        }}
-      />
-      <Button
-        variant="text"
-        fa={{
-          icon: "fa-info",
+          icon: "fa-code",
           fixedWidth: true,
         }}
         class={buttonClass()}
         dataset={{
-          "data-nav-item": "about",
+          "data-nav-item": "code",
         }}
-        href="/about"
+        href="/code"
         router-link
-        onMouseEnter={() => {
-          prefetchAboutPage();
-        }}
       />
       <Button
         variant="text"
@@ -149,6 +118,36 @@ export function Nav(): JSXElement {
         }}
         router-link
       />
+      <Show when={getSnapshot()?.isAdmin}>
+        <Button
+          variant="text"
+          fa={{
+            icon: "fa-chart-line",
+            fixedWidth: true,
+          }}
+          class={buttonClass()}
+          href="/dashboard"
+          dataset={{
+            "data-nav-item": "dashboard",
+          }}
+          router-link
+        />
+      </Show>
+      <Show when={getCodeSession() !== undefined}>
+        <div class="hidden items-center gap-3 lg:flex">
+          {/* The project picker is a control, not a stat — fade it out in focus
+              mode so only the live session stats stay in the top ribbon. */}
+          <div
+            class="transition-[opacity,visibility] duration-200"
+            classList={{
+              "pointer-events-none invisible opacity-0": getFocus(),
+            }}
+          >
+            <ProjectSelector />
+          </div>
+          <SessionStats compact stats={getCodeSession()} />
+        </div>
+      </Show>
       <div class="grow"></div>
       <Button
         variant="text"

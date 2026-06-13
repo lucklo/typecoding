@@ -1,8 +1,13 @@
 {
-  "name": "monkeytype",
+  "name": "typecode.sh",
   "version": "26.21.0",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://typecode.sh",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/radiant-sh/typecode.sh.git"
+  },
   "type": "module",
   "scripts": {
     "preinstall": "npx only-allow pnpm",

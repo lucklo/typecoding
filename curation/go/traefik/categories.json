@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "tests",    "match": ["pkg/testhelpers/**"] },
+    { "category": "tests",    "match": ["integration/fake_dns_server.go"] },
+    { "category": "others",   "match": ["internal/gendoc.go"] },
+    { "category": "others",   "match": ["internal/testsci/**"] },
+    { "category": "others",   "match": ["internal/release/**"] },
+    { "category": "others",   "match": ["internal/anchors.go"] },
+    { "category": "others",   "match": ["webui/embed.go"] },
+    { "category": "excluded", "match": ["pkg/plugins/wasip_mock.go"] }
+  ]
+}

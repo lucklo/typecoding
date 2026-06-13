@@ -1,12 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { tryCatch } from "@monkeytype/util/trycatch";
-import {
-  GoogleAuthProvider,
-  GithubAuthProvider,
-  updateProfile,
-  linkWithPopup,
-  User as UserType,
-  AuthProvider,
-} from "firebase/auth";
 
 import Ape from "./ape";
 import { waitForPresetsReady } from "./collections/presets";
@@ -15,15 +8,16 @@ import { updateFromServer as updateConfigFromServer } from "./config/remote";
 import * as DB from "./db";
 import { authEvent } from "./events/auth";
 import {
+  AuthUser,
+  SocialProvider,
   isAuthAvailable,
-  getAuthenticatedUser,
   signOut as authSignOut,
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
-  signInWithPopup,
-  resetIgnoreAuthCallback,
-} from "./firebase";
-import * as Sentry from "./sentry";
+  resetPassword as authResetPassword,
+  signInWithSocialProvider,
+  captureOAuthSession,
+} from "./auth-client";
 import { isAuthenticated, setUserId } from "./states/core";
 import { showLoaderBar, hideLoaderBar } from "./states/loader-bar";
 import {
@@ -31,6 +25,11 @@ import {
   showErrorNotification,
   showSuccessNotification,
 } from "./states/notifications";
+import {
+  loadCodeHistoryFromServer,
+  loadCodeProgressFromServer,
+  reconcileXp,
+} from "./test/code/sync";
 import { createErrorMessage } from "./utils/error";
 import { SnapshotInitError } from "./utils/snapshot-init-error";
 
@@ -42,9 +41,6 @@ export type AuthResult =
       success: false;
       message: string;
     };
-
-export const gmailProvider = new GoogleAuthProvider();
-export const githubProvider = new GithubAuthProvider();
 
 export async function sendVerificationEmail(): Promise<void> {
   if (!isAuthAvailable()) {
@@ -77,9 +73,20 @@ async function getDataAndInit(): Promise<boolean> {
       );
     }
 
-    void Sentry.setUser(snapshot.uid, snapshot.name);
-
     await updateConfigFromServer();
+    await loadCodeProgressFromServer();
+    await loadCodeHistoryFromServer();
+    // Credit XP for files completed while signed out (must run after the merged
+    // progress has been pushed — the server validates claims against it).
+    const reward = await reconcileXp();
+    if (reward !== null && reward.xpGained > 0) {
+      DB.applyCodeCompletionReward(reward.xpGained, reward.dailyStreak);
+      showSuccessNotification(
+        `Earned ${reward.xpGained} XP for ${reward.creditedCount} file${
+          reward.creditedCount === 1 ? "" : "s"
+        } you typed before signing in`,
+      );
+    }
     return true;
   } catch (error) {
     console.error(error);
@@ -107,7 +114,7 @@ async function getDataAndInit(): Promise<boolean> {
   }
 }
 
-export async function loadUser(_user: UserType): Promise<void> {
+export async function loadUser(_user: AuthUser): Promise<void> {
   if (!(await getDataAndInit())) {
     signOut();
     return;
@@ -117,7 +124,7 @@ export async function loadUser(_user: UserType): Promise<void> {
 
 export async function onAuthStateChanged(
   authInitialisedAndConnected: boolean,
-  user: UserType | null,
+  user: AuthUser | null,
 ): Promise<void> {
   console.debug(`account controller ready`);
 
@@ -132,10 +139,6 @@ export async function onAuthStateChanged(
       setUserId(null);
       DB.setSnapshot(undefined);
     }
-  }
-
-  if (!authInitialisedAndConnected || !user) {
-    void Sentry.clearUser();
   }
 
   authEvent.dispatch({
@@ -153,74 +156,83 @@ export async function signIn(
     return { success: false, message: "Authentication uninitialized" };
   }
 
-  const { error } = await tryCatch(
+  const { data: user, error } = await tryCatch(
     signInWithEmailAndPassword(email, password, rememberMe),
   );
 
   if (error !== null) {
+    // Sign-in is blocked until the email is confirmed; the backend re-sends the
+    // confirmation link on each unverified attempt.
+    if (error.message.toLowerCase().includes("verif")) {
+      return {
+        success: false,
+        message:
+          "Please confirm your email first. We've sent you a new confirmation link.",
+      };
+    }
     return { success: false, message: error.message };
   }
+
+  await onAuthStateChanged(true, user);
   return { success: true };
 }
 
-async function signInWithProvider(
-  provider: AuthProvider,
-  rememberMe: boolean,
+/**
+ * Begin a social (GitHub/Google) sign-in. Redirects to the provider; the
+ * returned promise rarely resolves because the browser navigates away. The flow
+ * completes back on the `/oauth` route via {@link completeSocialSignIn}.
+ */
+export async function socialSignIn(
+  provider: SocialProvider,
 ): Promise<AuthResult> {
   if (!isAuthAvailable()) {
     return { success: false, message: "Authentication uninitialized" };
   }
 
-  const { error } = await tryCatch(signInWithPopup(provider, rememberMe));
-
+  const { error } = await tryCatch(signInWithSocialProvider(provider));
   if (error !== null) {
-    return { success: false, message: error.message };
+    return {
+      success: false,
+      message: createErrorMessage(error, "Failed to start sign-in"),
+    };
   }
   return { success: true };
 }
 
-export async function signInWithGoogle(
-  rememberMe: boolean,
-): Promise<AuthResult> {
-  return signInWithProvider(gmailProvider, rememberMe);
-}
-
-export async function signInWithGitHub(
-  rememberMe: boolean,
-): Promise<AuthResult> {
-  return signInWithProvider(githubProvider, rememberMe);
-}
-
-export async function addGoogleAuth(): Promise<void> {
-  return addAuthProvider("Google", gmailProvider);
-}
-
-export async function addGithubAuth(): Promise<void> {
-  return addAuthProvider("GitHub", githubProvider);
-}
-
-async function addAuthProvider(
-  providerName: string,
-  provider: AuthProvider,
-): Promise<void> {
+/**
+ * Complete a social sign-in on the `/oauth` landing route: exchange the cookie
+ * session for a bearer token, then load the user like a normal sign-in.
+ */
+export async function completeSocialSignIn(): Promise<AuthResult> {
   if (!isAuthAvailable()) {
-    showErrorNotification("Authentication uninitialized", { durationMs: 3000 });
-    return;
+    return { success: false, message: "Authentication uninitialized" };
   }
-  showLoaderBar();
-  const user = getAuthenticatedUser();
-  if (!user) return;
-  try {
-    await linkWithPopup(user, provider);
-    hideLoaderBar();
-    showSuccessNotification(`${providerName} authentication added`);
-    authEvent.dispatch({ type: "authConfigUpdated" });
-  } catch (error) {
-    hideLoaderBar();
-    showErrorNotification(`Failed to add ${providerName} authentication`, {
-      error,
-    });
+
+  const { data: user, error } = await tryCatch(captureOAuthSession());
+  if (error !== null) {
+    return { success: false, message: error.message };
   }
+  if (user === null) {
+    return { success: false, message: "Could not complete sign-in" };
+  }
+
+  await onAuthStateChanged(true, user);
+  return { success: true };
+}
+
+export async function resetPassword(
+  newPassword: string,
+  token: string,
+): Promise<AuthResult> {
+  if (!isAuthAvailable()) {
+    return { success: false, message: "Authentication uninitialized" };
+  }
+
+  const { error } = await tryCatch(authResetPassword(newPassword, token));
+  if (error !== null) {
+    return { success: false, message: error.message };
+  }
+  return { success: true };
 }
 
 export function signOut(): void {
@@ -229,58 +241,54 @@ export function signOut(): void {
     return;
   }
   if (!isAuthenticated()) return;
-  void authSignOut();
+  void authSignOut().then(() => {
+    void onAuthStateChanged(true, null);
+  });
 }
 
 export async function signUp(
   name: string,
   email: string,
   password: string,
-  captchaToken: string,
+  marketingConsent: boolean,
 ): Promise<AuthResult> {
   if (!isAuthAvailable()) {
     return { success: false, message: "Authentication uninitialized" };
   }
 
   try {
-    const createdAuthUser = await createUserWithEmailAndPassword(
+    await createUserWithEmailAndPassword(
+      name,
       email,
       password,
+      marketingConsent,
     );
 
-    const signInResponse = await Ape.users.create({
-      body: {
-        name: name,
-        captcha: captchaToken,
-        email,
-        uid: createdAuthUser.user.uid,
-      },
-    });
-    if (signInResponse.status !== 200) {
-      throw new Error(`Failed to sign in: ${signInResponse.body.message}`);
-    }
+    // Email verification is required, so signup does NOT start a session: the
+    // user must confirm their address and then log in. The confirmation email
+    // is sent automatically by the backend (sendOnSignUp), and the account's
+    // data document is created server-side by the better-auth create hook —
+    // no authenticated follow-up call from the client.
+    signOut();
 
-    await updateProfile(createdAuthUser.user, { displayName: name });
-    await sendVerificationEmail();
-    await onAuthStateChanged(true, createdAuthUser.user);
-    resetIgnoreAuthCallback();
-
-    showSuccessNotification("Account created");
+    showSuccessNotification(
+      "Account created. Check your email to confirm your address, then log in.",
+    );
     return { success: true };
   } catch (e) {
     let message = createErrorMessage(e, "Failed to create account");
 
-    if (e instanceof Error) {
-      if ("code" in e && e.code === "auth/email-already-in-use") {
-        message = createErrorMessage(
-          { message: "Email already in use" },
-          "Failed to create account",
-        );
-      }
+    if (
+      e instanceof Error &&
+      e.message.toLowerCase().includes("already exists")
+    ) {
+      message = createErrorMessage(
+        { message: "Email already in use" },
+        "Failed to create account",
+      );
     }
 
     showErrorNotification(message);
-    signOut();
     return { success: false, message };
   }
 }

@@ -1,33 +1,41 @@
-const el = document.querySelector("#wordsInput") as HTMLTextAreaElement;
+// SPDX-License-Identifier: AGPL-3.0-only
+// The legacy word-typing input (#wordsInput) no longer exists in the
+// code-typing-only product. This module is retained for the dormant legacy
+// engine, so it must not throw at import time. The element is resolved lazily
+// and falls back to a detached textarea so dormant code paths are inert.
+let el = document.querySelector<HTMLTextAreaElement>("#wordsInput");
 
-if (el === null) {
-  throw new Error("Words input element not found");
-}
-
-export function getInputElement(): HTMLTextAreaElement {
+function ensureEl(): HTMLTextAreaElement {
+  el ??= document.createElement("textarea");
   return el;
 }
 
+export function getInputElement(): HTMLTextAreaElement {
+  return ensureEl();
+}
+
 export function setInputElementValue(value: string): void {
-  el.value = ` ${value}`;
+  ensureEl().value = ` ${value}`;
 }
 
 export function appendToInputElementValue(value: string): void {
-  el.value += value;
+  ensureEl().value += value;
 }
 
 export function getInputElementValue(): {
   inputValue: string;
   realInputValue: string;
 } {
+  const value = ensureEl().value;
   return {
-    inputValue: el.value.slice(1),
-    realInputValue: el.value,
+    inputValue: value.slice(1),
+    realInputValue: value,
   };
 }
 
 export function moveInputElementCaretToTheEnd(): void {
-  el.setSelectionRange(el.value.length, el.value.length);
+  const e = ensureEl();
+  e.setSelectionRange(e.value.length, e.value.length);
 }
 
 export function replaceInputElementLastValueChar(char: string): void {
@@ -36,15 +44,15 @@ export function replaceInputElementLastValueChar(char: string): void {
 }
 
 export function isInputElementFocused(): boolean {
-  return document.activeElement === el;
+  return el !== null && document.activeElement === el;
 }
 
 export function focusInputElement(preventScroll = false): void {
-  el.focus({
+  ensureEl().focus({
     preventScroll,
   });
 }
 
 export function blurInputElement(): void {
-  el.blur();
+  ensureEl().blur();
 }

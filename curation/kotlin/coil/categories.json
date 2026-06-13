@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["buildSrc/**", "coil-bom/**", "build.gradle.kts", "settings.gradle.kts"] },
+    { "category": "tests", "match": ["internal/test-roborazzi/**", "internal/test-paparazzi/**", "internal/test-compose-screenshot/**", "internal/test-compose-ui-multiplatform/**"] }
+  ]
+}

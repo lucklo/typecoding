@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal } from "solid-js";
 import { ColorName, Theme } from "../constants/themes";
 import { ThemeName } from "@monkeytype/schemas/configs";

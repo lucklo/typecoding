@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { configsContract } from "@monkeytype/contracts/configs";
 import { initServer } from "@ts-rest/express";
 import * as ConfigController from "../controllers/config";

@@ -2,7 +2,7 @@
   "name": "@monkeytype/backend",
   "version": "1.14.3",
   "private": true,
-  "license": "GPL-3.0",
+  "license": "AGPL-3.0-only",
   "scripts": {
     "lint": "oxlint . --type-aware --type-check",
     "lint-fast": "oxlint .",
@@ -15,9 +15,10 @@
     "integration-test": "vitest run --project=integration --project=integration-isolated",
     "test-coverage": "vitest run --coverage",
     "dev": "concurrently -p none \"tsx watch --clear-screen=false --inspect ./src/server.ts\" \"tsc --preserveWatchOutput --noEmit --watch\"  \"esw src/ -w --ext .ts --cache --color\"",
+    "grant-admin": "node --env-file=.env node_modules/tsx/dist/cli.mjs scripts/grant-admin.ts",
     "docker-db-only": "docker compose --env-file .env -f docker/compose.db-only.yml up",
     "docker": "docker compose --env-file .env -f docker/compose.yml up",
-    "gen-docs": "tsx scripts/openapi.ts dist/static/api/openapi.json && redocly build-docs -o dist/static/api/internal.html internal@v2 && redocly bundle -o dist/static/api/public.json public-filter && redocly build-docs -o dist/static/api/public.html public@v2"
+    "gen-docs": "tsx scripts/openapi.ts dist/static/api/openapi.json && redocly build-docs --disableGoogleFont -o dist/static/api/internal.html internal@v2 && redocly bundle -o dist/static/api/public.json public-filter && redocly build-docs --disableGoogleFont -o dist/static/api/public.html public@v2 && node scripts/localize-redoc.mjs"
   },
   "dependencies": {
     "@date-fns/utc": "1.2.0",
@@ -29,6 +30,7 @@
     "@ts-rest/express": "3.52.1",
     "@ts-rest/open-api": "3.52.1",
     "bcrypt": "5.1.1",
+    "better-auth": "1.6.13",
     "bullmq": "1.91.1",
     "chalk": "4.1.2",
     "cors": "2.8.6",
@@ -38,7 +40,6 @@
     "etag": "1.8.1",
     "express": "5.2.0",
     "express-rate-limit": "7.5.1",
-    "firebase-admin": "12.0.0",
     "helmet": "4.6.0",
     "ioredis": "4.28.5",
     "lru-cache": "11.5.1",
@@ -51,7 +52,6 @@
     "rate-limiter-flexible": "5.0.3",
     "simple-git": "3.36.0",
     "string-similarity": "4.0.4",
-    "swagger-stats": "0.99.7",
     "ua-parser-js": "0.7.33",
     "uuid": "14.0.0",
     "winston": "3.6.0",
@@ -74,7 +74,6 @@
     "@types/readline-sync": "1.4.8",
     "@types/string-similarity": "4.0.2",
     "@types/supertest": "6.0.3",
-    "@types/swagger-stats": "0.95.11",
     "@types/ua-parser-js": "0.7.36",
     "@types/uuid": "10.0.0",
     "@vitest/coverage-v8": "4.1.5",

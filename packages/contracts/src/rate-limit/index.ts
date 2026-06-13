@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export type Window = "second" | "minute" | "hour" | "day" | number;
 export type RateLimitOptions = {
   /** Timeframe or time in milliseconds */
@@ -31,6 +32,38 @@ export const limits = {
   configDelete: {
     window: "hour",
     max: 120,
+  },
+
+  // Code-typing progress sync
+  codeProgressGet: {
+    window: "hour",
+    max: 120,
+  },
+
+  codeProgressUpdate: {
+    window: "hour",
+    max: 500,
+  },
+
+  codeProgressComplete: {
+    window: "hour",
+    max: 500,
+  },
+
+  codeProgressReconcile: {
+    window: "hour",
+    max: 30,
+  },
+
+  // Code-typing run history sync
+  codeHistoryGet: {
+    window: "hour",
+    max: 120,
+  },
+
+  codeHistoryAppend: {
+    window: "hour",
+    max: 500,
   },
 
   // Leaderboards Routing
@@ -226,6 +259,11 @@ export const limits = {
     max: 60,
   },
 
+  userUpdateConsents: {
+    window: "hour",
+    max: 60,
+  },
+
   userClearPB: {
     window: "hour",
     max: 60,
@@ -289,16 +327,6 @@ export const limits = {
   userCustomThemeEdit: {
     window: "hour",
     max: 30,
-  },
-
-  userDiscordLink: {
-    window: "hour",
-    max: 15,
-  },
-
-  userDiscordUnlink: {
-    window: "hour",
-    max: 15,
   },
 
   userRequestVerificationEmail: {

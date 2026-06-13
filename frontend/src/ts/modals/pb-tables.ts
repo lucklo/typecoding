@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as DB from "../db";
 import { format } from "date-fns/format";
 import { getLanguageDisplayString } from "../utils/strings";

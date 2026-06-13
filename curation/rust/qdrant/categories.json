@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "lib/api/src/grpc/qdrant.rs",
+        "lib/api/src/grpc/grpc.health.v1.rs",
+        "lib/api/build.rs"
+      ]
+    }
+  ]
+}

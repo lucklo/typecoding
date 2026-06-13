@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ParentProps, Show } from "solid-js";
 
 import { PageName } from "../../pages/page";

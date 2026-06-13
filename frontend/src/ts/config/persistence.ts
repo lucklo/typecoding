@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config as ConfigSchema } from "@monkeytype/schemas/configs";
 import { saveConfig } from "../ape/config";
 import { setAccountButtonSpinner } from "../states/header";

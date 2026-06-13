@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["docs/blog/**"] },
+    { "category": "others", "match": ["tools/**"] }
+  ]
+}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import preview from "#.storybook/preview";
 
 import { H2 } from "../../src/ts/components/common/Headers";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Plugin } from "vite";
 import * as fs from "fs";
 import * as path from "path";

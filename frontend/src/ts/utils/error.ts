@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export function getErrorMessage(error: unknown): string | undefined {
   let message = "";
 

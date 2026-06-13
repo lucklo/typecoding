@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["drizzle-seed/src/datasets/**"] },
+    { "category": "excluded", "match": ["drizzle-orm/type-tests/mysql/1000columns.ts", "drizzle-orm/type-tests/singlestore/1000columns.ts"] },
+    { "category": "excluded", "match": ["drizzle-kit/imports-checker/grammar/**"] },
+    { "category": "others", "match": ["**/scripts/build.ts", "**/scripts/fix-imports.ts", "drizzle-seed/scripts/**"] },
+    { "category": "others", "match": ["drizzle-kit/imports-checker/**"] },
+    { "category": "others", "match": ["**/rollup.config.ts", "**/vitest.config.ts", "**/vitest-ci.config.ts", "**/tsup.config.ts"] },
+    { "category": "others", "match": ["drizzle-kit/build.ts", "drizzle-kit/build.dev.ts", "integration-tests/sst.config.ts"] }
+  ]
+}

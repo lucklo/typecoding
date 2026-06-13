@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["docs/_data/**"] },
+    { "category": "excluded", "match": ["packages/vite/misc/**"] },
+    { "category": "others", "match": ["playground/**"] },
+    { "category": "others", "match": ["packages/create-vite/template-*/**"] },
+    { "category": "others", "match": ["scripts/**"] },
+    { "category": "others", "match": ["packages/vite/scripts/**"] }
+  ]
+}

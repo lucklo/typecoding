@@ -1,0 +1,53 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": ["**/package-info.java", "**/module-info.java"]
+    },
+    {
+      "category": "excluded",
+      "match": [
+        "lucene/analysis/common/src/java/org/apache/lucene/analysis/charfilter/HTMLStripCharFilter.java"
+      ]
+    },
+    {
+      "category": "excluded",
+      "match": [
+        "lucene/expressions/src/java/org/apache/lucene/expressions/js/JavascriptLexer.java",
+        "lucene/expressions/src/java/org/apache/lucene/expressions/js/JavascriptParser.java",
+        "lucene/expressions/src/java/org/apache/lucene/expressions/js/JavascriptBaseVisitor.java",
+        "lucene/expressions/src/java/org/apache/lucene/expressions/js/JavascriptVisitor.java"
+      ]
+    },
+    {
+      "category": "excluded",
+      "match": [
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParserTokenManager.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/classic/QueryParserConstants.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/classic/Token.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/classic/TokenMgrError.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/classic/ParseException.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/flexible/standard/parser/StandardSyntaxParser.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/flexible/standard/parser/StandardSyntaxParserTokenManager.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/flexible/standard/parser/StandardSyntaxParserConstants.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/surround/parser/QueryParserTokenManager.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/surround/parser/QueryParserConstants.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/surround/parser/Token.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/surround/parser/TokenMgrError.java",
+        "lucene/queryparser/src/java/org/apache/lucene/queryparser/surround/parser/ParseException.java"
+      ]
+    },
+    {
+      "category": "excluded",
+      "match": [
+        "lucene/backward-codecs/src/java/**/ForUtil.java",
+        "lucene/backward-codecs/src/java/**/ForDeltaUtil.java"
+      ]
+    },
+    {
+      "category": "others",
+      "match": ["build-tools/**"]
+    }
+  ]
+}

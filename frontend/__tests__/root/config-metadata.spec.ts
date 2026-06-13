@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, afterAll, vi } from "vitest";
 import { configMetadata } from "../../src/ts/config/metadata";
 import { __testing } from "../../src/ts/config/testing";

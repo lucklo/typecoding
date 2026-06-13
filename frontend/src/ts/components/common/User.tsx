@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { User as UserType } from "@monkeytype/schemas/users";
 import { AnimationParams } from "animejs";
 import { createEffect, createSignal, JSXElement, on, Show } from "solid-js";
@@ -11,7 +12,6 @@ import { cn } from "../../utils/cn";
 import { Anime } from "./anime";
 import { AnimePresence } from "./anime/AnimePresence";
 import { Button } from "./Button";
-import { DiscordAvatar } from "./DiscordAvatar";
 import { Fa } from "./Fa";
 import { NotificationBubble } from "./NotificationBubble";
 import { UserBadge } from "./UserBadge";
@@ -20,7 +20,7 @@ import { UserFlags } from "./UserFlags";
 type Props = {
   class?: string;
   user: SupportsFlags &
-    Pick<UserType, "uid" | "name" | "discordId" | "discordAvatar" | "xp"> & {
+    Pick<UserType, "uid" | "name" | "xp"> & {
       badgeId?: number;
     };
   showAvatar?: boolean;
@@ -94,12 +94,12 @@ export function User(props: Props): JSXElement {
                     animate={{ opacity: 1, duration: 125 }}
                     exit={{ opacity: 0, duration: 125 }}
                   >
-                    <DiscordAvatar
-                      size={64}
-                      discordId={props.user.discordId}
-                      discordAvatar={props.user.discordAvatar}
-                      fallbackIcon={props.avatarFallback ?? "user"}
+                    <Fa
+                      icon={`fa-${props.avatarFallback ?? "user"}`}
                       class={cn(
+                        // fill the 1.25em avatar box; em-based so it scales with
+                        // context (small in the nav, larger where User is bigger)
+                        "text-[1.25em]",
                         props.avatarColor === "text" && "text-text",
                         props.avatarColor === "sub" && "text-sub",
                       )}

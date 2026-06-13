@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 type Status = {
   code: number;
   message: string;

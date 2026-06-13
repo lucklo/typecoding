@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": [".prettierrc.js", "eslint.config.js"] },
+    { "category": "tests", "match": ["typings/index.test-d.ts"] },
+    { "category": "excluded", "match": ["tests/fixtures-extensions/**"] }
+  ]
+}

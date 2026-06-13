@@ -1,0 +1,33 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/dsl/SingleOf.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/dsl/FactoryOf.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/dsl/ScopedOf.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/dsl/ScopedFactoryOf.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/core/module/dsl/ViewModelOf.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/core/module/dsl/ScopeViewModelOf.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/dsl/ViewModelOf.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/dsl/ScopeViewModelOf.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/fragment/dsl/FragmentOf.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/fragment/dsl/ScopeFragmentOf.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/androidx/workmanager/dsl/WorkerOf.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/androidx/workmanager/dsl/ScopeWorkerOf.kt",
+        "projects/compose/koin-compose-viewmodel/src/commonMain/kotlin/org/koin/compose/viewmodel/dsl/ViewModelOf.kt",
+        "projects/compose/koin-compose-viewmodel/src/commonMain/kotlin/org/koin/compose/viewmodel/dsl/ScopeViewModelOf.kt",
+        "projects/core/koin-core/src/jvmTest/kotlin/org/koin/perfs/module_400.kt",
+        "projects/core/koin-core/src/jvmTest/kotlin/org/koin/perfs/classes.kt"
+      ]
+    },
+    {
+      "category": "tests",
+      "match": [
+        "projects/core/koin-core/src/jvmTest/**",
+        "projects/core/koin-test/src/jvmTest/**"
+      ]
+    }
+  ]
+}

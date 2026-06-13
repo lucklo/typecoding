@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { compare } from "bcrypt";
 import { getApeKey, updateLastUsedOn } from "../dal/ape-keys";
 import MonkeyError from "../utils/error";
@@ -10,7 +11,6 @@ import {
   recordAuthTime,
   recordRequestCountry,
 } from "../utils/prometheus";
-import crypto from "crypto";
 import { performance } from "perf_hooks";
 import { TsRestRequestHandler } from "@ts-rest/express";
 import { AppRoute, AppRouter } from "@ts-rest/core";
@@ -23,13 +23,12 @@ import { getMetadata } from "./utility";
 import { TsRestRequestWithContext } from "../api/types";
 
 export type DecodedToken = {
-  type: "Bearer" | "ApeKey" | "None" | "GithubWebhook";
+  type: "Bearer" | "ApeKey" | "None";
   uid: string;
   email: string;
 };
 
 const DEFAULT_OPTIONS: RequestAuthenticationOptions = {
-  isGithubWebhook: false,
   isPublic: false,
   acceptApeKeys: false,
   requireFreshToken: false,
@@ -62,15 +61,10 @@ export function authenticateTsRestRequest<
       options.isPublic === true ||
       (options.isPublicOnDev && isDevEnvironment());
 
-    const {
-      authorization: authHeader,
-      "x-hub-signature-256": githubWebhookHeader,
-    } = req.headers;
+    const { authorization: authHeader } = req.headers;
 
     try {
-      if (options.isGithubWebhook) {
-        token = authenticateGithubWebhook(req, githubWebhookHeader);
-      } else if (authHeader !== undefined && authHeader !== "") {
+      if (authHeader !== undefined && authHeader !== "") {
         token = await authenticateWithAuthHeader(
           authHeader,
           req.ctx.configuration,
@@ -316,49 +310,3 @@ async function authenticateWithUid(token: string): Promise<DecodedToken> {
   };
 }
 
-export function authenticateGithubWebhook(
-  req: TsRestRequestWithContext,
-  authHeader: string | string[] | undefined,
-): DecodedToken {
-  try {
-    const webhookSecret = process.env["GITHUB_WEBHOOK_SECRET"];
-
-    if (webhookSecret === undefined || webhookSecret === "") {
-      throw new MonkeyError(500, "Missing Github Webhook Secret");
-    }
-
-    if (
-      Array.isArray(authHeader) ||
-      authHeader === undefined ||
-      authHeader === ""
-    ) {
-      throw new MonkeyError(401, "Missing Github signature header");
-    }
-
-    const signature = crypto
-      .createHmac("sha256", webhookSecret)
-      .update(JSON.stringify(req.body))
-      .digest("hex");
-    const trusted = Buffer.from(`sha256=${signature}`, "ascii");
-    const untrusted = Buffer.from(authHeader, "ascii");
-    const isSignatureValid = crypto.timingSafeEqual(trusted, untrusted);
-
-    if (!isSignatureValid) {
-      throw new MonkeyError(401, "Github webhook signature invalid");
-    }
-
-    return {
-      type: "GithubWebhook",
-      uid: "",
-      email: "",
-    };
-  } catch (error) {
-    if (error instanceof MonkeyError) {
-      throw error;
-    }
-    throw new MonkeyError(
-      500,
-      `Failed to authenticate Github webhook: ${(error as Error).message}`,
-    );
-  }
-}

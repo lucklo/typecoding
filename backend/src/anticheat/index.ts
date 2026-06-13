@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 const hasAnticheatImplemented = process.env["BYPASS_ANTICHEAT"] === "true";
 
 import { CompletedEvent, KeyStats } from "@monkeytype/schemas/results";

@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["doc/mimalloc-doc.h"] },
+    { "category": "excluded", "match": ["src/prim/windows/etw.h"] },
+    { "category": "excluded", "match": ["src/static.c"] },
+    { "category": "excluded", "match": ["src/prim/osx/prim.c"] }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["buildSrc/**"] },
+    { "category": "others", "match": ["build.gradle.kts", "settings.gradle.kts"] },
+    { "category": "tests",  "match": ["test-utils/**"] },
+    { "category": "tests",  "match": ["integration-testing/**"] },
+    { "category": "others", "match": ["**/knit/**"] }
+  ]
+}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import MonkeyError from "../utils/error";
 import type { Response, NextFunction, Request } from "express";
 import { RateLimiterMemory } from "rate-limiter-flexible";
@@ -40,12 +41,15 @@ export const customHandler = (
 };
 
 const getKey = (req: Request, _res: Response): string => {
-  return (
-    (req.headers["cf-connecting-ip"] as string) ||
-    (req.headers["x-forwarded-for"] as string) ||
-    (req.ip as string) ||
-    "255.255.255.255"
-  );
+  // SECURITY: key on Express's `req.ip`, which is derived from the configured
+  // `trust proxy` setting (app.ts) and the X-Forwarded-For chain it validates.
+  // The previous implementation read the RAW `cf-connecting-ip` /
+  // `x-forwarded-for` headers, which a client can set to any value — rotating
+  // the header gave a fresh rate-limit bucket per request, defeating every
+  // limiter. Operators behind Cloudflare/nginx must set `trust proxy`
+  // (TRUST_PROXY env) to their real hop count / proxy CIDRs so `req.ip` is the
+  // true client IP. Never trust client-supplied IP headers directly again.
+  return req.ip ?? "255.255.255.255";
 };
 
 const getKeyWithUid = (

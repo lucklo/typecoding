@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
 import * as Config from "../../src/ts/config/setters";
 import * as Lifecycle from "../../src/ts/config/lifecycle";
@@ -56,10 +57,6 @@ describe("Config", () => {
       vi.useFakeTimers();
       mocks.forEach((it) => it.mockClear());
 
-      vi.mock("../../src/ts/test/test-state", () => ({
-        isActive: true,
-      }));
-
       isConfigValueValidMock.mockReturnValue(true);
       canSetConfigWithCurrentFunboxesMock.mockReturnValue(true);
       dbSaveConfigMock.mockResolvedValue();
@@ -78,26 +75,6 @@ describe("Config", () => {
       expect(() => {
         Config.setConfig("nonExistentKey" as ConfigKey, true);
       }).toThrow(`Config metadata for key "nonExistentKey" is not defined.`);
-    });
-
-    it("fails if test is active and funbox no_quit", () => {
-      //GIVEN
-      replaceConfig({ funbox: ["no_quit"], numbers: false });
-
-      //WHEN
-      expect(
-        Config.setConfig("numbers", true, {
-          nosave: true,
-        }),
-      ).toBe(false);
-
-      //THEN
-      expect(notificationAddMock).toHaveBeenCalledWith(
-        "No quit funbox is active. Please finish the test.",
-        {
-          important: true,
-        },
-      );
     });
 
     //TODO isBlocked

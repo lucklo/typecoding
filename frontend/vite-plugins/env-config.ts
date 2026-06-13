@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Plugin } from "vite";
 import { EnvConfig } from "virtual:env-config";
 
@@ -29,7 +30,6 @@ export function envConfig(options: {
             "http://localhost:5005",
           ),
           clientVersion: options.clientVersion,
-          recaptchaSiteKey: "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI",
           quickLoginEmail: options.env["QUICK_LOGIN_EMAIL"],
           quickLoginPassword: options.env["QUICK_LOGIN_PASSWORD"],
         };
@@ -38,9 +38,8 @@ export function envConfig(options: {
           isDevelopment: false,
           backendUrl: fallback(
             options.env["BACKEND_URL"],
-            "https://api.monkeytype.com",
+            "https://api.typecode.sh",
           ),
-          recaptchaSiteKey: options.env["RECAPTCHA_SITE_KEY"] ?? "",
           quickLoginEmail: undefined,
           quickLoginPassword: undefined,
           clientVersion: options.clientVersion,

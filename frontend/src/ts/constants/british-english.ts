@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 type ExceptionRule = { britishWord: string; exceptPreviousWords: string[] };
 type BritishEnglishReplacements = Record<
   string /*EnglishWord*/,

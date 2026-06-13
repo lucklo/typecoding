@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 //pin implementations
 const random = Math.random;
 const ceil = Math.ceil;

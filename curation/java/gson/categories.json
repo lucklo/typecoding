@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["test-shrinker/**"] },
+    { "category": "excluded", "match": ["test-jpms/**"] },
+    { "category": "excluded", "match": ["test-graal-native-image/**"] },
+    { "category": "others", "match": ["metrics/**"] }
+  ]
+}

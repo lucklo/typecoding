@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+export type CharState = "untyped" | "correct" | "incorrect";
+
+export type CodeEngineStats = {
+  typedTokens: number;
+  totalTokens: number;
+  typedLines: number;
+  totalLines: number;
+  correctKeystrokes: number;
+  totalKeystrokes: number;
+  /** 0..100 */
+  accuracy: number;
+  elapsedMs: number;
+};
+
+/**
+ * Mutable engine state, reconciled into the renderer's store every keystroke.
+ * The static `CodeFile` is intentionally excluded (it never changes) and passed
+ * to the renderer separately, so reconcile() never deep-diffs its large tree.
+ */
+export type CodeEngineState = {
+  activeChunkIndex: number;
+  /** chunk-local line index within the active chunk */
+  activeLineIndex: number;
+  /** index into the active line's typeable char stream */
+  caretCharIndex: number;
+  /** keyed by `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into typeable stream) */
+  status: Record<string, CharState>;
+  completedChunks: number[];
+  done: boolean;
+  stats: CodeEngineStats;
+};

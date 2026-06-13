@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as ConfigSchemas from "@monkeytype/schemas/configs";
 import { ZodType as ZodSchema } from "zod";
 import { saveToLocalStorage } from "../config/persistence";
@@ -9,7 +10,6 @@ import {
   canSetConfigWithCurrentFunboxes,
   canSetFunboxWithConfig,
 } from "./funbox-validation";
-import * as TestState from "../test/test-state";
 import { typedKeys, triggerResize, escapeHTML } from "../utils/misc";
 import { camelCaseToWords, capitalizeFirstLetter } from "../utils/strings";
 import { Config, setConfigStore } from "./store";
@@ -37,25 +37,6 @@ export function setConfig<T extends keyof ConfigSchemas.Config>(
   }
 
   const previousValue = Config[key];
-
-  if (
-    metadata.changeRequiresRestart &&
-    TestState.isActive &&
-    Config.funbox.includes("no_quit")
-  ) {
-    showNoticeNotification(
-      "No quit funbox is active. Please finish the test.",
-      {
-        important: true,
-      },
-    );
-    console.warn(
-      `Could not set config key "${key}" with value "${JSON.stringify(
-        value,
-      )}" - no quit funbox active.`,
-    );
-    return false;
-  }
 
   if (metadata.isBlocked?.({ value, currentConfig: Config })) {
     console.warn(
@@ -153,16 +134,6 @@ export function setQuoteLengthAll(nosave?: boolean): boolean {
 }
 
 export function toggleFunbox(funbox: FunboxName, nosave?: boolean): boolean {
-  if (TestState.isActive && Config.funbox.includes("no_quit")) {
-    showNoticeNotification(
-      "No quit funbox is active. Please finish the test.",
-      {
-        important: true,
-      },
-    );
-    return false;
-  }
-
   const funboxCheck = canSetFunboxWithConfig(funbox, Config);
   if (!funboxCheck.ok) {
     const errorStrings = funboxCheck.errors.map(

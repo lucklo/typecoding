@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["play.ts"] },
+    { "category": "excluded", "match": ["packages/docs/components/ecosystem.tsx"] },
+    { "category": "others", "match": ["packages/docs/**"] },
+    { "category": "others", "match": ["packages/treeshake/**"] },
+    { "category": "others", "match": ["packages/tsc/**"] },
+    { "category": "others", "match": ["scripts/**"] },
+    { "category": "others", "match": ["vitest.config.ts", "vitest.root.mjs"] },
+    { "category": "others", "match": ["packages/resolution/vitest.config.ts", "packages/resolution/test-resolution.ts"] }
+  ]
+}

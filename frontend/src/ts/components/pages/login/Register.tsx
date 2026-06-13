@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
   PasswordSchema,
   UserEmailSchema,
@@ -22,7 +23,7 @@ import {
 import { isDevEnvironment } from "../../../utils/env";
 import { remoteValidationForm } from "../../../utils/remote-validation";
 import { H3 } from "../../common/Headers";
-import { showRegisterCaptchaModal } from "../../modals/RegisterCaptchaModal";
+import { Checkbox } from "../../ui/form/Checkbox";
 import { InputField } from "../../ui/form/InputField";
 import { SubmitButton } from "../../ui/form/SubmitButton";
 import {
@@ -86,21 +87,16 @@ export function Register(): JSXElement {
       emailVerify: "",
       password: "",
       passwordVerify: "",
+      marketingConsent: false,
     },
     onSubmit: async ({ value }) => {
       disableLoginPageInputs();
-      const captchaToken = await showRegisterCaptchaModal();
-      if (captchaToken === undefined || captchaToken === "") {
-        showErrorNotification("Please complete the captcha");
-        enableLoginPageInputs();
-        return;
-      }
       try {
         const data = await signUp(
           value.username,
           value.email,
           value.password,
-          captchaToken,
+          value.marketingConsent,
         );
         if (!data.success) {
           showErrorNotification(data.message);
@@ -249,6 +245,17 @@ export function Register(): JSXElement {
               autocomplete="verify-password"
               type="password"
               disabled={!getLoginPageInputsEnabled()}
+            />
+          )}
+        />
+        <form.Field
+          name="marketingConsent"
+          children={(field) => (
+            <Checkbox
+              field={field}
+              disabled={!getLoginPageInputsEnabled()}
+              label="Email me product news & updates (optional)"
+              class="text-xs text-sub"
             />
           )}
         />

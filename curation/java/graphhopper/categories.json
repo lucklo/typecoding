@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["web-bundle/src/main/java/vector_tile/**"] },
+    { "category": "excluded", "match": ["web-bundle/src/main/java/no/ecc/**"] },
+    { "category": "others", "match": ["tools/src/main/java/com/graphhopper/tools/**"] },
+    { "category": "others", "match": ["tools/src/main/java/com/graphhopper/ui/**"] }
+  ]
+}

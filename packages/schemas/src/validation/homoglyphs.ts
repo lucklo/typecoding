@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 const obj = {
   a: ["\u0430", "\u00e0", "\u00e1", "\u1ea1", "\u0105"],
   c: ["\u0441", "\u0188", "\u010b"],

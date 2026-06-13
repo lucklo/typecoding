@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createStore } from "solid-js/store";
 
 import { CommonResponsesType } from "@monkeytype/contracts/util/api";

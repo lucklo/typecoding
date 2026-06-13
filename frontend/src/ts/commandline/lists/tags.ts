@@ -1,10 +1,9 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
   clearActiveTags,
   toggleTagActive,
   __nonReactive,
 } from "../../collections/tags";
-import { Config } from "../../config/store";
-import * as PaceCaret from "../../test/pace-caret";
 import { isAuthenticated } from "../../states/core";
 import { Command, CommandsSubgroup } from "../types";
 import { showAddTagModal } from "../../components/modals/AddTagModal";
@@ -41,13 +40,6 @@ function update(): void {
       sticky: true,
       exec: async (): Promise<void> => {
         await clearActiveTags();
-        if (
-          Config.paceCaret === "average" ||
-          Config.paceCaret === "tagPb" ||
-          Config.paceCaret === "daily"
-        ) {
-          await PaceCaret.init();
-        }
       },
     });
 
@@ -61,14 +53,6 @@ function update(): void {
         },
         exec: async (): Promise<void> => {
           await toggleTagActive({ tagId: tag._id });
-
-          if (
-            Config.paceCaret === "average" ||
-            Config.paceCaret === "tagPb" ||
-            Config.paceCaret === "daily"
-          ) {
-            await PaceCaret.init();
-          }
         },
       });
     }

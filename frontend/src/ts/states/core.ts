@@ -1,16 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal } from "solid-js";
 import { CommandlineSubgroupKey } from "../commandline/types";
 import { PageName } from "../pages/page";
 import { showModal } from "./modals";
 
 export const [getActivePage, setActivePage] = createSignal<PageName>("loading");
-export const [getVersion, setVersion] = createSignal<{
-  text: string;
-  isNew: boolean;
-}>({
-  text: "",
-  isNew: false,
-});
 
 export const [getThemeIndicator, setThemeIndicator] = createSignal<{
   /**

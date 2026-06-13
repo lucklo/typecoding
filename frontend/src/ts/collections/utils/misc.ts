@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 const tempIdPrefix = "temp_";
 
 export function tempId(): string {

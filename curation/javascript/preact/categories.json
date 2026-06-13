@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["scripts/release/**"] },
+    { "category": "excluded", "match": ["compat/*.js", "compat/*.mjs"] },
+    { "category": "excluded", "match": ["babel.config.js", "vitest.config.mjs", "vitest.setup.js"] },
+    { "category": "excluded", "match": ["config/compat-entries.js"] },
+    { "category": "excluded", "match": ["debug/src/constants.js", "debug/src/util.js"] }
+  ]
+}

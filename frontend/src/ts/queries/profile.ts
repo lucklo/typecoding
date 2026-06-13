@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { queryOptions } from "@tanstack/solid-query";
 import { baseKey } from "./utils/keys";
 import Ape from "../ape";
@@ -28,6 +29,8 @@ export const getUserProfile = (username: string) =>
     staleTime,
     retry: (failureCount, error) => {
       if (error.message.includes("User not found")) return false;
+      // private profile (403) is a terminal answer, not a transient failure
+      if (error.message.includes("private")) return false;
       return failureCount < 3;
     },
   });

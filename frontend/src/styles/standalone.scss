@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 @import "balloon-css/balloon.min.css";
 @import "core.scss";
 
@@ -64,9 +65,10 @@ header {
       align-items: center;
       background-color: transparent;
       // margin-bottom: 0.15rem;
-      svg path {
+      svg {
         transition: 0.25s;
-        fill: var(--main-color);
+        fill: none;
+        stroke: var(--main-color);
       }
     }
     .text {

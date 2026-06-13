@@ -1,10 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as UserDAL from "../../dal/user";
-import MonkeyError, {
-  getErrorMessage,
-  isFirebaseError,
-} from "../../utils/error";
+import MonkeyError from "../../utils/error";
 import { MonkeyResponse } from "../../utils/monkey-response";
-import * as DiscordUtils from "../../utils/discord";
 import {
   buildAgentLog,
   getFrontendUrl,
@@ -13,24 +10,27 @@ import {
   replaceObjectIds,
   sanitizeString,
 } from "../../utils/misc";
-import GeorgeQueue from "../../queues/george-queue";
 import { deleteAllApeKeys } from "../../dal/ape-keys";
 import { deleteAllPresets } from "../../dal/preset";
 import { deleteAll as deleteAllResults } from "../../dal/result";
 import { deleteConfig } from "../../dal/config";
-import { verify } from "../../utils/captcha";
 import * as LeaderboardsDAL from "../../dal/leaderboards";
 import { purgeUserFromDailyLeaderboards } from "../../utils/daily-leaderboards";
 import { purgeUserFromXpLeaderboards } from "../../services/weekly-xp-leaderboard";
 import { v4 as uuidv4 } from "uuid";
 import { ObjectId } from "mongodb";
 import * as ReportDAL from "../../dal/report";
-import emailQueue from "../../queues/email-queue";
-import FirebaseAdmin from "../../init/firebase-admin";
 import * as AuthUtil from "../../utils/auth";
 import * as Dates from "date-fns";
 import { UTCDateMini } from "@date-fns/utc";
 import * as BlocklistDal from "../../dal/blocklist";
+import * as CodeProgressDAL from "../../dal/code-progress";
+import * as CodeHistoryDAL from "../../dal/code-history";
+import { isAdmin } from "../../dal/admin-uids";
+import {
+  aggregateCodeProfileStats,
+  CodebaseHistoryEntry,
+} from "@monkeytype/schemas/codebases";
 import {
   AllTimeLbs,
   ResultFilters,
@@ -52,14 +52,12 @@ import {
   AddTagResponse,
   CheckNamePathParameters,
   CheckNameResponse,
-  CreateUserRequest,
   DeleteCustomThemeRequest,
   EditCustomThemeRequst,
   EditTagRequest,
   ForgotPasswordEmailRequest,
   GetCurrentTestActivityResponse,
   GetCustomThemesResponse,
-  GetDiscordOauthLinkResponse,
   GetFavoriteQuotesResponse,
   GetFriendsResponse,
   GetPersonalBestsQuery,
@@ -71,16 +69,16 @@ import {
   GetStreakResponse,
   GetTagsResponse,
   GetTestActivityResponse,
+  GetUserDataExportResponse,
   GetUserInboxResponse,
   GetUserResponse,
-  LinkDiscordRequest,
-  LinkDiscordResponse,
   RemoveFavoriteQuoteRequest,
   RemoveResultFilterPresetPathParams,
   ReportUserRequest,
   SetStreakHourOffsetRequest,
   TagIdPathParams,
-  UpdateEmailRequest,
+  UpdateConsentsRequest,
+  UpdateConsentsResponse,
   UpdateLeaderboardMemoryRequest,
   UpdatePasswordRequest,
   UpdateUserInboxRequest,
@@ -92,77 +90,13 @@ import { MILLISECONDS_IN_DAY } from "@monkeytype/util/date-and-time";
 import { MonkeyRequest } from "../types";
 import { tryCatch } from "@monkeytype/util/trycatch";
 import * as ConnectionsDal from "../../dal/connections";
-import { PersonalBest } from "@monkeytype/schemas/shared";
-
-async function verifyCaptcha(captcha: string): Promise<void> {
-  const { data: verified, error } = await tryCatch(verify(captcha));
-  if (error) {
-    throw new MonkeyError(
-      422,
-      "Request to the Captcha API failed, please try again later",
-    );
-  }
-  if (!verified) {
-    throw new MonkeyError(422, "Captcha challenge failed");
-  }
-}
-
-export async function createNewUser(
-  req: MonkeyRequest<undefined, CreateUserRequest>,
-): Promise<MonkeyResponse> {
-  const { name, captcha } = req.body;
-  const { email, uid } = req.ctx.decodedToken;
-
-  try {
-    await verifyCaptcha(captcha);
-
-    if (email.endsWith("@tidal.lol") || email.endsWith("@selfbot.cc")) {
-      throw new MonkeyError(400, "Invalid domain");
-    }
-
-    const available = await UserDAL.isNameAvailable(name, uid);
-    if (!available) {
-      throw new MonkeyError(409, "Username unavailable");
-    }
-
-    const blocklisted = await BlocklistDal.contains({ name, email });
-    if (blocklisted) {
-      throw new MonkeyError(409, "Username or email blocked");
-    }
-
-    await UserDAL.addUser(name, email, uid);
-    void addImportantLog("user_created", `${name} ${email}`, uid);
-
-    return new MonkeyResponse("User created", null);
-  } catch (e) {
-    //user was created in firebase from the frontend, remove it
-    await firebaseDeleteUserIgnoreError(uid);
-    throw e;
-  }
-}
 
 export async function sendVerificationEmail(
   req: MonkeyRequest,
 ): Promise<MonkeyResponse> {
   const { email, uid } = req.ctx.decodedToken;
-  const isVerified = (
-    await FirebaseAdmin()
-      .auth()
-      .getUser(uid)
-      .catch((e: unknown) => {
-        throw new MonkeyError(
-          500, // this should never happen, but it does. it mightve been caused by auth token cache, will see if disabling cache fixes it
-          "Auth user not found, even though the token got decoded",
-          JSON.stringify({
-            uid,
-            email,
-            stack: e instanceof Error ? e.stack : JSON.stringify(e),
-          }),
-          uid,
-        );
-      })
-  ).emailVerified;
-  if (isVerified) {
+
+  if (await AuthUtil.isAuthEmailVerified(uid)) {
     throw new MonkeyError(400, "Email already verified");
   }
 
@@ -179,68 +113,9 @@ export async function sendVerificationEmail(
     );
   }
 
-  const { data: link, error } = await tryCatch(
-    FirebaseAdmin()
-      .auth()
-      .generateEmailVerificationLink(email, { url: getFrontendUrl() }),
-  );
-
-  if (error) {
-    if (isFirebaseError(error)) {
-      if (error.errorInfo.code === "auth/user-not-found") {
-        throw new MonkeyError(
-          500,
-          "Auth user not found when the user was found in the database. Contact support with this error message and your email",
-          JSON.stringify({
-            decodedTokenEmail: email,
-            userInfoEmail: userInfo.email,
-          }),
-          userInfo.uid,
-        );
-      } else if (error.errorInfo.code === "auth/too-many-requests") {
-        throw new MonkeyError(429, "Too many requests. Please try again later");
-      } else if (
-        error.errorInfo.code === "auth/internal-error" &&
-        error.errorInfo.message.toLowerCase().includes("too_many_attempts")
-      ) {
-        throw new MonkeyError(
-          429,
-          "Too many Firebase requests. Please try again later",
-        );
-      } else {
-        throw new MonkeyError(
-          500,
-          `Firebase failed to generate an email verification link: ${
-            error.errorInfo.message
-          }`,
-          JSON.stringify(error),
-        );
-      }
-    } else {
-      const message = getErrorMessage(error);
-      if (message === undefined) {
-        throw new MonkeyError(
-          500,
-          "Failed to generate an email verification link. Unknown error occured",
-        );
-      } else {
-        if (message.toLowerCase().includes("too_many_attempts")) {
-          throw new MonkeyError(
-            429,
-            "Too many requests. Please try again later",
-          );
-        } else {
-          throw new MonkeyError(
-            500,
-            `Failed to generate an email verification link: ${message}`,
-            error.stack,
-          );
-        }
-      }
-    }
-  }
-
-  await emailQueue.sendVerificationEmail(email, userInfo.name, link);
+  // better-auth sends the verification email (logs the link in dev until a
+  // mailer is configured).
+  await AuthUtil.sendVerificationEmail(email, `${getFrontendUrl()}/verify`);
 
   return new MonkeyResponse("Email sent", null);
 }
@@ -248,8 +123,7 @@ export async function sendVerificationEmail(
 export async function sendForgotPasswordEmail(
   req: MonkeyRequest<undefined, ForgotPasswordEmailRequest>,
 ): Promise<MonkeyResponse> {
-  const { email, captcha } = req.body;
-  await verifyCaptcha(captcha);
+  const { email } = req.body;
   await authSendForgotPasswordEmail(email);
   return new MonkeyResponse(
     "Password reset request received. If the email is valid, you will receive an email shortly.",
@@ -261,12 +135,7 @@ export async function deleteUser(req: MonkeyRequest): Promise<MonkeyResponse> {
   const { uid } = req.ctx.decodedToken;
 
   const { data: userInfo, error } = await tryCatch(
-    UserDAL.getPartialUser(uid, "delete user", [
-      "banned",
-      "name",
-      "email",
-      "discordId",
-    ]),
+    UserDAL.getPartialUser(uid, "delete user", ["banned", "name", "email"]),
   );
 
   if (error) {
@@ -301,14 +170,10 @@ export async function deleteUser(req: MonkeyRequest): Promise<MonkeyResponse> {
   ]);
 
   try {
-    //delete user from firebase
+    //delete user from the auth provider
     await AuthUtil.deleteUser(uid);
-  } catch (e) {
-    if (isFirebaseError(e) && e.errorInfo.code === "auth/user-not-found") {
-      //user was already deleted, ok to ignore
-    } else {
-      throw e;
-    }
+  } catch {
+    //auth user may already be gone — best-effort cleanup, ok to ignore
   }
 
   void addImportantLog(
@@ -325,7 +190,6 @@ export async function resetUser(req: MonkeyRequest): Promise<MonkeyResponse> {
 
   const userInfo = await UserDAL.getPartialUser(uid, "reset user", [
     "banned",
-    "discordId",
     "email",
     "name",
   ]);
@@ -349,9 +213,6 @@ export async function resetUser(req: MonkeyRequest): Promise<MonkeyResponse> {
     ),
   ];
 
-  if (userInfo.discordId !== undefined && userInfo.discordId !== "") {
-    promises.push(GeorgeQueue.unlinkDiscord(userInfo.discordId, uid));
-  }
   await Promise.all(promises);
   void addImportantLog("user_reset", `${userInfo.email} ${userInfo.name}`, uid);
 
@@ -444,51 +305,36 @@ export async function checkName(
   });
 }
 
-export async function updateEmail(
-  req: MonkeyRequest<undefined, UpdateEmailRequest>,
-): Promise<MonkeyResponse> {
+export async function getDataExport(
+  req: MonkeyRequest,
+): Promise<GetUserDataExportResponse> {
   const { uid } = req.ctx.decodedToken;
-  let { newEmail, previousEmail } = req.body;
 
-  newEmail = newEmail.toLowerCase();
-  previousEmail = previousEmail.toLowerCase();
+  const user = await UserDAL.getUser(uid, "data export");
+  const emailVerified = await AuthUtil.isAuthEmailVerified(uid);
+  const progress = await CodeProgressDAL.getCodeProgress(uid);
+  const codeHistory = await CodeHistoryDAL.getCodeHistory(uid);
 
-  try {
-    await AuthUtil.updateUserEmail(uid, newEmail);
-    await UserDAL.updateEmail(uid, newEmail);
-  } catch (e) {
-    if (isFirebaseError(e)) {
-      if (e.code === "auth/email-already-exists") {
-        throw new MonkeyError(
-          409,
-          "The email address is already in use by another account",
-        );
-      } else if (e.code === "auth/invalid-email") {
-        throw new MonkeyError(400, "Invalid email address");
-      } else if (e.code === "auth/too-many-requests") {
-        throw new MonkeyError(429, "Too many requests. Please try again later");
-      } else if (e.code === "auth/user-not-found") {
-        throw new MonkeyError(
-          404,
-          "User not found in the auth system",
-          "update email",
-          uid,
-        );
-      } else if (e.code === "auth/invalid-user-token") {
-        throw new MonkeyError(401, "Invalid user token", "update email", uid);
-      }
-    } else {
-      throw e;
-    }
-  }
-
-  void addImportantLog(
-    "user_email_updated",
-    `changed email from ${previousEmail} to ${newEmail}`,
-    uid,
-  );
-
-  return new MonkeyResponse("Email updated", null);
+  return new MonkeyResponse("Data export", {
+    account: {
+      uid: user.uid,
+      name: user.name,
+      email: user.email,
+      emailVerified,
+      addedAt: user.addedAt,
+      nameHistory: user.nameHistory,
+      lastNameChange: user.lastNameChange,
+      marketingConsent: user.marketingConsent,
+      xp: user.xp,
+      streak: user.streak,
+      completedTests: user.completedTests,
+      startedTests: user.startedTests,
+      timeTyping: user.timeTyping,
+    },
+    codeProgress: progress?.doc ?? null,
+    codeHistory,
+    exportedAt: Date.now(),
+  });
 }
 
 export async function updatePassword(
@@ -594,6 +440,8 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
   }
 
   const isPremium = await UserDAL.checkIfUserIsPremium(uid, userInfo);
+  const userIsAdmin = await isAdmin(uid);
+  const hasPassword = await AuthUtil.userHasPassword(uid);
 
   const allTimeLbs = await getAllTimeLbs(uid);
   const testActivity = generateCurrentTestActivity(userInfo.testActivity);
@@ -618,6 +466,8 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
     tags,
     customThemes,
     isPremium,
+    isAdmin: userIsAdmin,
+    hasPassword,
     allTimeLbs,
     testActivity,
   };
@@ -626,107 +476,6 @@ export async function getUser(req: MonkeyRequest): Promise<GetUserResponse> {
     ...userData,
     inboxUnreadSize: inboxUnreadSize,
   });
-}
-
-export async function getOauthLink(
-  req: MonkeyRequest,
-): Promise<GetDiscordOauthLinkResponse> {
-  const { uid } = req.ctx.decodedToken;
-
-  //build the url
-  const url = await DiscordUtils.getOauthLink(uid);
-
-  //return
-  return new MonkeyResponse("Discord oauth link generated", {
-    url: url,
-  });
-}
-
-export async function linkDiscord(
-  req: MonkeyRequest<undefined, LinkDiscordRequest>,
-): Promise<LinkDiscordResponse> {
-  const { uid } = req.ctx.decodedToken;
-  const { tokenType, accessToken, state } = req.body;
-
-  if (!(await DiscordUtils.iStateValidForUser(state, uid))) {
-    throw new MonkeyError(403, "Invalid user token");
-  }
-
-  const userInfo = await UserDAL.getPartialUser(uid, "link discord", [
-    "banned",
-    "discordId",
-    "lbOptOut",
-  ]);
-  if (userInfo.banned) {
-    throw new MonkeyError(403, "Banned accounts cannot link with Discord");
-  }
-
-  const { id: discordId, avatar: discordAvatar } =
-    await DiscordUtils.getDiscordUser(tokenType, accessToken);
-
-  if (userInfo.discordId !== undefined && userInfo.discordId !== "") {
-    await UserDAL.linkDiscord(uid, userInfo.discordId, discordAvatar);
-    return new MonkeyResponse("Discord avatar updated", {
-      discordId,
-      discordAvatar,
-    });
-  }
-
-  if (!discordId) {
-    throw new MonkeyError(
-      500,
-      "Could not get Discord account info",
-      "discord id is undefined",
-    );
-  }
-
-  const discordIdAvailable = await UserDAL.isDiscordIdAvailable(discordId);
-  if (!discordIdAvailable) {
-    throw new MonkeyError(
-      409,
-      "This Discord account is linked to a different account",
-    );
-  }
-
-  if (await BlocklistDal.contains({ discordId })) {
-    throw new MonkeyError(409, "The Discord account is blocked");
-  }
-
-  await UserDAL.linkDiscord(uid, discordId, discordAvatar);
-
-  await GeorgeQueue.linkDiscord(discordId, uid, userInfo.lbOptOut ?? false);
-  void addImportantLog("user_discord_link", `linked to ${discordId}`, uid);
-
-  return new MonkeyResponse("Discord account linked", {
-    discordId,
-    discordAvatar,
-  });
-}
-
-export async function unlinkDiscord(
-  req: MonkeyRequest,
-): Promise<MonkeyResponse> {
-  const { uid } = req.ctx.decodedToken;
-
-  const userInfo = await UserDAL.getPartialUser(uid, "unlink discord", [
-    "banned",
-    "discordId",
-  ]);
-
-  if (userInfo.banned) {
-    throw new MonkeyError(403, "Banned accounts cannot unlink Discord");
-  }
-
-  const discordId = userInfo.discordId;
-  if (discordId === undefined || discordId === "") {
-    throw new MonkeyError(404, "User does not have a linked Discord account");
-  }
-
-  await GeorgeQueue.unlinkDiscord(discordId, uid);
-  await UserDAL.unlinkDiscord(uid);
-  void addImportantLog("user_discord_unlinked", discordId, uid);
-
-  return new MonkeyResponse("Discord account unlinked", null);
 }
 
 export async function addResultFilterPreset(
@@ -919,70 +668,20 @@ export async function getProfile(
     ? await UserDAL.getUser(uidOrName, "get user profile")
     : await UserDAL.getUserByName(uidOrName, "get user profile");
 
-  const {
-    name,
-    banned,
-    inventory,
-    profileDetails,
-    personalBests,
-    completedTests,
-    startedTests,
-    timeTyping,
-    addedAt,
-    discordId,
-    discordAvatar,
-    xp,
-    streak,
-    lbOptOut,
-  } = user;
+  // Per-user visibility gate (separate from the global users.profiles.enabled
+  // flag). A private profile is hidden from everyone but its owner; the owner
+  // always sees their own stats via the account page.
+  const isOwner = req.ctx.decodedToken.uid === user.uid;
+  if (user.visibility === "private" && !isOwner) {
+    throw new MonkeyError(403, "This profile is private", "get user profile");
+  }
 
-  const extractValid = (
-    src: Record<string, PersonalBest[]>,
-    validKeys: string[],
-  ): Record<string, PersonalBest[]> => {
-    return validKeys.reduce((obj, key) => {
-      if (src?.[key] !== undefined) {
-        obj[key] = src[key];
-      }
-      return obj;
-    }, {});
-  };
-
-  const validTimePbs = extractValid(personalBests.time, [
-    "15",
-    "30",
-    "60",
-    "120",
-  ]);
-  const validWordsPbs = extractValid(personalBests.words, [
-    "10",
-    "25",
-    "50",
-    "100",
-  ]);
-
-  const typingStats = {
-    completedTests,
-    startedTests,
-    timeTyping,
-  };
-
-  const relevantPersonalBests = {
-    time: validTimePbs,
-    words: validWordsPbs,
-  };
+  const { name, banned, inventory, profileDetails, addedAt, lbOptOut } = user;
 
   const baseProfile = {
     name,
     banned,
     addedAt,
-    typingStats,
-    personalBests: relevantPersonalBests,
-    discordId,
-    discordAvatar,
-    xp,
-    streak: streak?.length ?? 0,
-    maxStreak: streak?.maxLength ?? 0,
     lbOptOut,
     isPremium: await UserDAL.checkIfUserIsPremium(user.uid, user),
   };
@@ -991,22 +690,49 @@ export async function getProfile(
     return new MonkeyResponse("Profile retrived: banned user", baseProfile);
   }
 
-  const allTimeLbs = await getAllTimeLbs(user.uid);
+  const codeDoc = (await CodeProgressDAL.getCodeProgress(user.uid))?.doc;
+  const codeStats = aggregateCodeProfileStats(codeDoc ?? { codebases: {} });
 
   const profileData = {
     ...baseProfile,
     inventory,
     details: profileDetails,
-    allTimeLbs,
+    codeStats,
     uid: user.uid,
   } as UserProfile;
 
   if (user.profileDetails?.showActivityOnPublicProfile) {
-    profileData.testActivity = generateCurrentTestActivity(user.testActivity);
+    const history = await CodeHistoryDAL.getCodeHistory(user.uid);
+    profileData.testActivity = generateCurrentTestActivity(
+      bucketHistoryByYearAndDay(history),
+    );
   } else {
     delete profileData.testActivity;
   }
   return new MonkeyResponse("Profile retrieved", profileData);
+}
+
+/**
+ * Buckets code-typing run-history timestamps into the `CountByYearAndDay` shape
+ * (per-year arrays indexed by day-of-year) so `generateCurrentTestActivity` can
+ * render the activity calendar from code runs, reusing the word-typing renderer.
+ */
+function bucketHistoryByYearAndDay(
+  entries: CodebaseHistoryEntry[],
+): CountByYearAndDay {
+  const out: CountByYearAndDay = {};
+  for (const entry of entries) {
+    const date = new UTCDateMini(entry.timestamp);
+    const year = date.getFullYear().toString();
+    const dayOfYear = Dates.differenceInCalendarDays(
+      date,
+      Dates.startOfYear(date),
+    );
+    const arr = (out[year] ??= []);
+    while (arr.length <= dayOfYear) arr.push(null);
+    arr[dayOfYear] = (arr[dayOfYear] ?? 0) + 1;
+  }
+  return out;
 }
 
 export async function updateProfile(
@@ -1055,6 +781,17 @@ export async function updateProfile(
   return new MonkeyResponse("Profile updated", profileDetailsUpdates);
 }
 
+export async function updateConsents(
+  req: MonkeyRequest<undefined, UpdateConsentsRequest>,
+): Promise<UpdateConsentsResponse> {
+  const { uid } = req.ctx.decodedToken;
+  const { newsletter, visibility } = req.body;
+
+  const updated = await UserDAL.updateConsents(uid, { newsletter, visibility });
+
+  return new MonkeyResponse("Consents updated", updated);
+}
+
 export async function getInbox(
   req: MonkeyRequest,
 ): Promise<GetUserInboxResponse> {
@@ -1091,9 +828,7 @@ export async function reportUser(
     reporting: { maxReports, contentReportLimit },
   } = req.ctx.configuration.quotes;
 
-  const { uid: uidToReport, reason, comment, captcha } = req.body;
-
-  await verifyCaptcha(captcha);
+  const { uid: uidToReport, reason, comment } = req.body;
 
   const newReport: ReportDAL.DBReport = {
     _id: new ObjectId(),
@@ -1259,14 +994,6 @@ export async function getTestActivity(
     "Test activity data retrieved",
     user.testActivity ?? null,
   );
-}
-
-async function firebaseDeleteUserIgnoreError(uid: string): Promise<void> {
-  try {
-    await AuthUtil.deleteUser(uid);
-  } catch (e) {
-    //ignore
-  }
 }
 
 export async function getCurrentTestActivity(

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { ThemeName } from "@monkeytype/schemas/configs";
 import type { JSXElement } from "solid-js";
 

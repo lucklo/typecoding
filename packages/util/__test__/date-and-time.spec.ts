@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, afterAll, vi } from "vitest";
 import * as DateAndTime from "../src/date-and-time";
 

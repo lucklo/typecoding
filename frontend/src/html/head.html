@@ -1,8 +1,36 @@
 <head>
-  <link rel="preconnect" href="https://api.monkeytype.com" />
-  <link rel="preconnect" href="https://identitytoolkit.googleapis.com" />
-  <link rel="preconnect" href="https://www.google.com" />
-  <link rel="preconnect" href="https://www.gstatic.com" />
+  <!-- Trusted Types default policy — must precede every other script. -->
+  <load src="html/trusted-types.html" />
+  <!-- GA4 analytics with GDPR consent gating (Consent Mode v2). Loads gtag.js
+       only after the user consents; see html/analytics.html. -->
+  <load src="html/analytics.html" />
+  <script>
+    // `crypto.randomUUID` (and the rest of Web Crypto's `subtle`) only exist in
+    // a "secure context" (HTTPS or localhost). When the app is served over plain
+    // HTTP on a LAN IP (e.g. testing on another device), randomUUID is missing
+    // and dependencies that call it throw before the app mounts -> blank page.
+    // Polyfill it with getRandomValues (which IS available in insecure contexts).
+    // No-op under HTTPS/localhost where the native implementation already exists.
+    (function () {
+      try {
+        if (window.crypto && typeof window.crypto.randomUUID !== "function") {
+          window.crypto.randomUUID = function () {
+            var b = window.crypto.getRandomValues(new Uint8Array(16));
+            b[6] = (b[6] & 0x0f) | 0x40;
+            b[8] = (b[8] & 0x3f) | 0x80;
+            var h = [];
+            for (var i = 0; i < 16; i++) h.push((b[i] + 0x100).toString(16).slice(1));
+            return (
+              h[0] + h[1] + h[2] + h[3] + "-" + h[4] + h[5] + "-" + h[6] + h[7] +
+              "-" + h[8] + h[9] + "-" + h[10] + h[11] + h[12] + h[13] + h[14] + h[15]
+            );
+          };
+        }
+      } catch (e) {
+        /* ignore */
+      }
+    })();
+  </script>
   <link
     rel="preload"
     href="/webfonts/RobotoMono-Regular.woff2"
@@ -25,7 +53,8 @@
   </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Monkeytype | A minimalistic, customizable typing test</title>
+  <title>typecode.sh | type real code</title>
+  <link rel="canonical" href="https://typecode.sh/" />
   <!-- fallback theme colors -->
   <style>
     :root {
@@ -56,59 +85,99 @@
   <link
     rel="mask-icon"
     href="/images/favicon/safari-pinned-tab.svg"
-    color="#eee"
+    color="#FF7A1A"
   />
-  <meta name="msapplication-TileColor" content="#e2b714" />
+  <meta name="msapplication-TileColor" content="#323437" />
   <meta
     name="msapplication-config"
     content="/images/favicon/browserconfig.xml"
   />
-  <meta
-    name="name"
-    content="Monkeytype | A minimalistic, customizable typing test"
-  />
-  <meta name="image" content="https://monkeytype.com/images/mtsocial.png" />
+  <meta name="name" content="typecode.sh | type real code" />
+  <meta name="image" content="https://typecode.sh/images/social.png" />
   <meta
     name="description"
-    content="The most customizable typing test website with a minimal design and a ton of features. Test yourself in various modes, track your progress and improve your speed."
+    content="Practice typing real code from 120+ permissively-licensed open-source projects across 12 languages. A fun way to learn a new language, shake off the rust after time away, and build real typing speed and accuracy."
   />
-  <!-- <meta
-    name="keywords"
-    content="typing speed test, typing speedtest, typing test, speedtest, speed test, typing, test, typing-test, typing test, monkey-type, monkeytype, monkey type, monkey-types, monkeytypes, monkey types, types, monkey, type, miodec, wpm, words per minute, typing website, minimalistic, custom typing test, customizable, customisable, themes, random words, smooth caret, smooth, new, new typing site, new typing website, minimalist typing website, minimalistic typing website, minimalist typing test"
-
-  /> -->
   <meta
     name="keywords"
-    content="typing test, monkeytype, speed test, typing, test, speed"
+    content="code typing, typing practice, programming, code trainer, typing speed, developer typing, typing test, learn a programming language, getting back into coding, fun coding practice"
   />
-  <meta name="author" content="Miodec" />
-  <meta
-    property="og:title"
-    content="Monkeytype | A minimalistic, customizable typing test"
-  />
-  <meta property="og:url" content="https://monkeytype.com/" />
+  <meta name="author" content="radiant.sh" />
+  <meta property="og:title" content="typecode.sh | type real code" />
+  <meta property="og:url" content="https://typecode.sh/" />
   <meta property="og:type" content="website" />
-  <meta
-    property="og:image"
-    content="https://monkeytype.com/images/mtsocial.png"
-  />
+  <meta property="og:image" content="https://typecode.sh/images/social.png" />
   <meta
     property="og:description"
-    content="The most customizable typing test website with a minimal design and a ton of features. Test yourself in various modes, track your progress and improve your speed."
+    content="Practice typing real code from 120+ permissively-licensed open-source projects across 12 languages. A fun way to learn a new language, shake off the rust after time away, and build real typing speed and accuracy."
   />
-  <meta
-    name="twitter:title"
-    content="Monkeytype | A minimalistic, customizable typing test"
-  />
+  <meta name="twitter:title" content="typecode.sh | type real code" />
   <meta
     name="twitter:image"
-    content="https://monkeytype.com/images/mtsocial.png"
+    content="https://typecode.sh/images/social.png"
   />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="darkreader-lock" />
   <meta http-equiv="Cache-Control" content="no-store" />
+
+  <!-- Schema.org structured data (JSON-LD). Mirrors the page description and
+       the footer "about" blurb so search engines / rich results understand
+       typecode.sh as a free, browser-based code-typing trainer. Keep the
+       descriptions here in sync with the <meta name="description"> above and
+       the about paragraph in components/layout/footer/Footer.tsx. -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://typecode.sh/#website",
+          "url": "https://typecode.sh/",
+          "name": "typecode.sh",
+          "description": "Practice typing real code from 120+ permissively-licensed open-source projects across 12 languages. A fun way to learn a new language, shake off the rust after time away, and build real typing speed and accuracy.",
+          "inLanguage": "en",
+          "publisher": { "@id": "https://radiant.sh/#organization" }
+        },
+        {
+          "@type": "WebApplication",
+          "@id": "https://typecode.sh/#webapp",
+          "url": "https://typecode.sh/",
+          "name": "typecode.sh",
+          "applicationCategory": "EducationalApplication",
+          "applicationSubCategory": "DeveloperApplication",
+          "operatingSystem": "Any (web browser)",
+          "browserRequirements": "Requires JavaScript and a modern web browser.",
+          "description": "typecode.sh is a typing trainer for developers — and anyone learning to code. Instead of random words, you type real code: actual, unmodified files from over 120 open-source projects spanning 12 languages, syntax-highlighted and line by line, ranging from a few clean lines of Python or Go to the dense generics and macros of Rust, TypeScript, and C++. Most of what makes code slow to type is exactly what word drills skip — symbols, punctuation, casing, and indentation. Practising the real braces, arrows, and operators in context, with editor-style highlighting, is how they stop getting in your way. Use it to learn the syntax of a language you're new to, get back up to speed in one you haven't written in a while, or warm up before you start coding.",
+          "featureList": [
+            "Type real source from 120+ permissively-licensed open-source codebases",
+            "Syntax-highlighted, line-by-line code typing",
+            "12 languages: C, C++, C#, Go, Java, JavaScript, Kotlin, PHP, Python, Rust, Swift, TypeScript",
+            "Great for learning a new language or getting back into programming after time away",
+            "Speed and accuracy tracking across tokens and lines of code"
+          ],
+          "keywords": "code typing, typing practice, programming, code trainer, typing speed, developer typing, typing test, learn a programming language, getting back into coding, fun coding practice",
+          "inLanguage": "en",
+          "isAccessibleForFree": true,
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "image": "https://typecode.sh/images/social.png",
+          "creator": { "@id": "https://radiant.sh/#organization" },
+          "isPartOf": { "@id": "https://typecode.sh/#website" }
+        },
+        {
+          "@type": "Organization",
+          "@id": "https://radiant.sh/#organization",
+          "name": "radiant.sh",
+          "url": "https://radiant.sh"
+        }
+      ]
+    }
+  </script>
   <style>
-    /* 
+    /*
       Layer order NEEDS to be here and one layer per line.
       This is because vite changes the order of the css imports,
       and the layer definition needs to be at the very very top, otherwise things break.

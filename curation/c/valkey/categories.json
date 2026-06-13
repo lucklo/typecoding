@@ -1,0 +1,17 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/crc16_slottable.c"] },
+    { "category": "excluded", "match": ["src/asciilogo.h"] },
+    { "category": "excluded", "match": ["src/mt19937-64.c", "src/mt19937-64.h"] },
+    { "category": "excluded", "match": ["src/lolwut.c", "src/lolwut.h", "src/lolwut5.c", "src/lolwut6.c", "src/lolwut9.c"] },
+    { "category": "excluded", "match": ["src/memtest.c"] },
+    { "category": "excluded", "match": ["src/fuzzer_client.c", "src/fuzzer_command_generator.c", "src/fuzzer_command_generator.h"] },
+    { "category": "excluded", "match": ["src/trace/trace_aof.c", "src/trace/trace_cluster.c", "src/trace/trace_commands.c", "src/trace/trace_db.c", "src/trace/trace_rdb.c", "src/trace/trace_server.c"] },
+    { "category": "others", "match": ["src/modules/hello*.c"] },
+    { "category": "others", "match": ["src/valkey-benchmark.c", "src/valkey-benchmark-dataset.c", "src/valkey-benchmark-dataset.h"] },
+    { "category": "others", "match": ["src/valkey-cli.c"] },
+    { "category": "others", "match": ["src/valkey-check-aof.c", "src/valkey-check-rdb.c"] },
+    { "category": "others", "match": ["utils/corrupt_rdb.c", "utils/lru/lfu-simulation.c", "utils/tracking_collisions.c"] }
+  ]
+}

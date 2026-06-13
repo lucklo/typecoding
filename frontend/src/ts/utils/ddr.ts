@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // code for "generateStep" is from Mirin's "Queue" modfile,
 // converted from lua to typescript by Spax
 // lineout: https://youtu.be/LnnArS9yrSs

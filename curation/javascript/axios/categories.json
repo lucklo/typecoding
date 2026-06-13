@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["eslint.config.js", "gulpfile.js", "rollup.config.js", "webpack.config.js", "vitest.config.js"] },
+    { "category": "excluded", "match": ["index.d.cts"] },
+    { "category": "excluded", "match": ["docs/scripts/**", "scripts/**"] },
+    { "category": "others", "match": ["sandbox/**"] }
+  ]
+}

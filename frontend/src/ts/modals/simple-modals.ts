@@ -1,32 +1,27 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import Ape from "../ape";
 import * as AccountController from "../auth";
 import * as DB from "../db";
 import { resetConfig } from "../config/lifecycle";
 import { setConfig } from "../config/setters";
 import { showNoticeNotification } from "../states/notifications";
-import { FirebaseError } from "firebase/app";
-import { getAuthenticatedUser, isAuthAvailable } from "../firebase";
-import { isAuthenticated } from "../states/core";
 import {
-  EmailAuthProvider,
-  User,
-  linkWithCredential,
-  reauthenticateWithCredential,
-  reauthenticateWithPopup,
-  unlink,
-} from "firebase/auth";
+  getAuthenticatedUser,
+  isAuthAvailable,
+  refreshSession,
+  AuthUser,
+} from "../auth-client";
+import { authClient } from "../better-auth-client";
+import { isAuthenticated } from "../states/core";
 import { reloadAfter } from "../utils/misc";
 import { isDevEnvironment } from "../utils/env";
-import { createErrorMessage } from "../utils/error";
 import * as ThemeController from "../controllers/theme-controller";
 import * as CustomThemes from "../collections/custom-themes";
-import * as AccountSettings from "../pages/account-settings";
 
 import { GenerateDataRequest } from "@monkeytype/contracts/dev";
 import {
   CustomThemeNameSchema,
   PasswordSchema,
-  UserEmailSchema,
   UserNameSchema,
 } from "@monkeytype/schemas/users";
 import FileStorage from "../utils/file-storage";
@@ -46,12 +41,10 @@ import {
 export { list, showPopup };
 export type { PopupKey };
 
-type AuthMethod = "password" | "github.com" | "google.com";
-
 type ReauthSuccess = {
   status: "success";
   message: string;
-  user: User;
+  user: AuthUser;
 };
 
 type ReauthFailed = {
@@ -60,41 +53,20 @@ type ReauthFailed = {
 };
 
 type ReauthenticateOptions = {
-  excludeMethod?: AuthMethod;
   password?: string;
 };
 
-function getPreferredAuthenticationMethod(
-  exclude?: AuthMethod,
-): AuthMethod | undefined {
-  const authMethods = ["password", "github.com", "google.com"] as AuthMethod[];
-  const filteredMethods = authMethods.filter((it) => it !== exclude);
-  for (const method of filteredMethods) {
-    if (isUsingAuthentication(method)) return method;
-  }
-  return undefined;
-}
-
+// Whether the signed-in account has an email/password credential. Social-only
+// (GitHub/Google) accounts are passwordless until they set one in settings.
 function isUsingPasswordAuthentication(): boolean {
-  return isUsingAuthentication("password");
+  return DB.getSnapshot()?.hasPassword === true;
 }
 
-function isUsingGithubAuthentication(): boolean {
-  return isUsingAuthentication("github.com");
-}
-
-function isUsingGoogleAuthentication(): boolean {
-  return isUsingAuthentication("google.com");
-}
-
-function isUsingAuthentication(authProvider: AuthMethod): boolean {
-  return (
-    getAuthenticatedUser()?.providerData.some(
-      (p) => p.providerId === authProvider,
-    ) ?? false
-  );
-}
-
+// Confirm the user's identity before a sensitive action. Password accounts
+// re-enter their password (which also mints a fresh session for the
+// freshness-gated endpoints). Passwordless social accounts have no password to
+// re-confirm with, so their authenticated session is the proof — we refresh it
+// to obtain a fresh token.
 async function reauthenticate(
   options: ReauthenticateOptions,
 ): Promise<ReauthSuccess | ReauthFailed> {
@@ -113,298 +85,37 @@ async function reauthenticate(
     };
   }
 
-  const authMethod = getPreferredAuthenticationMethod(options.excludeMethod);
-
-  try {
-    if (authMethod === undefined) {
-      return {
-        status: "error",
-        message:
-          "Failed to reauthenticate: there is no valid authentication present on the account.",
-      };
-    }
-
-    if (authMethod === "password") {
-      if (options.password === undefined) {
-        return {
-          status: "error",
-          message: "Failed to reauthenticate using password: password missing.",
-        };
-      }
-      const credential = EmailAuthProvider.credential(
-        user.email as string,
-        options.password,
-      );
-      await reauthenticateWithCredential(user, credential);
-    } else {
-      const authProvider =
-        authMethod === "github.com"
-          ? AccountController.githubProvider
-          : AccountController.gmailProvider;
-      await reauthenticateWithPopup(user, authProvider);
-    }
-
-    return {
-      status: "success",
-      message: "Reauthenticated",
-      user,
-    };
-  } catch (e) {
-    const typedError = e as FirebaseError;
-    if (typedError.code === "auth/wrong-password") {
-      return {
-        status: "notice",
-        message: "Incorrect password",
-      };
-    } else if (typedError.code === "auth/invalid-credential") {
-      return {
-        status: "notice",
-        message:
-          "Password is incorrect or your account does not have password authentication enabled.",
-      };
-    } else {
-      return {
-        status: "error",
-        message: `Failed to reauthenticate: ${
-          typedError?.message ?? JSON.stringify(e)
-        }`,
-      };
-    }
+  if (!isUsingPasswordAuthentication()) {
+    const refreshed = await refreshSession();
+    return refreshed
+      ? { status: "success", message: "Reauthenticated", user }
+      : { status: "error", message: "Could not reauthenticate" };
   }
+
+  if (options.password === undefined || options.password === "") {
+    return {
+      status: "error",
+      message: "Failed to reauthenticate using password: password missing.",
+    };
+  }
+
+  const { error } = await authClient.signIn.email({
+    email: user.email,
+    password: options.password,
+  });
+  if (error) {
+    return {
+      status: "notice",
+      message: "Incorrect password",
+    };
+  }
+
+  return {
+    status: "success",
+    message: "Reauthenticated",
+    user,
+  };
 }
-
-list.updateEmail = new SimpleModal({
-  id: "updateEmail",
-  title: "Update email",
-  inputs: [
-    {
-      placeholder: "Password",
-      type: "password",
-      initVal: "",
-    },
-    {
-      type: "text",
-      placeholder: "New email",
-      initVal: "",
-      validation: {
-        schema: UserEmailSchema,
-      },
-    },
-    {
-      type: "text",
-      placeholder: "Confirm new email",
-      initVal: "",
-      validation: {
-        schema: UserEmailSchema,
-      },
-    },
-  ],
-  buttonText: "update",
-  execFn: async (
-    _thisPopup,
-    password,
-    email,
-    emailConfirm,
-  ): Promise<ExecReturn> => {
-    if (email !== emailConfirm) {
-      return {
-        status: "notice",
-        message: "Emails don't match",
-      };
-    }
-
-    const reauth = await reauthenticate({ password });
-    if (reauth.status !== "success") {
-      return {
-        status: reauth.status,
-        message: reauth.message,
-      };
-    }
-
-    const response = await Ape.users.updateEmail({
-      body: {
-        newEmail: email,
-        previousEmail: reauth.user.email as string,
-      },
-    });
-
-    if (response.status !== 200) {
-      return {
-        status: "error",
-        message: "Failed to update email",
-        notificationOptions: { response },
-      };
-    }
-
-    AccountController.signOut();
-
-    return {
-      status: "success",
-      message: "Email updated",
-    };
-  },
-  beforeInitFn: (thisPopup): void => {
-    if (!isAuthenticated()) return;
-    if (!isUsingPasswordAuthentication()) {
-      thisPopup.inputs = [];
-      thisPopup.buttonText = "";
-      thisPopup.text = "Password authentication is not enabled";
-    }
-  },
-});
-
-list.removeGoogleAuth = new SimpleModal({
-  id: "removeGoogleAuth",
-  title: "Remove Google authentication",
-  inputs: [
-    {
-      placeholder: "Password",
-      type: "password",
-      initVal: "",
-    },
-  ],
-  buttonText: "remove",
-  execFn: async (_thisPopup, password): Promise<ExecReturn> => {
-    const reauth = await reauthenticate({
-      password,
-      excludeMethod: "google.com",
-    });
-    if (reauth.status !== "success") {
-      return {
-        status: reauth.status,
-        message: reauth.message,
-      };
-    }
-
-    try {
-      await unlink(reauth.user, "google.com");
-    } catch (e) {
-      const message = createErrorMessage(e, "Failed to unlink Google account");
-      return {
-        status: "error",
-        message,
-      };
-    }
-
-    AccountSettings.updateUI();
-
-    reloadAfter(3);
-    return {
-      status: "success",
-      message: "Google authentication removed",
-    };
-  },
-  beforeInitFn: (thisPopup): void => {
-    if (!isAuthenticated()) return;
-    if (!isUsingPasswordAuthentication()) {
-      thisPopup.inputs = [];
-      if (!isUsingGithubAuthentication()) {
-        thisPopup.buttonText = "";
-        thisPopup.text = "Password or GitHub authentication is not enabled";
-      }
-    }
-  },
-});
-
-list.removeGithubAuth = new SimpleModal({
-  id: "removeGithubAuth",
-  title: "Remove GitHub authentication",
-  inputs: [
-    {
-      placeholder: "Password",
-      type: "password",
-      initVal: "",
-    },
-  ],
-  buttonText: "remove",
-  execFn: async (_thisPopup, password): Promise<ExecReturn> => {
-    const reauth = await reauthenticate({
-      password,
-      excludeMethod: "github.com",
-    });
-    if (reauth.status !== "success") {
-      return {
-        status: reauth.status,
-        message: reauth.message,
-      };
-    }
-
-    try {
-      await unlink(reauth.user, "github.com");
-    } catch (e) {
-      const message = createErrorMessage(e, "Failed to unlink GitHub account");
-      return {
-        status: "error",
-        message,
-      };
-    }
-
-    AccountSettings.updateUI();
-
-    reloadAfter(3);
-    return {
-      status: "success",
-      message: "GitHub authentication removed",
-    };
-  },
-  beforeInitFn: (thisPopup): void => {
-    if (!isAuthenticated()) return;
-    if (!isUsingPasswordAuthentication()) {
-      thisPopup.inputs = [];
-      if (!isUsingGoogleAuthentication()) {
-        thisPopup.buttonText = "";
-        thisPopup.text = "Password or Google authentication is not enabled";
-      }
-    }
-  },
-});
-
-list.removePasswordAuth = new SimpleModal({
-  id: "removePaswordAuth",
-  title: "Remove Password authentication",
-  inputs: [
-    {
-      type: "checkbox",
-      label: `I understand I will lose access to my Monkeytype account if my Google/GitHub account is lost or disabled.`,
-    },
-  ],
-  buttonText: "reauthenticate to remove",
-  execFn: async (_thisPopup): Promise<ExecReturn> => {
-    const reauth = await reauthenticate({
-      excludeMethod: "password",
-    });
-    if (reauth.status !== "success") {
-      return {
-        status: reauth.status,
-        message: reauth.message,
-      };
-    }
-
-    try {
-      await unlink(reauth.user, "password");
-    } catch (e) {
-      const message = createErrorMessage(
-        e,
-        "Failed to remove password authentication",
-      );
-      return {
-        status: "error",
-        message,
-      };
-    }
-
-    AccountSettings.updateUI();
-
-    reloadAfter(3);
-    return {
-      status: "success",
-      message: "Password authentication removed",
-    };
-  },
-  beforeInitFn: (): void => {
-    if (!isAuthenticated()) return;
-  },
-});
 
 list.updateName = new SimpleModal({
   id: "updateName",
@@ -560,24 +271,27 @@ list.updatePassword = new SimpleModal({
   },
 });
 
-list.addPasswordAuth = new SimpleModal({
-  id: "addPasswordAuth",
-  title: "Add password authentication",
+// Set a FIRST password on a passwordless social (GitHub/Google) account, so the
+// user can also sign in with email/password. There is no current password to
+// re-enter; `reauthenticate` therefore refreshes the social session to obtain
+// the fresh token the password endpoint requires. The backend creates the
+// credential account and revokes sessions, so we sign the user out afterwards
+// (matching the update flow).
+list.setPassword = new SimpleModal({
+  id: "setPassword",
+  title: "Set password",
+  text:
+    "You signed in with GitHub or Google and don't have a password yet. Set " +
+    "one to also log in with your email. You'll be signed out and can then log " +
+    "back in with either method.",
   inputs: [
-    {
-      placeholder: "email",
-      type: "email",
-      initVal: "",
-    },
-    {
-      placeholder: "confirm email",
-      type: "email",
-      initVal: "",
-    },
     {
       placeholder: "new password",
       type: "password",
       initVal: "",
+      validation: {
+        schema: isDevEnvironment() ? z.string().min(6) : PasswordSchema,
+      },
     },
     {
       placeholder: "confirm new password",
@@ -585,29 +299,22 @@ list.addPasswordAuth = new SimpleModal({
       initVal: "",
     },
   ],
-  buttonText: "reauthenticate to add",
+  buttonText: "set password",
   execFn: async (
     _thisPopup,
-    email,
-    emailConfirm,
-    password,
-    passConfirm,
+    newPassword,
+    newPassConfirm,
   ): Promise<ExecReturn> => {
-    if (email !== emailConfirm) {
-      return {
-        status: "notice",
-        message: "Emails don't match",
-      };
-    }
-
-    if (password !== passConfirm) {
+    if (newPassword !== newPassConfirm) {
       return {
         status: "notice",
         message: "Passwords don't match",
       };
     }
 
-    const reauth = await reauthenticate({ password });
+    // Refresh the (passwordless) social session so the freshness-gated password
+    // endpoint accepts the request.
+    const reauth = await reauthenticate({});
     if (reauth.status !== "success") {
       return {
         status: reauth.status,
@@ -615,39 +322,23 @@ list.addPasswordAuth = new SimpleModal({
       };
     }
 
-    try {
-      const credential = EmailAuthProvider.credential(email, password);
-      await linkWithCredential(reauth.user, credential);
-    } catch (e) {
-      const message = createErrorMessage(
-        e,
-        "Failed to add password authentication",
-      );
-      return {
-        status: "error",
-        message,
-      };
-    }
-
-    const response = await Ape.users.updateEmail({
-      body: {
-        newEmail: email,
-        previousEmail: reauth.user.email as string,
-      },
+    const response = await Ape.users.updatePassword({
+      body: { newPassword },
     });
+
     if (response.status !== 200) {
       return {
         status: "error",
-        message:
-          "Password authentication added but updating the database email failed. This shouldn't happen, please contact support. Error",
+        message: "Failed to set password",
         notificationOptions: { response },
       };
     }
 
-    AccountSettings.updateUI();
+    AccountController.signOut();
+
     return {
       status: "success",
-      message: "Password authentication added",
+      message: "Password set",
     };
   },
 });
@@ -901,41 +592,6 @@ list.revokeAllTokens = new SimpleModal({
       (thisPopup.inputs[0] as PasswordInput).hidden = true;
       thisPopup.buttonText = "reauthenticate to revoke all tokens";
     }
-  },
-});
-
-list.unlinkDiscord = new SimpleModal({
-  id: "unlinkDiscord",
-  title: "Unlink Discord",
-  text: "Are you sure you want to unlink your Discord account?",
-  buttonText: "unlink",
-  execFn: async (): Promise<ExecReturn> => {
-    const snap = DB.getSnapshot();
-    if (!snap) {
-      return {
-        status: "error",
-        message: "Failed to unlink Discord: no snapshot",
-      };
-    }
-
-    const response = await Ape.users.unlinkDiscord();
-    if (response.status !== 200) {
-      return {
-        status: "error",
-        message: "Failed to unlink Discord",
-        notificationOptions: { response },
-      };
-    }
-
-    snap.discordAvatar = undefined;
-    snap.discordId = undefined;
-    DB.setSnapshot(snap);
-    AccountSettings.updateUI();
-
-    return {
-      status: "success",
-      message: "Discord unlinked",
-    };
   },
 });
 

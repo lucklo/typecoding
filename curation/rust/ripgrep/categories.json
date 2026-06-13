@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["fuzz/**"] },
+    { "category": "excluded", "match": ["crates/ignore/src/default_types.rs"] },
+    { "category": "others", "match": ["build.rs"] },
+    { "category": "tests", "match": ["crates/searcher/src/testutil.rs"] }
+  ]
+}

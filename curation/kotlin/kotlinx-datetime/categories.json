@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/Deprecated*.kt"] },
+    { "category": "excluded", "match": ["core/windows/src/internal/WindowsZoneNames.kt"] },
+    { "category": "excluded", "match": ["**/JSJoda.module_*.kt"] },
+    { "category": "excluded", "match": ["**/*.gradle.kts", "settings.gradle.kts"] },
+    { "category": "others", "match": ["buildSrc/src/main/kotlin/zoneInfosResourcesGenerator.kt"] }
+  ]
+}

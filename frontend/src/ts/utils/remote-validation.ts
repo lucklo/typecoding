@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { IsValidResponse } from "../types/validation";
 import { AnyFieldApi } from "@tanstack/solid-form";
 import { handleResult } from "../components/ui/form/utils";

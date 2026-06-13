@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { KnownFontName } from "@monkeytype/schemas/fonts";
 
 export type FontConfig = {

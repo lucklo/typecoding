@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, splitProps } from "solid-js";
 
 import { Button, ButtonProps } from "../../common/Button";

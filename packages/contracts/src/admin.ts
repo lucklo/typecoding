@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
-import { IdSchema } from "@monkeytype/schemas/util";
+import { IdSchema, PageNumberSchema } from "@monkeytype/schemas/util";
 import {
   CommonResponses,
   meta,
@@ -59,6 +60,88 @@ export const SendForgotPasswordEmailRequestSchema = z
 export type SendForgotPasswordEmailRequest = z.infer<
   typeof SendForgotPasswordEmailRequestSchema
 >;
+
+export const DashboardSignupPointSchema = z
+  .object({
+    /** UTC day, `YYYY-MM-DD` */
+    day: z.string(),
+    count: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const DashboardLanguageStatSchema = z
+  .object({
+    language: z.string(),
+    /** number of completed-file runs in this language */
+    count: z.number().int().nonnegative(),
+    tokens: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const DashboardNewUserSchema = z
+  .object({
+    uid: z.string(),
+    name: z.string(),
+    email: z.string(),
+    addedAt: z.number().int().nonnegative(),
+  })
+  .strict();
+
+export const DashboardStatsSchema = z
+  .object({
+    totalUsers: z.number().int().nonnegative(),
+    newUsersLast14d: z.number().int().nonnegative(),
+    /** gap-filled daily signup series, oldest→newest (14 entries) */
+    dailySignups: z.array(DashboardSignupPointSchema),
+    activity: z
+      .object({
+        /** all-time, from monotonic progress */
+        filesStarted: z.number().int().nonnegative(),
+        filesTyped: z.number().int().nonnegative(),
+        /** last 14 days, from timestamped history */
+        filesTypedLast14d: z.number().int().nonnegative(),
+        filesRetypedLast14d: z.number().int().nonnegative(),
+      })
+      .strict(),
+    languages: z.array(DashboardLanguageStatSchema),
+    newestUsers: z.array(DashboardNewUserSchema),
+  })
+  .strict();
+export type DashboardStats = z.infer<typeof DashboardStatsSchema>;
+
+export const GetDashboardResponseSchema =
+  responseWithData(DashboardStatsSchema).strict();
+export type GetDashboardResponse = z.infer<typeof GetDashboardResponseSchema>;
+
+export const GetUsersQuerySchema = z
+  .object({
+    page: PageNumberSchema,
+    pageSize: z.number().int().positive().min(1).max(100).default(20),
+  })
+  .strict();
+export type GetUsersQuery = z.infer<typeof GetUsersQuerySchema>;
+
+export const DashboardUserRowSchema = DashboardNewUserSchema.extend({
+  /** distinct files ever completed (server XP ledger ∪ client completed flags) */
+  filesTyped: z.number().int().nonnegative(),
+  /** all-time language tokens credited across every codebase */
+  tokensTyped: z.number().int().nonnegative(),
+  /** tokens from completion runs in the last 30 days */
+  tokensTyped30d: z.number().int().nonnegative(),
+}).strict();
+
+export const PaginatedUsersSchema = z
+  .object({
+    total: z.number().int().nonnegative(),
+    page: z.number().int().nonnegative(),
+    pageSize: z.number().int().positive(),
+    users: z.array(DashboardUserRowSchema),
+  })
+  .strict();
+
+export const GetUsersResponseSchema =
+  responseWithData(PaginatedUsersSchema).strict();
+export type GetUsersResponse = z.infer<typeof GetUsersResponseSchema>;
 
 const c = initContract();
 export const adminContract = c.router(
@@ -120,6 +203,27 @@ export const adminContract = c.router(
       body: SendForgotPasswordEmailRequestSchema,
       responses: {
         200: MonkeyResponseSchema,
+      },
+    },
+    getDashboard: {
+      summary: "get admin dashboard stats",
+      description:
+        "Platform-wide stats: user totals + 14-day growth, code-typing activity, language popularity and newest users.",
+      method: "GET",
+      path: "/dashboard",
+      responses: {
+        200: GetDashboardResponseSchema,
+      },
+    },
+    getUsers: {
+      summary: "list users",
+      description:
+        "Paginated list of all users (newest first) for the admin dashboard.",
+      method: "GET",
+      path: "/dashboard/users",
+      query: GetUsersQuerySchema,
+      responses: {
+        200: GetUsersResponseSchema,
       },
     },
   },

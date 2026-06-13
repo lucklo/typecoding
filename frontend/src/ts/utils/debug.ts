@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { mean, roundTo2, stdDev } from "@monkeytype/util/numbers";
 
 const timings = new Map<string, number[]>();

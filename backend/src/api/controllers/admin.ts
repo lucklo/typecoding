@@ -1,12 +1,18 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { MonkeyResponse } from "../../utils/monkey-response";
 import { buildMonkeyMail } from "../../utils/monkey-mail";
 import * as UserDAL from "../../dal/user";
 import * as ReportDAL from "../../dal/report";
-import GeorgeQueue from "../../queues/george-queue";
-import { sendForgotPasswordEmail as authSendForgotPasswordEmail } from "../../utils/auth";
+import {
+  sendForgotPasswordEmail as authSendForgotPasswordEmail,
+  revokeTokensByUid,
+} from "../../utils/auth";
 import {
   AcceptReportsRequest,
   ClearStreakHourOffsetRequest,
+  GetDashboardResponse,
+  GetUsersQuery,
+  GetUsersResponse,
   RejectReportsRequest,
   SendForgotPasswordEmailRequest,
   ToggleBanRequest,
@@ -15,6 +21,7 @@ import {
 import MonkeyError, { getErrorMessage } from "../../utils/error";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import { addImportantLog } from "../../dal/logs";
+import * as AdminDashboardDAL from "../../dal/admin-dashboard";
 import { MonkeyRequest } from "../types";
 
 export async function test(_req: MonkeyRequest): Promise<MonkeyResponse> {
@@ -26,17 +33,18 @@ export async function toggleBan(
 ): Promise<ToggleBanResponse> {
   const { uid } = req.body;
 
-  const user = await UserDAL.getPartialUser(uid, "toggle ban", [
-    "banned",
-    "discordId",
-  ]);
-  const discordId = user.discordId;
-  const discordIdIsValid = discordId !== undefined && discordId !== "";
+  const user = await UserDAL.getPartialUser(uid, "toggle ban", ["banned"]);
 
-  await UserDAL.setBanned(uid, !user.banned);
-  if (discordIdIsValid) await GeorgeQueue.userBanned(discordId, !user.banned);
+  const newBanned = !user.banned;
+  await UserDAL.setBanned(uid, newBanned);
 
-  void addImportantLog("user_ban_toggled", { banned: !user.banned }, uid);
+  // SECURITY: terminate the user's sessions on ban so a live/cached bearer token
+  // stops working immediately rather than surviving until natural expiry.
+  if (newBanned) {
+    await revokeTokensByUid(uid);
+  }
+
+  void addImportantLog("user_ban_toggled", { banned: newBanned }, uid);
 
   return new MonkeyResponse(`Ban toggled`, {
     banned: !user.banned,
@@ -145,4 +153,19 @@ export async function sendForgotPasswordEmail(
   const { email } = req.body;
   await authSendForgotPasswordEmail(email);
   return new MonkeyResponse("Password reset request email sent.", null);
+}
+
+export async function getDashboard(
+  _req: MonkeyRequest,
+): Promise<GetDashboardResponse> {
+  const stats = await AdminDashboardDAL.getDashboardStats(Date.now());
+  return new MonkeyResponse("Dashboard stats retrieved", stats);
+}
+
+export async function getUsers(
+  req: MonkeyRequest<GetUsersQuery>,
+): Promise<GetUsersResponse> {
+  const { page, pageSize } = req.query;
+  const result = await AdminDashboardDAL.listUsers(page, pageSize, Date.now());
+  return new MonkeyResponse("Users retrieved", result);
 }

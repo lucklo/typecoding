@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/*-so_wrap.h"] },
+    { "category": "excluded", "match": ["platform/linuxbsd/wayland/dynwrappers/**", "platform/linuxbsd/x11/dynwrappers/**"] }
+  ]
+}

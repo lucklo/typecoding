@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["packages/*/builds/**"] },
+    { "category": "excluded", "match": ["packages/morph/src/old_morph.js"] },
+    { "category": "excluded", "match": ["jest.config.js", "vitest.config.js"] },
+    { "category": "excluded", "match": ["tests/cypress/support/**", "tests/cypress/plugins/**"] },
+    { "category": "others", "match": ["scripts/**"] }
+  ]
+}

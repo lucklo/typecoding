@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import "dotenv/config";
 import { Counter, Histogram, Gauge } from "prom-client";
 import { CompletedEvent } from "@monkeytype/schemas/results";

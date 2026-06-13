@@ -1,19 +1,16 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, Show } from "solid-js";
 
 import { getConfig } from "../../../config/store";
-import { getFocus } from "../../../states/test";
 import { CommandlineHotkey } from "../../hotkeys/CommandlineHotkey";
 import { QuickRestartHotkey } from "../../hotkeys/QuickRestartHotkey";
 
 export function Keytips(): JSXElement {
   return (
     <Show when={getConfig.showKeyTips}>
-      <div
-        class="mb-8 flex flex-col items-center gap-2 transition-opacity"
-        classList={{
-          "opacity-0": getFocus(),
-        }}
-      >
+      {/* Stays visible in focus/typing mode — these are the "shortcuts at the
+          bottom" that remain alongside the code and the top stats. */}
+      <div class="mb-8 flex flex-col items-center gap-2">
         <div class="flex items-center gap-2">
           <QuickRestartHotkey />
           <span>- restart test</span>

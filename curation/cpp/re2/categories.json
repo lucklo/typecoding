@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["re2/unicode_groups.cc", "re2/unicode_groups.h", "re2/unicode_casefold.cc", "re2/perl_groups.cc"] },
+    { "category": "others", "match": ["re2/testing/regexp_benchmark.cc"] },
+    { "category": "others", "match": ["re2/fuzzing/**"] },
+    { "category": "others", "match": ["app/**", "python/**"] },
+    { "category": "others", "match": ["testinstall.cc"] }
+  ]
+}

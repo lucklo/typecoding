@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { AnimationParams } from "animejs";
 import { For, JSXElement, Show } from "solid-js";
 
@@ -65,10 +66,12 @@ function NotificationItem(props: { notification: Notification }): JSXElement {
   return (
     <div
       class={cn(
-        "transition-opacity duration-125",
+        // Hide non-important toasts while typing via visibility (not display)
+        // so hiding never reflows the surrounding layout.
+        "transition-[opacity,visibility] duration-125",
         getFocus() &&
           !props.notification.important &&
-          "pointer-events-none hidden",
+          "pointer-events-none invisible",
       )}
     >
       <Anime

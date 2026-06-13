@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export type Predicate<Args extends unknown[]> = (...args: Args) => boolean;
 /**
  * Negates a predicate function, returning a new function that returns the opposite boolean result.

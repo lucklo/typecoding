@@ -1,0 +1,1 @@
+{ "default": "core", "rules": [ { "category": "excluded", "match": [".php-cs-fixer.php", "phpstan-ignore-by-php-version.neon.php"] } ] }

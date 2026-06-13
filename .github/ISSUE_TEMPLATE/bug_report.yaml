@@ -7,7 +7,7 @@ body:
       value: |
         # Welcome
         ```
-        Thanks for taking the time to fill out this bug! If you need real-time help, join us on Discord: discord.gg/monkeytype
+        Thanks for taking the time to fill out this bug! If you need real-time help, join us on Discord: discord.gg/qgEqMRdsm
         ```
 
   - type: checkboxes
@@ -21,9 +21,9 @@ body:
   - type: checkboxes
     attributes:
       label: Is there an existing issue for this?
-      description: Please [search](https://github.com/monkeytypegame/monkeytype/issues?q=is%3Aissue) to see if an issue already exists for the bug you encountered.
+      description: Please [search](https://github.com/radiant-sh/typecode.sh/issues?q=is%3Aissue) to see if an issue already exists for the bug you encountered.
       options:
-        - label: I have [searched](https://github.com/monkeytypegame/monkeytype/issues?q=is%3Aissue) the existing open and closed issues
+        - label: I have [searched](https://github.com/radiant-sh/typecode.sh/issues?q=is%3Aissue) the existing open and closed issues
           required: true
 
   - type: markdown
@@ -65,9 +65,9 @@ body:
   - type: textarea
     attributes:
       label: Account name
-      description: Your Monkeytype account name.
+      description: Your typecode.sh account name.
       placeholder: |
-        Miodec
+        yourusername
     validations:
       required: false
 

@@ -1,7 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config } from "../config/store";
 import { configEvent } from "../events/config";
 import { randomElementFromArray } from "../utils/arrays";
-import { leftState, rightState } from "../test/shift-tracker";
+import { leftState, rightState } from "../states/keyboard-modifiers";
 import { isCapsLockOn } from "@leonabcd123/modern-caps-lock";
 import { showErrorNotification } from "../states/notifications";
 

@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["scrapy/templates/**"] },
+    { "category": "excluded", "match": ["scrapy/**/__init__.py"] },
+    { "category": "excluded", "match": ["scrapy/__main__.py"] },
+    { "category": "others", "match": ["docs/**"] },
+    { "category": "others", "match": ["extras/**"] }
+  ]
+}

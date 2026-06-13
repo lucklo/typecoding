@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as Misc from "../utils/misc";
 import * as Strings from "../utils/strings";
 import {
@@ -5,14 +6,10 @@ import {
   setActivePage,
   setSelectedProfileName,
 } from "../states/core";
-import * as PageTest from "../pages/test";
 import * as PageLoading from "../pages/loading";
 import * as Friends from "../pages/friends";
 import * as Page404 from "../pages/404";
-import * as PageAccountSettings from "../pages/account-settings";
 import * as PageTransition from "../legacy-states/page-transition";
-import * as AdController from "../controllers/ad-controller";
-import * as Focus from "../test/focus";
 import Page, {
   PageName,
   LoadingOptions,
@@ -23,13 +20,7 @@ import Page, {
 } from "../pages/page";
 import { onDOMReady, qsa, qsr } from "../utils/dom";
 import * as Skeleton from "../utils/skeleton";
-import {
-  LeaderboardUrlParamsSchema,
-  readGetParameters,
-} from "../states/leaderboard-selection";
-import { configurationPromise as serverConfigurationPromise } from "../ape/server-configuration";
 import { getSnapshot } from "../db";
-import * as TodayTracker from "../test/today-tracker";
 import { isResultsReady, waitForResultsReady } from "../collections/results";
 
 type ChangeOptions = {
@@ -41,7 +32,6 @@ type ChangeOptions = {
 
 const pages = {
   loading: PageLoading.page,
-  test: PageTest.page,
   settings: solidPage("settings", {
     beforeShow: async () => {
       // clear any previous highlight
@@ -68,7 +58,7 @@ const pages = {
       }, 250);
     },
   }),
-  about: solidPage("about"),
+  code: solidPage("code"),
   account: solidPage("account", {
     loadingOptions: {
       loadingMode: () => {
@@ -85,7 +75,6 @@ const pages = {
           );
         }
         await waitForResultsReady();
-        TodayTracker.addAllFromToday();
       },
       style: "bar",
       keyframes: [
@@ -98,28 +87,16 @@ const pages = {
     },
   }),
   login: solidPage("login"),
+  resetPassword: solidPage("resetPassword"),
   profile: solidPage("profile", {
     beforeShow: async (options) => {
       setSelectedProfileName(options.params?.["uidOrName"]);
     },
   }),
   profileSearch: solidPage("profileSearch"),
+  dashboard: solidPage("dashboard"),
   friends: Friends.page,
   404: Page404.page,
-  accountSettings: PageAccountSettings.page,
-  leaderboards: solidPage("leaderboards", {
-    urlParamsSchema: LeaderboardUrlParamsSchema,
-    loadingOptions: {
-      style: "spinner",
-      loadingMode: () => "sync",
-      loadingPromise: async () => {
-        await serverConfigurationPromise;
-      },
-    },
-    beforeShow: async (options) => {
-      readGetParameters(options.urlParams);
-    },
-  }),
 };
 
 function updateOpenGraphUrl(): void {
@@ -139,13 +116,9 @@ function updateOpenGraphUrl(): void {
 }
 
 function updateTitle(nextPage: { id: string; display?: string }): void {
-  if (nextPage.id === "test") {
-    Misc.updateTitle();
-  } else {
-    const titleString =
-      nextPage.display ?? Strings.capitalizeFirstLetterOfEachWord(nextPage.id);
-    Misc.updateTitle(`${titleString} | Monkeytype`);
-  }
+  const titleString =
+    nextPage.display ?? Strings.capitalizeFirstLetterOfEachWord(nextPage.id);
+  Misc.updateTitle(`${titleString} | typecode.sh`);
 }
 
 async function showSyncLoading({
@@ -277,8 +250,10 @@ export async function change(
     console.log(`changing page ${pageName}`);
   }
 
-  const previousPage = pages[getActivePage()];
-  const nextPage = pages[pageName];
+  // "test"/other unregistered names are never routed to, but PageName is a
+  // superset of the registered pages, so cast the lookup key.
+  const previousPage = pages[getActivePage() as keyof typeof pages];
+  const nextPage = pages[pageName as keyof typeof pages];
   const totalDuration = Misc.applyReducedMotion(250);
 
   //start
@@ -328,7 +303,6 @@ export async function change(
 
     pages.loading.element.addClass("active");
     setActivePage(pages.loading.id);
-    Focus.set(false);
     PageLoading.showError();
     PageLoading.updateText(
       `Failed to load the ${nextPage.id} page: ${
@@ -343,7 +317,6 @@ export async function change(
   updateTitle(nextPage);
   setActivePage(nextPage.id);
   updateOpenGraphUrl();
-  Focus.set(false);
 
   //next page
   await nextPage?.beforeShow({
@@ -372,7 +345,6 @@ export async function change(
 
   //wrapup
   PageTransition.set(false);
-  void AdController.reinstate();
   return true;
 }
 

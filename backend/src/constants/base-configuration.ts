@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Configuration } from "@monkeytype/schemas/configuration";
 
 /**
@@ -40,16 +41,13 @@ export const BASE_CONFIGURATION: Configuration = {
     acceptKeys: false,
     maxKeysPerUser: 0,
     apeKeyBytes: 24,
-    apeKeySaltRounds: 5,
+    apeKeySaltRounds: 10,
   },
   users: {
     signUp: false,
     lastHashesCheck: {
       enabled: false,
       maxHashes: 0,
-    },
-    discordIntegration: {
-      enabled: false,
     },
     autoBan: {
       enabled: false,
@@ -285,7 +283,7 @@ export const CONFIGURATION_FORM_SCHEMA: ObjectSchema<Configuration> = {
         apeKeySaltRounds: {
           type: "number",
           label: "Ape Key Salt Rounds",
-          min: 5,
+          min: 10,
         },
       },
     },
@@ -356,16 +354,6 @@ export const CONFIGURATION_FORM_SCHEMA: ObjectSchema<Configuration> = {
                   label: "Max Streak Multiplier",
                 },
               },
-            },
-          },
-        },
-        discordIntegration: {
-          type: "object",
-          label: "Discord Integration",
-          fields: {
-            enabled: {
-              type: "boolean",
-              label: "Enabled",
             },
           },
         },

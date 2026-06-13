@@ -1,0 +1,23 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "extension/tpcds/dsdgen/include/tpcds_constants.hpp",
+        "extension/tpcds/dsdgen/include/tpcds_idx.hpp",
+        "extension/tpch/dbgen/include/tpch_constants.hpp",
+        "extension/tpcds/dsdgen/include/dsdgen-c/columns.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/streams.h",
+        "extension/tpch/dbgen/include/dbgen/dists_dss.h",
+        "src/common/enum_util.cpp",
+        "src/include/duckdb/common/enum_util.hpp",
+        "src/include/duckdb.h",
+        "src/include/duckdb_extension.h",
+        "src/include/duckdb/main/extension_entries.hpp",
+        "src/include/duckdb/parser/peg/inlined_grammar.hpp",
+        "src/include/duckdb/parser/peg/transformer/peg_transformer.hpp"
+      ]
+    }
+  ]
+}

@@ -1,13 +1,29 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
+  AnimationSpec,
+  BarController,
+  BarElement,
   CartesianScaleOptions,
+  CategoryScale,
   Chart,
   ChartData,
   ChartOptions,
   ChartType,
   DefaultDataPoint,
+  Filler,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
   ScaleChartOptions,
+  ScatterController,
+  TimeScale,
+  TimeSeriesScale,
+  Tooltip,
 } from "chart.js";
+import chartAnnotation from "chartjs-plugin-annotation";
 import chartTrendline from "chartjs-plugin-trendline";
+import "chartjs-adapter-date-fns";
 import { createDeferred, JSXElement, onCleanup, onMount } from "solid-js";
 
 import { Theme } from "../../constants/themes";
@@ -15,7 +31,29 @@ import { createEffectOn } from "../../hooks/effects";
 import { useRefWithUtils } from "../../hooks/useRefWithUtils";
 import { getTheme } from "../../states/theme";
 
-Chart.register(chartTrendline);
+// Global Chart.js setup shared by every chart in the app (account stats, etc.).
+// Previously lived in the now-removed word-typing chart-controller.
+Chart.register(
+  BarController,
+  BarElement,
+  CategoryScale,
+  Filler,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  ScatterController,
+  TimeScale,
+  TimeSeriesScale,
+  Tooltip,
+  chartTrendline,
+  chartAnnotation,
+);
+(
+  Chart.defaults.animation as AnimationSpec<"line" | "bar" | "scatter">
+).duration = 0;
+Chart.defaults.elements.line.tension = 0.5;
+Chart.defaults.elements.line.fill = "origin";
 type ChartJSProps<
   T extends ChartType = ChartType,
   TData = DefaultDataPoint<T>,

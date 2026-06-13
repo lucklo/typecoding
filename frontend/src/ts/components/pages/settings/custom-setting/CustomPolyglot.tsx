@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CustomPolyglot as CustomPolyglotType } from "@monkeytype/schemas/configs";
 import { Optgroup } from "slim-select/store";
 import { JSXElement } from "solid-js";

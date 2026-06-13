@@ -1,0 +1,6 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["tests/Mocks/**", "tests/Assets/**"] }
+  ]
+}

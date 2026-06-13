@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { devContract } from "@monkeytype/contracts/dev";
 import { initServer } from "@ts-rest/express";
 

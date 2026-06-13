@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["contrib/linux-kernel/test/include/**"] },
+    { "category": "excluded", "match": ["lib/common/xxhash.c", "lib/common/xxhash.h"] },
+    { "category": "excluded", "match": ["lib/dictBuilder/divsufsort.c", "lib/dictBuilder/divsufsort.h"] },
+    { "category": "excluded", "match": ["lib/deprecated/**"] },
+    { "category": "excluded", "match": ["programs/windres/**"] },
+    { "category": "others", "match": ["lib/legacy/**"] },
+    { "category": "others", "match": ["contrib/**"] }
+  ]
+}

@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import Ape from "./ape";
 import { showErrorNotification } from "./states/notifications";
-import { getAuthenticatedUser } from "./firebase";
+import { getAuthenticatedUser } from "./auth-client";
 import { isAuthenticated } from "./states/core";
 import * as Dates from "date-fns";
 import {
@@ -132,8 +133,6 @@ export async function initSnapshot(): Promise<Snapshot | false> {
     snap.banned = userData.banned;
     snap.lbOptOut = userData.lbOptOut;
     snap.verified = userData.verified;
-    snap.discordId = userData.discordId;
-    snap.discordAvatar = userData.discordAvatar;
     snap.needsToChangeName = userData.needsToChangeName;
     snap.typingStats = {
       timeTyping: userData.timeTyping ?? 0,
@@ -151,7 +150,15 @@ export async function initSnapshot(): Promise<Snapshot | false> {
     snap.streak = userData?.streak?.length ?? 0;
     snap.maxStreak = userData?.streak?.maxLength ?? 0;
     snap.isPremium = userData?.isPremium ?? false;
+    snap.isAdmin = userData?.isAdmin ?? false;
     snap.allTimeLbs = userData.allTimeLbs;
+    snap.marketingConsent = userData.marketingConsent;
+    snap.visibility = userData.visibility ?? "public";
+    snap.hasPassword = userData.hasPassword;
+    snap.isGithubUser = userData.isGithubUser;
+    snap.githubUsername = userData.githubUsername;
+    snap.githubUrl = userData.githubUrl;
+    snap.isGoogleUser = userData.isGoogleUser;
 
     if (userData.testActivity !== undefined) {
       snap.testActivity = new ModifiableTestActivityCalendar(
@@ -411,6 +418,29 @@ export function addXp(xp: number, breakdown?: XpBreakdown): void {
     resultingXp: snapshot.xp,
     breakdown: breakdown,
   });
+}
+
+/**
+ * Apply a server-awarded code-completion reward to the local snapshot: bump XP
+ * (animating the header bar) and adopt the new daily-streak length. Mirrors the
+ * xp/streak handling in applyResult. No-op when signed out (no snapshot).
+ */
+export function applyCodeCompletionReward(
+  xpGained: number,
+  dailyStreak?: number,
+): void {
+  const snapshot = getSnapshot();
+  if (!snapshot) return;
+
+  snapshot.xp = (snapshot.xp ?? 0) + xpGained;
+  if (dailyStreak !== undefined) {
+    snapshot.streak = dailyStreak;
+    if (snapshot.streak > snapshot.maxStreak) {
+      snapshot.maxStreak = dailyStreak;
+    }
+  }
+  setSnapshot(snapshot, { dispatchEvent: false });
+  setXpBarData({ addedXp: xpGained, resultingXp: snapshot.xp });
 }
 
 export function updateInboxUnreadSize(newSize: number): void {

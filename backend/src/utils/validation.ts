@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CompletedEvent } from "@monkeytype/schemas/results";
 
 export function isTestTooShort(result: CompletedEvent): boolean {

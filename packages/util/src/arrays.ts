@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Returns the intersection of two arrays, i.e., the elements that are present in both arrays.
  * @param a First array.

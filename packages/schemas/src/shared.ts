@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { literal, z } from "zod";
 import { StringNumberSchema } from "./util";
 import { LanguageSchema } from "./languages";

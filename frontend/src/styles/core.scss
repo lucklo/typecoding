@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 :root {
   --roundness: 0.5rem;
   --font: "Roboto Mono", "Vazirharf", monospace;
@@ -31,6 +32,11 @@
 
   --balloon-font-size: 1rem;
   --balloon-border-radius: calc(var(--roundness) / 2);
+
+  // Live header height, written by the Header component's ResizeObserver. The
+  // default (~real header height) keeps the #app main-row calc() valid on first
+  // paint, before JS measures the exact value.
+  --header-height: 3.7rem;
 }
 
 ::placeholder {
@@ -45,13 +51,36 @@
 }
 
 #app {
+  --app-pad-top: 2rem;
   min-height: 100vh;
-  grid-template-rows: [top-start] auto [content-start] 1fr [content-end] auto [top-end];
-  overflow: hidden;
+  // Header + main fill the viewport; the footer (next `auto` row) lands just
+  // below the fold and is revealed by scrolling. The main row floor subtracts
+  // the fixed chrome above/around it — padding-top + the header/main row-gap +
+  // the live header height — so the editor's bottom edge sits at the viewport
+  // bottom. padding-bottom and the main/footer gap are intentionally left out,
+  // so the footer sits just past the bottom.
+  grid-template-rows:
+    [top-start] auto
+    [content-start]
+    minmax(calc(100dvh - var(--header-height) - var(--app-pad-top) - 2rem), 1fr)
+    [content-end] auto [top-end];
   row-gap: 2rem;
-  padding-top: 2rem;
+  padding-top: var(--app-pad-top);
   padding-bottom: 2rem;
   width: 100%;
+}
+
+// dvh fallback for browsers without dynamic-viewport units (older Safari): same
+// formula with vh, so the main row stays a definite height (the editor's
+// height:100% chain depends on it).
+@supports not (height: 100dvh) {
+  #app {
+    grid-template-rows:
+      [top-start] auto
+      [content-start]
+      minmax(calc(100vh - var(--header-height) - var(--app-pad-top) - 2rem), 1fr)
+      [content-end] auto [top-end];
+  }
 }
 
 // from an amazing guide by Kevin Powell https://www.youtube.com/watch?v=c13gpBrnGEw
@@ -153,6 +182,23 @@ a {
       0 0 0 0.1rem var(--bg-color),
       0 0 0 0.2rem var(--text-color);
     border-radius: calc(var(--roundness) / 2);
+  }
+}
+
+// The logo link must NEVER show a border/ring under any condition. It is an
+// <a>, so without this it inherits the global a:focus-visible ring above and
+// flashes a rounded "white" outline (0.2rem of --text-color) on keyboard focus
+// or after a click. Opt it out of every interaction state. Higher specificity
+// (attribute + pseudo-class) than `a:focus-visible`, so it always wins.
+a[data-ui-element="logo"] {
+  &,
+  &:hover,
+  &:focus,
+  &:focus-visible,
+  &:active {
+    outline: none;
+    box-shadow: none;
+    border: none;
   }
 }
 

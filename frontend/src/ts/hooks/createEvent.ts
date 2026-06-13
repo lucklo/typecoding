@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { onCleanup } from "solid-js";
 
 type Listener<T> = (value: T) => void;

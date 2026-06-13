@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { setConfig } from "../../config/setters";
 import { isAuthenticated } from "../../states/core";
 import * as CustomThemes from "../../collections/custom-themes";

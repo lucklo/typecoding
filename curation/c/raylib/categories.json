@@ -1,0 +1,27 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "projects/Notepad++/raylib_npp_parser/raylib_to_parse.h",
+        "projects/VS2019-Android/**/android_native_app_glue.*"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "projects/4coder/**",
+        "projects/CMake/**",
+        "projects/CodeBlocks/**",
+        "projects/Geany/**",
+        "projects/Notepad++/**",
+        "projects/VS2019-Android/**",
+        "projects/VSCode/**",
+        "projects/Zig/**",
+        "projects/scripts/**",
+        "tools/**"
+      ]
+    }
+  ]
+}

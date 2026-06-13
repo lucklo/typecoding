@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["eslint.config.mjs", "vitest.config.ts"] },
+    { "category": "others", "match": ["perf-measures/**"] },
+    { "category": "excluded", "match": ["runtime-tests/**/vitest.config.ts"] },
+    { "category": "excluded", "match": ["runtime-tests/lambda/mock.ts", "runtime-tests/lambda/stream-mock.ts"] },
+    { "category": "others", "match": ["runtime-tests/**"] }
+  ]
+}

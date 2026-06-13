@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { render, screen } from "@solidjs/testing-library";
 import { JSXElement } from "solid-js";
 import { describe, it, expect } from "vitest";

@@ -1,13 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Language, LanguageObject } from "@monkeytype/schemas/languages";
 import { Challenge } from "@monkeytype/schemas/challenges";
 import { LayoutObject } from "@monkeytype/schemas/layouts";
-import { toHex } from "./strings";
-import { languageHashes } from "virtual:language-hashes";
-import { isDevEnvironment } from "./env";
 
 //pin implementation
 const fetch = window.fetch;
-const cryptoSubtle = window.crypto.subtle;
 
 /**
  * Fetches JSON data from the specified URL using the fetch API.
@@ -90,19 +87,6 @@ let currentLanguage: LanguageObject;
 const cachedFetchLanguage = memoizeAsync(
   async (lang: Language): Promise<LanguageObject> => {
     const loaded = await fetchJson<LanguageObject>(`/languages/${lang}.json`);
-
-    if (!isDevEnvironment()) {
-      //check the content to make it less easy to manipulate
-      const encoder = new TextEncoder();
-      const data = encoder.encode(JSON.stringify(loaded, null, 0));
-      const hashBuffer = await cryptoSubtle.digest("SHA-256", data);
-      const hash = toHex(hashBuffer);
-      if (hash !== languageHashes[lang]) {
-        throw new Error(
-          "Integrity check failed. Try refreshing the page. If this error persists, please contact support.",
-        );
-      }
-    }
     return loaded;
   },
 );
@@ -179,76 +163,4 @@ export async function getSupportersList(): Promise<string[]> {
 export async function getContributorsList(): Promise<string[]> {
   const data = await fetchJson<string[]>("/contributors.json");
   return data;
-}
-
-type GithubRelease = {
-  url: string;
-  assets_url: string;
-  upload_url: string;
-  html_url: string;
-  id: number;
-  author: {
-    login: string;
-    id: number;
-    node_id: string;
-    avatar_url: string;
-    gravatar_id: string;
-    url: string;
-    html_url: string;
-    followers_url: string;
-    following_url: string;
-    gists_url: string;
-    starred_url: string;
-    subscriptions_url: string;
-    organizations_url: string;
-    repos_url: string;
-    events_url: string;
-    received_events_url: string;
-    type: string;
-    site_admin: boolean;
-  };
-  node_id: string;
-  tag_name: string;
-  target_commitish: string;
-  name: string;
-  draft: boolean;
-  prerelease: boolean;
-  created_at: string;
-  published_at: string;
-  assets: unknown[];
-  tarball_url: string;
-  zipball_url: string;
-  body: string;
-  reactions: {
-    url: string;
-    total_count: number;
-    [reaction: string]: number | string;
-  };
-};
-
-/**
- * Fetches the latest release name from GitHub.
- * @returns A promise that resolves to the latest release name.
- */
-export async function getLatestReleaseFromGitHub(): Promise<string> {
-  type releaseType = { name: string };
-  const releases = await cachedFetchJson<releaseType[]>(
-    "https://api.github.com/repos/monkeytypegame/monkeytype/releases?per_page=1",
-  );
-  if (releases[0] === undefined || releases[0].name === undefined) {
-    throw new Error("No release found");
-  }
-  return releases[0].name;
-}
-
-/**
- * Fetches the list of releases from GitHub.
- * @returns A promise that resolves to the list of releases.
- */
-export async function getReleasesFromGitHub(options?: {
-  page?: number;
-}): Promise<GithubRelease[]> {
-  return fetchJson(
-    `https://api.github.com/repos/monkeytypegame/monkeytype/releases?per_page=5&page=${options?.page ?? 1}`,
-  );
 }

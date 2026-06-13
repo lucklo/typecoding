@@ -1,0 +1,116 @@
+<!--
+  Google Analytics 4 (GA4) loader with GDPR-compliant consent gating.
+
+  Strategy: "basic" Google Consent Mode v2. NOTHING is sent to Google until the
+  user explicitly consents to analytics — we only set local consent defaults
+  (no network, no cookies) up front; the gtag.js script is injected lazily by
+  enable(), which only happens after consent.
+
+  Shared by every HTML entry (the SolidJS SPA + the standalone
+  privacy/terms/security/404 pages) via a `load` include of this file, so
+  consent given in the SPA is honoured everywhere. On the SPA the cookie modal
+  (ts/cookies.ts) drives enable()/disable() via window.__typecodeAnalytics;
+  standalone pages self-activate from the stored consent on load.
+-->
+<script>
+  (function () {
+    var MEASUREMENT_ID = "G-30X9478QT2";
+    var CONSENT_KEY = "acceptedCookies";
+
+    window.dataLayer = window.dataLayer || [];
+    function gtag() {
+      window.dataLayer.push(arguments);
+    }
+    window.gtag = window.gtag || gtag;
+
+    // Consent Mode v2: deny everything by default. These calls only populate the
+    // local dataLayer — no request leaves the browser and no cookies are set.
+    gtag("consent", "default", {
+      ad_storage: "denied",
+      ad_user_data: "denied",
+      ad_personalization: "denied",
+      analytics_storage: "denied",
+      functionality_storage: "granted",
+      security_storage: "granted",
+      wait_for_update: 500,
+    });
+
+    var scriptLoaded = false;
+    function loadGtagScript() {
+      if (scriptLoaded) return;
+      scriptLoaded = true;
+      var s = document.createElement("script");
+      s.async = true;
+      s.src = "https://www.googletagmanager.com/gtag/js?id=" + MEASUREMENT_ID;
+      document.head.appendChild(s);
+      gtag("js", new Date());
+      gtag("config", MEASUREMENT_ID);
+    }
+
+    function deleteGaCookies() {
+      try {
+        var host = location.hostname;
+        var domains = [host, "." + host];
+        var parts = host.split(".");
+        if (parts.length > 2) domains.push("." + parts.slice(-2).join("."));
+        var names = document.cookie
+          .split(";")
+          .map(function (c) {
+            return c.split("=")[0].trim();
+          })
+          .filter(function (n) {
+            return (
+              n === "_ga" ||
+              n.indexOf("_ga_") === 0 ||
+              n === "_gid" ||
+              n.indexOf("_gat") === 0
+            );
+          });
+        names.forEach(function (n) {
+          domains.forEach(function (d) {
+            document.cookie =
+              n +
+              "=; path=/; domain=" +
+              d +
+              "; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+          });
+          document.cookie =
+            n + "=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
+        });
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    window.__typecodeAnalytics = {
+      id: MEASUREMENT_ID,
+      // Grant analytics consent and load GA4. Idempotent.
+      enable: function () {
+        gtag("consent", "update", { analytics_storage: "granted" });
+        loadGtagScript();
+      },
+      // Withdraw analytics consent: deny storage and clear any GA cookies. The
+      // already-loaded gtag.js (if any) stops writing cookies; a fresh page load
+      // will not load it at all because stored consent is now false.
+      disable: function () {
+        gtag("consent", "update", { analytics_storage: "denied" });
+        deleteGaCookies();
+      },
+    };
+
+    // Self-activate from previously stored consent. Covers the standalone pages
+    // (no SPA to drive consent) and returning SPA visitors before the bundle
+    // boots. First-time visitors with no stored consent get nothing.
+    try {
+      var raw = window.localStorage.getItem(CONSENT_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (parsed && parsed.analytics === true) {
+          window.__typecodeAnalytics.enable();
+        }
+      }
+    } catch (e) {
+      /* ignore */
+    }
+  })();
+</script>

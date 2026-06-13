@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/main/java/org/jsoup/nodes/EntitiesData.java"] },
+    { "category": "excluded", "match": ["**/*package-info.java", "**/module-info.java"] }
+  ]
+}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import IORedis from "ioredis";
 import { Worker, Job, type ConnectionOptions } from "bullmq";
 import Logger from "../utils/logger";

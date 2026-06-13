@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["tpl/internal/go_templates/**"] },
+    { "category": "excluded", "match": ["**/*_string.go"] },
+    { "category": "excluded", "match": ["resources/page/page_generate/**"] },
+    { "category": "excluded", "match": ["scripts/**"] },
+    { "category": "excluded", "match": ["releaser/**"] },
+    { "category": "excluded", "match": ["magefile.go"] },
+    { "category": "others", "match": ["codegen/**"] }
+  ]
+}

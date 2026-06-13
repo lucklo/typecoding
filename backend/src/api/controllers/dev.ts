@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { MonkeyResponse } from "../../utils/monkey-response";
 import * as UserDal from "../../dal/user";
-import FirebaseAdmin from "../../init/firebase-admin";
+import { getAuth } from "../../init/better-auth";
 import Logger from "../../utils/logger";
 import * as DateUtils from "date-fns";
 import { UTCDate } from "@date-fns/utc";
@@ -8,6 +9,7 @@ import * as ResultDal from "../../dal/result";
 import { ObjectId } from "mongodb";
 import * as LeaderboardDal from "../../dal/leaderboards";
 import MonkeyError from "../../utils/error";
+import { isDevEnvironment } from "../../utils/misc";
 
 import { Mode, PersonalBest, PersonalBests } from "@monkeytype/schemas/shared";
 import {
@@ -22,6 +24,18 @@ import { DBResult } from "../../utils/result";
 import { LbPersonalBests } from "../../utils/pb";
 import { Language } from "@monkeytype/schemas/languages";
 
+// Defense-in-depth: the route already carries `onlyAvailableOnDev()` middleware,
+// but guard the controllers too so these data-fabrication endpoints can never
+// run in production even if the route wiring changes.
+function assertDevOnly(): void {
+  if (!isDevEnvironment()) {
+    throw new MonkeyError(
+      404,
+      "Development endpoints are only available in DEV mode.",
+    );
+  }
+}
+
 const CREATE_RESULT_DEFAULT_OPTIONS = {
   firstTestTimestamp: DateUtils.startOfDay(new UTCDate(Date.now())).valueOf(),
   lastTestTimestamp: DateUtils.endOfDay(new UTCDate(Date.now())).valueOf(),
@@ -32,6 +46,7 @@ const CREATE_RESULT_DEFAULT_OPTIONS = {
 export async function createTestData(
   req: MonkeyRequest<undefined, GenerateDataRequest>,
 ): Promise<GenerateDataResponse> {
+  assertDevOnly();
   const { username, createUser } = req.body;
   const user = await getOrCreateUser(username, "password", createUser);
 
@@ -47,6 +62,7 @@ export async function createTestData(
 export async function addDebugInboxItem(
   req: MonkeyRequest<undefined, AddDebugInboxItemRequest>,
 ): Promise<MonkeyResponse> {
+  assertDevOnly();
   const { uid } = req.ctx.decodedToken;
   const { rewardType } = req.body;
   const inboxConfig = req.ctx.configuration.users.inbox;
@@ -90,15 +106,12 @@ async function getOrCreateUser(
 
   const email = `${username}@example.com`;
   Logger.success(`create user ${username}`);
-  const { uid } = await FirebaseAdmin().auth().createUser({
-    displayName: username,
-    password: password,
-    email,
-    emailVerified: true,
+  const { user } = await getAuth().api.signUpEmail({
+    body: { email, password, name: username },
   });
 
-  await UserDal.addUser(username, email, uid);
-  return UserDal.getUser(uid, "getOrCreateUser");
+  await UserDal.addUser(username, email, user.id);
+  return UserDal.getUser(user.id, "getOrCreateUser");
 }
 
 async function createTestResults(

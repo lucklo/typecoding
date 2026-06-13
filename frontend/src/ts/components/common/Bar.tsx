@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement } from "solid-js";
 
 import { Anime } from "./anime";
 
 type Props = {
   percent: number;
-  fill: "main" | "text";
+  fill: "main" | "text" | "success";
   bg: "bg" | "sub-alt";
   showPercentageOnHover?: boolean;
   animationDuration?: number;
@@ -19,6 +20,7 @@ const bgClassMap: Record<Props["bg"], string> = {
 const fillClassMap: Record<Props["fill"], string> = {
   main: "bg-main",
   text: "bg-text",
+  success: "bg-success",
 };
 
 export function Bar(props: Props): JSXElement {

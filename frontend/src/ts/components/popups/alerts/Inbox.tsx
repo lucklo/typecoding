@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { formatDistanceToNowStrict } from "date-fns/formatDistanceToNowStrict";
 import { createEffect, For, JSXElement, Show } from "solid-js";
 

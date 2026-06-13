@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import Ape from "../ape";
 
 import { showLoaderBar, hideLoaderBar } from "../states/loader-bar";
@@ -6,7 +7,6 @@ import {
   showErrorNotification,
   showSuccessNotification,
 } from "../states/notifications";
-import * as CaptchaController from "../controllers/captcha-controller";
 import SlimSelect from "slim-select";
 import AnimatedModal from "../utils/animated-modal";
 import { isAuthenticated } from "../states/core";
@@ -38,22 +38,10 @@ export async function show(options: ShowOptions): Promise<void> {
     return;
   }
 
-  if (!CaptchaController.isCaptchaAvailable()) {
-    showErrorNotification(
-      "Could not show user report popup: Captcha is not available. This could happen due to a blocked or failed network request. Please refresh the page or contact support if this issue persists.",
-    );
-    return;
-  }
-
   void modal.show({
     mode: "dialog",
     focusFirstInput: true,
     beforeAnimation: async (modalEl) => {
-      CaptchaController.render(
-        modalEl.qsr(".g-recaptcha").native,
-        "userReportModal",
-      );
-
       const { name } = options;
       state.userUid = options.uid;
       state.lbOptOut = options.lbOptOut;
@@ -80,19 +68,12 @@ async function hide(): Promise<void> {
 }
 
 async function submitReport(): Promise<void> {
-  const captchaResponse = CaptchaController.getResponse("userReportModal");
-  if (!captchaResponse) {
-    showNoticeNotification("Please complete the captcha");
-    return;
-  }
-
   const reason = qsr<HTMLSelectElement>(
     "#userReportModal select.reason",
   ).getValue() as ReportUserReason;
   const comment = qsr<HTMLTextAreaElement>(
     "#userReportModal .comment",
   ).getValue() as string;
-  const captcha = captchaResponse;
 
   if (!reason) {
     showNoticeNotification("Please select a valid report reason");
@@ -128,7 +109,6 @@ async function submitReport(): Promise<void> {
       uid: state.userUid as string,
       reason,
       comment,
-      captcha,
     },
   });
   hideLoaderBar();
@@ -152,6 +132,5 @@ const modal = new AnimatedModal({
   cleanup: async (): Promise<void> => {
     select?.destroy();
     select = undefined;
-    CaptchaController.reset("userReportModal");
   },
 });

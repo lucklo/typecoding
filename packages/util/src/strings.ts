@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export function kebabToCamelCase(kebab: string): string {
   return kebab.replace(/-([a-z])/g, (_, char: string) => char.toUpperCase());
 }

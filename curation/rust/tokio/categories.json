@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["tokio/fuzz/**", "tokio-stream/fuzz/**"] },
+    { "category": "excluded", "match": ["tokio/src/fuzz.rs"] },
+    { "category": "excluded", "match": ["tests-build/src/lib.rs", "tests-integration/src/lib.rs"] }
+  ]
+}

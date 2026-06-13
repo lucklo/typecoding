@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initServer } from "@ts-rest/express";
 import * as LeaderboardController from "../controllers/leaderboard";
 import { leaderboardsContract } from "@monkeytype/contracts/leaderboards";

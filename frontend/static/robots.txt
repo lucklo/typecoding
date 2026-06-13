@@ -1,4 +1,6 @@
+# Allow every crawler — search engines and AI bots alike — full access to the site.
 User-agent: *
-Disallow: 
+Allow: /
+Disallow:
 
-Sitemap: https://monkeytype.com/sitemap.xml
+Sitemap: https://typecode.sh/sitemap.xml

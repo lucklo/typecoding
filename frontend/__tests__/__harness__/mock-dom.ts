@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { vi } from "vitest";
 import { ElementsWithUtils, ElementWithUtils } from "../../src/ts/utils/dom";
 

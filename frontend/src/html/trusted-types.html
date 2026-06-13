@@ -1,0 +1,41 @@
+<!--
+  Trusted Types "default" policy — MUST be the first thing in every <head>,
+  before the analytics include and before the module bundle.
+
+  The enforced production CSP sends `require-trusted-types-for 'script'`, which
+  makes the browser reject string assignments to DOM-XSS sinks (innerHTML,
+  script.src, serviceWorker.register, …) unless they pass through a Trusted
+  Types policy. Registering a pass-through "default" policy routes every
+  otherwise-unguarded sink through it so the app keeps working.
+
+  Why inline-in-head and not the module: the GA loader (analytics.html) assigns
+  `script.src` during page parse, and the standalone privacy/terms/404 pages
+  assign innerHTML without ever loading the SPA bundle — both run before/without
+  any module code, so the policy has to exist by the time the parser reaches
+  them. The build-time CSP plugin hashes this inline script automatically.
+
+  Pass-through returns input unchanged (the real XSS defense is `script-src
+  'self'`); it just gives a single future chokepoint for sanitization. In dev or
+  any browser without Trusted Types it is a harmless, unused no-op.
+-->
+<script>
+  (function () {
+    var tt = window.trustedTypes;
+    if (!tt) return;
+    try {
+      tt.createPolicy("default", {
+        createHTML: function (s) {
+          return s;
+        },
+        createScript: function (s) {
+          return s;
+        },
+        createScriptURL: function (s) {
+          return s;
+        },
+      });
+    } catch (e) {
+      // A "default" policy already exists (double include / HMR). Harmless.
+    }
+  })();
+</script>

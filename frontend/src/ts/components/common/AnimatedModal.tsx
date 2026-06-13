@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, ParentProps, Show, onCleanup } from "solid-js";
 
 import { createEffectOn } from "../../hooks/effects";
@@ -43,6 +44,15 @@ type AnimatedModalProps = ParentProps<{
   closeOnWrapperClick?: boolean;
   closeOnEscape?: boolean;
 
+  /**
+   * Render as a non-blocking overlay: opened with the dialog's non-modal
+   * `show()` (no top-layer/inert), the full-screen wrapper lets pointer events
+   * pass THROUGH to the page behind (only the modal card itself is clickable),
+   * and the screen isn't dimmed. For consent-style corner banners that must not
+   * trap clicks to the rest of the app. Default (false) = a normal blocking modal.
+   */
+  nonBlocking?: boolean;
+
   title?: string;
   modalClass?: string;
   wrapperClass?: string;
@@ -85,7 +95,8 @@ export function AnimatedModal(props: AnimatedModalProps): JSXElement {
     // Open the dialog
     dialogEl()?.show();
     dialogEl()?.setStyle({});
-    if (props.mode === "dialog") {
+    if (props.mode === "dialog" || props.nonBlocking === true) {
+      // Non-modal: no top layer, no inert background — the page stays interactive.
       dialogEl()?.native.show();
     } else {
       dialogEl()?.native?.showModal();
@@ -318,8 +329,13 @@ export function AnimatedModal(props: AnimatedModalProps): JSXElement {
       id={`${props.id as string}Modal`}
       ref={dialogRef}
       class={cn(
-        "fixed top-0 left-0 z-1000 m-0 hidden h-screen max-h-screen w-screen max-w-screen border-none bg-[rgba(0,0,0,0.5)] p-8 backdrop:bg-transparent",
+        "fixed top-0 left-0 z-1000 m-0 hidden h-screen max-h-screen w-screen max-w-screen border-none p-8 backdrop:bg-transparent",
         "flex h-full w-full items-center justify-center",
+        // Non-blocking: don't dim, and let clicks fall through the empty area to
+        // the page (the card below keeps pointer-events-auto). Blocking: dim.
+        props.nonBlocking === true
+          ? "pointer-events-none bg-transparent"
+          : "bg-[rgba(0,0,0,0.5)]",
         props.wrapperClass,
       )}
       style={{

@@ -1,0 +1,24 @@
+typecode.sh
+===========
+
+typecode.sh is a product of radiant.sh (https://radiant.sh).
+
+It is a modified version of Monkeytype
+(https://github.com/monkeytypegame/monkeytype), an open-source typing test.
+
+  Original work:  Copyright (c) Monkeytype contributors.
+  Modifications:  Copyright (c) 2026 Lucas Loboda / radiant.sh.
+
+The original Monkeytype work is licensed under the GNU General Public License
+v3.0 (GPL-3.0). These modifications and the combined work are licensed under the
+GNU Affero General Public License v3.0 (AGPL-3.0); GPLv3 §13 permits combining
+GPL-3.0 code into an AGPL-3.0 work. See the LICENSE file for the full AGPL-3.0
+license text.
+
+This product is "powered by Monkeytype". It is an independent fork and is
+not affiliated with, endorsed by, or sponsored by the Monkeytype project.
+"Monkeytype" is the name of the upstream project and is used here solely to
+credit the original work as required by the GPL.
+
+Corresponding source code for this version is available at:
+  https://github.com/radiant-sh/typecode.sh

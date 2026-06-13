@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QuoteData } from "@monkeytype/schemas/quotes";
 import * as fs from "fs";
 

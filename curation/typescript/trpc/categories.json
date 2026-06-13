@@ -1,0 +1,28 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "www/src/components/sponsors/script.output.ts",
+        "www/src/components/TwitterWall/script.output.ts",
+        "www/src/components/TwitterWall/tweetsOld.ts",
+        "scripts/entrypoints.js",
+        "www/src/utils/env.js",
+        "www/og-image/utils/env.js"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "scripts/**",
+        "www/scripts/**",
+        "www/docusaurus.config.ts",
+        "www/sidebars.ts",
+        "www/tailwind.config.ts",
+        "prettier.config.js",
+        "vitest.config.ts"
+      ]
+    }
+  ]
+}

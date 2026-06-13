@@ -1,30 +1,29 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.sitemaps.org/schemas/sitemap/0.9 http://www.sitemaps.org/schemas/sitemap/0.9/sitemap.xsd">
-<!--  created with Free Online Sitemap Generator www.xml-sitemaps.com  -->
 <url>
-  <loc>https://monkeytype.com/</loc>
+  <loc>https://typecode.sh/</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/about</loc>
+  <loc>https://typecode.sh/code</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/settings</loc>
+  <loc>https://typecode.sh/settings</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/account</loc>
+  <loc>https://typecode.sh/account</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/profile</loc>
+  <loc>https://typecode.sh/profile</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/login</loc>
+  <loc>https://typecode.sh/login</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/terms-of-service</loc>
+  <loc>https://typecode.sh/terms-of-service</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/security-policy</loc>
+  <loc>https://typecode.sh/security-policy</loc>
 </url>
 <url>
-  <loc>https://monkeytype.com/privacy-policy</loc>
+  <loc>https://typecode.sh/privacy-policy</loc>
 </url>
 </urlset>

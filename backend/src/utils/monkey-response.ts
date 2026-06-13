@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { MonkeyResponseType } from "@monkeytype/contracts/util/api";
 
 export type MonkeyDataAware<T> = {

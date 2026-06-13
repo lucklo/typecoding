@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["packages/*/resources/lang/**"] },
+    { "category": "others", "match": ["docs-assets/**"] },
+    { "category": "others", "match": ["packages/upgrade/**"] },
+    { "category": "others", "match": ["packages/*/.stubs.php"] },
+    { "category": "others", "match": ["monorepo-builder.php", "rector.php"] }
+  ]
+}

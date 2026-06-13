@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["projects/OS400/**", "projects/vms/**"] },
+    { "category": "others", "match": ["CMake/CurlTests.c", "scripts/schemetable.c"] },
+    { "category": "excluded", "match": ["include/curl/typecheck-gcc.h"] }
+  ]
+}

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { simpleGit } from "simple-git";
 import { Collection, ObjectId } from "mongodb";
 import path from "path";

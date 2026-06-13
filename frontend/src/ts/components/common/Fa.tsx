@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement } from "solid-js";
 
 import { FaObject } from "../../types/font-awesome";

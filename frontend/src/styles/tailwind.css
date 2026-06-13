@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
 @import "tailwindcss";
 
 @theme {
@@ -12,6 +13,22 @@
   --color-error-extra: var(--error-extra-color);
   --color-colorful-error: var(--colorful-error-color);
   --color-colorful-error-extra: var(--colorful-error-extra-color);
+
+  /* fixed success/green for completion ticks (themes have no green token) */
+  --color-success: #3fb950;
+
+  /* code-typing syntax colors (defaults in styles/code.scss; themes may override) */
+  --color-code-keyword: var(--code-keyword-color);
+  --color-code-type: var(--code-type-color);
+  --color-code-function: var(--code-function-color);
+  --color-code-variable: var(--code-variable-color);
+  --color-code-constant: var(--code-constant-color);
+  --color-code-string: var(--code-string-color);
+  --color-code-number: var(--code-number-color);
+  --color-code-operator: var(--code-operator-color);
+  --color-code-punctuation: var(--code-punctuation-color);
+  --color-code-comment: var(--code-comment-color);
+  --color-code-plain: var(--code-plain-color);
 
   /* decide on rem or em */
   --spacing: 0.25rem;

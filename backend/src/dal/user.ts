@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { canFunboxGetPb, checkAndUpdatePb, LbPersonalBests } from "../utils/pb";
 import * as db from "../init/db";
 import MonkeyError from "../utils/error";
@@ -24,6 +25,8 @@ import {
   ResultFilters,
   UserTag,
   User,
+  UserVisibility,
+  MarketingConsent,
   CountByYearAndDay,
   Friend,
 } from "@monkeytype/schemas/users";
@@ -37,7 +40,6 @@ import { addImportantLog } from "./logs";
 import { Result as ResultType } from "@monkeytype/schemas/results";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import { isToday, isYesterday } from "@monkeytype/util/date-and-time";
-import GeorgeQueue from "../queues/george-queue";
 import { aggregateWithAcceptedConnections } from "./connections";
 
 export type DBUserTag = WithObjectId<UserTag>;
@@ -50,6 +52,7 @@ export type DBUser = Omit<
   | "isPremium"
   | "allTimeLbs"
   | "testActivity"
+  | "hasPassword"
 > & {
   _id: ObjectId;
   resultFilterPresets?: WithObjectId<ResultFilters>[];
@@ -71,6 +74,13 @@ export type DBUser = Omit<
 
 const SECONDS_PER_HOUR = 3600;
 
+/**
+ * Version stamped onto a user's marketing-consent record. Bump this whenever the
+ * consent copy / privacy policy materially changes so prior opt-ins remain
+ * attributable to the wording they actually agreed to (GDPR).
+ */
+export const CONSENT_VERSION = "2026-06-05";
+
 type Result = Omit<ResultType<Mode>, "_id" | "name">;
 
 export type DBFriend = Friend;
@@ -83,6 +93,16 @@ export async function addUser(
   name: string,
   email: string,
   uid: string,
+  opts?: {
+    marketingConsent?: boolean;
+    /** Social-sign-in provenance, set when created via better-auth OAuth. */
+    isGithubUser?: boolean;
+    isGoogleUser?: boolean;
+    githubUsername?: string;
+    githubUrl?: string;
+    /** Prompt the user to pick a real username (auto-generated a fallback). */
+    needsToChangeName?: boolean;
+  },
 ): Promise<void> {
   const newUserDocument: Partial<DBUser> = {
     name,
@@ -97,7 +117,34 @@ export async function addUser(
       custom: {},
     },
     testActivity: {},
+    // New accounts are public by default; the owner can switch to private in
+    // the account Consents section.
+    visibility: "public",
   };
+
+  if (opts?.marketingConsent !== undefined) {
+    newUserDocument.marketingConsent = {
+      accepted: opts.marketingConsent,
+      timestamp: Date.now(),
+      version: CONSENT_VERSION,
+    };
+  }
+
+  if (opts?.isGithubUser === true) {
+    newUserDocument.isGithubUser = true;
+    if (opts.githubUsername !== undefined) {
+      newUserDocument.githubUsername = opts.githubUsername;
+    }
+    if (opts.githubUrl !== undefined) {
+      newUserDocument.githubUrl = opts.githubUrl;
+    }
+  }
+  if (opts?.isGoogleUser === true) {
+    newUserDocument.isGoogleUser = true;
+  }
+  if (opts?.needsToChangeName === true) {
+    newUserDocument.needsToChangeName = true;
+  }
 
   const result = await getUsersCollection().updateOne(
     { uid },
@@ -151,8 +198,6 @@ export async function resetUser(uid: string): Promise<void> {
         testActivity: {},
       },
       $unset: {
-        discordAvatar: "",
-        discordId: "",
         lbOptOut: "",
         inbox: "",
       },
@@ -191,6 +236,40 @@ export async function flagForNameChange(uid: string): Promise<void> {
     { uid },
     { $set: { needsToChangeName: true } },
   );
+}
+
+/**
+ * Updates the user's account "consents": newsletter opt-in and/or public-profile
+ * visibility. Each field is independent (a control persists on its own); a call
+ * with neither field set is a no-op. Toggling the newsletter re-stamps the
+ * consent record with the current timestamp + {@link CONSENT_VERSION} (GDPR).
+ */
+export async function updateConsents(
+  uid: string,
+  updates: { newsletter?: boolean; visibility?: UserVisibility },
+): Promise<{
+  marketingConsent?: MarketingConsent;
+  visibility?: UserVisibility;
+}> {
+  const set: Partial<DBUser> = {};
+
+  if (updates.newsletter !== undefined) {
+    set.marketingConsent = {
+      accepted: updates.newsletter,
+      timestamp: Date.now(),
+      version: CONSENT_VERSION,
+    };
+  }
+  if (updates.visibility !== undefined) {
+    set.visibility = updates.visibility;
+  }
+
+  if (Object.keys(set).length === 0) return {};
+
+  await updateUser({ uid }, { $set: set }, { stack: "update consents" });
+
+  // Echo the authoritative values just written so the caller can return them.
+  return { marketingConsent: set.marketingConsent, visibility: set.visibility };
 }
 
 export async function clearPb(uid: string): Promise<void> {
@@ -236,15 +315,6 @@ export async function updateQuoteRatings(
     { $set: { quoteRatings } },
     { stack: "update quote ratings" },
   );
-  return true;
-}
-
-export async function updateEmail(
-  uid: string,
-  email: string,
-): Promise<boolean> {
-  await updateUser({ uid }, { $set: { email } }, { stack: "update email" });
-
   return true;
 }
 
@@ -306,16 +376,6 @@ export async function getUserByName(
   const user = await findByName(name);
   if (!user) throw new MonkeyError(404, "User not found", stack);
   return migrateUser(user);
-}
-
-export async function isDiscordIdAvailable(
-  discordId: string,
-): Promise<boolean> {
-  const user = await getUsersCollection().findOne(
-    { discordId },
-    { projection: { _id: 1 } },
-  );
-  return user === null;
 }
 
 export async function addResultFilterPreset(
@@ -609,27 +669,6 @@ export async function updateTypingStats(
   );
 }
 
-export async function linkDiscord(
-  uid: string,
-  discordId: string,
-  discordAvatar?: string,
-): Promise<void> {
-  const updates: Partial<DBUser> = { discordId };
-  if (discordAvatar !== undefined && discordAvatar !== null) {
-    updates.discordAvatar = discordAvatar;
-  }
-
-  await updateUser({ uid }, { $set: updates }, { stack: "link discord" });
-}
-
-export async function unlinkDiscord(uid: string): Promise<void> {
-  await updateUser(
-    { uid },
-    { $unset: { discordId: "", discordAvatar: "" } },
-    { stack: "unlink discord" },
-  );
-}
-
 export async function incrementBananas(
   uid: string,
   wpm: number,
@@ -866,7 +905,6 @@ export async function recordAutoBanEvent(
   const user = await getPartialUser(uid, "record auto ban event", [
     "banned",
     "autoBanTimestamps",
-    "discordId",
   ]);
 
   let ret = false;
@@ -902,14 +940,6 @@ export async function recordAutoBanEvent(
     { autoBanTimestamps, banningUser },
     uid,
   );
-
-  if (banningUser) {
-    const discordIdIsValid =
-      user.discordId !== undefined && user.discordId !== "";
-    if (discordIdIsValid) {
-      await GeorgeQueue.userBanned(user.discordId as string, true);
-    }
-  }
 
   return ret;
 }
@@ -1266,8 +1296,6 @@ export async function getFriends(uid: string): Promise<DBFriend[]> {
           connectionId: "$connectionMeta._id",
           lastModified: "$connectionMeta.lastModified",
           name: true,
-          discordId: true,
-          discordAvatar: true,
           startedTests: true,
           completedTests: true,
           timeTyping: true,

@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/*.pb.gw.go"] },
+    { "category": "excluded", "match": ["server/mock/**", "client/v3/mock/**"] },
+    { "category": "tests", "match": ["tests/framework/**", "tests/robustness/**", "tests/antithesis/**"] },
+    { "category": "others", "match": ["tools/**"] },
+    { "category": "others", "match": ["contrib/**"] }
+  ]
+}

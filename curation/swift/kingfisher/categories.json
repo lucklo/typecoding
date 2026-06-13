@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["Sources/Documentation.docc/**"] },
+    { "category": "others", "match": ["Demo/**"] },
+    { "category": "others", "match": ["Package*.swift"] }
+  ]
+}

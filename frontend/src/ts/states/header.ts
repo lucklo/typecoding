@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal } from "solid-js";
 import { createEvent } from "../hooks/createEvent";
 import { XpBreakdown } from "@monkeytype/schemas/results";

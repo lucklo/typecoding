@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["jfr-stub/**"] },
+    { "category": "others", "match": ["microbench/**"] },
+    { "category": "others", "match": ["testsuite-jpms/src/main/**"] }
+  ]
+}

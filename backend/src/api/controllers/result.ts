@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as ResultDAL from "../../dal/result";
 import * as PublicDAL from "../../dal/public";
 import {
@@ -11,6 +12,7 @@ import Logger from "../../utils/logger";
 import "dotenv/config";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import MonkeyError from "../../utils/error";
+import { revokeTokensByUid } from "../../utils/auth";
 import { isTestTooShort } from "../../utils/validation";
 import {
   implemented as anticheatImplemented,
@@ -22,9 +24,7 @@ import {
   incrementResult,
   incrementDailyLeaderboard,
 } from "../../utils/prometheus";
-import GeorgeQueue from "../../queues/george-queue";
 import { getDailyLeaderboard } from "../../utils/daily-leaderboards";
-import AutoRoleList from "../../constants/auto-roles";
 import * as UserDAL from "../../dal/user";
 import { buildMonkeyMail } from "../../utils/monkey-mail";
 import * as WeeklyXpLeaderboard from "../../services/weekly-xp-leaderboard";
@@ -425,6 +425,9 @@ export async function addResult(
               req.ctx.configuration.users.inbox,
             );
             user.banned = true;
+            // SECURITY: terminate sessions on auto-ban (same as manual ban) so
+            // the offending token cannot keep submitting results.
+            await revokeTokensByUid(uid);
           }
         }
         const status = MonkeyStatusCodes.BOT_DETECTED;
@@ -485,27 +488,10 @@ export async function addResult(
 
   if (completedEvent.mode === "time" && completedEvent.mode2 === "60") {
     void UserDAL.incrementBananas(uid, completedEvent.wpm);
-    if (
-      isPb &&
-      user.discordId !== undefined &&
-      user.discordId !== "" &&
-      user.lbOptOut !== true
-    ) {
-      void GeorgeQueue.updateDiscordRole(user.discordId, completedEvent.wpm);
-    }
   }
 
-  if (
-    completedEvent.challenge !== null &&
-    completedEvent.challenge !== undefined &&
-    AutoRoleList.includes(completedEvent.challenge) &&
-    user.discordId !== undefined &&
-    user.discordId !== ""
-  ) {
-    void GeorgeQueue.awardChallenge(user.discordId, completedEvent.challenge);
-  } else {
-    delete completedEvent.challenge;
-  }
+  // Challenges were awarded via Discord roles, which has been removed.
+  delete completedEvent.challenge;
 
   const afk = completedEvent.afkDuration ?? 0;
   const totalDurationTypedSeconds =
@@ -566,8 +552,6 @@ export async function addResult(
         consistency: completedEvent.consistency,
         timestamp: completedEvent.timestamp,
         uid,
-        discordAvatar: user.discordAvatar,
-        discordId: user.discordId,
         badgeId: selectedBadgeId,
         isPremium,
       },
@@ -660,8 +644,6 @@ export async function addResult(
         entry: {
           uid,
           name: user.name,
-          discordAvatar: user.discordAvatar,
-          discordId: user.discordId,
           badgeId: selectedBadgeId,
           lastActivityTimestamp: Date.now(),
           isPremium,

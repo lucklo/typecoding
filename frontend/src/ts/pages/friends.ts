@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import Page from "./page";
 import * as Skeleton from "../utils/skeleton";
 import { SimpleModal } from "../elements/simple-modal";
@@ -22,12 +23,11 @@ import { PersonalBest } from "@monkeytype/schemas/shared";
 import Format from "../singletons/format";
 import { getHtmlByUserFlags } from "../controllers/user-flag-controller";
 import { SortedTable, SortSchema } from "../utils/sorted-table";
-import { getAvatarElement } from "../utils/discord-avatar";
-import { formatTypingStatsRatio } from "../utils/misc";
+import { escapeHTML, formatTypingStatsRatio } from "../utils/misc";
 import { getLanguageDisplayString } from "../utils/strings";
 import * as DB from "../db";
 import { addFriend, getReceiverUid } from "../db";
-import { getAuthenticatedUser } from "../firebase";
+import { getAuthenticatedUser } from "../auth-client";
 import * as ServerConfiguration from "../ape/server-configuration";
 import { authEvent } from "../events/auth";
 import { Connection } from "@monkeytype/schemas/connections";
@@ -144,7 +144,9 @@ function updatePendingConnections(): void {
         (item) => `<tr data-id="${
           item._id
         }" data-receiver-uid="${getReceiverUid(item)}">
-        <td><a href="${location.origin}/profile/${item.initiatorName}" router-link>${item.initiatorName}</a></td>
+        <td><a href="${location.origin}/profile/${encodeURIComponent(
+          item.initiatorName,
+        )}" router-link>${escapeHTML(item.initiatorName)}</a></td>
         <td>
           <span data-balloon-pos="up" aria-label="since ${format(
             item.lastModified,
@@ -237,9 +239,13 @@ function buildFriendRow(entry: Friend): HTMLTableRowElement {
         <td>
           <div class="avatarNameBadge">
             <div class="avatarPlaceholder"></div>
-              <a href="${location.origin}/profile/${entry.name}" class="entryName" uid=${entry.uid} router-link>${
-                entry.name
-              }</a>            <div class="flagsAndBadge">
+              <a href="${location.origin}/profile/${encodeURIComponent(
+                entry.name,
+              )}" class="entryName" uid="${escapeHTML(
+                entry.uid,
+              )}" router-link>${escapeHTML(
+                entry.name,
+              )}</a>            <div class="flagsAndBadge">
             ${getHtmlByUserFlags(entry)}
               ${
                 isSafeNumber(entry.badgeId)
@@ -295,9 +301,6 @@ function buildFriendRow(entry: Friend): HTMLTableRowElement {
         </td>
       </tr>`;
 
-  element
-    .querySelector(".avatarPlaceholder")
-    ?.replaceWith(getAvatarElement(entry));
   return element;
 }
 

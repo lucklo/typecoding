@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Collection, ObjectId, UpdateResult } from "mongodb";
 import * as db from "../init/db";
 import { Config, PartialConfig } from "@monkeytype/schemas/configs";

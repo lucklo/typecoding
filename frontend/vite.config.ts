@@ -19,10 +19,10 @@ import { minifyJson } from "./vite-plugins/minify-json";
 import { versionFile } from "./vite-plugins/version-file";
 import { oxlintChecker } from "./vite-plugins/oxlint-checker";
 import { injectPreload } from "./vite-plugins/inject-preload";
+import { contentSecurityPolicy } from "./vite-plugins/content-security-policy";
 import Inspect from "vite-plugin-inspect";
 import { ViteMinifyPlugin } from "vite-plugin-minify";
 import { VitePWA } from "vite-plugin-pwa";
-import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { KnownFontName } from "@monkeytype/schemas/fonts";
 import solidPlugin from "vite-plugin-solid";
 import devtools from "solid-devtools/vite";
@@ -88,11 +88,9 @@ function sassList(values) {
 function getPlugins({
   isDevelopment,
   env,
-  useSentry,
 }: {
   isDevelopment: boolean;
   env: Record<string, string>;
-  useSentry: boolean;
 }): PluginOption[] {
   const clientVersion = getClientVersion(isDevelopment);
 
@@ -112,7 +110,9 @@ function getPlugins({
     oxlintChecker({
       debounceDelay: 125,
       typeAware: true,
-      overlay: isDevelopment,
+      // In-browser lint overlay disabled — lint results still print to the
+      // terminal; the overlay just obscured the running app.
+      overlay: false,
     }),
     Inspect(),
   ];
@@ -127,8 +127,9 @@ function getPlugins({
       injectRegister: null,
       registerType: "autoUpdate",
       manifest: {
-        short_name: "Monkeytype",
-        name: "Monkeytype",
+        short_name: "typecode.sh",
+        name: "typecode.sh",
+        description: "type real code",
         start_url: "/",
         icons: [
           {
@@ -175,19 +176,12 @@ function getPlugins({
         ],
       },
     }),
-    useSentry
-      ? sentryVitePlugin({
-          authToken: env["SENTRY_AUTH_TOKEN"],
-          org: "monkeytype",
-          project: "frontend",
-          release: {
-            name: clientVersion,
-          },
-          applicationKey: "monkeytype-frontend",
-        })
-      : null,
     injectPreload(),
     minifyJson(),
+    // MUST be last: it stamps the CSP nonce placeholder onto every script /
+    // modulepreload AFTER minification, so every other HTML transform has to
+    // have already run. The policy itself is an nginx response header.
+    contentSecurityPolicy(),
   ];
 
   return [...plugins, ...(isDevelopment ? devPlugins : prodPlugins)].filter(
@@ -208,7 +202,6 @@ function getBuildOptions({
     rollupOptions: {
       input: {
         monkeytype: path.resolve(__dirname, "src/index.html"),
-        email: path.resolve(__dirname, "src/email-handler.html"),
         privacy: path.resolve(__dirname, "src/privacy-policy.html"),
         security: path.resolve(__dirname, "src/security-policy.html"),
         terms: path.resolve(__dirname, "src/terms-of-service.html"),
@@ -243,14 +236,6 @@ function getBuildOptions({
         entryFileNames: "js/[name].[hash].js",
         codeSplitting: {
           groups: [
-            {
-              name: "vendor-sentry",
-              test: /node_modules\/@sentry\//,
-            },
-            {
-              name: "vendor-firebase",
-              test: /node_modules\/@firebase\//,
-            },
             {
               name: "vendor-tanstack",
               test: /node_modules\/@tanstack\//,
@@ -328,21 +313,11 @@ function getCssOptions({
 
 export default defineConfig(({ mode }): UserConfig => {
   const env = loadEnv(mode, process.cwd(), "");
-  const useSentry = env["SENTRY"] !== undefined;
   const isDevelopment = mode !== "production";
 
-  if (!isDevelopment) {
-    if (env["RECAPTCHA_SITE_KEY"] === undefined) {
-      throw new Error(`${mode}: RECAPTCHA_SITE_KEY is not defined`);
-    }
-    if (useSentry && env["SENTRY_AUTH_TOKEN"] === undefined) {
-      throw new Error(`${mode}: SENTRY_AUTH_TOKEN is not defined`);
-    }
-  }
-
   return {
-    plugins: getPlugins({ isDevelopment, useSentry: useSentry, env }),
-    build: getBuildOptions({ enableSourceMaps: useSentry }),
+    plugins: getPlugins({ isDevelopment, env }),
+    build: getBuildOptions({ enableSourceMaps: false }),
     css: getCssOptions({ isDevelopment }),
     server: {
       open: env["SERVER_OPEN"] !== "false",
@@ -355,14 +330,7 @@ export default defineConfig(({ mode }): UserConfig => {
       },
     },
     resolve: {
-      alias: isDevelopment
-        ? []
-        : [
-            {
-              find: /\/constants\/firebase-config$/,
-              replacement: "/constants/firebase-config-live",
-            },
-          ],
+      alias: [],
     },
     clearScreen: false,
     root: "src",

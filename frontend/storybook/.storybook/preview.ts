@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import addonA11y from "@storybook/addon-a11y";
 import addonDocs from "@storybook/addon-docs";
 import { definePreview } from "storybook-solidjs-vite";

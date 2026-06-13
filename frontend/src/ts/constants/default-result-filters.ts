@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ResultFilters } from "@monkeytype/schemas/users";
 import { LanguageList } from "./languages";
 import { getFunboxNames } from "@monkeytype/funbox";

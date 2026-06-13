@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["metrics/HdrHistogram/**"] },
+    { "category": "excluded", "match": ["modules/GarnetJSON/JSONPath/**"] },
+    { "category": "others", "match": ["playground/**"] }
+  ]
+}

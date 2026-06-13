@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["tests/assets/reading-list/**"] },
+    { "category": "excluded", "match": ["tests/assets/axe-core/**"] },
+    { "category": "excluded", "match": ["tests/assets/modernizr/**"] },
+    { "category": "excluded", "match": ["tests/assets/stress/**"] },
+    { "category": "others", "match": ["browser_patches/**"] },
+    { "category": "others", "match": ["utils/**"] }
+  ]
+}

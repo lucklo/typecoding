@@ -1,17 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config } from "./config/store";
-import * as Caret from "./test/caret";
-import * as CustomText from "./test/custom-text";
-import * as TestState from "./test/test-state";
 import { configEvent } from "./events/config";
-import { debounce, throttle } from "throttle-debounce";
-import * as TestUI from "./test/test-ui";
-import {
-  getActivePage,
-  getCustomTextIndicator,
-  getGlobalOffsetTop,
-} from "./states/core";
+import { getGlobalOffsetTop } from "./states/core";
 import { isDevEnvironment } from "./utils/env";
-import { canQuickRestart } from "./utils/quick-restart";
 import { FontName } from "@monkeytype/schemas/fonts";
 import { qs, qsr } from "./utils/dom";
 import { createEffect } from "solid-js";
@@ -24,7 +15,6 @@ export function previewFontFamily(font: FontName): void {
     "--font",
     `"${font.replaceAll(/_/g, " ")}", "Roboto Mono", "Vazirharf", "monospace"`,
   );
-  void TestUI.updateHintsPositionDebounced();
   isPreviewingFont = true;
 }
 
@@ -80,53 +70,6 @@ if (isDevEnvironment()) {
     `<div class="devIndicator tl">local</div><div class="devIndicator br">local</div>`,
   );
 }
-
-window.addEventListener("beforeunload", (event) => {
-  // Cancel the event as stated by the standard.
-  if (
-    canQuickRestart(
-      Config.mode,
-      Config.words,
-      Config.time,
-      CustomText.getData(),
-      getCustomTextIndicator()?.isLong ?? false,
-    )
-  ) {
-    //ignore
-  } else {
-    if (TestState.isActive) {
-      event.preventDefault();
-      // Included for legacy support, e.g. Chrome/Edge < 119
-      // oxlint-disable-next-line no-deprecated
-      event.returnValue = "";
-    }
-  }
-});
-
-const debouncedEvent = debounce(250, () => {
-  if (getActivePage() === "test" && !TestState.resultVisible) {
-    if (Config.tapeMode !== "off") {
-      void TestUI.scrollTape();
-    } else {
-      void TestUI.centerActiveLine();
-      void TestUI.updateHintsPositionDebounced();
-    }
-    setTimeout(() => {
-      TestUI.updateWordsInputPosition();
-      TestUI.focusWords();
-      Caret.show();
-    }, 250);
-  }
-});
-
-const throttledEvent = throttle(250, () => {
-  Caret.hide();
-});
-
-window.addEventListener("resize", () => {
-  throttledEvent();
-  debouncedEvent();
-});
 
 createEffect(() => {
   qsr("#app").setStyle({

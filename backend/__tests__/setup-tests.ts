@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { afterAll, beforeAll, afterEach, vi } from "vitest";
 import { BASE_CONFIGURATION } from "../src/constants/base-configuration";
 import { setupCommonMocks } from "./setup-common-mocks";
@@ -5,6 +6,11 @@ import { __testing } from "../src/init/configuration";
 
 process.env["MODE"] = "dev";
 process.env.TZ = "UTC";
+// Pin a fixed auth secret so secret-derived behavior (e.g. the blocklist HMAC
+// key) is deterministic across runs/machines and no .dev-auth-secret file is
+// written during tests.
+process.env["BETTER_AUTH_SECRET"] =
+  "test-better-auth-secret-0000000000000000";
 beforeAll(async () => {
   //don't add any configuration here, add to global-setup.ts instead.
 

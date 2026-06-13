@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSX } from "solid-js/jsx-runtime";
 import { FaSolidIcon } from "../types/font-awesome";
 
@@ -90,7 +91,7 @@ export const badges: Record<number, UserBadge> = {
   },
   8: {
     id: 8,
-    name: "Monkey Supporter",
+    name: "Supporter",
     description: "Donated more money",
     icon: "fa-heart",
     color: "var(--bg-color)",

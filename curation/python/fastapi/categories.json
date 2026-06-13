@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["docs_src/**/__init__.py"] },
+    { "category": "others", "match": ["scripts/playwright/**"] },
+    { "category": "others", "match": ["scripts/*.py"] }
+  ]
+}

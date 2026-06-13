@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import updateLeaderboards from "./update-leaderboards";
 import deleteOldLogs from "./delete-old-logs";
 import logCollectionSizes from "./log-collection-sizes";

@@ -1,9 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as Misc from "./utils/misc";
-import * as MonkeyPower from "./elements/monkey-power";
-import * as MerchBanner from "./elements/merch-banner";
 import * as ServerConfiguration from "./ape/server-configuration";
 import { configLoadPromise } from "./config/lifecycle";
-import { authPromise } from "./firebase";
+import { authPromise } from "./auth-client";
 import { animate } from "animejs";
 import { onDOMReady, qs } from "./utils/dom";
 import { isDevEnvironment } from "./utils/env";
@@ -17,7 +16,6 @@ onDOMReady(async () => {
   qs("body")?.setStyle({
     transition: "background .25s, transform .05s",
   });
-  MerchBanner.showIfNotClosedBefore();
 
   const app = document.querySelector("#app") as HTMLElement;
   app?.classList.remove("hidden");
@@ -28,16 +26,16 @@ onDOMReady(async () => {
 
   void ServerConfiguration.sync();
 
-  MonkeyPower.init();
-
   if (isDevEnvironment()) {
-    void navigator.serviceWorker
-      .getRegistrations()
-      .then(function (registrations) {
-        for (const registration of registrations) {
-          void registration.unregister();
-        }
-      });
+    if ("serviceWorker" in navigator) {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then(function (registrations) {
+          for (const registration of registrations) {
+            void registration.unregister();
+          }
+        });
+    }
   } else {
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

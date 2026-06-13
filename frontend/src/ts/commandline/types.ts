@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config, ConfigKey } from "@monkeytype/schemas/configs";
 import AnimatedModal from "../utils/animated-modal";
 import { Validation } from "../types/validation";
@@ -60,9 +61,7 @@ export type CommandsSubgroup = {
 export type CommandlineSubgroupKey = ConfigKey | CommandlineListKey;
 export type CommandlineListKey =
   | "themes"
-  | "loadChallenge"
   | "minBurst"
-  | "funbox"
   | "tags"
   | "ads";
 

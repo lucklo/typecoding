@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { getConnection, connect } from "../../src/init/redis";
 
 export async function redisSetup(): Promise<void> {

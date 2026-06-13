@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["build-browser.js"] },
+    { "category": "excluded", "match": [
+      "src/lib/isTaxID.js",
+      "src/lib/isIdentityCard.js",
+      "src/lib/isMobilePhone.js",
+      "src/lib/alpha.js"
+    ]}
+  ]
+}

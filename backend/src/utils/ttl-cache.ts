@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /**
  * Creates a caching function that loads data with a specified TTL (Time-to-Live).
  * If the cache has expired (based on TTL), it will re-fetch the data by calling the provided function.

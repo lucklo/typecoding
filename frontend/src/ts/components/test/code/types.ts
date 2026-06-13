@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { CodeTokenType } from "@monkeytype/schemas/codebases";
+
+/** Per-typeable-character correctness state. */
+export type CharState = "untyped" | "correct" | "incorrect";
+
+/**
+ * Engine state contract produced by the input engine. The renderer is pure:
+ * it draws solely from this shape and never mutates it.
+ *
+ * The static `CodeFile` is intentionally NOT part of this shape: it never
+ * changes during a session, so it is passed to the renderer separately and the
+ * mutable state below is what gets reconciled into a store on every keystroke.
+ */
+export type CodeEngineState = {
+  activeChunkIndex: number;
+  /** absolute line index within the file */
+  activeLineIndex: number;
+  /** index into the active line's typeable char stream */
+  caretCharIndex: number;
+  /** key `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into the line's TYPEABLE char stream) */
+  status: Record<string, CharState>;
+  completedChunks: number[];
+  done: boolean;
+  stats: {
+    typedTokens: number;
+    totalTokens: number;
+    typedLines: number;
+    totalLines: number;
+    correctKeystrokes: number;
+    totalKeystrokes: number;
+    accuracy: number;
+    elapsedMs: number;
+  };
+};
+
+/** Maps a syntax token type to its theme color class. */
+export function tokenColorClass(tokenType: CodeTokenType): string {
+  switch (tokenType) {
+    case "keyword":
+      return "text-code-keyword";
+    case "type":
+      return "text-code-type";
+    case "function":
+      return "text-code-function";
+    case "variable":
+      return "text-code-variable";
+    case "constant":
+      return "text-code-constant";
+    case "string":
+      return "text-code-string";
+    case "number":
+      return "text-code-number";
+    case "operator":
+      return "text-code-operator";
+    case "punctuation":
+      return "text-code-punctuation";
+    case "comment":
+      return "text-code-comment";
+    case "whitespace":
+    case "plain":
+    default:
+      return "text-code-plain";
+  }
+}
+
+export function statusKey(
+  chunkIndex: number,
+  lineIndex: number,
+  charIndex: number,
+): string {
+  return `${chunkIndex}:${lineIndex}:${charIndex}`;
+}

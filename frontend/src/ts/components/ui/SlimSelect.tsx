@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { JSX, JSXElement } from "solid-js";
 
 import SlimSelectCore, { Config } from "slim-select";

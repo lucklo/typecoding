@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { setup } from "../../__testData__/controller-test";
 import * as PsaDal from "../../../src/dal/psa";

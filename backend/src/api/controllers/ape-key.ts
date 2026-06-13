@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { randomBytes } from "crypto";
 import { hash } from "bcrypt";
 import * as ApeKeysDAL from "../../dal/ape-keys";
@@ -47,8 +48,12 @@ export async function generateApeKey(
     throw new MonkeyError(409, "Maximum number of ApeKeys have been generated");
   }
 
-  const apiKey = randomBytes(apeKeyBytes).toString("base64url");
-  const saltyHash = await hash(apiKey, apeKeySaltRounds);
+  // Enforce cryptographic floors at the point of use as well, so a weakened
+  // runtime config can never produce a low-entropy / low-cost key.
+  const keyBytes = Math.max(24, apeKeyBytes);
+  const saltRounds = Math.max(10, apeKeySaltRounds);
+  const apiKey = randomBytes(keyBytes).toString("base64url");
+  const saltyHash = await hash(apiKey, saltRounds);
 
   const apeKey: ApeKeysDAL.DBApeKey = {
     _id: new ObjectId(),

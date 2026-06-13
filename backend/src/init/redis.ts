@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import fs from "fs";
 import { join } from "path";
 import IORedis, { Redis } from "ioredis";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { AnyFieldApi } from "@tanstack/solid-form";
 
 import { Match, Switch } from "solid-js";

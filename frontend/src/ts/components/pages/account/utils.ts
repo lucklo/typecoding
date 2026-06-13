@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ResultFilters, ResultFiltersSchema } from "@monkeytype/schemas/users";
 import { typedKeys } from "../../../utils/misc";
 import defaultResultFilters from "../../../constants/default-result-filters";

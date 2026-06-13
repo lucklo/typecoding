@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { CronJob } from "cron";
 import Queues from "../queues/index";
 import { setQueueLength } from "../utils/prometheus";

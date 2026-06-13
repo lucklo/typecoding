@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { resultsContract } from "@monkeytype/contracts/results";
 import { initServer } from "@ts-rest/express";
 import * as ResultController from "../controllers/result";

@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["test/**/Scaffolding/Baselines/**"] },
+    { "category": "others", "match": ["eng/Tools/**"] }
+  ]
+}

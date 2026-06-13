@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // import joi from "joi";
 
 import * as AdminController from "../controllers/admin";
@@ -26,5 +27,11 @@ export default s.router(adminContract, {
   sendForgotPasswordEmail: {
     handler: async (r) =>
       callController(AdminController.sendForgotPasswordEmail)(r),
+  },
+  getDashboard: {
+    handler: async (r) => callController(AdminController.getDashboard)(r),
+  },
+  getUsers: {
+    handler: async (r) => callController(AdminController.getUsers)(r),
   },
 });

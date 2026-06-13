@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["lib/config-validator.js"] },
+    { "category": "others", "match": ["eslint.config.js", "scripts/**"] }
+  ]
+}

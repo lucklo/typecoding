@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The Trusted Types "default" policy (required by the enforced CSP's
+// require-trusted-types-for) is registered by an inline <head> script
+// (html/trusted-types.html), not here: it has to run before page-parse sinks
+// (the GA loader's script.src) and on the standalone pages that never load this
+// bundle, both of which are earlier than any module body.
+
 // register signal tracking hook before any signals are created
 import "./dev/signal-tracker";
 
@@ -6,45 +13,28 @@ import "solid-devtools";
 
 import "./event-handlers/global";
 import "./event-handlers/keymap";
-import "./event-handlers/test";
-import "./modals/google-sign-up";
 
-import { init } from "./firebase";
+import { init } from "./auth-client";
 import * as Logger from "./utils/logger";
 import * as DB from "./db";
 import "./ui";
-import "./controllers/ad-controller";
 import { Config } from "./config/store";
-import * as TestStats from "./test/test-stats";
-import * as Replay from "./test/replay";
-import * as TestTimer from "./test/test-timer";
-import * as Result from "./test/result";
 import { onAuthStateChanged } from "./auth";
 import { enable } from "./legacy-states/glarses-mode";
-import "./test/caps-warning";
 import "./modals/simple-modals";
-import "./input/listeners";
 import "./controllers/route-controller";
 import "./elements/no-css";
-import { egVideoListener } from "./popups/video-ad-popup";
 import "./legacy-states/connection";
-import "./test/tts";
 import { addToGlobal } from "./utils/misc";
-import * as Focus from "./test/focus";
-import { fetchLatestVersion } from "./utils/version";
-import * as Sentry from "./sentry";
 import * as Cookies from "./cookies";
 import "./elements/psa";
 import "./controllers/url-handler";
-import "./modals/last-signed-out-result";
 import { applyEngineSettings } from "./anim";
 import { qs, qsa, qsr } from "./utils/dom";
 import { mountComponents } from "./components/mount";
 import "./ready";
-import { setVersion } from "./states/core";
 import { loadFromLocalStorage } from "./config/lifecycle";
 
-import "./input/hotkeys";
 import { showModal } from "./states/modals";
 
 // Lock Math.random
@@ -68,12 +58,7 @@ Object.defineProperty(window, "Math", {
 
 applyEngineSettings();
 void loadFromLocalStorage();
-void fetchLatestVersion().then((data) => {
-  if (data === null) return;
-  setVersion(data);
-});
 
-Focus.set(true, true);
 const accepted = Cookies.getAcceptedCookies();
 if (accepted === null) {
   showModal("Cookies");
@@ -88,14 +73,7 @@ addToGlobal({
   snapshot: DB.getSnapshot,
   config: Config,
   glarsesMode: enable,
-  stats: TestStats.getStats,
-  replay: Replay.getReplayExport,
-  enableTimerDebug: TestTimer.enableTimerDebug,
-  getTimerStats: TestTimer.getTimerStats,
-  toggleSmoothedBurst: Result.toggleSmoothedBurst,
-  egVideoListener: egVideoListener,
   toggleDebugLogs: Logger.toggleDebugLogs,
-  toggleSentryDebug: Sentry.toggleDebug,
   qs: qs,
   qsa: qsa,
   qsr: qsr,

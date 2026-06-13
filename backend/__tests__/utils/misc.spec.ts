@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, afterAll, vi } from "vitest";
 import * as Misc from "../../src/utils/misc";
 import { ObjectId } from "mongodb";

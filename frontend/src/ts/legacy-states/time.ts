@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 let time = 0;
 
 export function get(): number {

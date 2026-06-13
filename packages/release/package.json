@@ -10,11 +10,9 @@
     "dev-hotfix": "nodemon --watch src --exec \"node ./src/index.js --dry --hotfix\"",
     "dev-changelog": "nodemon ./src/buildChangelog.js",
     "lint": "oxlint . --type-aware --type-check",
-    "lint-fast": "oxlint .",
-    "purge-cf-cache": "./bin/purgeCfCache.sh"
+    "lint-fast": "oxlint ."
   },
   "dependencies": {
-    "@octokit/rest": "22.0.1",
     "dotenv": "16.4.5",
     "readline-sync": "1.4.10"
   },

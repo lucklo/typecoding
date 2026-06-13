@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it, vi } from "vitest";
 
 import { CustomThemeColors } from "@monkeytype/schemas/configs";
@@ -1222,24 +1223,6 @@ describe("UserDal", () => {
         words: {},
         zen: {},
       });
-    });
-  });
-  describe("updateEmail", () => {
-    it("throws for nonexisting user", async () => {
-      await expect(async () =>
-        UserDAL.updateEmail("unknown", "test@example.com"),
-      ).rejects.toThrow("User not found\nStack: update email");
-    });
-    it("should update", async () => {
-      //given
-      const { uid } = await UserTestData.createUser({ email: "init" });
-
-      //when
-      await expect(UserDAL.updateEmail(uid, "next")).resolves.toBe(true);
-
-      //then
-      const read = await UserDAL.getUser(uid, "read");
-      expect(read.email).toEqual("next");
     });
   });
   describe("resetPb", () => {

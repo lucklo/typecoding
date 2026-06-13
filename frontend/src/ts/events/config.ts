@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config } from "@monkeytype/schemas/configs";
 import { createEvent } from "../hooks/createEvent";
 

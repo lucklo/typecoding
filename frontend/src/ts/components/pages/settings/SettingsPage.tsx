@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Config, ConfigSchema } from "@monkeytype/schemas/configs";
 import { createForm } from "@tanstack/solid-form";
 import { createResource, createSignal, For, JSXElement, Show } from "solid-js";
@@ -12,10 +13,14 @@ import {
   previewClick,
   previewError,
 } from "../../../controllers/sound-controller";
-import { useLocalStorage } from "../../../hooks/useLocalStorage";
 import { useSavedIndicator } from "../../../hooks/useSavedIndicator";
 import { isAuthenticated } from "../../../states/core";
 import { showModal } from "../../../states/modals";
+import {
+  setSettingsTab,
+  settingsTab,
+  type SettingsTab,
+} from "../../../states/settings-tab";
 import { showSimpleModal } from "../../../states/simple-modal";
 import { cn } from "../../../utils/cn";
 import fileStorage from "../../../utils/file-storage";
@@ -28,6 +33,7 @@ import { Page } from "../../common/Page";
 import { CommandlineHotkey } from "../../hotkeys/CommandlineHotkey";
 import { InputField } from "../../ui/form/InputField";
 import { fromSchema } from "../../ui/form/utils";
+import { AccountTab } from "./account/AccountTab";
 import { AnimationFpsLimit } from "./custom-setting/AnimationFpsLimit";
 import { AutoSwitchTheme } from "./custom-setting/AutoSwitchTheme";
 import { CustomBackground } from "./custom-setting/CustomBackground";
@@ -35,7 +41,6 @@ import { CustomBackgroundFilters } from "./custom-setting/CustomBackgroundFilter
 import { CustomLayoutfluid } from "./custom-setting/CustomLayoutfluid";
 import { CustomPolyglot } from "./custom-setting/CustomPolyglot";
 import { FontFamily } from "./custom-setting/FontFamily";
-import { Funbox } from "./custom-setting/Funbox";
 import { ImportExport } from "./custom-setting/ImportExport";
 import { KeymapLayout } from "./custom-setting/KeymapLayout";
 import { KeymapSize } from "./custom-setting/KeymapSize";
@@ -54,25 +59,66 @@ import { QuickNav } from "./QuickNav";
 import { Setting } from "./Setting";
 
 export function SettingsPage(): JSXElement {
+  const activeTab = (): SettingsTab =>
+    settingsTab() === "account" && isAuthenticated() ? "account" : "settings";
+
+  const selectTab = (tab: SettingsTab): void => {
+    setSettingsTab(tab);
+    window.history.replaceState(
+      {},
+      "",
+      tab === "account" ? "/settings?tab=account" : "/settings",
+    );
+  };
+
+  return (
+    <Page id="settings">
+      <div class="grid gap-8">
+        <div class="flex gap-6 text-2xl">
+          <Button
+            variant="text"
+            active={activeTab() === "settings"}
+            fa={{ icon: "fa-sliders-h" }}
+            text="settings"
+            onClick={() => selectTab("settings")}
+          />
+          <Show when={isAuthenticated()}>
+            <Button
+              variant="text"
+              active={activeTab() === "account"}
+              fa={{ icon: "fa-user" }}
+              text="account"
+              onClick={() => selectTab("account")}
+            />
+          </Show>
+        </div>
+
+        <Show when={activeTab() === "account"} fallback={<SettingsTabContent />}>
+          <AccountTab />
+        </Show>
+      </div>
+    </Page>
+  );
+}
+
+function SettingsTabContent(): JSXElement {
   const [hasLocalBg] = createResource(
     () => fileStorage.track("LocalBackgroundFile"),
     async () => fileStorage.hasFile("LocalBackgroundFile"),
   );
 
   return (
-    <Page id="settings">
-      <div class="grid gap-8">
-        <QuickNav />
-        <Show when={getConfig.showKeyTips}>
-          <div class="text-center text-sub">
-            tip: You can also change all these settings quickly using the
-            command line
-            <br />( <CommandlineHotkey /> )
-          </div>
-        </Show>
-        <AccountSettingsNotice />
-        <div>
-          <Section title="behavior">
+    <div class="grid gap-8">
+      <QuickNav />
+      <Show when={getConfig.showKeyTips}>
+        <div class="text-center text-sub">
+          tip: You can also change all these settings quickly using the command
+          line
+          <br />( <CommandlineHotkey /> )
+        </div>
+      </Show>
+      <div>
+        <Section title="behavior">
             <Show when={isAuthenticated()}>
               <Tags />
               <Presets />
@@ -89,7 +135,6 @@ export function SettingsPage(): JSXElement {
             <MinBurst />
             <AutoSetting key="britishEnglish" />
             <Language />
-            <Funbox />
             <CustomLayoutfluid />
             <CustomPolyglot />
           </Section>
@@ -247,39 +292,7 @@ export function SettingsPage(): JSXElement {
             />
           </Section>
         </div>
-
-        <AccountSettingsNotice />
       </div>
-    </Page>
-  );
-}
-
-function AccountSettingsNotice(): JSXElement {
-  const [dismissed, setDismissed] = useLocalStorage({
-    key: "accountSettingsMessageDismissed",
-    schema: z.boolean(),
-    fallback: false,
-  });
-  return (
-    <Show when={!dismissed()}>
-      <div class="grid grid-cols-[auto_1fr] items-center gap-4 rounded px-4 py-4 ring-4 ring-sub-alt md:grid-cols-[auto_1fr_auto] md:gap-8">
-        <Fa icon="fa-user-cog" class="text-4xl text-sub" />
-        <div>
-          Account settings have moved. You can now access them by hovering over
-          the account button in the top right corner, then clicking
-          &quot;Account settings&quot;.
-        </div>
-        <Button
-          text="go to account settings"
-          href="/account-settings"
-          class="col-span-2 p-4 md:col-span-1"
-          router-link
-          onClick={() => {
-            setDismissed(true);
-          }}
-        />
-      </div>
-    </Show>
   );
 }
 

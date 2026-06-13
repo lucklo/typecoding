@@ -1,0 +1,27 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "src/Avalonia.Base/Media/TextFormatting/Unicode/*.trie.cs",
+        "src/Avalonia.Base/Media/TextFormatting/Unicode/ScriptExtensions.data.cs",
+        "src/Avalonia.OpenGL/GlConsts.cs",
+        "src/Avalonia.X11/Keysyms.cs",
+        "src/Avalonia.Vulkan/UnmanagedInterop/VulkanEnums.cs",
+        "src/Windows/Avalonia.Win32/Interop/UnmanagedMethods.cs",
+        "src/Avalonia.Remote.Protocol/MetsysBson.cs",
+        "src/Shared/CallerArgumentExpressionAttribute.cs",
+        "src/Shared/IsExternalInit.cs",
+        "src/Shared/ModuleInitializer.cs"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "nukebuild/**",
+        "src/tools/Avalonia.UnicodeTrieGenerator/**"
+      ]
+    }
+  ]
+}

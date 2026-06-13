@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import IORedis from "ioredis";
 import { Worker, Job, type ConnectionOptions } from "bullmq";
 import Logger from "../utils/logger";
 import { addToInboxBulk } from "../dal/user";
-import GeorgeQueue from "../queues/george-queue";
 import { buildMonkeyMail } from "../utils/monkey-mail";
 import { DailyLeaderboard } from "../utils/daily-leaderboards";
 import { getCachedConfiguration } from "../init/configuration";
@@ -84,18 +84,6 @@ async function handleDailyLeaderboardResults(
 
     await addToInboxBulk(mailEntries, inboxConfig);
   }
-
-  const topResults = results.entries.slice(
-    0,
-    dailyLeaderboardsConfig.topResultsToAnnounce,
-  );
-
-  const leaderboardId = `${mode} ${mode2} ${language}`;
-  await GeorgeQueue.announceDailyLeaderboardTopResults(
-    leaderboardId,
-    yesterdayTimestamp,
-    topResults,
-  );
 }
 
 async function handleWeeklyXpLeaderboardResults(

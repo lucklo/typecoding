@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { TsRestRequest as TsRestRequestGeneric } from "@ts-rest/express";
 import { Request as ExpressRequest } from "express";
 import { Context } from "../middlewares/context";

@@ -1,0 +1,1031 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+/**
+ * Code ingestion pipeline.
+ *
+ * Reads a repo's source, selects typeable files, tokenizes them with
+ * web-tree-sitter (one grammar per file extension), applies the optional
+ * editorial curation layer (order.json + chunks.json) and emits the served
+ * `code_sequential` assets, validating every object against the
+ * @monkeytype/schemas/codebases Zod schemas before writing.
+ *
+ * Usage (from repo root):
+ *   pnpm build-pkg                                  # build runtime schemas first
+ *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>]
+ *   pnpm --filter @monkeytype/frontend build-codebases --emit-catalog
+ *
+ * <lang>/<slug> must exist in curation/sources.json. inputDir defaults to
+ * <repo>/codebase/<slug>. When absent, a small inline sample is used so the
+ * pipeline always produces valid output, and clone instructions are printed.
+ * --emit-catalog only regenerates static/code_catalog.json (no build).
+ */
+import { createHash } from "node:crypto";
+import {
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import {
+  CodeFileSchema,
+  CodebaseIndexSchema,
+  CodebaseSpineSchema,
+  CodeCatalogSchema,
+  type CodeFile,
+  type CodeLine,
+  type CodeIndexEntry,
+  type CodebaseIndex,
+} from "@monkeytype/schemas/codebases";
+import {
+  initTokenizer,
+  tokenize,
+  isTokenizerReady,
+} from "./codebases/tokenize";
+import { autoChunk, buildChunks, type CurationFile } from "./codebases/chunk";
+import {
+  loadCategories,
+  resolveCategory,
+  TIER_RANK,
+  type Category,
+} from "./codebases/categories";
+import {
+  isSelectableFile,
+  fileSlug,
+  grammarKeyForFile,
+  MAX_FILE_BYTES,
+  DECL_KEYWORDS,
+  type LanguageId,
+  type GrammarKey,
+} from "./codebases/languages";
+import { walkFiles } from "./codebases/walk";
+import {
+  loadSources,
+  resolveCodebase,
+  isPermissiveLicense,
+  type SourceCodebase,
+  type Sources,
+} from "./codebases/sources";
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const frontendDir = resolve(scriptDir, "..");
+const repoRoot = resolve(frontendDir, "..");
+
+const SOURCES_PATH = join(repoRoot, "curation", "sources.json");
+/** Ledger of (lang/slug) built + synced to prod; survives local corpus deletion. */
+const LEDGER_PATH = join(repoRoot, "curation", "built.json");
+/** Per-codebase totals cache ("lang/slug" -> {tokens,codeLines,files}); checked
+ *  in so the catalog can carry whole-codebase scale without the (gitignored)
+ *  corpus present locally. Seeded from each built index.json. */
+const TOTALS_PATH = join(repoRoot, "curation", "totals.json");
+
+type OrderJson = { commit?: string; files: string[] };
+
+/**
+ * Whole-codebase tokenization: every selectable file is tokenized at build time
+ * (no subset cap) so any file in the tree is immediately openable/typeable. A
+ * file is skipped only if it exceeds MAX_FILE_BYTES (generated/amalgamated) or
+ * the tree-sitter pass throws on it — both are rare for hand-written source,
+ * since generated / vendored / test files are already excluded by selection.
+ */
+
+/**
+ * Minimal self-contained samples so the pipeline runs without the raw repo
+ * (dev fallback). One tiny, valid two-file snippet per catalog language, keyed
+ * by {@link LanguageId}, so `build-codebases <lang> <slug>` always produces
+ * loadable `code_sequential` output for ANY language — the dev trainer works
+ * out of the box, no clone required. Paths use each language's real source
+ * extension so file selection / grammar resolution behave like real input.
+ */
+const SAMPLE_BY_LANG: Record<LanguageId, Record<string, string>> = {
+  go: {
+    "pkg/util/errors.go": `// Package util holds small shared helpers.
+package util
+
+import "errors"
+
+// ErrNotFound is returned when a lookup misses.
+var ErrNotFound = errors.New("not found")
+
+// IsNotFound reports whether err is ErrNotFound.
+func IsNotFound(err error) bool {
+	return errors.Is(err, ErrNotFound)
+}
+`,
+    "pkg/util/strings.go": `package util
+
+import "strings"
+
+// Title upper-cases the first rune of s, leaving the rest unchanged.
+func Title(s string) string {
+	if s == "" {
+		return s
+	}
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+`,
+  },
+  python: {
+    "src/util.py": `"""Small shared helpers."""
+
+
+class NotFoundError(Exception):
+    """Raised when a lookup misses."""
+
+
+def first(items, default=None):
+    """Return the first item, or default when empty."""
+    for item in items:
+        return item
+    return default
+`,
+    "src/strings.py": `"""String helpers."""
+
+
+def title(value: str) -> str:
+    """Upper-case the first character, leaving the rest unchanged."""
+    if not value:
+        return value
+    return value[0].upper() + value[1:]
+`,
+  },
+  rust: {
+    "src/util.rs": `//! Small shared helpers.
+
+/// Returned when a lookup misses.
+#[derive(Debug)]
+pub struct NotFound;
+
+/// Return the first item, if any.
+pub fn first<T: Copy>(items: &[T]) -> Option<T> {
+    items.first().copied()
+}
+`,
+    "src/strings.rs": `//! String helpers.
+
+/// Upper-case the first character, leaving the rest unchanged.
+pub fn title(value: &str) -> String {
+    let mut chars = value.chars();
+    match chars.next() {
+        None => String::new(),
+        Some(c) => c.to_uppercase().collect::<String>() + chars.as_str(),
+    }
+}
+`,
+  },
+  typescript: {
+    "src/util.ts": `// Small shared helpers.
+
+export class NotFoundError extends Error {}
+
+/** Return the first item, or undefined when empty. */
+export function first<T>(items: readonly T[]): T | undefined {
+  return items[0];
+}
+`,
+    "src/strings.ts": `// String helpers.
+
+/** Upper-case the first character, leaving the rest unchanged. */
+export function title(value: string): string {
+  if (value === "") return value;
+  return value[0].toUpperCase() + value.slice(1);
+}
+`,
+  },
+  javascript: {
+    "src/util.js": `// Small shared helpers.
+
+export class NotFoundError extends Error {}
+
+/** Return the first item, or undefined when empty. */
+export function first(items) {
+  return items[0];
+}
+`,
+    "src/strings.js": `// String helpers.
+
+/** Upper-case the first character, leaving the rest unchanged. */
+export function title(value) {
+  if (value === "") return value;
+  return value[0].toUpperCase() + value.slice(1);
+}
+`,
+  },
+  java: {
+    "src/main/java/util/Errors.java": `package util;
+
+/** Small shared helpers. */
+public final class Errors {
+  private Errors() {}
+
+  /** Thrown when a lookup misses. */
+  public static final class NotFoundException extends RuntimeException {
+    public NotFoundException(String message) {
+      super(message);
+    }
+  }
+}
+`,
+    "src/main/java/util/Strings.java": `package util;
+
+/** String helpers. */
+public final class Strings {
+  private Strings() {}
+
+  /** Upper-case the first character, leaving the rest unchanged. */
+  public static String title(String value) {
+    if (value.isEmpty()) {
+      return value;
+    }
+    return Character.toUpperCase(value.charAt(0)) + value.substring(1);
+  }
+}
+`,
+  },
+  c: {
+    "src/util.c": `/* Small shared helpers. */
+#include "util.h"
+
+int util_first(const int *items, int len, int fallback) {
+  if (len <= 0) {
+    return fallback;
+  }
+  return items[0];
+}
+`,
+    "src/util.h": `/* Small shared helpers. */
+#ifndef UTIL_H
+#define UTIL_H
+
+int util_first(const int *items, int len, int fallback);
+
+#endif /* UTIL_H */
+`,
+  },
+  cpp: {
+    "src/util.cpp": `// Small shared helpers.
+#include "util.hpp"
+
+namespace util {
+
+int first(const std::vector<int> &items, int fallback) {
+  return items.empty() ? fallback : items.front();
+}
+
+}  // namespace util
+`,
+    "include/util.hpp": `// Small shared helpers.
+#pragma once
+
+#include <vector>
+
+namespace util {
+
+int first(const std::vector<int> &items, int fallback);
+
+}  // namespace util
+`,
+  },
+  csharp: {
+    "src/Util.cs": `namespace Util;
+
+// Small shared helpers.
+public static class Collections
+{
+    // Return the first item, or fallback when empty.
+    public static T First<T>(IReadOnlyList<T> items, T fallback) =>
+        items.Count == 0 ? fallback : items[0];
+}
+`,
+    "src/Strings.cs": `namespace Util;
+
+// String helpers.
+public static class Strings
+{
+    // Upper-case the first character, leaving the rest unchanged.
+    public static string Title(string value) =>
+        value.Length == 0 ? value : char.ToUpper(value[0]) + value[1..];
+}
+`,
+  },
+  kotlin: {
+    "src/Util.kt": `package util
+
+/** Thrown when a lookup misses. */
+class NotFoundException(message: String) : RuntimeException(message)
+
+/** Return the first item, or null when empty. */
+fun <T> first(items: List<T>): T? = items.firstOrNull()
+`,
+    "src/Strings.kt": `package util
+
+/** Upper-case the first character, leaving the rest unchanged. */
+fun title(value: String): String =
+    if (value.isEmpty()) value
+    else value[0].uppercaseChar() + value.substring(1)
+`,
+  },
+  php: {
+    "src/Util.php": `<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+/** Thrown when a lookup misses. */
+final class NotFoundException extends \RuntimeException
+{
+}
+`,
+    "src/Strings.php": `<?php
+
+declare(strict_types=1);
+
+namespace App;
+
+/** String helpers. */
+final class Strings
+{
+    /** Upper-case the first character, leaving the rest unchanged. */
+    public static function title(string $value): string
+    {
+        if ($value === '') {
+            return $value;
+        }
+
+        return strtoupper($value[0]) . substr($value, 1);
+    }
+}
+`,
+  },
+  swift: {
+    "Sources/Util.swift": `// Small shared helpers.
+
+/// Thrown when a lookup misses.
+struct NotFoundError: Error {}
+
+/// Return the first item, or nil when empty.
+func first<T>(_ items: [T]) -> T? {
+    return items.first
+}
+`,
+    "Sources/Strings.swift": `// String helpers.
+
+/// Upper-case the first character, leaving the rest unchanged.
+func title(_ value: String) -> String {
+    guard let head = value.first else { return value }
+    return head.uppercased() + value.dropFirst()
+}
+`,
+  },
+};
+
+type ResolvedSource = {
+  /** processing order: curated files first, then the rest path-sorted */
+  rels: string[];
+  commit: string;
+  read: (rel: string) => Promise<string>;
+  sample: boolean;
+};
+
+/**
+ * Resolve the full ordered file list for ingestion. When the raw repo exists we
+ * walk the whole tree (order.json is an optional priority hint, not the
+ * enumeration); otherwise we fall back to the inline SAMPLE.
+ */
+async function resolveSource(
+  langId: LanguageId,
+  inputDir: string,
+  curationDir: string,
+  codebase: SourceCodebase,
+): Promise<ResolvedSource> {
+  if (existsSync(inputDir)) {
+    const order = await loadOrder(curationDir);
+    for (const rel of order.files) {
+      if (!isSelectableFile(langId, rel)) {
+        throw new Error(`order.json references non-selectable file: ${rel}`);
+      }
+      if (!existsSync(join(inputDir, rel))) {
+        throw new Error(`order.json references missing file: ${rel}`);
+      }
+    }
+    const curatedSet = new Set(order.files);
+    const walked = await walkFiles(inputDir, langId);
+    const rels = [...order.files, ...walked.filter((r) => !curatedSet.has(r))];
+    const commit =
+      (await readCommit(inputDir)) ?? order.commit ?? codebase.commit ?? "HEAD";
+    return {
+      rels,
+      commit,
+      read: async (rel) => readFile(join(inputDir, rel), "utf8"),
+      sample: false,
+    };
+  }
+  printPopulateInstructions(inputDir, codebase);
+  const sampleFiles = SAMPLE_BY_LANG[langId];
+  return {
+    rels: Object.keys(sampleFiles),
+    commit: "SAMPLE",
+    read: async (rel) => sampleFiles[rel] ?? "",
+    sample: true,
+  };
+}
+
+async function readCommit(inputDir: string): Promise<string | undefined> {
+  const head = join(inputDir, ".git", "HEAD");
+  if (!existsSync(head)) return undefined;
+  try {
+    const ref = (await readFile(head, "utf8")).trim();
+    if (ref.startsWith("ref:")) {
+      const refPath = join(inputDir, ".git", ref.slice(4).trim());
+      return existsSync(refPath)
+        ? (await readFile(refPath, "utf8")).trim()
+        : undefined;
+    }
+    return ref;
+  } catch {
+    return undefined;
+  }
+}
+
+async function loadOrder(curationDir: string): Promise<OrderJson> {
+  const p = join(curationDir, "order.json");
+  if (!existsSync(p)) return { files: [] };
+  return JSON.parse(await readFile(p, "utf8")) as OrderJson;
+}
+
+async function loadCuration(
+  curationDir: string,
+): Promise<Map<string, CurationFile["chunks"]>> {
+  const p = join(curationDir, "chunks.json");
+  const map = new Map<string, CurationFile["chunks"]>();
+  if (!existsSync(p)) return map;
+  const data = JSON.parse(await readFile(p, "utf8")) as CurationFile[];
+  for (const f of data) map.set(f.path, f.chunks);
+  return map;
+}
+
+/** Set of "lang/slug" already built + synced (from curation/built.json). */
+async function loadLedger(): Promise<Set<string>> {
+  if (!existsSync(LEDGER_PATH)) return new Set();
+  try {
+    const arr = JSON.parse(await readFile(LEDGER_PATH, "utf8")) as string[];
+    return new Set(arr);
+  } catch {
+    return new Set();
+  }
+}
+
+type CodebaseTotals = { tokens: number; codeLines: number; files: number };
+
+/** Map of "lang/slug" -> whole-codebase totals (from curation/totals.json). */
+async function loadTotals(): Promise<Record<string, CodebaseTotals>> {
+  if (!existsSync(TOTALS_PATH)) return {};
+  try {
+    return JSON.parse(await readFile(TOTALS_PATH, "utf8")) as Record<
+      string,
+      CodebaseTotals
+    >;
+  } catch {
+    return {};
+  }
+}
+
+function printPopulateInstructions(
+  inputDir: string,
+  codebase: SourceCodebase,
+): void {
+  const pin = codebase.commit ?? "<commit>";
+  console.warn(
+    [
+      "",
+      `No raw source at ${inputDir} — using inline SAMPLE input.`,
+      `To build against real ${codebase.repo} source:`,
+      `  mkdir -p ${dirname(inputDir)}`,
+      `  git clone --depth 1 --revision ${pin} \\`,
+      `    ${codebase.url} ${inputDir}`,
+      "  (or: git clone + git checkout <commit> for older git)",
+      `Then re-run this script. The commit SHA + ${codebase.license} license`,
+      "are captured into the emitted index.json / file json automatically.",
+      "",
+    ].join("\n"),
+  );
+}
+
+function pad4(n: number): string {
+  return String(n).padStart(4, "0");
+}
+
+/** Median of a list of token counts (>= 1, so log() is always safe). */
+function medianTokens(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  if (s.length === 0) return 1;
+  const mid = Math.floor(s.length / 2);
+  const m =
+    s.length % 2 === 0
+      ? ((s[mid - 1] ?? 0) + (s[mid] ?? 0)) / 2
+      : (s[mid] ?? 1);
+  return Math.max(1, m);
+}
+
+/**
+ * Serialize a generated asset compactly with a trailing newline. These are
+ * machine-generated and large; minifying keeps the served footprint down.
+ */
+function jsonDoc(value: unknown): string {
+  return `${JSON.stringify(value)}\n`;
+}
+
+/**
+ * Emit the project-picker catalog (`static/code_catalog.json`) from sources.json.
+ * Languages are sorted by code; codebases keep source order. A codebase is
+ * `available` iff it's in the built ledger (synced to prod) OR its tokenized
+ * `index.json` exists locally — so deleting the local corpus after sync (the
+ * streaming workflow) does not flip it back to unavailable.
+ */
+async function emitCatalog(sources: Sources): Promise<void> {
+  const built = await loadLedger();
+  const totals = await loadTotals();
+  const zeroTotals: CodebaseTotals = { tokens: 0, codeLines: 0, files: 0 };
+  const catalog = CodeCatalogSchema.parse({
+    languages: Object.entries(sources.languages)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([code, lang]) => ({
+        code,
+        displayName: lang.displayName,
+        codebases: lang.codebases.map((cb) => ({
+          slug: cb.slug,
+          repo: cb.repo,
+          available:
+            built.has(`${code}/${cb.slug}`) ||
+            existsSync(
+              join(
+                frontendDir,
+                "static",
+                "code_sequential",
+                code,
+                cb.slug,
+                "index.json",
+              ),
+            ),
+          totals: totals[`${code}/${cb.slug}`] ?? zeroTotals,
+        })),
+      })),
+  });
+
+  await writeFile(
+    join(frontendDir, "static", "code_catalog.json"),
+    jsonDoc(catalog),
+  );
+
+  const codebaseCount = catalog.languages.reduce(
+    (n, l) => n + l.codebases.length,
+    0,
+  );
+  const availableCount = catalog.languages.reduce(
+    (n, l) => n + l.codebases.filter((c) => c.available).length,
+    0,
+  );
+  console.log(
+    `Wrote code_catalog.json: ${catalog.languages.length} languages, ${codebaseCount} codebases (${availableCount} available)`,
+  );
+}
+
+/**
+ * Emit curation/<lang>/<slug>/listing.json: the selectable file tree with each
+ * file's size and resolved category, so categories.json can be authored against
+ * a real listing. Cheap (no tokenization). Needs a populated clone at inputDir.
+ * listing.json is gitignored (a regenerable transient input).
+ */
+async function emitListing(langId: LanguageId, slug: string): Promise<void> {
+  const sources = await loadSources(SOURCES_PATH);
+  const codebase = resolveCodebase(sources, langId, slug);
+  const curationDir = join(repoRoot, "curation", langId, slug);
+  const defaultInput = join(repoRoot, "codebase", slug);
+  const inputDir = resolve(process.argv[5] ?? defaultInput);
+  if (!existsSync(inputDir)) {
+    throw new Error(
+      `--emit-listing needs a populated clone at ${inputDir} ` +
+        `(clone ${codebase.url} first)`,
+    );
+  }
+  const rules = await loadCategories(curationDir);
+  const commit = (await readCommit(inputDir)) ?? codebase.commit ?? "HEAD";
+  const walked = await walkFiles(inputDir, langId);
+  const files: { path: string; bytes: number; category: Category }[] = [];
+  for (const rel of walked) {
+    const { size } = await stat(join(inputDir, rel));
+    files.push({
+      path: rel,
+      bytes: size,
+      category: resolveCategory(rel, langId, rules),
+    });
+  }
+  await mkdir(curationDir, { recursive: true });
+  await writeFile(
+    join(curationDir, "listing.json"),
+    jsonDoc({
+      language: langId,
+      codebase: slug,
+      commit,
+      count: files.length,
+      files,
+    }),
+  );
+  const n = (c: Category): number =>
+    files.filter((f) => f.category === c).length;
+  console.log(
+    `Wrote listing.json: ${files.length} files (core ${n("core")}, tests ${n("tests")}, others ${n("others")}, excluded ${n("excluded")}) to ${curationDir}`,
+  );
+}
+
+/** Lazily initialise the grammar for a file; cache failures to skip its kind. */
+async function ensureGrammar(
+  key: GrammarKey,
+  failed: Set<GrammarKey>,
+): Promise<boolean> {
+  if (failed.has(key)) return false;
+  if (isTokenizerReady(key)) return true;
+  try {
+    await initTokenizer(key);
+    return true;
+  } catch (e) {
+    failed.add(key);
+    console.warn(`grammar '${key}' failed to initialise: ${String(e)}`);
+    return false;
+  }
+}
+
+async function build(langId: LanguageId, slug: string): Promise<void> {
+  const sources = await loadSources(SOURCES_PATH);
+  const codebase = resolveCodebase(sources, langId, slug);
+
+  // License gate: never ingest a non-permissive source into the served corpus.
+  if (!isPermissiveLicense(codebase.license, sources.allowedLicenses)) {
+    throw new Error(
+      `refusing to ingest ${codebase.repo}: license '${codebase.license}' is ` +
+        `not on the permissive allowlist (${sources.allowedLicenses.join(", ")})`,
+    );
+  }
+
+  const REPO = `github.com/${codebase.repo}`;
+  const LICENSE = codebase.license;
+  const curationDir = join(repoRoot, "curation", langId, slug);
+  const outputDir = join(
+    frontendDir,
+    "static",
+    "code_sequential",
+    langId,
+    slug,
+  );
+  const defaultInput = join(repoRoot, "codebase", slug);
+
+  const inputDir = resolve(process.argv[4] ?? defaultInput);
+  const { rels, commit, read, sample } = await resolveSource(
+    langId,
+    inputDir,
+    curationDir,
+    codebase,
+  );
+  const curation = await loadCuration(curationDir);
+  const categoryRules = await loadCategories(curationDir);
+
+  const filesDir = join(outputDir, "files");
+  if (existsSync(filesDir)) {
+    await rm(filesDir, { recursive: true, force: true });
+  }
+  await mkdir(filesDir, { recursive: true });
+  await removeStaleSpines(outputDir); // orphaned <hash>.spine.json from prior builds
+
+  // Pass 1: tokenize every selectable file (grammars initialised lazily). Keep
+  // the tokenized lines in memory so we can order by substance before writing.
+  // The whole-repo file-size cap + test/generated exclusions bound this; a
+  // single repo's corpus is well within memory.
+  type Tokenized = {
+    rel: string;
+    grammarKey: GrammarKey;
+    category: Exclude<Category, "excluded">;
+    lines: CodeLine[];
+    tokens: number;
+    codeLines: number;
+  };
+  const failedGrammars = new Set<GrammarKey>();
+  const tokenizedFiles: Tokenized[] = [];
+  let skippedCount = 0;
+
+  for (const rel of rels) {
+    const grammarKey = grammarKeyForFile(langId, rel);
+    if (grammarKey === undefined) {
+      skippedCount++;
+      continue;
+    }
+    // Editorial role: drop "excluded" entirely; the rest are tiered for ordering.
+    const category = resolveCategory(rel, langId, categoryRules);
+    if (category === "excluded") {
+      skippedCount++;
+      continue;
+    }
+    const source = await read(rel);
+    if (Buffer.byteLength(source, "utf8") > MAX_FILE_BYTES) {
+      skippedCount++; // generated/amalgamated/minified — not idiomatic to type
+      continue;
+    }
+    if (!(await ensureGrammar(grammarKey, failedGrammars))) {
+      skippedCount++;
+      continue;
+    }
+    try {
+      const lines = tokenize(grammarKey, source);
+      const tokens = lines.reduce((n, l) => n + l.tokenCount, 0);
+      if (tokens === 0) {
+        skippedCount++; // empty file (e.g. blank __init__.py) — nothing to type
+        continue;
+      }
+      const codeLines = lines.filter((l) => l.hasCode).length;
+      tokenizedFiles.push({
+        rel,
+        grammarKey,
+        category,
+        lines,
+        tokens,
+        codeLines,
+      });
+    } catch (e) {
+      skippedCount++;
+      console.warn(`tokenize failed for ${rel}: ${String(e)} — skipped`);
+    }
+    if (
+      !sample &&
+      tokenizedFiles.length % 500 === 0 &&
+      tokenizedFiles.length > 0
+    ) {
+      console.log(`  …tokenized ${tokenizedFiles.length} files`);
+    }
+  }
+
+  if (tokenizedFiles.length === 0) {
+    throw new Error(
+      `no typeable files produced for ${langId}/${slug} — check the input dir / selection rules`,
+    );
+  }
+
+  // Sequence by ROLE first (core -> tests -> others), then within each tier by
+  // closeness to that TIER's MEDIAN file size (in language tokens): each tier
+  // opens with its "typical" file, and both the giant files (overwhelming) and
+  // the trivial one-liners (pointless) sink to the tier's end. Distance is
+  // measured on a log (ratio) scale because file sizes are heavily right-skewed
+  // — that way a file 10x smaller and one 10x larger than the median are equally
+  // "far", so BOTH extremes trail (a linear |x-median| would bury only the large
+  // ones and leave tiny files near the front). Ties broken by path for
+  // deterministic, host-independent output.
+  const medianByTier: Record<Exclude<Category, "excluded">, number> = {
+    core: medianTokens(
+      tokenizedFiles.filter((t) => t.category === "core").map((t) => t.tokens),
+    ),
+    tests: medianTokens(
+      tokenizedFiles.filter((t) => t.category === "tests").map((t) => t.tokens),
+    ),
+    others: medianTokens(
+      tokenizedFiles
+        .filter((t) => t.category === "others")
+        .map((t) => t.tokens),
+    ),
+  };
+  const dist = (tokens: number, median: number): number =>
+    Math.abs(Math.log(tokens) - Math.log(median));
+  tokenizedFiles.sort(
+    (a, b) =>
+      TIER_RANK[a.category] - TIER_RANK[b.category] ||
+      dist(a.tokens, medianByTier[a.category]) -
+        dist(b.tokens, medianByTier[b.category]) ||
+      (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0),
+  );
+
+  // Pass 2: assign order/fileId in sequence and write each file's JSON.
+  const hashes: Record<string, string> = {};
+  const spine: CodeIndexEntry[] = [];
+  let totalTokens = 0;
+  let totalCodeLines = 0;
+
+  for (let i = 0; i < tokenizedFiles.length; i++) {
+    const tf = tokenizedFiles[i];
+    if (tf === undefined) continue;
+    const orderNum = i + 1;
+    const fileId = `${pad4(orderNum)}_${fileSlug(tf.rel)}`;
+    const curated = curation.get(tf.rel);
+    const chunkDefs =
+      curated ?? autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]);
+    const chunks = buildChunks(fileId, tf.lines, chunkDefs);
+
+    const file: CodeFile = {
+      order: orderNum,
+      fileId,
+      original: { path: tf.rel, repo: REPO, commit },
+      license: LICENSE,
+      length: {
+        tokens: tf.tokens,
+        codeLines: tf.codeLines,
+        totalLines: tf.lines.length,
+      },
+      chunks,
+    };
+    const json = jsonDoc(CodeFileSchema.parse(file)); // fail loudly on mismatch
+    hashes[`files/${fileId}.json`] = sha256(json);
+    await writeFile(join(filesDir, `${fileId}.json`), json);
+
+    spine.push({ order: orderNum, fileId, path: tf.rel });
+    totalTokens += tf.tokens;
+    totalCodeLines += tf.codeLines;
+  }
+  const tokenizedCount = spine.length;
+
+  // Content-addressed spine (immutable, cacheable forever) + tiny bootstrap
+  // index.json that points at it (revalidated). Both deterministic.
+  const spineJson = jsonDoc(CodebaseSpineSchema.parse(spine));
+  const spineHash = sha256(spineJson).slice(0, 16);
+  const spineName = `${spineHash}.spine.json`;
+  hashes[spineName] = sha256(spineJson);
+  await writeFile(join(outputDir, spineName), spineJson);
+
+  const index: CodebaseIndex = CodebaseIndexSchema.parse({
+    version: 1,
+    language: langId,
+    codebase: slug,
+    repo: REPO,
+    commit,
+    license: LICENSE,
+    totals: {
+      tokens: totalTokens,
+      codeLines: totalCodeLines,
+      files: spine.length,
+    },
+    spine: spineName,
+  });
+  const indexJson = jsonDoc(index);
+  hashes["index.json"] = sha256(indexJson);
+  await writeFile(join(outputDir, "index.json"), indexJson);
+  await writeFile(join(outputDir, "_hashes.json"), jsonDoc(hashes));
+
+  const suffix = sample ? " (SAMPLE input)" : ` @ ${commit}`;
+  const skipped = skippedCount > 0 ? ` (${skippedCount} skipped)` : "";
+  console.log(
+    `Wrote ${tokenizedCount} tokenized file(s)${skipped} of ${rels.length} total (${totalTokens} tokens, ${totalCodeLines} code lines); spine ${spineName} to ${outputDir}${suffix}`,
+  );
+
+  await emitCatalog(sources);
+}
+
+async function main(): Promise<void> {
+  const a = process.argv[2];
+  if (a === "--emit-catalog") {
+    await emitCatalog(await loadSources(SOURCES_PATH));
+    return;
+  }
+  if (a === "--emit-listing") {
+    const lang = process.argv[3] as LanguageId | undefined;
+    const cb = process.argv[4];
+    if (lang === undefined || cb === undefined) {
+      throw new Error(
+        "usage: build-codebases --emit-listing <lang> <slug> [<inputDir>]",
+      );
+    }
+    await emitListing(lang, cb);
+    return;
+  }
+  if (a === "--check-categories") {
+    await checkCategories();
+    return;
+  }
+  if (a === "--all-samples") {
+    // Dev bootstrap: build the inline SAMPLE for EVERY catalogued codebase so
+    // the trainer loads any project the picker offers, no clone required.
+    const sources = await loadSources(SOURCES_PATH);
+    let built = 0;
+    for (const [langId, lang] of Object.entries(sources.languages)) {
+      for (const cb of lang.codebases) {
+        await build(langId as LanguageId, cb.slug);
+        built++;
+      }
+    }
+    console.log(`Built ${built} sample codebase(s).`);
+    return;
+  }
+  const langId = a as LanguageId | undefined;
+  const slug = process.argv[3];
+  if (langId === undefined || slug === undefined) {
+    throw new Error(
+      "usage: build-codebases <lang> <slug> [<inputDir>] | " +
+        "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog",
+    );
+  }
+  await build(langId, slug);
+}
+
+/**
+ * Path segments that strongly suggest a file is NOT core (illustrative, data,
+ * generated, vendored). Used only to FLAG core-tier files for review — never to
+ * auto-categorize. `docs?`/`doc` here catches doc-embedded code the per-dir
+ * OTHERS list deliberately leaves alone.
+ */
+const SUSPECT_CORE_RE =
+  /(^|\/)(docs?|examples?|samples?|demos?|tutorials?|snippets?|cookbooks?|recipes?|playgrounds?|sandboxe?s?|fixtures?|testdata|mocks?|generated|vendored?|third[_-]?party|contrib)(\/|$)/i;
+
+/**
+ * Pre-flight every curation/<lang>/<slug>/categories.json against its on-disk
+ * listing.json using the REAL resolveCategory (zero drift from the build), so
+ * problems are caught before a full re-clone+ingest. Flags: malformed file,
+ * a codebase left with no openable files or no core tier, >50% excluded, and
+ * non-core-looking files still in the core tier (would pollute the opening).
+ */
+async function checkCategories(): Promise<void> {
+  const curationRoot = join(repoRoot, "curation");
+  let problems = 0;
+  let withRules = 0;
+  for (const l of await readdir(curationRoot, { withFileTypes: true })) {
+    if (!l.isDirectory()) continue;
+    const langId = l.name as LanguageId;
+    const langDir = join(curationRoot, langId);
+    for (const s of await readdir(langDir, { withFileTypes: true })) {
+      if (!s.isDirectory()) continue;
+      const slug = s.name;
+      const cdir = join(langDir, slug);
+      const listingPath = join(cdir, "listing.json");
+      if (!existsSync(listingPath)) continue;
+
+      let rules;
+      try {
+        rules = await loadCategories(cdir);
+      } catch (e) {
+        console.error(`PARSE ERROR ${langId}/${slug}: ${String(e)}`);
+        problems++;
+        continue;
+      }
+      if (rules !== undefined) withRules++;
+
+      const listing = JSON.parse(await readFile(listingPath, "utf8")) as {
+        files: { path: string; bytes: number }[];
+      };
+      const tally = { core: 0, tests: 0, others: 0, excluded: 0 };
+      let candidates = 0;
+      let suspectCore = 0;
+      const suspectSamples: string[] = [];
+      for (const f of listing.files) {
+        if (f.bytes > MAX_FILE_BYTES) continue; // auto-skipped at build
+        if (!isSelectableFile(langId, f.path)) continue; // mirror build selection
+        candidates++;
+        const cat = resolveCategory(f.path, langId, rules);
+        tally[cat]++;
+        // core-tier files whose PATH screams non-core (examples/docs/data/gen)
+        // would pollute a project's opening — surface them for review.
+        if (cat === "core" && SUSPECT_CORE_RE.test(f.path)) {
+          suspectCore++;
+          if (suspectSamples.length < 3) suspectSamples.push(f.path);
+        }
+      }
+      const kept = tally.core + tally.tests + tally.others;
+      const flags: string[] = [];
+      if (kept === 0) flags.push("ALL-EXCLUDED");
+      else if (tally.core === 0) flags.push("NO-CORE");
+      if (candidates > 0 && tally.excluded / candidates > 0.5) {
+        flags.push(
+          `EXCLUDED-${Math.round((tally.excluded / candidates) * 100)}%`,
+        );
+      }
+      if (suspectCore > 0) flags.push(`SUSPECT-CORE-${suspectCore}`);
+      if (flags.length > 0) problems++;
+      console.log(
+        `${langId}/${slug}: core ${tally.core} tests ${tally.tests} ` +
+          `others ${tally.others} excl ${tally.excluded} (of ${candidates})` +
+          `${rules === undefined ? " [builtin]" : ""}` +
+          `${flags.length > 0 ? `  <<< ${flags.join(" ")}` : ""}` +
+          `${suspectCore > 0 ? `\n      e.g. ${suspectSamples.join(", ")}` : ""}`,
+      );
+    }
+  }
+  const verdict = problems > 0 ? " — REVIEW before ingest" : " — all OK";
+  console.log(
+    `\n${withRules} with categories.json; ${problems} flagged${verdict}`,
+  );
+}
+
+/** Delete orphaned `<hash>.spine.json` files left by previous builds. */
+async function removeStaleSpines(dir: string): Promise<void> {
+  if (!existsSync(dir)) return;
+  for (const name of await readdir(dir)) {
+    if (name.endsWith(".spine.json")) {
+      await rm(join(dir, name), { force: true });
+    }
+  }
+}
+
+function sha256(s: string): string {
+  return createHash("sha256").update(s, "utf8").digest("hex");
+}
+
+main().catch((e: unknown) => {
+  console.error(e);
+  process.exit(1);
+});

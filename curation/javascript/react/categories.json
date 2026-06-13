@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["flow-typed/**"] },
+    { "category": "others", "match": ["scripts/**"] },
+    { "category": "others", "match": ["packages/react-noop-renderer/**"] },
+    { "category": "others", "match": ["packages/internal-test-utils/**"] },
+    { "category": "others", "match": ["packages/dom-event-testing-library/**"] },
+    { "category": "others", "match": [".eslintrc.js", ".prettierrc.js", "babel.config*.js", "dangerfile.js", "ReactVersions.js"] }
+  ]
+}

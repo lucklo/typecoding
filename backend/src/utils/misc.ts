@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { MILLISECONDS_IN_DAY } from "@monkeytype/util/date-and-time";
 import { roundTo2 } from "@monkeytype/util/numbers";
 export { sanitizeString } from "@monkeytype/util/strings";
@@ -182,9 +183,14 @@ export function isDevEnvironment(): boolean {
 }
 
 export function getFrontendUrl(): string {
+  // Used for better-auth `trustedOrigins` and the verification/reset links. If
+  // this doesn't match the origin the user actually browses from, better-auth
+  // rejects the (untrusted) callbackURL and dumps the user on the API root
+  // instead of redirecting back to the app. Default to this fork's frontend, not
+  // upstream monkeytype, so a missing FRONTEND_URL still behaves sanely in prod.
   return isDevEnvironment()
     ? "http://localhost:3000"
-    : (process.env["FRONTEND_URL"] ?? "https://monkeytype.com");
+    : (process.env["FRONTEND_URL"] ?? "https://typecode.sh");
 }
 
 /**

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Preset } from "@monkeytype/schemas/presets";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import {

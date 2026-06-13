@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z, ZodSchema } from "zod";
 import * as Shared from "./shared";
 import * as Themes from "./themes";

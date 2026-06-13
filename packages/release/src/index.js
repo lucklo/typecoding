@@ -1,4 +1,4 @@
-import { Octokit } from "@octokit/rest";
+// SPDX-License-Identifier: AGPL-3.0-only
 import { execSync } from "child_process";
 import dotenv from "dotenv";
 import fs, { readFileSync } from "fs";
@@ -173,15 +173,15 @@ const buildProject = () => {
 
   if (isFrontend && !isBackend) {
     runProjectRootCommand(
-      "NODE_ENV=production SENTRY=1 npx turbo lint test check-assets build --filter @monkeytype/frontend --force",
+      "NODE_ENV=production npx turbo lint test check-assets build --filter @monkeytype/frontend --force",
     );
   } else if (isBackend && !isFrontend) {
     runProjectRootCommand(
-      "NODE_ENV=production SENTRY=1 npx turbo lint test build --filter @monkeytype/backend --force",
+      "NODE_ENV=production npx turbo lint test build --filter @monkeytype/backend --force",
     );
   } else {
     runProjectRootCommand(
-      "NODE_ENV=production SENTRY=1 npx turbo lint test check-assets build --force",
+      "NODE_ENV=production npx turbo lint test check-assets build --force",
     );
   }
 };
@@ -197,12 +197,6 @@ const deployFrontend = () => {
   runProjectRootCommand(
     "cd frontend && npx firebase deploy -P live --only hosting",
   );
-};
-
-const purgeCache = () => {
-  console.log("Purging Cloudflare cache...");
-  const p = path.resolve(DIRNAME, "../bin/purgeCfCache.sh");
-  runCommand(`sh ${p}`);
 };
 
 const generateChangelog = async () => {
@@ -249,27 +243,6 @@ const createCommitAndTag = (version) => {
   runCommand(`git push origin master --tags --no-verify`);
 };
 
-const createGithubRelease = async (version, changelogContent) => {
-  console.log("Creating GitHub release...");
-  if (isDryRun) {
-    console.log(
-      `[Dry Run] Sent release request to GitHub for version ${version}`,
-    );
-  } else {
-    const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
-    const { owner, repo } = {
-      owner: "monkeytypegame",
-      repo: "monkeytype",
-    };
-    await octokit.repos.createRelease({
-      owner,
-      repo,
-      tag_name: version,
-      name: `${version}`,
-      body: changelogContent,
-    });
-  }
-};
 
 const main = async () => {
   if (previewFe) {
@@ -347,17 +320,10 @@ const main = async () => {
     deployFrontend();
   }
 
-  if (!noDeploy) purgeCache();
   if (!hotfix) {
     generateContributors();
     updatePackage(newVersion);
     createCommitAndTag(newVersion);
-    try {
-      await createGithubRelease(newVersion, changelogContent);
-    } catch (e) {
-      console.error(`Failed to create release on GitHub: ${e}`);
-      console.log("Please create the release manually.");
-    }
   }
 
   if (hotfix) {

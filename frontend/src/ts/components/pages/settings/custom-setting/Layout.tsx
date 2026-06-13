@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Layout as LayoutSchema } from "@monkeytype/schemas/configs";
 import { JSXElement } from "solid-js";
 

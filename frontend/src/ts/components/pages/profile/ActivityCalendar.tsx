@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { TestActivity } from "@monkeytype/schemas/users";
 import { createSignal, JSXElement, onMount, Show } from "solid-js";
 

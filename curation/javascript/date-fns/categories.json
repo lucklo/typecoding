@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "tests", "match": ["**/test.ts", "**/tests.ts", "**/test.tp.ts"] },
+    { "category": "others", "match": ["pkgs/docs/**"] },
+    { "category": "others", "match": ["pkgs/core/scripts/**"] },
+    { "category": "others", "match": ["codemods/**"] },
+    { "category": "others", "match": ["pkgs/tz/playground/**", "pkgs/tz/playground.mjs", "pkgs/tz/benchmark.ts", "pkgs/tz/copy.mjs", "pkgs/tz/size.mjs"] },
+    { "category": "others", "match": ["pkgs/utc/copy.mjs", "pkgs/utc/babel.config.js", "pkgs/utc/vite.config.ts"] },
+    { "category": "others", "match": ["**/vitest.config.ts", "vitest.config.ts"] },
+    { "category": "excluded", "match": ["pkgs/core/src/fp/*/index.ts"] }
+  ]
+}

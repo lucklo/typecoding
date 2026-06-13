@@ -1,0 +1,29 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "okhttp/src/jvmTest/kotlin/okhttp3/WebPlatformUrlTestData.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/WebPlatformToAsciiData.kt"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "build-logic/**",
+        "**/*.gradle.kts",
+        "settings.gradle.kts",
+        "mockwebserver-deprecated/src/main/**",
+        "android-test-app/src/main/**",
+        "okhttp-idna-mapping-table/src/main/kotlin/okhttp3/internal/idn/GenerateIdnaMappingTableCode.kt"
+      ]
+    },
+    {
+      "category": "tests",
+      "match": [
+        "okhttp-testing-support/src/main/**"
+      ]
+    }
+  ]
+}

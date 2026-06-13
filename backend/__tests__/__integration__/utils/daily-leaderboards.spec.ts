@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, beforeAll, afterEach } from "vitest";
 import { Mode, Mode2 } from "@monkeytype/schemas/shared";
 import * as DailyLeaderboards from "../../../src/utils/daily-leaderboards";

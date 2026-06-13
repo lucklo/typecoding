@@ -1,12 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createForm } from "@tanstack/solid-form";
-import { JSXElement } from "solid-js";
+import { createResource, For, JSXElement, Show } from "solid-js";
 
+import { AuthResult, signIn, socialSignIn } from "../../../auth";
 import {
-  AuthResult,
-  signIn,
-  signInWithGitHub,
-  signInWithGoogle,
-} from "../../../auth";
+  getEnabledSocialProviders,
+  SocialProvider,
+} from "../../../auth-client";
 import * as ForgotPasswordModal from "../../../modals/forgot-password";
 import {
   disableLoginPageInputs,
@@ -17,15 +17,28 @@ import {
   showErrorNotification,
   showNoticeNotification,
 } from "../../../states/notifications";
+import { FaBrandIcon } from "../../../types/font-awesome";
 import { Button } from "../../common/Button";
 import { H3 } from "../../common/Headers";
-import { Separator } from "../../common/Separator";
 import { Checkbox } from "../../ui/form/Checkbox";
 import { InputField } from "../../ui/form/InputField";
 import { SubmitButton } from "../../ui/form/SubmitButton";
 import { allFieldsMandatory } from "../../ui/form/utils";
 
+const SOCIAL_BUTTONS: {
+  provider: SocialProvider;
+  label: string;
+  icon: FaBrandIcon;
+}[] = [
+  { provider: "github", label: "GitHub", icon: "fa-github" },
+  { provider: "google", label: "Google", icon: "fa-google" },
+];
+
 export function Login(): JSXElement {
+  const [providers] = createResource(getEnabledSocialProviders);
+  const enabledButtons = (): typeof SOCIAL_BUTTONS =>
+    SOCIAL_BUTTONS.filter((b) => providers()?.[b.provider] === true);
+
   const trySignIn = async (
     auth: () => Promise<AuthResult>,
     label?: string,
@@ -70,28 +83,6 @@ export function Login(): JSXElement {
         }}
         class="p-0"
       />
-      <div class="grid grid-cols-2 gap-4">
-        <Button
-          fa={{ icon: "fa-google", variant: "brand" }}
-          onClick={() =>
-            void trySignIn(
-              async () => signInWithGoogle(form.getFieldValue("rememberMe")),
-              "Google",
-            )
-          }
-          disabled={!getLoginPageInputsEnabled()}
-        />
-        <Button
-          fa={{ icon: "fa-github", variant: "brand" }}
-          onClick={() =>
-            void trySignIn(
-              async () => signInWithGitHub(form.getFieldValue("rememberMe")),
-              "GitHub",
-            )
-          }
-          disabled={!getLoginPageInputsEnabled()}
-        />
-      </div>
       <form
         class="grid w-full gap-2"
         onSubmit={(e) => {
@@ -100,7 +91,6 @@ export function Login(): JSXElement {
           void form.handleSubmit();
         }}
       >
-        <Separator text="or" />
         <form.Field
           name="email"
           children={(field) => (
@@ -150,6 +140,23 @@ export function Login(): JSXElement {
         onClick={() => ForgotPasswordModal.show()}
         disabled={!getLoginPageInputsEnabled()}
       />
+
+      <Show when={enabledButtons().length > 0}>
+        <div class="my-1 text-center text-xs text-sub">or</div>
+        <For each={enabledButtons()}>
+          {(b) => (
+            <Button
+              class="w-full"
+              text={`sign in with ${b.label}`}
+              fa={{ icon: b.icon, variant: "brand" }}
+              onClick={() =>
+                void trySignIn(async () => socialSignIn(b.provider), b.label)
+              }
+              disabled={!getLoginPageInputsEnabled()}
+            />
+          )}
+        </For>
+      </Show>
     </div>
   );
 }

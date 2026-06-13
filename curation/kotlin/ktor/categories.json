@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["ktor-compiler-plugin/testData/**"] },
+    { "category": "tests", "match": ["ktor-compiler-plugin/test-fixtures/**"] },
+    { "category": "tests", "match": ["ktor-server/ktor-server-test-suites/**"] },
+    { "category": "tests", "match": ["ktor-test-server/**"] },
+    { "category": "others", "match": ["build-logic/**"] }
+  ]
+}

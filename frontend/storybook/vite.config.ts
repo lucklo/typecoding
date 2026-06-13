@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 /// <reference types="vitest/config" />
 import path from "path";
 import { fileURLToPath } from "url";

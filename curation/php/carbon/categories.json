@@ -1,0 +1,11 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/Carbon/Lang/**"] },
+    { "category": "excluded", "match": ["tests/Localization/**"] },
+    { "category": "excluded", "match": ["src/Carbon/List/**"] },
+    { "category": "excluded", "match": [".phpstorm.meta.php"] },
+    { "category": "others", "match": ["src/Carbon/PHPStan/**"] },
+    { "category": "others", "match": ["build.php", "phpdoc.php", "sponsors.php", ".php-cs-fixer.dist.php"] }
+  ]
+}

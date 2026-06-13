@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { TanStackDevtoolsSolidPlugin } from "@tanstack/solid-devtools";
 
 import {

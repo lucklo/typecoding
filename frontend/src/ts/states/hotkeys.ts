@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QuickRestart } from "@monkeytype/schemas/configs";
 import { Hotkey } from "@tanstack/solid-hotkeys";
 import { createEffect } from "solid-js";

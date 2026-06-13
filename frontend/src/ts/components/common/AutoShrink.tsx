@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, onCleanup, onMount, ParentProps } from "solid-js";
 
 import { useRefWithUtils } from "../../hooks/useRefWithUtils";

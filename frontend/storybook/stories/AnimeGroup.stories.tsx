@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import preview from "#.storybook/preview";
 import { AnimationParams } from "animejs";
 import { Component, createSignal, For } from "solid-js";

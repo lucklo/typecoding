@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Accessor, createMemo, JSXElement, Show } from "solid-js";
 
 import {

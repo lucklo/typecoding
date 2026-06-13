@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["single_include/**"] },
+    { "category": "excluded", "match": ["tests/abi/include/**"] },
+    { "category": "excluded", "match": ["docs/mkdocs/docs/integration/**"] },
+    { "category": "excluded", "match": ["cmake/detect_libcpp_version.cpp"] },
+    { "category": "others",   "match": ["tools/macro_builder/**"] }
+  ]
+}

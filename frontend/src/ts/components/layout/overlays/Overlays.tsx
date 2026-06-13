@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, Show } from "solid-js";
 import { envConfig } from "virtual:env-config";
 
@@ -48,7 +49,7 @@ export function Overlays(): JSXElement {
 
 function DevButtons(): JSXElement {
   return (
-    <div class="fixed top-30 left-0 z-10000 flex w-max flex-col gap-2 text-xs">
+    <div class="fixed bottom-24 left-0 z-10000 flex w-max flex-col gap-2 text-xs">
       <Button
         href={`${envConfig.backendUrl}/configure/`}
         balloon={{

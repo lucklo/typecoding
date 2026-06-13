@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["caffeine/src/openjdkTest/**"] },
+    { "category": "excluded", "match": ["caffeine/src/eclipseTest/**"] },
+    { "category": "excluded", "match": ["caffeine/src/jsr166Test/**"] }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["**/build.rs"] },
+    { "category": "others", "match": ["test_suite/no_std/**"] }
+  ]
+}

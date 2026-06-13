@@ -1,11 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { showErrorNotification } from "../states/notifications";
 import { ShowOptions } from "../utils/animated-modal";
 import { SimpleModal } from "../elements/simple-modal";
 
 export type PopupKey =
-  | "updateEmail"
   | "updateName"
   | "updatePassword"
+  | "setPassword"
   | "removeGoogleAuth"
   | "removeGithubAuth"
   | "removePasswordAuth"
@@ -15,16 +16,14 @@ export type PopupKey =
   | "optOutOfLeaderboards"
   | "resetPersonalBests"
   | "revokeAllTokens"
-  | "unlinkDiscord"
-  | "editApeKey"
   | "updateCustomTheme"
   | "deleteCustomTheme"
   | "devGenerateData";
 
 export const list: Record<PopupKey, SimpleModal | undefined> = {
-  updateEmail: undefined,
   updateName: undefined,
   updatePassword: undefined,
+  setPassword: undefined,
   removeGoogleAuth: undefined,
   removeGithubAuth: undefined,
   removePasswordAuth: undefined,
@@ -34,8 +33,6 @@ export const list: Record<PopupKey, SimpleModal | undefined> = {
   optOutOfLeaderboards: undefined,
   resetPersonalBests: undefined,
   revokeAllTokens: undefined,
-  unlinkDiscord: undefined,
-  editApeKey: undefined,
   updateCustomTheme: undefined,
   deleteCustomTheme: undefined,
   devGenerateData: undefined,

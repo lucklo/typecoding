@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect } from "vitest";
 import * as pb from "../../src/utils/pb";
 import { Mode, PersonalBests } from "@monkeytype/schemas/shared";

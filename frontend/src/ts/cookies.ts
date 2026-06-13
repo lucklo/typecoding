@@ -1,14 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z } from "zod";
 import { createSignal } from "solid-js";
 import { LocalStorageWithSchema } from "./utils/local-storage-with-schema";
-import { activateAnalytics } from "./controllers/analytics-controller";
-import { activateSentry } from "./sentry";
 
 const AcceptedCookiesSchema = z
   .object({
     security: z.boolean(),
     analytics: z.boolean(),
-    sentry: z.boolean(),
   })
   .strict()
   .nullable();
@@ -19,7 +17,8 @@ const cookies = new LocalStorageWithSchema({
   key: "acceptedCookies",
   schema: AcceptedCookiesSchema,
   fallback: null,
-  // no migration here, if cookies changed, we need to ask the user again
+  // no migration here: if the cookie categories change we need to ask the user
+  // again (a returning user with an older shape re-sees the consent modal).
 });
 
 const [acceptedCookies, _setAcceptedCookies] = createSignal(cookies.get());
@@ -35,11 +34,15 @@ export function setAcceptedCookies(accepted: AcceptedCookies): void {
 }
 
 export function activateWhatsAccepted(): void {
-  const accepted = getAcceptedCookies();
-  if (accepted?.analytics) {
-    activateAnalytics();
-  }
-  if (accepted?.sentry) {
-    void activateSentry();
+  const accepted = acceptedCookies();
+  const analytics = window.__typecodeAnalytics;
+  if (analytics === undefined) return;
+
+  // Honour the analytics choice both ways: enable() loads GA4 (consent granted),
+  // disable() withdraws consent and clears GA cookies.
+  if (accepted?.analytics === true) {
+    analytics.enable();
+  } else {
+    analytics.disable();
   }
 }

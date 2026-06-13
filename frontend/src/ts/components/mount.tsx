@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QueryClientProvider } from "@tanstack/solid-query";
 import { JSXElement } from "solid-js";
 import { render } from "solid-js/web";
@@ -11,25 +12,25 @@ import { Footer } from "./layout/footer/Footer";
 import { Header } from "./layout/header/Header";
 import { Overlays } from "./layout/overlays/Overlays";
 import { Modals } from "./modals/Modals";
-import { AboutPage } from "./pages/AboutPage";
 import { AccountPage } from "./pages/account/AccountPage";
 import { MyProfile } from "./pages/account/MyProfile";
-import { LeaderboardPage } from "./pages/leaderboard/LeaderboardPage";
+import { CodeTrainer } from "./pages/code/CodeTrainer";
+import { DashboardPage } from "./pages/dashboard/DashboardPage";
 import { LoginPage } from "./pages/login/LoginPage";
+import { ResetPasswordPage } from "./pages/login/ResetPasswordPage";
 import { ProfilePage } from "./pages/profile/ProfilePage";
 import { ProfileSearchPage } from "./pages/profile/ProfileSearchPage";
 import { SettingsPage } from "./pages/settings/SettingsPage";
-import { TestConfig } from "./pages/test/TestConfig";
 import { Popups } from "./popups/Popups";
-import { TestModesNotice } from "./test/modes-notice/TestModesNotice";
 
 const components: Record<string, () => JSXElement> = {
   footer: () => <Footer />,
-  aboutpage: () => <AboutPage />,
+  codetrainer: () => <CodeTrainer />,
+  dashboardpage: () => <DashboardPage />,
   settingspage: () => <SettingsPage />,
   accountpage: () => <AccountPage />,
   loginpage: () => <LoginPage />,
-  leaderboardpage: () => <LeaderboardPage />,
+  resetpasswordpage: () => <ResetPasswordPage />,
   profilepage: () => <ProfilePage />,
   profilesearchpage: () => <ProfileSearchPage />,
   myprofile: () => <MyProfile />,
@@ -39,9 +40,7 @@ const components: Record<string, () => JSXElement> = {
   theme: () => <Theme />,
   header: () => <Header />,
   devtools: () => <DevTools />,
-  testconfig: () => <TestConfig />,
   commandlinehotkey: () => <CommandlineHotkey />,
-  testmodesnotice: () => <TestModesNotice />,
 };
 
 function mountToMountpoint(name: string, component: () => JSXElement): void {

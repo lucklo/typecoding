@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["tools/gulp/**", "tools/benchmarks/**"] },
+    { "category": "others", "match": ["scripts/**", "hooks/**"] },
+    { "category": "others", "match": ["eslint.config.mjs", "gulpfile.js"] }
+  ]
+}

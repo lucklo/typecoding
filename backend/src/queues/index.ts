@@ -1,5 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import LaterQueue from "./later-queue";
-import GeorgeQueue from "./george-queue";
 import EmailQueue from "./email-queue";
 
-export default [GeorgeQueue, LaterQueue, EmailQueue];
+export default [LaterQueue, EmailQueue];

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
   GithubProfileSchema,
   TwitterProfileSchema,
@@ -103,15 +104,6 @@ export function EditProfile() {
           <div>
             To update your name, go to Account Settings &gt; Account &gt; Update
             account name
-          </div>
-        </div>
-
-        <div>
-          <label class="mb-[0.25em] block text-sub">avatar</label>
-          <div>
-            To update your avatar make sure your Discord account is linked, then
-            go to Account Settings &gt; Account &gt; Discord Integration and
-            click &quot;Update Avatar&quot;
           </div>
         </div>
 

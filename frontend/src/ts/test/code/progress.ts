@@ -1,0 +1,460 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import {
+  aggregateCodeProfileStats,
+  CodebaseHistoryEntry,
+  CodebaseHistoryEntrySchema,
+  CodebaseManifest,
+  CodebaseProgress,
+  CodebaseProgressSchema,
+  CodeProfileStats,
+} from "@monkeytype/schemas/codebases";
+import { z } from "zod";
+import { LocalStorageWithSchema } from "../../utils/local-storage-with-schema";
+
+/**
+ * Per-codebase progress persistence (localStorage), keyed by language×codebase.
+ *
+ * Scoring is monotonic: per-file credited tokens/lines only ever increase and
+ * are capped at the file's totals, so re-typing a file never inflates the
+ * score. Codebase-level typedTokens/typedLines are recomputed as the sum across
+ * files after every credit.
+ */
+
+function storeKey(language: string, codebase: string): string {
+  return `codeProgress_${language}_${codebase}`;
+}
+
+const stores = new Map<string, LocalStorageWithSchema<CodebaseProgress>>();
+
+function getStore(
+  language: string,
+  codebase: string,
+): LocalStorageWithSchema<CodebaseProgress> {
+  const key = storeKey(language, codebase);
+  let store = stores.get(key);
+  if (store === undefined) {
+    store = new LocalStorageWithSchema<CodebaseProgress>({
+      key,
+      // CodebaseProgressSchema has .default()ed fields, so its Zod *input* type
+      // has them optional while the *output* (CodebaseProgress) requires them.
+      // LocalStorageWithSchema models the schema as Zod.Schema<T> (input ==
+      // output); cast to the output-typed schema. .parse() still applies the
+      // defaults at runtime — back-compat for progress saved before these
+      // fields existed (it backfills instead of wiping).
+      schema: CodebaseProgressSchema as unknown as Zod.Schema<CodebaseProgress>,
+      fallback: emptyProgress(language, codebase),
+    });
+    stores.set(key, store);
+  }
+  return store;
+}
+
+function emptyProgress(language: string, codebase: string): CodebaseProgress {
+  return {
+    language,
+    codebase,
+    totalTokens: 0,
+    totalLines: 0,
+    typedTokens: 0,
+    typedLines: 0,
+    files: {},
+  };
+}
+
+/**
+ * Loads (or initializes) progress for a codebase, syncing totals and the set of
+ * known files from the manifest. Missing per-file entries are created at zero;
+ * codebase totals are taken from the manifest. Persists any changes made.
+ */
+export function getProgress(
+  language: string,
+  codebase: string,
+  manifest: CodebaseManifest,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+
+  progress.language = language;
+  progress.codebase = codebase;
+  progress.totalTokens = manifest.totals.tokens;
+  progress.totalLines = manifest.totals.codeLines;
+
+  // Per-file entries are created lazily on first credit (the manifest now lists
+  // the whole repo — thousands of files — so pre-seeding zero entries would
+  // bloat localStorage). A missing entry means "untouched". Prune any untouched
+  // entries on load so progress saved by an older build that DID pre-seed every
+  // file self-heals back down to only the files actually typed.
+  progress.files = pruneUntouched(progress.files);
+
+  recomputeTotals(progress);
+  store.set(progress);
+  return progress;
+}
+
+/** Drops fully-untouched file entries (all-zero, not completed, no resume). */
+function pruneUntouched(
+  files: CodebaseProgress["files"],
+): CodebaseProgress["files"] {
+  const kept: CodebaseProgress["files"] = {};
+  for (const [fileId, f] of Object.entries(files)) {
+    if (
+      f.tokens > 0 ||
+      f.lines > 0 ||
+      f.completed ||
+      f.chunksCompleted > 0 ||
+      f.resumeChunkIndex > 0
+    ) {
+      kept[fileId] = f;
+    }
+  }
+  return kept;
+}
+
+/** Per-file entry with the resume/chunk fields defaulted (for new files). */
+function emptyFile(): CodebaseProgress["files"][string] {
+  return {
+    tokens: 0,
+    lines: 0,
+    completed: false,
+    chunksCompleted: 0,
+    resumeChunkIndex: 0,
+    totalTokens: 0,
+    totalLines: 0,
+  };
+}
+
+/**
+ * Recomputes codebase-level typedTokens/typedLines as the sum across files.
+ * Mutates the passed progress object.
+ */
+function recomputeTotals(progress: CodebaseProgress): void {
+  let tokens = 0;
+  let lines = 0;
+  for (const file of Object.values(progress.files)) {
+    tokens += file.tokens;
+    lines += file.lines;
+  }
+  progress.typedTokens = tokens;
+  progress.typedLines = lines;
+}
+
+export type FileCredit = {
+  tokens: number;
+  lines: number;
+  totalTokens: number;
+  totalLines: number;
+  /** count of fully-typed chunks so far (monotonic) */
+  chunksCompleted?: number;
+  /** chunk to resume at next time this file is opened (cursor, not monotonic) */
+  resumeChunkIndex?: number;
+};
+
+/**
+ * Applies a monotonic credit for a single file: per-file credited tokens/lines/
+ * chunksCompleted only ever increase, capped at the file totals. The file is
+ * flagged completed once fully credited. `resumeChunkIndex` is a cursor (may
+ * move back) and also recorded as the codebase-level `position`. Safe to call
+ * repeatedly (e.g. on every chunk completion). Returns the updated progress.
+ */
+export function creditFile(
+  language: string,
+  codebase: string,
+  fileId: string,
+  credit: FileCredit,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+
+  const totalTokens = Math.max(0, credit.totalTokens);
+  const totalLines = Math.max(0, credit.totalLines);
+
+  const existing = progress.files[fileId] ?? emptyFile();
+
+  const tokens = clamp(Math.max(existing.tokens, credit.tokens), totalTokens);
+  const lines = clamp(Math.max(existing.lines, credit.lines), totalLines);
+  const chunksCompleted = Math.max(
+    existing.chunksCompleted,
+    credit.chunksCompleted ?? 0,
+  );
+  const resumeChunkIndex = credit.resumeChunkIndex ?? existing.resumeChunkIndex;
+  const completed = tokens >= totalTokens && lines >= totalLines;
+
+  progress.files[fileId] = {
+    tokens,
+    lines,
+    completed,
+    chunksCompleted,
+    resumeChunkIndex,
+    totalTokens,
+    totalLines,
+  };
+  progress.position = { fileId, chunkIndex: resumeChunkIndex };
+
+  recomputeTotals(progress);
+  store.set(progress);
+  return progress;
+}
+
+/**
+ * Backfills a file's own totals (totalTokens/totalLines) onto an EXISTING
+ * progress entry whose totals are still 0 — e.g. an entry credited by an older
+ * build before these fields existed (it kept correct typed counts but lost the
+ * totals on reload). Only updates entries that already exist (never creates one,
+ * so browsing files does not bloat storage) and only fills in zero totals
+ * (monotonic-safe). Lets the file tree / panels show a real completion-% without
+ * re-typing. Returns the updated progress.
+ */
+export function backfillTotals(
+  language: string,
+  codebase: string,
+  fileId: string,
+  totalTokens: number,
+  totalLines: number,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  const existing = progress.files[fileId];
+  if (
+    existing !== undefined &&
+    (existing.totalTokens <= 0 || existing.totalLines <= 0)
+  ) {
+    progress.files[fileId] = {
+      ...existing,
+      totalTokens: Math.max(existing.totalTokens, Math.max(0, totalTokens)),
+      totalLines: Math.max(existing.totalLines, Math.max(0, totalLines)),
+    };
+    store.set(progress);
+  }
+  return progress;
+}
+
+/**
+ * Records where to resume a file (start-of-chunk) without crediting progress.
+ * Also updates the codebase-level `position`. Returns the updated progress.
+ */
+export function setResume(
+  language: string,
+  codebase: string,
+  fileId: string,
+  chunkIndex: number,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  const existing = progress.files[fileId] ?? emptyFile();
+  progress.files[fileId] = { ...existing, resumeChunkIndex: chunkIndex };
+  progress.position = { fileId, chunkIndex };
+  store.set(progress);
+  return progress;
+}
+
+function clamp(value: number, max: number): number {
+  return Math.min(Math.max(0, value), max);
+}
+
+/* ------------------------------- sync helpers ----------------------------- */
+
+/** The raw stored progress for a codebase (no manifest sync). */
+export function readProgress(
+  language: string,
+  codebase: string,
+): CodebaseProgress {
+  return getStore(language, codebase).get();
+}
+
+/** Persists a progress object as-is. */
+export function writeProgress(progress: CodebaseProgress): void {
+  getStore(progress.language, progress.codebase).set(progress);
+}
+
+/**
+ * Monotonically merges a server-side progress snapshot into the stored local
+ * progress: per-file tokens/lines/chunksCompleted take the max, `completed` is
+ * OR'd, and `resumeChunkIndex` takes the furthest. Recomputes totals and
+ * persists. Used on login to reconcile localStorage with the backend.
+ */
+export function mergeServerProgress(
+  language: string,
+  codebase: string,
+  server: CodebaseProgress,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const local = store.get();
+  const files = { ...local.files };
+  for (const [fileId, sf] of Object.entries(server.files)) {
+    const lf = files[fileId];
+    files[fileId] =
+      lf === undefined
+        ? sf
+        : {
+            tokens: Math.max(lf.tokens, sf.tokens),
+            lines: Math.max(lf.lines, sf.lines),
+            completed: lf.completed || sf.completed,
+            chunksCompleted: Math.max(lf.chunksCompleted, sf.chunksCompleted),
+            resumeChunkIndex: Math.max(
+              lf.resumeChunkIndex,
+              sf.resumeChunkIndex,
+            ),
+            totalTokens: Math.max(lf.totalTokens, sf.totalTokens),
+            totalLines: Math.max(lf.totalLines, sf.totalLines),
+          };
+  }
+  local.files = files;
+  recomputeTotals(local);
+  store.set(local);
+  return local;
+}
+
+/** Codebase token completion percent (0..100, integer). */
+export function tokenPercent(progress: CodebaseProgress): number {
+  return percent(progress.typedTokens, progress.totalTokens);
+}
+
+/** Codebase lines-of-code completion percent (0..100, integer). */
+export function linePercent(progress: CodebaseProgress): number {
+  return percent(progress.typedLines, progress.totalLines);
+}
+
+/**
+ * Token-completion percent aggregated across every codebase of a language
+ * (sum of typed / sum of totals). Reads each codebase's stored progress, so it
+ * needs no manifest. `codebases` is the set of codebases registered for the
+ * language (e.g. from CODE_PROJECTS). With a single codebase this equals the
+ * codebase percent.
+ */
+export function languageTokenPercent(
+  language: string,
+  codebases: readonly string[],
+): number {
+  let typed = 0;
+  let total = 0;
+  for (const cb of codebases) {
+    const p = readProgress(language, cb);
+    typed += p.typedTokens;
+    total += p.totalTokens;
+  }
+  return percent(typed, total);
+}
+
+/**
+ * Lines-of-code totals aggregated across every codebase of a language (sum of
+ * typed and sum of totals). Mirrors {@link languageTokenPercent} but returns the
+ * absolute counts (not a percent) so callers can show "typed / left". Reads each
+ * codebase's stored progress, so it needs no manifest.
+ */
+export function languageLineTotals(
+  language: string,
+  codebases: readonly string[],
+): { typed: number; total: number } {
+  let typed = 0;
+  let total = 0;
+  for (const cb of codebases) {
+    const p = readProgress(language, cb);
+    typed += p.typedLines;
+    total += p.totalLines;
+  }
+  return { typed, total };
+}
+
+/**
+ * Lines-of-code completion percent aggregated across every codebase of a
+ * language (0..100, integer). The lines counterpart of {@link
+ * languageTokenPercent}, built on {@link languageLineTotals}.
+ */
+export function languageLinePercent(
+  language: string,
+  codebases: readonly string[],
+): number {
+  const { typed, total } = languageLineTotals(language, codebases);
+  return percent(typed, total);
+}
+
+function percent(part: number, total: number): number {
+  if (total <= 0) return 0;
+  return Math.min(100, Math.round((part / total) * 100));
+}
+
+const HISTORY_KEY = "codeHistory";
+const HISTORY_LIMIT = 500;
+const CodebaseHistorySchema = z.array(CodebaseHistoryEntrySchema);
+
+const historyStore = new LocalStorageWithSchema({
+  key: HISTORY_KEY,
+  schema: CodebaseHistorySchema,
+  fallback: [] as CodebaseHistoryEntry[],
+});
+
+/** Appends a completed-run history entry (most recent kept, capped). */
+export function recordHistory(entry: CodebaseHistoryEntry): void {
+  const parsed = CodebaseHistoryEntrySchema.parse(entry);
+  const history = historyStore.get();
+  history.push(parsed);
+  if (history.length > HISTORY_LIMIT) {
+    history.splice(0, history.length - HISTORY_LIMIT);
+  }
+  historyStore.set(history);
+}
+
+/** Returns all stored history entries. */
+export function getHistory(): CodebaseHistoryEntry[] {
+  return historyStore.get();
+}
+
+/**
+ * Monotonically merges server-side history into the local store: appends entries
+ * not already present (deduped by language/codebase/fileId/timestamp), sorts by
+ * timestamp and re-applies the cap. Used on login to reconcile devices.
+ */
+export function mergeServerHistory(server: CodebaseHistoryEntry[]): void {
+  const local = historyStore.get();
+  const seen = new Set(
+    local.map((e) => `${e.language}/${e.codebase}/${e.fileId}/${e.timestamp}`),
+  );
+  let changed = false;
+  for (const entry of server) {
+    const key = `${entry.language}/${entry.codebase}/${entry.fileId}/${entry.timestamp}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    local.push(CodebaseHistoryEntrySchema.parse(entry));
+    changed = true;
+  }
+  if (!changed) return;
+  local.sort((a, b) => a.timestamp - b.timestamp);
+  if (local.length > HISTORY_LIMIT) {
+    local.splice(0, local.length - HISTORY_LIMIT);
+  }
+  historyStore.set(local);
+}
+
+/**
+ * Reads every codebase's stored progress from localStorage (keys prefixed
+ * `codeProgress_`). Manifest-free: enumerates whatever the user has actually
+ * touched. Malformed entries are skipped.
+ */
+export function getAllProgress(): CodebaseProgress[] {
+  const out: CodebaseProgress[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key === null || !key.startsWith("codeProgress_")) continue;
+    const raw = localStorage.getItem(key);
+    if (raw === null) continue;
+    try {
+      out.push(CodebaseProgressSchema.parse(JSON.parse(raw)));
+    } catch {
+      // ignore malformed/legacy entries
+    }
+  }
+  return out;
+}
+
+/**
+ * Builds aggregate code-typing profile stats from local progress (for the
+ * account page, where no network round-trip is wanted and local state is the
+ * freshest). Mirrors the backend's aggregation for public profiles.
+ */
+export function getLocalCodeStats(): CodeProfileStats {
+  const codebases: Record<string, CodebaseProgress> = {};
+  for (const p of getAllProgress()) {
+    codebases[`${p.language}/${p.codebase}`] = p;
+  }
+  return aggregateCodeProfileStats({ codebases });
+}

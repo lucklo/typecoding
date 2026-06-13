@@ -1,212 +1,114 @@
-import { createEffect, createSignal, JSXElement } from "solid-js";
+// SPDX-License-Identifier: AGPL-3.0-only
+import { createSignal, JSXElement } from "solid-js";
 
-import { showConsentPopup } from "../../controllers/ad-controller";
-import { getAcceptedCookies, setAcceptedCookies } from "../../cookies";
-import { hideModal, isModalOpen } from "../../states/modals";
-import { showErrorNotification } from "../../states/notifications";
-import { cn } from "../../utils/cn";
+import {
+  type AcceptedCookies,
+  getAcceptedCookies,
+  setAcceptedCookies,
+} from "../../cookies";
+import { hideModal } from "../../states/modals";
 import { AnimatedModal } from "../common/AnimatedModal";
-import { AnimeSwitch } from "../common/anime";
-import { AnimeMatch } from "../common/anime/AnimeMatch";
 import { Button } from "../common/Button";
 import { H3 } from "../common/Headers";
 
 export function CookiesModal(): JSXElement {
-  const [showSettings, setShowSettings] = createSignal(false);
-  const [accepted, setAccepted] = createSignal(
-    getAcceptedCookies() ?? {
-      security: true,
-      analytics: false,
-      sentry: false,
-    },
-  );
+  const existing = getAcceptedCookies();
+  // No pre-ticked non-essential boxes: analytics defaults to off (or to the
+  // user's previously saved choice when re-opening to change preferences).
+  const [analytics, setAnalytics] = createSignal(existing?.analytics ?? false);
 
-  createEffect(() => {
-    if (!isModalOpen("Cookies")) {
-      setShowSettings(false);
-      setAccepted({
-        security: true,
-        analytics: false,
-        sentry: false,
-      });
-    }
-  });
+  const save = (accepted: NonNullable<AcceptedCookies>): void => {
+    setAcceptedCookies(accepted);
+    hideModal("Cookies");
+  };
 
   return (
     <AnimatedModal
       id="Cookies"
-      modalClass="min-w-[500px]"
+      modalClass="max-w-[540px]"
       wrapperClass="justify-end items-end"
       closeOnEscape={false}
       closeOnWrapperClick={false}
+      // Consent is a corner banner, not a gate: it must not trap clicks to the
+      // rest of the app (it sits over the code trainer). Only the card is
+      // interactive; the page behind stays clickable until a choice is made.
+      nonBlocking
     >
       <H3
-        text="We use cookies by the way"
+        text="Cookie preferences"
         fa={{ icon: "fa-cookie-bite" }}
         class="mb-0 pb-0 text-2xl"
       />
-      <AnimeSwitch
-        exitBeforeEnter
-        animeProps={{
-          initial: {
-            opacity: 0,
-            duration: 125,
-          },
-          animate: {
-            opacity: 1,
-            duration: 125,
-          },
-          exit: {
-            opacity: 0,
-            duration: 125,
-          },
-        }}
-      >
-        <AnimeMatch when={!showSettings()}>
-          <div class="grid gap-4">
-            <div>
-              Cookies enhance your experience and help us improve our website.
-            </div>
-            <div class="grid gap-2">
-              <Button
-                text="accept all"
-                active={true}
-                onClick={() => {
-                  setAccepted({
-                    security: true,
-                    analytics: true,
-                    sentry: true,
-                  });
-                  setAcceptedCookies(accepted());
-                  hideModal("Cookies");
-                }}
-              />
-              <Button
-                text="reject non-essential"
-                onClick={() => {
-                  setAccepted({
-                    security: true,
-                    analytics: false,
-                    sentry: false,
-                  });
-                  setAcceptedCookies(accepted());
-                  hideModal("Cookies");
-                }}
-              />
-              <Button
-                text="more options"
-                onClick={() => setShowSettings(true)}
-              />
-            </div>
-          </div>
-        </AnimeMatch>
-        <AnimeMatch when={showSettings()}>
-          <div class="grid gap-4">
-            <SettingsSection
-              title="security"
-              description={
-                <div>
-                  We use Cloudflare cookies to improve security and performance
-                  of our site. They do not store any personal information and
-                  are required.
-                </div>
-              }
-              checked={true}
-              disabled={true}
-            />
-            <SettingsSection
-              title="analytics"
-              description="We use Google Analytics to track the overall traffic and
-            demographics of our site."
-              checked={false}
-              onChange={(checked) =>
-                setAccepted({ ...accepted(), analytics: checked })
-              }
-            />
-            <SettingsSection
-              title="sentry"
-              description="We use Sentry to track errors and performance issues on our site, as
-            well as record anonymized user sessions to help us debug issues and
-            improve experience."
-              checked={false}
-              onChange={(checked) =>
-                setAccepted({ ...accepted(), sentry: checked })
-              }
-            />
-            <SettingsSection
-              title="advertising"
-              description={
-                <div class="grid grid-cols-[auto_1fr] items-center gap-4">
-                  <div>
-                    Our advertising partner may use cookies to deliver ads that
-                    are more relevant to you.
-                  </div>
-                  <Button
-                    fa={{ icon: "fa-external-link-alt", fixedWidth: true }}
-                    class="text-[0.85em]"
-                    onClick={() => {
-                      try {
-                        showConsentPopup();
-                      } catch (e) {
-                        console.error("Failed to open ad consent UI");
-                        console.error(e);
-                        showErrorNotification(
-                          "Failed to open Ad consent popup. Do you have an ad or cookie popup blocker enabled?",
-                        );
-                      }
-                    }}
-                  />
-                  {/* <Button
-                    text="Click to change your preferences on ad related cookies"
-                    variant="text"
-                    class="text-left p-0 mt-2"
-                  /> */}
-                </div>
-              }
-              checked={false}
-              hideCheckbox={true}
-            />
-            <Button
-              text="accept selected"
-              onClick={() => {
-                setAcceptedCookies(accepted());
-                hideModal("Cookies");
-              }}
-            />
-          </div>
-        </AnimeMatch>
-      </AnimeSwitch>
-    </AnimatedModal>
-  );
-}
+      <div class="grid gap-4">
+        <div>
+          We use essential cookies to make the site work (keeping you signed in,
+          remembering your settings). With your consent we also use Google
+          Analytics 4 (GA4) — loaded via Google Tag Manager
+          (googletagmanager.com) — to understand how the site is used. No
+          advertising cookies are ever set. You can change this anytime under{" "}
+          <span class="text-text">Settings → cookie preferences</span>. See our{" "}
+          <a
+            class="text-main hover:underline"
+            href="/privacy-policy.html"
+            target="_blank"
+            rel="noopener"
+          >
+            privacy policy
+          </a>
+          .
+        </div>
 
-function SettingsSection(props: {
-  title: string;
-  description: string | JSXElement;
-  checked: boolean;
-  disabled?: boolean;
-  hideCheckbox?: boolean;
-  onChange?: (checked: boolean) => void;
-}): JSXElement {
-  return (
-    <label
-      class={cn(
-        "grid grid-cols-[auto_1fr] items-center gap-2",
-        props.hideCheckbox && "grid-cols-1",
-      )}
-    >
-      <div class="grid gap-1">
-        <div class="text-sub">{props.title}</div>
-        <div class="text-text">{props.description}</div>
+        <div class="grid gap-2">
+          <label class="flex cursor-not-allowed items-center justify-between gap-4 rounded bg-sub-alt p-3">
+            <span class="grid gap-1">
+              <span class="text-text">Essential</span>
+              <span class="text-sm text-sub">
+                Required for the site to function. Always on.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked
+              disabled
+              readOnly
+              class="h-4 w-4 cursor-not-allowed accent-main"
+              aria-label="Essential cookies (always on)"
+            />
+          </label>
+          <label class="flex cursor-pointer items-center justify-between gap-4 rounded bg-sub-alt p-3">
+            <span class="grid gap-1">
+              <span class="text-text">Analytics</span>
+              <span class="text-sm text-sub">
+                Google Analytics 4 (GA4), delivered via Google Tag Manager. Sets
+                analytics cookies (e.g. _ga) to help us improve the site. Off by
+                default.
+              </span>
+            </span>
+            <input
+              type="checkbox"
+              checked={analytics()}
+              onChange={(e) => setAnalytics(e.currentTarget.checked)}
+              class="h-4 w-4 cursor-pointer accent-main"
+              aria-label="Analytics cookies"
+            />
+          </label>
+        </div>
+
+        <div class="grid gap-2 sm:grid-cols-3">
+          <Button
+            text="Reject non-essential"
+            onClick={() => save({ security: true, analytics: false })}
+          />
+          <Button
+            text="Save preferences"
+            onClick={() => save({ security: true, analytics: analytics() })}
+          />
+          <Button
+            text="Accept all"
+            onClick={() => save({ security: true, analytics: true })}
+          />
+        </div>
       </div>
-      <input
-        type="checkbox"
-        class="text-2xl"
-        checked={props.checked}
-        disabled={props.disabled}
-        hidden={props.hideCheckbox}
-        onChange={(e) => props.onChange?.(e.currentTarget.checked)}
-      />
-    </label>
+    </AnimatedModal>
   );
 }

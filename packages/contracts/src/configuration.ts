@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 

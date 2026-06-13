@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { connectionsContract } from "@monkeytype/contracts/connections";
 import { initServer } from "@ts-rest/express";
 import { callController } from "../ts-rest-adapter";

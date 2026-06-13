@@ -1,0 +1,10 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["tests/Fixtures/**"] },
+    { "category": "excluded", "match": ["tests/Visual/**"] },
+    { "category": "excluded", "match": ["stubs/**"] },
+    { "category": "others", "match": ["resources/views/**"] },
+    { "category": "others", "match": ["rector.php"] }
+  ]
+}

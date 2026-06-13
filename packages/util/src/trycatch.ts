@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 // based on https://gist.github.com/t3dotgg/a486c4ae66d32bf17c09c73609dacc5b
 
 type Success<T> = {

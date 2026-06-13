@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { MonkeyMail } from "@monkeytype/schemas/users";
 import { v4 } from "uuid";
 

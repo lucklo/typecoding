@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { expect, vi } from "vitest";
 import { Configuration } from "@monkeytype/schemas/configuration";
 import { randomBytes } from "crypto";

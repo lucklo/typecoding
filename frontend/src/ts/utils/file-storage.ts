@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { openDB, DBSchema, IDBPDatabase } from "idb";
 import { createSignal } from "solid-js";
 

@@ -5,9 +5,7 @@ packages:
   - frontend/storybook
 
 onlyBuiltDependencies:
-  - "@firebase/util"
   - "@fortawesome/fontawesome-free"
-  - "@sentry/cli"
   - bcrypt
   - core-js
   - cpu-features

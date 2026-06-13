@@ -1,39 +1,51 @@
-version: "3.8"
+# typecode.sh self-hosting stack. No pre-built images are published — the
+# frontend/backend images are built from this repository. Run from the docker/
+# directory: `docker compose up -d --build`. Build the code corpus first
+# (`pnpm --filter @monkeytype/frontend dev-data`) so it is baked into the
+# frontend image. See ../docs/SELF_HOSTING.md.
 
 services:
-  monkeytype-frontend:
-    container_name: monkeytype-frontend
-    image: monkeytype/monkeytype-frontend:latest
+  typecode-frontend:
+    container_name: typecode-frontend
+    build:
+      context: ..
+      dockerfile: docker/frontend/Dockerfile
+    image: typecode/frontend:latest
     ports:
       - "${HTTP_PORT:-8080}:80"
     restart: on-failure
     depends_on:
-      monkeytype-backend:
+      typecode-backend:
         condition: service_healthy
     env_file:
       - path: ./.env
         required: true
     environment:
-      - FIREBASE_APIKEY=${FIREBASE_APIKEY:-}
-      - FIREBASE_AUTHDOMAIN=${FIREBASE_AUTHDOMAIN:-}
-      - FIREBASE_PROJECTID=${FIREBASE_PROJECTID:-}
-      - FIREBASE_STORAGEBUCKET=${FIREBASE_STORAGEBUCKET:-}
-      - FIREBASE_MESSAGINGSENDERID=${FIREBASE_MESSAGINGSENDERID:-}
-      - FIREBASE_APPID=${FIREBASE_APPID:-}
       - MONKEYTYPE_BACKENDURL=${MONKEYTYPE_BACKENDURL}
       - RECAPTCHA_SITE_KEY=${RECAPTCHA_SITE_KEY:-}
 
-  monkeytype-backend:
-    container_name: monkeytype-backend
-    image: monkeytype/monkeytype-backend:latest
+  typecode-backend:
+    container_name: typecode-backend
+    build:
+      context: ..
+      dockerfile: docker/backend/Dockerfile
+    image: typecode/backend:latest
     ports:
       - "${BACKEND_PORT:-5005}:5005"
     restart: on-failure
     environment:
-      - DB_NAME=monkeytype
-      - DB_URI=mongodb://monkeytype-mongodb:27017
-      - REDIS_URI=redis://monkeytype-redis:6379
+      - DB_NAME=typecode
+      - DB_URI=mongodb://typecode-mongodb:27017
+      - REDIS_URI=redis://typecode-redis:6379
       - FRONTEND_URL=${MONKEYTYPE_FRONTENDURL}
+      # Accounts (better-auth). BETTER_AUTH_SECRET is required for a prod deploy
+      # (>= 32 chars; `openssl rand -hex 32`). Social vars are optional.
+      - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-}
+      - BETTER_AUTH_URL=${BETTER_AUTH_URL:-}
+      - GITHUB_CLIENT_ID=${GITHUB_CLIENT_ID:-}
+      - GITHUB_CLIENT_SECRET=${GITHUB_CLIENT_SECRET:-}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
       - RECAPTCHA_SECRET=${RECAPTCHA_SECRET:-}
       - EMAIL_HOST=${EMAIL_HOST:-}
       - EMAIL_PORT=${EMAIL_PORT:-}
@@ -41,19 +53,14 @@ services:
       - EMAIL_PASS=${EMAIL_PASS:-}
       - EMAIL_FROM=${EMAIL_FROM:-}
     volumes:
-      #uncomment to enable the account system, check the SELF_HOSTING.md file
-      #- type: bind
-      #  source: ./serviceAccountKey.json
-      #  target: /app/backend/src/credentials/serviceAccountKey.json
-      #  read_only: true
       - type: bind
         source: ./backend-configuration.json
         target: /app/backend/dist/backend-configuration.json
         read_only: true
     depends_on:
-      monkeytype-redis:
+      typecode-redis:
         condition: service_healthy
-      monkeytype-mongodb:
+      typecode-mongodb:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "nc", "-z", "-v", "localhost", "5005"]
@@ -62,8 +69,8 @@ services:
       retries: 15
       start_period: 5s
 
-  monkeytype-redis:
-    container_name: monkeytype-redis
+  typecode-redis:
+    container_name: typecode-redis
     image: redis:6.2.6
     #uncomment if you want to expose the redis server
     #ports:
@@ -78,8 +85,8 @@ services:
       retries: 15
       start_period: 10s
 
-  monkeytype-mongodb:
-    container_name: monkeytype-mongodb
+  typecode-mongodb:
+    container_name: typecode-mongodb
     image: mongo:5.0.13
     restart: on-failure
     volumes:
@@ -96,6 +103,6 @@ services:
 
 volumes:
   mongo-data:
-    name: monkeytype_mongo_data
+    name: typecode_mongo_data
   redis-data:
-    name: monkeytype_redis_data
+    name: typecode_redis_data

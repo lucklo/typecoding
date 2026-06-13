@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal, Accessor, Setter, onCleanup } from "solid-js";
 import { LocalStorageWithSchema } from "../utils/local-storage-with-schema";
 

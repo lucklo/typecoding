@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z, ZodErrorMap, ZodString } from "zod";
 
 export const StringNumberSchema = z

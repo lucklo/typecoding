@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { debounce } from "throttle-debounce";
 import { ZodType } from "zod";
 import { InputIndicator } from "./input-indicator";

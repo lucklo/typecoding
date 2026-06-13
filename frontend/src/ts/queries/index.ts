@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QueryClient } from "@tanstack/solid-query";
 import { createEffectOn } from "../hooks/effects";
 import { isAuthenticated } from "../states/core";

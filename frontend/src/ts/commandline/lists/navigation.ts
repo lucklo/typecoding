@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { navigate } from "../../controllers/route-controller";
 import { isAuthenticated } from "../../states/core";
 import { toggleFullscreen } from "../../utils/misc";
@@ -8,30 +9,12 @@ import Ape from "../../ape";
 
 const commands: Command[] = [
   {
-    id: "viewTypingPage",
-    display: "View Typing Page",
-    alias: "navigate go to start begin type test",
-    icon: "fa-keyboard",
+    id: "viewCodePage",
+    display: "View Code Page",
+    alias: "navigate go to start begin type code",
+    icon: "fa-code",
     exec: (): void => {
-      void navigate("/");
-    },
-  },
-  {
-    id: "viewLeaderboards",
-    display: "View Leaderboards",
-    alias: "navigate go to",
-    icon: "fa-crown",
-    exec: (): void => {
-      void navigate("/leaderboards");
-    },
-  },
-  {
-    id: "viewAbout",
-    display: "View About Page",
-    alias: "navigate go to",
-    icon: "fa-info",
-    exec: (): void => {
-      void navigate("/about");
+      void navigate("/code");
     },
   },
   {

@@ -1,8 +1,6 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import MinBurstCommands from "./lists/min-burst";
-import BailOutCommands from "./lists/bail-out";
-import QuoteFavoriteCommands from "./lists/quote-favorites";
 import NavigationCommands from "./lists/navigation";
-import ResultScreenCommands from "./lists/result-screen";
 import CustomBackgroundCommands from "./lists/custom-background";
 import FontFamilyCommands from "./lists/font-family";
 import CustomBackgroundFilterCommands from "./lists/background-filter";
@@ -10,29 +8,18 @@ import AddOrRemoveThemeToFavorite from "./lists/add-or-remove-theme-to-favorites
 import TagsCommands from "./lists/tags";
 import CustomThemesListCommands from "./lists/custom-themes-list";
 import PresetsCommands from "./lists/presets";
-import FunboxCommands from "./lists/funbox";
 import ThemesCommands from "./lists/themes";
-import LoadChallengeCommands, {
-  update as updateLoadChallengeCommands,
-} from "./lists/load-challenge";
 
 import { Config } from "../config/store";
-import { setConfig } from "../config/setters";
-import * as getErrorMessage from "../utils/error";
-import * as JSONData from "../utils/json-data";
 import { randomizeTheme } from "../controllers/theme-controller";
-import { showModal } from "../states/modals";
 import {
   showErrorNotification,
-  showSuccessNotification,
   clearAllNotifications,
 } from "../states/notifications";
-import * as VideoAdPopup from "../popups/video-ad-popup";
-import * as TestStats from "../test/test-stats";
 import { Command, CommandlineListKey, CommandsSubgroup } from "./types";
 import { buildCommandForConfigKey } from "./util";
 import { CommandlineConfigMetadataObject } from "./commandline-metadata";
-import { isAuthAvailable, signOut } from "../firebase";
+import { isAuthAvailable, signOut } from "../auth-client";
 import { isAuthenticated } from "../states/core";
 import { ConfigKey } from "@monkeytype/schemas/configs";
 import {
@@ -41,67 +28,12 @@ import {
 } from "../components/layout/overlays/FpsCounter";
 import { applyConfigFromJson } from "../config/lifecycle";
 
-const challengesPromise = JSONData.getChallengeList();
-challengesPromise
-  .then((challenges) => {
-    updateLoadChallengeCommands(challenges);
-  })
-  .catch((e: unknown) => {
-    console.error(
-      getErrorMessage.createErrorMessage(
-        e,
-        "Failed to update challenges commands",
-      ),
-    );
-  });
 
 const adsCommands = buildCommands("ads");
 
 export const commands: CommandsSubgroup = {
   title: "",
   list: [
-    //result
-    ...ResultScreenCommands,
-
-    //test screen
-    ...buildCommands(
-      "punctuation",
-      "numbers",
-      "mode",
-      "time",
-      "words",
-      "quoteLength",
-      "language",
-    ),
-    {
-      id: "changeCustomModeText",
-      display: "Change custom text",
-      icon: "fa-align-left",
-      exec: (): void => {
-        showModal("CustomText");
-      },
-    },
-    {
-      id: "viewQuoteSearchPopup",
-      display: "Search for quotes",
-      icon: "fa-search",
-      exec: (): void => {
-        setConfig("mode", "quote");
-        showModal("QuoteSearch");
-      },
-      shouldFocusTestUI: false,
-    },
-    ...QuoteFavoriteCommands,
-    ...BailOutCommands,
-    {
-      id: "shareTestSettings",
-      display: "Share test settings",
-      icon: "fa-share",
-      exec: (): void => {
-        showModal("ShareTestSettings");
-      },
-    },
-
     //account
     ...TagsCommands,
     ...PresetsCommands,
@@ -111,32 +43,12 @@ export const commands: CommandsSubgroup = {
       "resultSaving",
       "difficulty",
       "quickRestart",
-      "repeatQuotes",
-      "blindMode",
-      "alwaysShowWordsHistory",
       "singleListCommandLine",
-      "minWpm",
-      "minAcc",
-      ...MinBurstCommands,
-      "britishEnglish",
-      ...FunboxCommands,
-      "customLayoutfluid",
-      "customPolyglot",
     ),
 
     //input
     ...buildCommands(
-      "freedomMode",
-      "strictSpace",
-      "oppositeShiftMode",
       "stopOnError",
-      "confidenceMode",
-      "quickEnd",
-      "indicateTypos",
-      "compositionDisplay",
-      "hideExtraLetters",
-      "lazyMode",
-      "layout",
       "codeUnindentOnBackspace",
     ),
 
@@ -227,17 +139,7 @@ export const commands: CommandsSubgroup = {
     ...adsCommands,
 
     //other
-    ...LoadChallengeCommands,
     ...NavigationCommands,
-    {
-      id: "watchVideoAd",
-      display: "Watch video ad",
-      alias: "support donate",
-      icon: "fa-ad",
-      exec: (): void => {
-        void VideoAdPopup.show();
-      },
-    },
     {
       id: "importSettingsJSON",
       display: "Import settings JSON",
@@ -289,22 +191,6 @@ export const commands: CommandsSubgroup = {
       },
     },
     {
-      id: "copyResultStats",
-      display: "Copy result stats",
-      icon: "fa-cog",
-      visible: false,
-      exec: async (): Promise<void> => {
-        navigator.clipboard
-          .writeText(JSON.stringify(TestStats.getStats()))
-          .then(() => {
-            showSuccessNotification("Copied to clipboard");
-          })
-          .catch((e: unknown) => {
-            showErrorNotification("Failed to copy to clipboard", { error: e });
-          });
-      },
-    },
-    {
       id: "fpsCounter",
       display: "FPS counter...",
       icon: "fa-cog",
@@ -332,37 +218,6 @@ export const commands: CommandsSubgroup = {
       },
     },
     {
-      id: "fixSkillIssue",
-      display: "Fix skill issue",
-      icon: "fa-wrench",
-      visible: false,
-      exec: async (): Promise<void> => {
-        // window.open("https://www.youtube.com/watch?v=dQw4w9WgXcQ");
-        (document.querySelector("body") as HTMLElement).innerHTML = `
-          <div class="centerbox" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events: none;width: 100%; max-width: 800px;">
-            <h1 style="font-size:3rem;margin-bottom:1rem;">Fixing skill issue...</h1>
-            <iframe style="width: 100%; aspect-ratio: 4 / 3" src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=Kr48u8WHcwvX95G7&amp;controls=0&autoplay=1&mute=0&disablekb=1&fs=0&modestbranding=1" title="YouTube video player" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>
-          </div>
-        `;
-        setTimeout(() => {
-          document
-            .querySelector(".centerbox")
-            ?.insertAdjacentHTML(
-              "beforeend",
-              `<p style="margin-top:1rem;font-size:1.5rem;">If your skill issue is not fixed yet, please wait a bit longer...</p>`,
-            );
-        }, 5000);
-      },
-    },
-    {
-      id: "joinDiscord",
-      display: "Join the Discord server",
-      icon: "fa-users",
-      exec: (): void => {
-        window.open("https://discord.gg/monkeytype");
-      },
-    },
-    {
       id: "signOut",
       display: "Sign out",
       icon: "fa-sign-out-alt",
@@ -378,9 +233,7 @@ export const commands: CommandsSubgroup = {
 
 const lists: Record<CommandlineListKey, CommandsSubgroup | undefined> = {
   themes: ThemesCommands[0]?.subgroup,
-  loadChallenge: LoadChallengeCommands[0]?.subgroup,
   minBurst: MinBurstCommands[0]?.subgroup,
-  funbox: FunboxCommands[0]?.subgroup,
   tags: TagsCommands[0]?.subgroup,
   ads: adsCommands[0]?.subgroup,
 };
@@ -402,7 +255,6 @@ export function doesListExist(listName: string): boolean {
 export async function getList(
   listName: CommandlineListKey | ConfigKey,
 ): Promise<CommandsSubgroup> {
-  await Promise.allSettled([challengesPromise]);
 
   const subGroup = subgroupByConfigKey[listName];
   if (subGroup !== undefined) {
@@ -447,7 +299,6 @@ export function getTopOfStack(): CommandsSubgroup {
 
 let singleList: CommandsSubgroup | undefined;
 export async function getSingleSubgroup(): Promise<CommandsSubgroup> {
-  await Promise.allSettled([challengesPromise]);
   const singleCommands: Command[] = [];
   for (const command of commands.list) {
     const ret = buildSingleListCommands(command);

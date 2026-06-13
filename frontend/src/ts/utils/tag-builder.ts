@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export type Attributes = Record<string, string | true | undefined>;
 type TagOptions = {
   tagname: string;

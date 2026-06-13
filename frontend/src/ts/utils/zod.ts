@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z, ZodSchema } from "zod";
 
 export function getOptions<T extends ZodSchema>(

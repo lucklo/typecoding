@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { intersect } from "@monkeytype/util/arrays";
 import { FunboxForcedConfig, FunboxMetadata } from "./types";
 import { getFunbox } from "./list";

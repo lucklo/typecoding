@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["docs/**"] },
+    { "category": "excluded", "match": ["src/Shared/Shims/IsExternalInit.cs"] },
+    { "category": "excluded", "match": ["src/Shared/Shims/NullableAttributes.cs"] }
+  ]
+}

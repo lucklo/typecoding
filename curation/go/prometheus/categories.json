@@ -1,0 +1,27 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["promql/parser/generated_parser.y.go"] },
+    { "category": "excluded", "match": ["plugins/plugin_*.go", "plugins/minimum.go"] },
+    { "category": "excluded", "match": [
+      "tsdb/fileutil/mmap_386.go",
+      "tsdb/fileutil/mmap_amd64.go",
+      "tsdb/fileutil/mmap_arm64.go",
+      "tsdb/fileutil/mmap_js.go",
+      "tsdb/fileutil/mmap_windows.go",
+      "tsdb/fileutil/flock_aix.go",
+      "tsdb/fileutil/flock_js.go",
+      "tsdb/fileutil/flock_plan9.go",
+      "tsdb/fileutil/flock_solaris.go",
+      "tsdb/fileutil/flock_windows.go",
+      "tsdb/fileutil/dir_unix.go",
+      "tsdb/fileutil/dir_windows.go",
+      "tsdb/fileutil/preallocate_other.go",
+      "tsdb/fileutil/sync_darwin.go",
+      "tsdb/fileutil/sync_linux.go"
+    ]},
+    { "category": "excluded", "match": ["web/ui/assets_embed.go"] },
+    { "category": "others", "match": ["web/ui/mantine-ui/src/promql/tools/**"] },
+    { "category": "tests", "match": ["util/testutil/**"] }
+  ]
+}

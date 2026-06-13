@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import {
@@ -26,7 +27,11 @@ import {
   UserTagSchema,
   UserEmailSchema,
   UserNameSchema,
+  UserDataExportSchema,
+  UserVisibilitySchema,
+  MarketingConsentSchema,
   FriendSchema,
+  PasswordSchema,
 } from "@monkeytype/schemas/users";
 import {
   Mode2Schema,
@@ -43,14 +48,6 @@ export const GetUserResponseSchema = responseWithData(
   }),
 );
 export type GetUserResponse = z.infer<typeof GetUserResponseSchema>;
-
-export const CreateUserRequestSchema = z.object({
-  email: UserEmailSchema.optional(),
-  name: UserNameSchema,
-  uid: z.string().optional(), //defined by firebase, no validation should be applied
-  captcha: z.string(), //defined by google recaptcha, no validation should be applied
-});
-export type CreateUserRequest = z.infer<typeof CreateUserRequestSchema>;
 
 export const CheckNamePathParametersSchema = z.object({
   name: UserNameSchema,
@@ -81,16 +78,50 @@ export type UpdateLeaderboardMemoryRequest = z.infer<
   typeof UpdateLeaderboardMemoryRequestSchema
 >;
 
-export const UpdateEmailRequestSchema = z.object({
-  newEmail: UserEmailSchema,
-  previousEmail: UserEmailSchema,
-});
-export type UpdateEmailRequest = z.infer<typeof UpdateEmailRequestSchema>;
+export const GetUserDataExportResponseSchema =
+  responseWithData(UserDataExportSchema);
+export type GetUserDataExportResponse = z.infer<
+  typeof GetUserDataExportResponseSchema
+>;
 
 export const UpdatePasswordRequestSchema = z.object({
-  newPassword: z.string().min(6),
+  // Use the canonical password policy (>=8 chars + complexity), matching the
+  // register/reset flows, instead of a weaker bespoke `min(6)`.
+  newPassword: PasswordSchema,
 });
 export type UpdatePasswordRequest = z.infer<typeof UpdatePasswordRequestSchema>;
+
+/**
+ * Account "Consents" updates. Both fields are optional so a single control can
+ * persist on its own (the newsletter checkbox sends only `newsletter`, the
+ * visibility dropdown sends only `visibility`).
+ */
+export const UpdateConsentsRequestSchema = z
+  .object({
+    /** Newsletter / product-updates email opt-in (the sign-up checkbox). */
+    newsletter: z.boolean().optional(),
+    /** Public-profile visibility ("public" | "private"). */
+    visibility: UserVisibilitySchema.optional(),
+  })
+  .strict();
+export type UpdateConsentsRequest = z.infer<typeof UpdateConsentsRequestSchema>;
+
+/**
+ * Echoes the authoritative consent state the server persisted, so the client
+ * mirrors the real `marketingConsent` record (server-stamped timestamp/version)
+ * instead of guessing. Only the fields that were updated are present.
+ */
+export const UpdateConsentsResponseSchema = responseWithData(
+  z
+    .object({
+      marketingConsent: MarketingConsentSchema.optional(),
+      visibility: UserVisibilitySchema.optional(),
+    })
+    .strict(),
+);
+export type UpdateConsentsResponse = z.infer<
+  typeof UpdateConsentsResponseSchema
+>;
 
 export const GetPersonalBestsQuerySchema = z.object({
   mode: ModeSchema,
@@ -176,27 +207,6 @@ export const EditCustomThemeRequstSchema = z.object({
   theme: CustomThemeSchema.pick({ name: true, colors: true }),
 });
 export type EditCustomThemeRequst = z.infer<typeof EditCustomThemeRequstSchema>;
-
-export const GetDiscordOauthLinkResponseSchema = responseWithData(
-  z.object({
-    url: z.string().url(),
-  }),
-);
-export type GetDiscordOauthLinkResponse = z.infer<
-  typeof GetDiscordOauthLinkResponseSchema
->;
-
-export const LinkDiscordRequestSchema = z.object({
-  tokenType: z.string(),
-  accessToken: z.string(),
-  state: z.string().length(20),
-});
-export type LinkDiscordRequest = z.infer<typeof LinkDiscordRequestSchema>;
-
-export const LinkDiscordResponseSchema = responseWithData(
-  UserSchema.pick({ discordId: true, discordAvatar: true }),
-);
-export type LinkDiscordResponse = z.infer<typeof LinkDiscordResponseSchema>;
 
 export const GetStatsResponseSchema = responseWithData(
   UserSchema.pick({
@@ -299,12 +309,10 @@ export const ReportUserRequestSchema = z.object({
     .max(250)
     .optional()
     .or(z.string().length(0)),
-  captcha: z.string(), //we don't generate the captcha so there should be no validation
 });
 export type ReportUserRequest = z.infer<typeof ReportUserRequestSchema>;
 
 export const ForgotPasswordEmailRequestSchema = z.object({
-  captcha: z.string(),
   email: UserEmailSchema,
 });
 export type ForgotPasswordEmailRequest = z.infer<
@@ -345,23 +353,6 @@ export const usersContract = c.router(
       },
       metadata: meta({
         rateLimit: "userGet",
-      }),
-    },
-    create: {
-      summary: "create user",
-      description: "Creates a new user",
-      method: "POST",
-      path: "/signup",
-      body: CreateUserRequestSchema.strict(),
-      responses: {
-        200: MonkeyResponseSchema,
-      },
-      metadata: meta({
-        rateLimit: "userSignup",
-        requireConfiguration: {
-          path: "users.signUp",
-          invalidMessage: "Sign up is temporarily disabled",
-        },
       }),
     },
     getNameAvailability: {
@@ -433,18 +424,17 @@ export const usersContract = c.router(
         rateLimit: "userUpdateLBMemory",
       }),
     },
-    updateEmail: {
-      summary: "update email",
-      description: "Updates a user's email",
-      method: "PATCH",
-      path: "/email",
-      body: UpdateEmailRequestSchema.strict(),
+    getDataExport: {
+      summary: "export user data",
+      description:
+        "Returns a downloadable JSON snapshot of the user's account data (profile, registration, code progress and history). Excludes the password.",
+      method: "GET",
+      path: "/export",
       responses: {
-        200: MonkeyResponseSchema,
+        200: GetUserDataExportResponseSchema,
       },
       metadata: meta({
-        authenticationOptions: { requireFreshToken: true },
-        rateLimit: "userUpdateEmail",
+        rateLimit: "userGet",
       }),
     },
     updatePassword: {
@@ -459,6 +449,20 @@ export const usersContract = c.router(
       metadata: meta({
         authenticationOptions: { requireFreshToken: true },
         rateLimit: "userUpdateEmail",
+      }),
+    },
+    updateConsents: {
+      summary: "update consents",
+      description:
+        "Updates the user's newsletter opt-in and/or public-profile visibility.",
+      method: "PATCH",
+      path: "/consents",
+      body: UpdateConsentsRequestSchema,
+      responses: {
+        200: UpdateConsentsResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "userUpdateConsents",
       }),
     },
     getPersonalBests: {
@@ -658,52 +662,6 @@ export const usersContract = c.router(
         rateLimit: "userCustomThemeEdit",
       }),
     },
-    getDiscordOAuth: {
-      summary: "discord oauth",
-      description: "Start OAuth authentication with discord",
-      method: "GET",
-      path: "/discord/oauth",
-      responses: {
-        200: GetDiscordOauthLinkResponseSchema,
-      },
-      metadata: meta({
-        rateLimit: "userDiscordLink",
-        requireConfiguration: {
-          path: "users.discordIntegration.enabled",
-          invalidMessage: "Discord integration is not available at this time",
-        },
-      }),
-    },
-    linkDiscord: {
-      summary: "link with discord",
-      description: "Links a user's account with a discord account",
-      method: "POST",
-      path: "/discord/link",
-      body: LinkDiscordRequestSchema.strict(),
-      responses: {
-        200: LinkDiscordResponseSchema,
-      },
-      metadata: meta({
-        rateLimit: "userDiscordLink",
-        requireConfiguration: {
-          path: "users.discordIntegration.enabled",
-          invalidMessage: "Discord integration is not available at this time",
-        },
-      }),
-    },
-    unlinkDiscord: {
-      summary: "unlink discord",
-      description: "Unlinks a user's account with a discord account",
-      method: "POST",
-      path: "/discord/unlink",
-      body: c.noBody(),
-      responses: {
-        200: MonkeyResponseSchema,
-      },
-      metadata: meta({
-        rateLimit: "userDiscordUnlink",
-      }),
-    },
     getStats: {
       summary: "get stats",
       description: "Gets a user's typing stats data",
@@ -777,6 +735,7 @@ export const usersContract = c.router(
       query: GetProfileQuerySchema.strict(),
       responses: {
         200: GetProfileResponseSchema,
+        403: MonkeyClientError.describe("Profile is private"),
         404: MonkeyClientError.describe("User not found"),
       },
       metadata: meta({

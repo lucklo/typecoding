@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/apachecommons/**"] },
+    { "category": "excluded", "match": ["**/package-info.java"] },
+    { "category": "excluded", "match": ["**/module-info.java"] }
+  ]
+}

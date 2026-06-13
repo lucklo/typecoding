@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "Sources/ComposableArchitecture/Internal/Deprecations.swift",
+        "Sources/ComposableArchitecture/Internal/Exports.swift",
+        "Tests/ComposableArchitectureTests/CompileTimeTests.swift"
+      ]
+    }
+  ]
+}

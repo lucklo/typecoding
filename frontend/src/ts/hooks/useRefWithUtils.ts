@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Accessor, createSignal } from "solid-js";
 import { ElementWithUtils } from "../utils/dom";
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement } from "solid-js";
 
 import { AnimatedModal } from "../common/AnimatedModal";
@@ -9,9 +10,8 @@ export function ContactModal(): JSXElement {
   return (
     <AnimatedModal id="Contact" modalClass="max-w-4xl" title="Contact">
       <div>
-        Feel free to send an email to contact@monkeytype.com. For business
-        inquiries, email jack@monkeytype.com (the buttons below will open the
-        default mail client).
+        Feel free to send an email to contact@typecode.sh (the buttons below
+        will open the default mail client).
         <br />
         <br />
         Please <span class="text-error">do not send</span> requests to delete
@@ -21,7 +21,7 @@ export function ContactModal(): JSXElement {
       <div class="mt-4 grid gap-4 md:grid-cols-2">
         <Button
           variant="button"
-          href="mailto:contact@monkeytype.com?subject=[Question] "
+          href="mailto:contact@typecode.sh?subject=[Question] "
           text="Question"
           class={buttonClass}
           fa={{
@@ -31,7 +31,7 @@ export function ContactModal(): JSXElement {
         />
         <Button
           variant="button"
-          href="mailto:contact@monkeytype.com?subject=[Feedback] "
+          href="mailto:contact@typecode.sh?subject=[Feedback] "
           fa={{
             icon: "fa-comment-dots",
             fixedWidth: true,
@@ -41,7 +41,7 @@ export function ContactModal(): JSXElement {
         />
         <Button
           variant="button"
-          href="mailto:support@monkeytype.com?subject=[Bug] "
+          href="mailto:contact@typecode.sh?subject=[Bug] "
           fa={{
             icon: "fa-bug",
             fixedWidth: true,
@@ -51,7 +51,7 @@ export function ContactModal(): JSXElement {
         />
         <Button
           variant="button"
-          href="mailto:support@monkeytype.com?subject=[Account] "
+          href="mailto:contact@typecode.sh?subject=[Account] "
           fa={{
             icon: "fa-user-circle",
             fixedWidth: true,
@@ -61,7 +61,7 @@ export function ContactModal(): JSXElement {
         />
         <Button
           variant="button"
-          href="mailto:jack@monkeytype.com?subject=[Business] "
+          href="mailto:contact@typecode.sh?subject=[Business] "
           fa={{
             icon: "fa-briefcase",
             fixedWidth: true,
@@ -71,7 +71,7 @@ export function ContactModal(): JSXElement {
         />
         <Button
           variant="button"
-          href="mailto:contact@monkeytype.com?subject=[Other] "
+          href="mailto:contact@typecode.sh?subject=[Other] "
           fa={{
             icon: "fa-ellipsis-h",
             fixedWidth: true,

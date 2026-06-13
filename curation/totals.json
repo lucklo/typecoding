@@ -1,0 +1,602 @@
+{
+  "c/curl": {
+    "codeLines": 168631,
+    "files": 977,
+    "tokens": 888525
+  },
+  "c/jq": {
+    "codeLines": 13065,
+    "files": 40,
+    "tokens": 80904
+  },
+  "c/libuv": {
+    "codeLines": 66925,
+    "files": 361,
+    "tokens": 369394
+  },
+  "c/mimalloc": {
+    "codeLines": 14867,
+    "files": 45,
+    "tokens": 104403
+  },
+  "c/nginx": {
+    "codeLines": 134856,
+    "files": 388,
+    "tokens": 739048
+  },
+  "c/raylib": {
+    "codeLines": 42824,
+    "files": 247,
+    "tokens": 312239
+  },
+  "c/sqlite": {
+    "codeLines": 141690,
+    "files": 322,
+    "tokens": 876344
+  },
+  "c/tmux": {
+    "codeLines": 61841,
+    "files": 195,
+    "tokens": 372928
+  },
+  "c/valkey": {
+    "codeLines": 62541,
+    "files": 257,
+    "tokens": 419915
+  },
+  "c/zstd": {
+    "codeLines": 46075,
+    "files": 220,
+    "tokens": 297222
+  },
+  "cpp/abseil-cpp": {
+    "codeLines": 167467,
+    "files": 858,
+    "tokens": 1109480
+  },
+  "cpp/duckdb": {
+    "codeLines": 486702,
+    "files": 3564,
+    "tokens": 3231020
+  },
+  "cpp/fmt": {
+    "codeLines": 16068,
+    "files": 59,
+    "tokens": 115224
+  },
+  "cpp/godot": {
+    "codeLines": 796641,
+    "files": 3485,
+    "tokens": 5471032
+  },
+  "cpp/imgui": {
+    "codeLines": 16199,
+    "files": 70,
+    "tokens": 109700
+  },
+  "cpp/leveldb": {
+    "codeLines": 20557,
+    "files": 131,
+    "tokens": 124481
+  },
+  "cpp/mold": {
+    "codeLines": 21517,
+    "files": 61,
+    "tokens": 147141
+  },
+  "cpp/ninja": {
+    "codeLines": 17657,
+    "files": 118,
+    "tokens": 101095
+  },
+  "cpp/nlohmann-json": {
+    "codeLines": 46723,
+    "files": 369,
+    "tokens": 286220
+  },
+  "cpp/re2": {
+    "codeLines": 21036,
+    "files": 74,
+    "tokens": 133913
+  },
+  "csharp/aspire": {
+    "codeLines": 528549,
+    "files": 4149,
+    "tokens": 3174201
+  },
+  "csharp/avalonia": {
+    "codeLines": 438485,
+    "files": 3799,
+    "tokens": 2414336
+  },
+  "csharp/benchmarkdotnet": {
+    "codeLines": 75407,
+    "files": 1034,
+    "tokens": 426888
+  },
+  "csharp/dapper": {
+    "codeLines": 17675,
+    "files": 152,
+    "tokens": 119439
+  },
+  "csharp/efcore": {
+    "codeLines": 674864,
+    "files": 5191,
+    "tokens": 3709821
+  },
+  "csharp/garnet": {
+    "codeLines": 241179,
+    "files": 1214,
+    "tokens": 1503689
+  },
+  "csharp/opentelemetry-dotnet": {
+    "codeLines": 76540,
+    "files": 739,
+    "tokens": 453187
+  },
+  "csharp/polly": {
+    "codeLines": 76502,
+    "files": 784,
+    "tokens": 466236
+  },
+  "csharp/serilog": {
+    "codeLines": 15914,
+    "files": 213,
+    "tokens": 88835
+  },
+  "csharp/spectre-console": {
+    "codeLines": 28740,
+    "files": 424,
+    "tokens": 152715
+  },
+  "go/bubbletea": {
+    "codeLines": 10187,
+    "files": 111,
+    "tokens": 56221
+  },
+  "go/caddy": {
+    "codeLines": 71229,
+    "files": 305,
+    "tokens": 377927
+  },
+  "go/etcd": {
+    "codeLines": 152442,
+    "files": 1064,
+    "tokens": 967132
+  },
+  "go/fzf": {
+    "codeLines": 13792,
+    "files": 75,
+    "tokens": 90972
+  },
+  "go/gh-cli": {
+    "codeLines": 201019,
+    "files": 820,
+    "tokens": 1027198
+  },
+  "go/gin": {
+    "codeLines": 14742,
+    "files": 90,
+    "tokens": 99125
+  },
+  "go/hugo": {
+    "codeLines": 150951,
+    "files": 822,
+    "tokens": 796379
+  },
+  "go/lazygit": {
+    "codeLines": 102478,
+    "files": 982,
+    "tokens": 542438
+  },
+  "go/prometheus": {
+    "codeLines": 203923,
+    "files": 652,
+    "tokens": 1222214
+  },
+  "go/traefik": {
+    "codeLines": 127608,
+    "files": 609,
+    "tokens": 705726
+  },
+  "java/caffeine": {
+    "codeLines": 70651,
+    "files": 604,
+    "tokens": 519444
+  },
+  "java/graphhopper": {
+    "codeLines": 101161,
+    "files": 944,
+    "tokens": 818188
+  },
+  "java/gson": {
+    "codeLines": 36021,
+    "files": 235,
+    "tokens": 226281
+  },
+  "java/guava": {
+    "codeLines": 242673,
+    "files": 1586,
+    "tokens": 1623324
+  },
+  "java/jsoup": {
+    "codeLines": 34672,
+    "files": 183,
+    "tokens": 228386
+  },
+  "java/libgdx": {
+    "codeLines": 285150,
+    "files": 2438,
+    "tokens": 2056554
+  },
+  "java/lucene": {
+    "codeLines": 834462,
+    "files": 5540,
+    "tokens": 5480339
+  },
+  "java/mockito": {
+    "codeLines": 63041,
+    "files": 941,
+    "tokens": 361097
+  },
+  "java/netty": {
+    "codeLines": 385420,
+    "files": 3490,
+    "tokens": 2396388
+  },
+  "java/rxjava": {
+    "codeLines": 297908,
+    "files": 1917,
+    "tokens": 1785412
+  },
+  "javascript/alpinejs": {
+    "codeLines": 21713,
+    "files": 152,
+    "tokens": 103544
+  },
+  "javascript/axios": {
+    "codeLines": 20770,
+    "files": 212,
+    "tokens": 120766
+  },
+  "javascript/cheerio": {
+    "codeLines": 9082,
+    "files": 34,
+    "tokens": 64186
+  },
+  "javascript/commander": {
+    "codeLines": 14817,
+    "files": 155,
+    "tokens": 92953
+  },
+  "javascript/date-fns": {
+    "codeLines": 82865,
+    "files": 1208,
+    "tokens": 434387
+  },
+  "javascript/express": {
+    "codeLines": 15694,
+    "files": 140,
+    "tokens": 95777
+  },
+  "javascript/fastify": {
+    "codeLines": 55513,
+    "files": 258,
+    "tokens": 337661
+  },
+  "javascript/preact": {
+    "codeLines": 36270,
+    "files": 200,
+    "tokens": 195769
+  },
+  "javascript/react": {
+    "codeLines": 389255,
+    "files": 2189,
+    "tokens": 1797785
+  },
+  "javascript/validatorjs": {
+    "codeLines": 4711,
+    "files": 125,
+    "tokens": 26140
+  },
+  "kotlin/arrow": {
+    "codeLines": 45120,
+    "files": 770,
+    "tokens": 329804
+  },
+  "kotlin/clikt": {
+    "codeLines": 14190,
+    "files": 132,
+    "tokens": 79541
+  },
+  "kotlin/coil": {
+    "codeLines": 30790,
+    "files": 466,
+    "tokens": 165718
+  },
+  "kotlin/exposed": {
+    "codeLines": 96547,
+    "files": 736,
+    "tokens": 636190
+  },
+  "kotlin/koin": {
+    "codeLines": 22194,
+    "files": 499,
+    "tokens": 138591
+  },
+  "kotlin/kotlinx-coroutines": {
+    "codeLines": 79073,
+    "files": 1080,
+    "tokens": 411419
+  },
+  "kotlin/kotlinx-datetime": {
+    "codeLines": 20747,
+    "files": 201,
+    "tokens": 152182
+  },
+  "kotlin/kotlinx-serialization": {
+    "codeLines": 47339,
+    "files": 702,
+    "tokens": 281371
+  },
+  "kotlin/ktor": {
+    "codeLines": 184779,
+    "files": 2447,
+    "tokens": 1028251
+  },
+  "kotlin/okhttp": {
+    "codeLines": 86268,
+    "files": 564,
+    "tokens": 437979
+  },
+  "php/carbon": {
+    "codeLines": 43453,
+    "files": 340,
+    "tokens": 279958
+  },
+  "php/composer": {
+    "codeLines": 84187,
+    "files": 570,
+    "tokens": 475341
+  },
+  "php/filament": {
+    "codeLines": 199192,
+    "files": 2185,
+    "tokens": 933074
+  },
+  "php/flysystem": {
+    "codeLines": 13953,
+    "files": 159,
+    "tokens": 71845
+  },
+  "php/guzzle": {
+    "codeLines": 12689,
+    "files": 76,
+    "tokens": 67689
+  },
+  "php/livewire": {
+    "codeLines": 64900,
+    "files": 716,
+    "tokens": 266736
+  },
+  "php/monolog": {
+    "codeLines": 17238,
+    "files": 215,
+    "tokens": 89210
+  },
+  "php/pest": {
+    "codeLines": 24091,
+    "files": 465,
+    "tokens": 122417
+  },
+  "php/ramsey-uuid": {
+    "codeLines": 13439,
+    "files": 190,
+    "tokens": 60342
+  },
+  "php/slim": {
+    "codeLines": 10138,
+    "files": 105,
+    "tokens": 50772
+  },
+  "python/celery": {
+    "codeLines": 72596,
+    "files": 343,
+    "tokens": 435338
+  },
+  "python/fastapi": {
+    "codeLines": 77061,
+    "files": 931,
+    "tokens": 328546
+  },
+  "python/flask": {
+    "codeLines": 13278,
+    "files": 79,
+    "tokens": 66110
+  },
+  "python/httpx": {
+    "codeLines": 13763,
+    "files": 53,
+    "tokens": 76461
+  },
+  "python/loguru": {
+    "codeLines": 12878,
+    "files": 167,
+    "tokens": 74882
+  },
+  "python/pydantic": {
+    "codeLines": 88328,
+    "files": 324,
+    "tokens": 486822
+  },
+  "python/scrapy": {
+    "codeLines": 59991,
+    "files": 405,
+    "tokens": 328923
+  },
+  "python/sqlalchemy": {
+    "codeLines": 280976,
+    "files": 582,
+    "tokens": 1373604
+  },
+  "python/textual": {
+    "codeLines": 95588,
+    "files": 972,
+    "tokens": 473723
+  },
+  "python/typer": {
+    "codeLines": 27113,
+    "files": 517,
+    "tokens": 135590
+  },
+  "rust/axum": {
+    "codeLines": 30712,
+    "files": 296,
+    "tokens": 145534
+  },
+  "rust/bevy": {
+    "codeLines": 380612,
+    "files": 1772,
+    "tokens": 1764942
+  },
+  "rust/nushell": {
+    "codeLines": 287682,
+    "files": 1702,
+    "tokens": 1214491
+  },
+  "rust/qdrant": {
+    "codeLines": 270567,
+    "files": 1357,
+    "tokens": 1224151
+  },
+  "rust/ripgrep": {
+    "codeLines": 27299,
+    "files": 96,
+    "tokens": 131296
+  },
+  "rust/serde": {
+    "codeLines": 30361,
+    "files": 207,
+    "tokens": 134083
+  },
+  "rust/starship": {
+    "codeLines": 43102,
+    "files": 245,
+    "tokens": 181716
+  },
+  "rust/tokio": {
+    "codeLines": 102462,
+    "files": 771,
+    "tokens": 491873
+  },
+  "rust/uv": {
+    "codeLines": 194709,
+    "files": 556,
+    "tokens": 757531
+  },
+  "rust/zellij": {
+    "codeLines": 102117,
+    "files": 257,
+    "tokens": 440030
+  },
+  "swift/alamofire": {
+    "codeLines": 27477,
+    "files": 98,
+    "tokens": 187753
+  },
+  "swift/grdb": {
+    "codeLines": 118118,
+    "files": 470,
+    "tokens": 856318
+  },
+  "swift/kingfisher": {
+    "codeLines": 21516,
+    "files": 146,
+    "tokens": 131763
+  },
+  "swift/rectangle": {
+    "codeLines": 12337,
+    "files": 170,
+    "tokens": 86866
+  },
+  "swift/snapkit": {
+    "codeLines": 2809,
+    "files": 43,
+    "tokens": 18723
+  },
+  "swift/swift-algorithms": {
+    "codeLines": 8530,
+    "files": 56,
+    "tokens": 60908
+  },
+  "swift/swift-argument-parser": {
+    "codeLines": 23365,
+    "files": 165,
+    "tokens": 131648
+  },
+  "swift/swift-collections": {
+    "codeLines": 86194,
+    "files": 691,
+    "tokens": 530403
+  },
+  "swift/swift-composable-architecture": {
+    "codeLines": 68517,
+    "files": 794,
+    "tokens": 333445
+  },
+  "swift/vapor": {
+    "codeLines": 28458,
+    "files": 294,
+    "tokens": 220924
+  },
+  "typescript/astro": {
+    "codeLines": 167375,
+    "files": 1745,
+    "tokens": 944151
+  },
+  "typescript/drizzle-orm": {
+    "codeLines": 175215,
+    "files": 933,
+    "tokens": 1020209
+  },
+  "typescript/excalidraw": {
+    "codeLines": 121861,
+    "files": 606,
+    "tokens": 628639
+  },
+  "typescript/hono": {
+    "codeLines": 59182,
+    "files": 375,
+    "tokens": 360376
+  },
+  "typescript/nest": {
+    "codeLines": 93047,
+    "files": 1707,
+    "tokens": 487912
+  },
+  "typescript/playwright": {
+    "codeLines": 253271,
+    "files": 1519,
+    "tokens": 1709871
+  },
+  "typescript/tanstack-query": {
+    "codeLines": 117977,
+    "files": 885,
+    "tokens": 582202
+  },
+  "typescript/trpc": {
+    "codeLines": 87685,
+    "files": 826,
+    "tokens": 445746
+  },
+  "typescript/vite": {
+    "codeLines": 73972,
+    "files": 1230,
+    "tokens": 354559
+  },
+  "typescript/zod": {
+    "codeLines": 52462,
+    "files": 399,
+    "tokens": 351294
+  }
+}

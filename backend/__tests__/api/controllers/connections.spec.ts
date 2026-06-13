@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import request, { Test as SuperTest } from "supertest";
 import app from "../../../src/app";

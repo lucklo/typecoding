@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { expect } from "vitest";
 import MonkeyError from "../../src/utils/error";
 import { MatcherResult } from "../vitest";

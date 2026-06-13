@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createSignal } from "solid-js";
 
 import { showModal } from "./modals";

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QuoteLength } from "@monkeytype/schemas/configs";
 import {
   ResultFilterPresetNameSchema,

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { Language as LanguageSchema } from "@monkeytype/schemas/languages";
 import { Optgroup } from "slim-select/store";
 import { JSXElement } from "solid-js";

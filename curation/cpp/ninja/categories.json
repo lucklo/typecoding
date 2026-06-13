@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["src/depfile_parser.cc", "src/lexer.cc"] },
+    { "category": "others", "match": ["src/*_perftest.cc", "src/*_bench.cc", "misc/**"] },
+    { "category": "others", "match": ["src/msvc_helper_main-win32.cc"] }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "tests", "match": ["axum/src/test_helpers/**"] }
+  ]
+}

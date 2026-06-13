@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { QuoteRating } from "@monkeytype/schemas/quotes";
 import * as db from "../init/db";
 import { Collection } from "mongodb";

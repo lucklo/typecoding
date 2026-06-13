@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { GetUserResponse } from "@monkeytype/contracts/users";
 import Ape from ".";
 import { createEffectOn } from "../hooks/effects";

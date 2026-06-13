@@ -1,9 +1,12 @@
 <dialog id="forgotPasswordModal" class="modalWrapper hidden">
   <div class="modal">
     <div class="title">Forgot password</div>
-    <input type="text" placeholder="email" />
-    <div class="g-recaptcha"></div>
-    <!-- <button>send</button> -->
+    <div class="text">
+      Enter the email address linked to your account and we'll send you a link
+      to reset your password.
+    </div>
+    <input type="email" autocomplete="email" placeholder="email" />
+    <button>send reset link</button>
   </div>
 </dialog>
 
@@ -48,15 +51,6 @@
 <dialog id="simpleModal" class="modalWrapper hidden">
   <form class="modal"></form>
 </dialog>
-
-<div id="videoAdPopupWrapper" class="popupWrapper hidden">
-  <div id="videoAdPopup">
-    <div class="preloader">
-      <i class="fas fa-fw fa-spin fa-circle-notch"></i>
-    </div>
-    <div id="eg-video-player" class="video"></div>
-  </div>
-</div>
 
 <dialog id="pbTablesModal" class="modalWrapper hidden">
   <div class="modal">
@@ -161,10 +155,6 @@
     </select>
     <label>comment</label>
     <textarea class="comment" autocomplete="off"></textarea>
-    <div
-      class="g-recaptcha"
-      data-sitekey="6Lc-V8McAAAAAJ7s6LGNe7MBZnRiwbsbiWts87aj"
-    ></div>
     <button>Report</button>
   </div>
 </dialog>

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import type { XpBreakdown } from "@monkeytype/schemas/results";
 
 import preview from "#.storybook/preview";

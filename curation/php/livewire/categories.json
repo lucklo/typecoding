@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["**/Fixtures/**"] },
+    { "category": "tests", "match": ["legacy_tests/**"] },
+    { "category": "others", "match": ["scripts/**"] },
+    { "category": "tests", "match": ["test_unified_scripts.php"] }
+  ]
+}

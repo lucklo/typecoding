@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import MonkeyError from "../utils/error";
 import type { Response, NextFunction } from "express";
 import { DBUser, getPartialUser } from "../dal/user";

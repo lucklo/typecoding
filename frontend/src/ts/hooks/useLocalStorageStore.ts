@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createEffect, onCleanup } from "solid-js";
 import { createStore, reconcile, SetStoreFunction } from "solid-js/store";
 import { LocalStorageWithSchema } from "../utils/local-storage-with-schema";

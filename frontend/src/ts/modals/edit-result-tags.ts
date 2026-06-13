@@ -1,10 +1,10 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { showLoaderBar, hideLoaderBar } from "../states/loader-bar";
 import {
   showErrorNotification,
   showSuccessNotification,
 } from "../states/notifications";
 import { areUnsortedArraysEqual } from "../utils/arrays";
-import * as TestResult from "../test/result";
 import AnimatedModal from "../utils/animated-modal";
 import { __nonReactive } from "../collections/tags";
 import { updateTags } from "../collections/results";
@@ -113,11 +113,6 @@ async function save(): Promise<void> {
       resultId: state.resultId,
       currentTagIds: state.startingTags,
       newTagIds: state.tags,
-      afterUpdate: ({ tagPbs }) => {
-        if (state.source === "resultPage") {
-          TestResult.updateTagsAfterEdit(state.tags, tagPbs);
-        }
-      },
     });
     hideLoaderBar();
   } catch (e) {

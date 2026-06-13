@@ -40,11 +40,23 @@ COPY ["docker/backend/entry-point.sh", "./"]
 
 RUN echo "${server_version}" > /app/backend/dist/server.version
 
-#run in prod mode, but don't require anti-cheat, email client or firebase
+# Run in production mode.
+#
+# NOTE on BYPASS_ANTICHEAT: this fork does NOT ship a real anti-cheat module —
+# backend/src/anticheat/index.ts is a stub whose validators always pass, and
+# `implemented()` simply returns whether BYPASS_ANTICHEAT==="true". When the flag
+# is unset, result.ts throws "No anticheat module found" at module load and the
+# process exits(1) in non-dev mode. So this flag is REQUIRED for the prod server
+# to boot; it does not weaken a real control (there is none yet). Results are
+# therefore NOT meaningfully validated until a real anti-cheat module is added —
+# remove this env var (and wire a real validator) when that lands.
+#
+# BYPASS_EMAILCLIENT lets the server boot without a configured mailer
+# (password-reset/verification emails are then NOT sent) — configure a real
+# mailer for production and remove this.
 ENV MODE=prod
 ENV BYPASS_ANTICHEAT=true
 ENV BYPASS_EMAILCLIENT=true
-ENV BYPASS_FIREBASE=true
 
 EXPOSE 5005
 USER node

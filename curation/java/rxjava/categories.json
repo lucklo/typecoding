@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["src/jmh/**"] },
+    { "category": "excluded", "match": ["src/main/module/module-info.java"] }
+  ]
+}

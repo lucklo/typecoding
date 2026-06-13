@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { defineMain } from "storybook-solidjs-vite";
 import tailwindcss from "@tailwindcss/vite";
 import type { Plugin } from "vite";

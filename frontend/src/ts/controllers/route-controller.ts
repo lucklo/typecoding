@@ -1,12 +1,17 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as PageController from "./page-controller";
 import * as PageTransition from "../legacy-states/page-transition";
-import { isAuthAvailable } from "../firebase";
+import { isAuthAvailable } from "../auth-client";
+import { completeSocialSignIn } from "../auth";
 import { isAuthenticated } from "../states/core";
-import { isFunboxActive } from "../test/funbox/list";
-import * as TestState from "../test/test-state";
-import { showNoticeNotification } from "../states/notifications";
+import { getSnapshot } from "../db";
 import { navigationEvent, type NavigateOptions } from "../events/navigation";
 import { authEvent } from "../events/auth";
+import { setSettingsTab, settingsTabFromParam } from "../states/settings-tab";
+import {
+  showErrorNotification,
+  showSuccessNotification,
+} from "../states/notifications";
 
 //source: https://www.youtube.com/watch?v=OstALBk-jTc
 // https://www.youtube.com/watch?v=OstALBk-jTc
@@ -43,35 +48,69 @@ const route404: Route = {
   },
 };
 
-// NOTE: whenever adding a route add the pathname to the `firebase.json` rewrite rule
+// NOTE: new routes need no server config — both dev (vite) and prod
+// (nginx `try_files ... /index.html`) fall back to the SPA shell for unknown paths.
 const routes: Route[] = [
   {
     path: "/",
     load: async (_params, options) => {
-      await PageController.change("test", options);
+      await PageController.change("code", options);
     },
   },
   {
     path: "/verify",
     load: async (_params, options) => {
-      await PageController.change("test", options);
+      // Landing page after the user clicks the email-confirmation link. With
+      // bearer-token transport the SPA has no session here, so confirm success
+      // and send them to log in.
+      showSuccessNotification("Email confirmed! Please log in to continue.");
+      await navigate("/login", options);
     },
   },
   {
-    path: "/leaderboards",
+    path: "/oauth",
     load: async (_params, options) => {
-      await PageController.change("leaderboards", options);
+      // Landing after a social (GitHub/Google) OAuth redirect. The session is a
+      // cookie on the API origin; exchange it for a bearer token and load the
+      // user. The guard short-circuits the re-entry caused by the post-login
+      // navigation (authStateChanged -> navigate to the current path), which
+      // then bounces us to home.
+      if (isAuthenticated()) {
+        await navigate("/", options);
+        return;
+      }
+      const result = await completeSocialSignIn();
+      if (!result.success) {
+        showErrorNotification(`Failed to sign in: ${result.message}`);
+        await navigate("/login", options);
+      }
     },
   },
   {
-    path: "/about",
+    path: "/reset-password",
     load: async (_params, options) => {
-      await PageController.change("about", options);
+      // Landing page for the emailed password-reset link. better-auth has
+      // already verified the token server-side and redirected here with it in
+      // the query string (or `?error=...`); the page reads it and lets the user
+      // set a new password.
+      await PageController.change("resetPassword", options);
+    },
+  },
+  {
+    path: "/code",
+    load: async (_params, options) => {
+      await PageController.change("code", options);
     },
   },
   {
     path: "/settings",
     load: async (_params, options) => {
+      // runs on every navigation to /settings (incl. same-path ?tab= changes)
+      setSettingsTab(
+        settingsTabFromParam(
+          new URLSearchParams(window.location.search).get("tab"),
+        ),
+      );
       await PageController.change("settings", options);
     },
   },
@@ -85,6 +124,18 @@ const routes: Route[] = [
       if (isAuthenticated()) {
         await navigate("/account", options);
         return;
+      }
+      // A failed/cancelled social sign-in redirects here with ?error=<reason>
+      // (errorCallbackURL). Surface it, then strip it so a refresh doesn't
+      // re-show the message.
+      const error = new URLSearchParams(window.location.search).get("error");
+      if (error !== null && error !== "") {
+        showErrorNotification(
+          error === "access_denied"
+            ? "Sign-in was cancelled."
+            : `Could not sign in: ${error.replace(/_/g, " ")}`,
+        );
+        history.replaceState(null, "", window.location.pathname);
       }
       await PageController.change("login", options);
     },
@@ -104,17 +155,10 @@ const routes: Route[] = [
     },
   },
   {
+    // merged into /settings as the "account" tab; redirect old links there
     path: "/account-settings",
     load: async (_params, options) => {
-      if (!isAuthAvailable()) {
-        await navigate("/", options);
-        return;
-      }
-      if (!isAuthenticated()) {
-        await navigate("/login", options);
-        return;
-      }
-      await PageController.change("accountSettings", options);
+      await navigate("/settings?tab=account", options);
     },
   },
   {
@@ -151,6 +195,24 @@ const routes: Route[] = [
       await PageController.change("friends", options);
     },
   },
+  {
+    path: "/dashboard",
+    load: async (_params, options) => {
+      if (!isAuthAvailable()) {
+        await navigate("/", options);
+        return;
+      }
+      if (!isAuthenticated()) {
+        await navigate("/login", options);
+        return;
+      }
+      if (getSnapshot()?.isAdmin !== true) {
+        await navigate("/", options);
+        return;
+      }
+      await PageController.change("dashboard", options);
+    },
+  },
 ];
 
 export async function navigate(
@@ -159,32 +221,8 @@ export async function navigate(
     window.location.hash,
   options = {} as NavigateOptions,
 ): Promise<void> {
-  if (
-    !options.force &&
-    (TestState.testRestarting ||
-      TestState.resultCalculating ||
-      PageTransition.get())
-  ) {
-    console.debug(
-      `navigate: ${url} ignored, page is busy (testRestarting: ${
-        TestState.testRestarting
-      }, resultCalculating: ${
-        TestState.resultCalculating
-      }, pageTransition: ${PageTransition.get()})`,
-    );
-    return;
-  }
-
-  const noQuit = isFunboxActive("no_quit");
-  if (TestState.isActive && noQuit) {
-    showNoticeNotification(
-      "No quit funbox is active. Please finish the test.",
-      {
-        important: true,
-      },
-    );
-    //todo: figure out if this was ever used
-    // event?.preventDefault();
+  if (!options.force && PageTransition.get()) {
+    console.debug(`navigate: ${url} ignored, page transition in progress`);
     return;
   }
 

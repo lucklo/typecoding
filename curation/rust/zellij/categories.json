@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["zellij-utils/assets/prost/**", "zellij-utils/assets/prost_ipc/**", "zellij-utils/assets/prost_web_server/**"] },
+    { "category": "excluded", "match": ["default-plugins/fixture-plugin-for-tests/**"] },
+    { "category": "tests", "match": ["**/unit/**_tests.rs", "**/*_tests.rs", "**/stdin_ansi_parser_tests.rs"] },
+    { "category": "others", "match": ["xtask/**"] }
+  ]
+}

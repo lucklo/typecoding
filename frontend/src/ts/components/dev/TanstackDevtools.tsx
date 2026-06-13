@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { TanStackDevtools as TsDevTools } from "@tanstack/solid-devtools";
 import { hotkeysDevtoolsPlugin } from "@tanstack/solid-hotkeys-devtools";
 import { SolidQueryDevtoolsPanel } from "@tanstack/solid-query-devtools";

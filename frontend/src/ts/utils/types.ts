@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 export type OneOf<T> = {
   [K in keyof T]: {
     [P in K]: T[P];

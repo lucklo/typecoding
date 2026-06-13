@@ -1,0 +1,607 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+import { describe, it, expect, beforeEach } from "vitest";
+import { CodeFile } from "@monkeytype/schemas/codebases";
+import { CodeEngine } from "../../../src/ts/test/code/engine";
+
+// Trimmed fixture derived from
+// frontend/static/code_sequential/go/kubernetes/files/0001_greeter.json.
+// Chunk 0 (import): line0 "package greeter", line1 blank (skipped),
+//   line2 "import \"fmt\"".
+// Chunk 1 (function): line0 "func Greet() {" with a trailing comment segment
+//   (non-typeable), line1 "}".
+const FIXTURE: CodeFile = {
+  order: 1,
+  fileId: "0001_greeter",
+  original: { path: "MOCK/greeter.go", repo: "mock", commit: "MOCK" },
+  license: "Apache-2.0",
+  length: { tokens: 8, codeLines: 4, totalLines: 5 },
+  chunks: [
+    {
+      id: "h",
+      kind: "import",
+      order: 0,
+      tokenCount: 4,
+      lineCount: 2,
+      lines: [
+        {
+          typeable: true,
+          hasCode: true,
+          tokenCount: 2,
+          segments: [
+            {
+              text: "package",
+              tokenType: "keyword",
+              typeable: true,
+              tokens: 1,
+            },
+            { text: " ", tokenType: "whitespace", typeable: true, tokens: 0 },
+            { text: "greeter", tokenType: "plain", typeable: true, tokens: 1 },
+          ],
+        },
+        { typeable: false, hasCode: false, tokenCount: 0, segments: [] },
+        {
+          typeable: true,
+          hasCode: true,
+          tokenCount: 2,
+          segments: [
+            { text: "import", tokenType: "keyword", typeable: true, tokens: 1 },
+            { text: " ", tokenType: "whitespace", typeable: true, tokens: 0 },
+            { text: '"fmt"', tokenType: "string", typeable: true, tokens: 1 },
+          ],
+        },
+      ],
+    },
+    {
+      id: "f",
+      kind: "function",
+      order: 1,
+      tokenCount: 4,
+      lineCount: 2,
+      lines: [
+        {
+          typeable: true,
+          hasCode: true,
+          tokenCount: 3,
+          segments: [
+            { text: "func", tokenType: "keyword", typeable: true, tokens: 1 },
+            { text: " ", tokenType: "whitespace", typeable: true, tokens: 0 },
+            { text: "Greet", tokenType: "function", typeable: true, tokens: 1 },
+            { text: "()", tokenType: "punctuation", typeable: true, tokens: 1 },
+            { text: " ", tokenType: "whitespace", typeable: true, tokens: 0 },
+            { text: "{", tokenType: "punctuation", typeable: true, tokens: 1 },
+            // trailing non-typeable bits:
+            { text: " ", tokenType: "whitespace", typeable: false, tokens: 0 },
+            { text: "// x", tokenType: "comment", typeable: false, tokens: 0 },
+          ],
+        },
+        {
+          typeable: true,
+          hasCode: true,
+          tokenCount: 1,
+          segments: [
+            { text: "}", tokenType: "punctuation", typeable: true, tokens: 1 },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+function clone(f: CodeFile): CodeFile {
+  return structuredClone(f);
+}
+
+// Types a line's chars then submits it with Enter. handleEnter is a no-op
+// until every typeable char on the line is correct, so calling it after a
+// partial line is harmless — it only advances once the line is complete.
+function type(engine: CodeEngine, s: string, now?: number): void {
+  for (const ch of s) engine.handleChar(ch, now);
+  engine.handleEnter(now);
+}
+
+describe("CodeEngine", () => {
+  let engine: CodeEngine;
+  beforeEach(() => {
+    engine = new CodeEngine(clone(FIXTURE));
+  });
+
+  it("starts on the first typeable line with the expected stream", () => {
+    const s = engine.getState();
+    expect(s.activeChunkIndex).toBe(0);
+    expect(s.activeLineIndex).toBe(0);
+    expect(s.caretCharIndex).toBe(0);
+    expect(s.done).toBe(false);
+    expect(engine.getActiveLineText()).toBe("package greeter");
+  });
+
+  it("computes totals (only typeable, token-bearing); skips comment segments", () => {
+    const s = engine.getState();
+    // tokens: package1+greeter1 + import1+fmt1 + func1+Greet1+()1+{1 + }1 = 9
+    expect(s.stats.totalTokens).toBe(9);
+    // code lines: 4 (blank line skipped)
+    expect(s.stats.totalLines).toBe(4);
+  });
+
+  it("active line text excludes non-typeable comment/whitespace segments", () => {
+    // advance to chunk1 line0
+    type(engine, "package greeter");
+    type(engine, 'import "fmt"');
+    expect(engine.getState().activeChunkIndex).toBe(1);
+    expect(engine.getActiveLineText()).toBe("func Greet() {");
+  });
+
+  describe("strict gating", () => {
+    it("blocks forward progress on a wrong char", () => {
+      engine.handleChar("p");
+      engine.handleChar("X"); // wrong for 'a'
+      const s = engine.getState();
+      expect(s.caretCharIndex).toBe(1);
+      expect(s.status["0:0:1"]).toBe("incorrect");
+      // further input while incorrect does not advance
+      engine.handleChar("a");
+      expect(engine.getState().caretCharIndex).toBe(1);
+      expect(engine.getState().status["0:0:1"]).toBe("incorrect");
+    });
+
+    it("backspace + correct fix unblocks", () => {
+      engine.handleChar("p");
+      engine.handleChar("X");
+      engine.handleBackspace();
+      expect(engine.getState().status["0:0:1"]).toBe("untyped");
+      engine.handleChar("a");
+      const s = engine.getState();
+      expect(s.caretCharIndex).toBe(2);
+      expect(s.status["0:0:1"]).toBe("correct");
+    });
+
+    it("counts every keystroke incl. wrong + blocked toward accuracy", () => {
+      engine.handleChar("p"); // correct
+      engine.handleChar("X"); // wrong
+      engine.handleChar("a"); // blocked (still counts)
+      const s = engine.getState();
+      expect(s.stats.totalKeystrokes).toBe(3);
+      expect(s.stats.correctKeystrokes).toBe(1);
+      expect(s.stats.accuracy).toBeCloseTo((1 / 3) * 100);
+    });
+  });
+
+  describe("skip logic", () => {
+    it("skips blank line: chunk0 line0 -> line2 (not line1)", () => {
+      type(engine, "package greeter");
+      const s = engine.getState();
+      expect(s.activeChunkIndex).toBe(0);
+      expect(s.activeLineIndex).toBe(2); // blank line index 1 skipped
+      expect(engine.getActiveLineText()).toBe('import "fmt"');
+    });
+  });
+
+  describe("inter-chunk jump", () => {
+    it("jumps to next chunk's first typeable line on chunk completion", () => {
+      type(engine, "package greeter");
+      type(engine, 'import "fmt"');
+      const s = engine.getState();
+      expect(s.completedChunks).toContain(0);
+      expect(s.activeChunkIndex).toBe(1);
+      expect(s.activeLineIndex).toBe(0);
+    });
+  });
+
+  describe("scoring", () => {
+    it("increments typedTokens only when a whole token-segment is correct", () => {
+      // type "package" -> token credited; partial 'pack' should not credit
+      type(engine, "pack");
+      expect(engine.getState().stats.typedTokens).toBe(0);
+      type(engine, "age");
+      expect(engine.getState().stats.typedTokens).toBe(1);
+      type(engine, " ");
+      expect(engine.getState().stats.typedTokens).toBe(1); // whitespace: 0
+      type(engine, "greeter");
+      expect(engine.getState().stats.typedTokens).toBe(2);
+    });
+
+    it("credits a multi-char punctuation segment as its token count", () => {
+      type(engine, "package greeter");
+      type(engine, 'import "fmt"');
+      // chunk1 line0: func Greet() {
+      type(engine, "func Greet"); // 2 tokens
+      expect(engine.getState().stats.typedTokens).toBe(4 + 2);
+      type(engine, "()"); // "()" segment = 1 token
+      expect(engine.getState().stats.typedTokens).toBe(7);
+    });
+
+    it("increments typedLines when a hasCode line completes", () => {
+      expect(engine.getState().stats.typedLines).toBe(0);
+      type(engine, "package greeter");
+      expect(engine.getState().stats.typedLines).toBe(1);
+    });
+
+    it("backspacing out of a credited token reverses the credit", () => {
+      type(engine, "package");
+      expect(engine.getState().stats.typedTokens).toBe(1);
+      engine.handleBackspace(); // remove final 'e' of package
+      expect(engine.getState().stats.typedTokens).toBe(0);
+    });
+  });
+
+  describe("completion", () => {
+    it("marks done after the last typeable line of the last chunk", () => {
+      type(engine, "package greeter");
+      type(engine, 'import "fmt"');
+      type(engine, "func Greet() {");
+      expect(engine.getState().done).toBe(false);
+      type(engine, "}");
+      const s = engine.getState();
+      expect(s.done).toBe(true);
+      expect(s.completedChunks).toEqual([0, 1]);
+      expect(s.stats.typedLines).toBe(4);
+      expect(s.stats.typedTokens).toBe(9);
+      expect(s.stats.accuracy).toBe(100);
+    });
+
+    it("ignores input after done", () => {
+      type(engine, "package greeter");
+      type(engine, 'import "fmt"');
+      type(engine, "func Greet() {");
+      type(engine, "}");
+      const before = engine.getState().stats.totalKeystrokes;
+      engine.handleChar("x");
+      expect(engine.getState().stats.totalKeystrokes).toBe(before);
+    });
+  });
+
+  describe("timing", () => {
+    it("uses injected now() for elapsedMs", () => {
+      engine.handleChar("p", 1000);
+      engine.handleChar("a", 1500);
+      expect(engine.getState().stats.elapsedMs).toBe(500);
+    });
+
+    it("elapsedMs is 0 before first keystroke", () => {
+      expect(engine.getState().stats.elapsedMs).toBe(0);
+    });
+  });
+
+  describe("status map", () => {
+    it("exposes untyped entries for the active line", () => {
+      const s = engine.getState();
+      expect(s.status["0:0:0"]).toBe("untyped");
+      expect(s.status["0:0:14"]).toBe("untyped"); // last char of "package greeter"
+    });
+  });
+
+  describe("resume (startChunkIndex)", () => {
+    it("starts at the given chunk with the prefix marked done", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 1 });
+      const s = e.getState();
+      expect(s.activeChunkIndex).toBe(1);
+      expect(s.activeLineIndex).toBe(0);
+      expect(s.caretCharIndex).toBe(0);
+      expect(s.done).toBe(false);
+      expect(s.completedChunks).toContain(0);
+      expect(e.getActiveLineText()).toBe("func Greet() {");
+      // The status snapshot exposes only the ACTIVE line (untyped here); the
+      // skipped prefix is rendered "done" via completedChunks/activeChunkIndex
+      // (asserted above), not via per-char status, so it's intentionally absent.
+      expect(s.status["1:0:0"]).toBe("untyped");
+      expect(s.status["0:0:0"]).toBeUndefined();
+    });
+
+    it("credits the skipped prefix into session stats", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 1 });
+      const s = e.getState();
+      expect(s.stats.typedTokens).toBe(4); // chunk 0: package+greeter+import+fmt
+      expect(s.stats.typedLines).toBe(2);
+    });
+
+    it("does not start the clock until the first live keystroke", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 1 });
+      expect(e.getState().stats.elapsedMs).toBe(0);
+      e.handleChar("f", 1000);
+      e.handleChar("u", 1400);
+      expect(e.getState().stats.elapsedMs).toBe(400);
+    });
+
+    it("completes the file from the resume point with cumulative totals", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 1 });
+      type(e, "func Greet() {");
+      type(e, "}");
+      const s = e.getState();
+      expect(s.done).toBe(true);
+      expect(s.completedChunks).toEqual([0, 1]);
+      expect(s.stats.typedTokens).toBe(9);
+      expect(s.stats.typedLines).toBe(4);
+    });
+
+    it("treats a target past the last chunk as done", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 2 });
+      expect(e.getState().done).toBe(true);
+    });
+
+    it("startChunkIndex 0 is equivalent to no resume", () => {
+      const e = new CodeEngine(clone(FIXTURE), { startChunkIndex: 0 });
+      expect(e.getState().activeChunkIndex).toBe(0);
+      expect(e.getState().stats.typedTokens).toBe(0);
+    });
+
+    it("seekToChunk matches constructing with the option", () => {
+      const e = new CodeEngine(clone(FIXTURE));
+      e.seekToChunk(1);
+      const viaSeek = e.getState();
+      const viaCtor = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+      }).getState();
+      expect(viaSeek.activeChunkIndex).toBe(viaCtor.activeChunkIndex);
+      expect(viaSeek.stats.typedTokens).toBe(viaCtor.stats.typedTokens);
+      expect(viaSeek.completedChunks).toEqual(viaCtor.completedChunks);
+    });
+  });
+});
+
+// --- Tab fills leading indentation ----------------------------------------
+// A code line is whitespace-indented; the engine flattens those leading spaces
+// into typeable chars. handleTab() should fill one indent level per press
+// instead of forcing the user to press space N times.
+const ws = (
+  text: string,
+): { text: string; tokenType: "whitespace"; typeable: true; tokens: 0 } => ({
+  text,
+  tokenType: "whitespace",
+  typeable: true,
+  tokens: 0,
+});
+function codeLine(segments: CodeFile["chunks"][0]["lines"][0]["segments"]) {
+  const tokenCount = segments.reduce((n, s) => n + s.tokens, 0);
+  return { typeable: true, hasCode: tokenCount > 0, tokenCount, segments };
+}
+// Depths 0,4,8,4 → dominant positive delta is 4 ⇒ detected indent width 4.
+function spaceIndentFixture(): CodeFile {
+  return {
+    order: 1,
+    fileId: "ind",
+    original: { path: "MOCK/x.py", repo: "mock", commit: "MOCK" },
+    license: "MIT",
+    length: { tokens: 8, codeLines: 4, totalLines: 4 },
+    chunks: [
+      {
+        id: "c",
+        kind: "function",
+        order: 0,
+        tokenCount: 8,
+        lineCount: 4,
+        lines: [
+          codeLine([
+            { text: "def", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "f():", tokenType: "function", typeable: true, tokens: 1 },
+          ]),
+          codeLine([
+            ws("    "),
+            { text: "return", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "x", tokenType: "plain", typeable: true, tokens: 1 },
+          ]),
+          codeLine([
+            ws("        "),
+            { text: "return", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "y", tokenType: "plain", typeable: true, tokens: 1 },
+          ]),
+          codeLine([
+            ws("    "),
+            { text: "return", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "z", tokenType: "plain", typeable: true, tokens: 1 },
+          ]),
+        ],
+      },
+    ],
+  };
+}
+// Same shape but tab-indented (one \t per level).
+function tabIndentFixture(): CodeFile {
+  const f = spaceIndentFixture();
+  f.chunks[0]!.lines[1]!.segments[0] = ws("\t");
+  f.chunks[0]!.lines[2]!.segments[0] = ws("\t\t");
+  f.chunks[0]!.lines[3]!.segments[0] = ws("\t");
+  return f;
+}
+
+// A Go struct: line0 "type T struct {", line1 4-space leading indent + field
+// name + an alignment gap + type. gofmt aligns columns with spaces; the `gap`
+// arg lets tests vary the mid-line gap (multi-space / tabs / single char).
+// Line 1 char stream indices: 0-3 indent, 4-7 "Name", 8.. gap, then "string".
+function goStructFixture(gap = "    "): CodeFile {
+  return {
+    order: 1,
+    fileId: "gostruct",
+    original: { path: "MOCK/s.go", repo: "mock", commit: "MOCK" },
+    license: "MIT",
+    length: { tokens: 6, codeLines: 2, totalLines: 2 },
+    chunks: [
+      {
+        id: "c",
+        kind: "type",
+        order: 0,
+        tokenCount: 6,
+        lineCount: 2,
+        lines: [
+          codeLine([
+            { text: "type", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "T", tokenType: "type", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "struct", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "{", tokenType: "punctuation", typeable: true, tokens: 1 },
+          ]),
+          codeLine([
+            ws("    "),
+            { text: "Name", tokenType: "plain", typeable: true, tokens: 1 },
+            ws(gap),
+            { text: "string", tokenType: "type", typeable: true, tokens: 1 },
+          ]),
+        ],
+      },
+    ],
+  };
+}
+
+describe("CodeEngine — Tab indentation", () => {
+  it("one Tab fills a full indent level of leading spaces", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():"); // advance to the 4-space-indented line (lineIndex 1)
+    expect(e.getState().caretCharIndex).toBe(0);
+    e.handleTab();
+    const s = e.getState();
+    expect(s.caretCharIndex).toBe(4); // jumped past the 4 leading spaces
+    expect(s.status["0:1:0"]).toBe("correct");
+    expect(s.status["0:1:3"]).toBe("correct");
+  });
+
+  it("counts one Tab as a single keystroke", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():");
+    const before = e.getState().stats;
+    e.handleTab();
+    const after = e.getState().stats;
+    expect(after.totalKeystrokes - before.totalKeystrokes).toBe(1);
+    expect(after.correctKeystrokes - before.correctKeystrokes).toBe(1);
+  });
+
+  it("one Tab per level on a deeper (8-space) line", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():");
+    type(e, "    return x"); // finish lineIndex 1, advance to the 8-space line
+    expect(e.getState().activeLineIndex).toBe(2);
+    e.handleTab();
+    expect(e.getState().caretCharIndex).toBe(4);
+    e.handleTab();
+    expect(e.getState().caretCharIndex).toBe(8); // second level
+  });
+
+  it("is a no-op on a lone mid-line space (single spaces are typed)", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():");
+    e.handleTab(); // fill the indent
+    for (const ch of "return") e.handleChar(ch);
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(10); // at the space before "x"
+    e.handleTab(); // mid-line: must be ignored
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(10);
+    expect(after.stats.totalKeystrokes).toBe(before.stats.totalKeystrokes);
+  });
+
+  it("does nothing when the caret already sits at the first code char", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    // lineIndex 0 has no indentation: caret starts on "def".
+    e.handleTab();
+    const s = e.getState();
+    expect(s.caretCharIndex).toBe(0);
+    expect(s.stats.totalKeystrokes).toBe(0);
+  });
+
+  it("consumes a single real tab char for tab-indented source", () => {
+    const e = new CodeEngine(tabIndentFixture());
+    type(e, "def f():");
+    const before = e.getState().stats.totalKeystrokes;
+    e.handleTab();
+    const s = e.getState();
+    expect(s.caretCharIndex).toBe(1); // one \t consumed
+    expect(s.status["0:1:0"]).toBe("correct");
+    expect(s.stats.totalKeystrokes - before).toBe(1);
+  });
+
+  // --- mid-line alignment gaps (Go struct column padding etc.) -------------
+  it("one Tab fills a multi-space mid-line alignment gap", () => {
+    const e = new CodeEngine(goStructFixture("    "));
+    type(e, "type T struct {");
+    e.handleTab(); // leading 4-space indent
+    for (const ch of "Name") e.handleChar(ch);
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(8); // 4 indent + "Name"
+    e.handleTab(); // fill the 4-space alignment gap
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(12); // jumped to start of "string"
+    expect(after.status["0:1:8"]).toBe("correct");
+    expect(after.status["0:1:11"]).toBe("correct");
+    expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+    expect(after.stats.correctKeystrokes - before.stats.correctKeystrokes).toBe(
+      1,
+    );
+  });
+
+  it("one Tab fills a tab-containing mid-line gap", () => {
+    const e = new CodeEngine(goStructFixture("\t\t"));
+    type(e, "type T struct {");
+    e.handleTab();
+    for (const ch of "Name") e.handleChar(ch);
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(8);
+    e.handleTab(); // fill "\t\t"
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(10); // start of "string"
+    expect(after.status["0:1:8"]).toBe("correct");
+    expect(after.status["0:1:9"]).toBe("correct");
+    expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+  });
+
+  it("leaves a lone single mid-line space to be typed", () => {
+    const e = new CodeEngine(goStructFixture(" "));
+    type(e, "type T struct {");
+    e.handleTab();
+    for (const ch of "Name") e.handleChar(ch);
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(8);
+    e.handleTab(); // single space => no-op
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(8);
+    expect(after.stats.totalKeystrokes).toBe(before.stats.totalKeystrokes);
+  });
+
+  it("fills the remainder of a partly-typed alignment gap as one keystroke", () => {
+    const e = new CodeEngine(goStructFixture("    "));
+    type(e, "type T struct {");
+    e.handleTab();
+    for (const ch of "Name") e.handleChar(ch);
+    e.handleChar(" "); // type 1 of the 4 gap spaces
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(9);
+    e.handleTab(); // fill remaining 3
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(12);
+    expect(after.status["0:1:9"]).toBe("correct");
+    expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+  });
+
+  it("does not fill a mid-line gap while an incorrect char is outstanding", () => {
+    const e = new CodeEngine(goStructFixture("    "));
+    type(e, "type T struct {");
+    e.handleTab();
+    for (const ch of "Name") e.handleChar(ch);
+    e.handleChar("z"); // wrong (expected a space) => incorrect at idx 8
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(8);
+    expect(before.status["0:1:8"]).toBe("incorrect");
+    e.handleTab(); // blocked: counts a keystroke, fills nothing
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(8);
+    expect(after.status["0:1:8"]).toBe("incorrect");
+    expect(after.status["0:1:9"]).toBe("untyped");
+    expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+  });
+
+  it("fills a lone mid-line tab (otherwise un-typeable)", () => {
+    const e = new CodeEngine(goStructFixture("\t"));
+    type(e, "type T struct {");
+    e.handleTab();
+    for (const ch of "Name") e.handleChar(ch);
+    const before = e.getState();
+    expect(before.caretCharIndex).toBe(8);
+    e.handleTab(); // single \t => filled
+    const after = e.getState();
+    expect(after.caretCharIndex).toBe(9); // start of "string"
+    expect(after.status["0:1:8"]).toBe("correct");
+    expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+  });
+});

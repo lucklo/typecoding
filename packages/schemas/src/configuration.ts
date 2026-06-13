@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z } from "zod";
 
 /* ValidModeRuleSchema allows complex rules like `"mode2": "(15|60)"`. We don't want a strict validation here. */
@@ -61,9 +62,6 @@ export const ConfigurationSchema = z.object({
     profiles: z.object({
       enabled: z.boolean(),
     }),
-    discordIntegration: z.object({
-      enabled: z.boolean(),
-    }),
     xp: z.object({
       enabled: z.boolean(),
       funboxBonus: z.number(),
@@ -91,8 +89,10 @@ export const ConfigurationSchema = z.object({
     endpointsEnabled: z.boolean(),
     acceptKeys: z.boolean(),
     maxKeysPerUser: z.number().int().nonnegative(),
-    apeKeyBytes: z.number().int().nonnegative(),
-    apeKeySaltRounds: z.number().int().nonnegative(),
+    // Cryptographic floors so an admin / config write cannot weaken ape-key
+    // strength: >=24 bytes of entropy and >=10 bcrypt cost rounds.
+    apeKeyBytes: z.number().int().min(24),
+    apeKeySaltRounds: z.number().int().min(10),
   }),
   rateLimiting: z.object({
     badAuthentication: z.object({

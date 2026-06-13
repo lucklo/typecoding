@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { useQuery } from "@tanstack/solid-query";
 import { JSXElement, Show } from "solid-js";
 
@@ -29,7 +30,12 @@ export function ProfilePage(): JSXElement {
         <Show when={profileQuery.isError}>
           <div class="flex items-baseline gap-2 text-error">
             <Fa icon="fa-times" />
-            <span>User {getSelectedProfileName()} not found</span>
+            <Show
+              when={profileQuery.error?.message.includes("private")}
+              fallback={<span>User {getSelectedProfileName()} not found</span>}
+            >
+              <span>This profile is private</span>
+            </Show>
           </div>
         </Show>
       </div>

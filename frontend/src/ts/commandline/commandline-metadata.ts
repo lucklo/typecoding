@@ -1,7 +1,13 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as ConfigSchemas from "@monkeytype/schemas/configs";
 import * as SoundController from "../controllers/sound-controller";
-import * as TestLogic from "../test/test-logic";
 import { getLanguageDisplayString } from "../utils/strings";
+
+// The word-typing test was removed from this product; config commands that used
+// to restart the running test now have nothing to restart. Kept as a no-op so
+// the many `afterExec` hooks below stay structurally intact until this file is
+// merged into config metadata (code-only).
+const TestLogic = { restart: (): void => undefined };
 
 import { areUnsortedArraysEqual } from "../utils/arrays";
 import { Config } from "../config/store";

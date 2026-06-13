@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Default syntax-highlight palette for the code-typing trainer.
+// tailwind.css maps --color-code-* tokens onto these --code-*-color vars.
+// Every token color is derived from the active theme's vars so the palette
+// adapts to all themes.
+
+// To avoid the "single-hue" look — where every token shares the accent's hue
+// and differs only in lightness, so keyword/type/function/string read as one
+// colour — the coloured tokens wrap their theme-derived base in an OKLCH hue
+// rotation. This ADDS a hue dimension on themes whose accent carries chroma,
+// and degrades gracefully to the original lightness-only separation on
+// near-grayscale themes (where chroma ~= 0 makes the rotation a visual no-op).
+// Deliberately NO chroma floor: a monochrome theme stays monochrome instead of
+// getting forced, arbitrary hues.
+
+// Not @import-ed here on purpose — index.scss wires this in.
+
+:root {
+  // keywords / control flow: the accent (main) color — the signature hue
+  --code-keyword-color: var(--main-color);
+
+  // operators: toned accent, same hue family as keywords (structural glue)
+  --code-operator-color: color-mix(
+    in srgb,
+    var(--main-color) 80%,
+    var(--text-color)
+  );
+
+  // constants: accent base, lifted + rotated just off the keyword hue
+  --code-constant-color: oklch(
+    from color-mix(in srgb, var(--main-color) 55%, var(--text-color))
+      calc(l + 0.04) c calc(h + 25)
+  );
+  // numbers: rotated further so literals separate from keywords/constants
+  --code-number-color: oklch(
+    from color-mix(in srgb, var(--main-color) 60%, var(--text-color)) l c
+      calc(h + 55)
+  );
+  // strings: a calmer, clearly distinct hue (rotated off accent, biased to sub)
+  --code-string-color: oklch(
+    from color-mix(in srgb, var(--main-color) 50%, var(--sub-color)) l c
+      calc(h + 100)
+  );
+  // types: rotated to the far side of the wheel from the accent
+  --code-type-color: oklch(
+    from color-mix(in srgb, var(--main-color) 60%, var(--text-color)) l c
+      calc(h + 150)
+  );
+  // functions / methods: furthest rotation, distinct from types
+  --code-function-color: oklch(
+    from color-mix(in srgb, var(--main-color) 50%, var(--text-color)) l c
+      calc(h + 210)
+  );
+
+  // variables: plain text (identifiers read as foreground)
+  --code-variable-color: var(--text-color);
+  // plain text fallback
+  --code-plain-color: var(--text-color);
+
+  // punctuation: dimmer than text
+  --code-punctuation-color: color-mix(
+    in srgb,
+    var(--text-color) 65%,
+    var(--sub-color)
+  );
+  // comments: dim, but lifted toward text so they stay readable under the
+  // renderer's progress-opacity; the italic glyph carries the non-color cue.
+  --code-comment-color: color-mix(
+    in srgb,
+    var(--sub-color) 70%,
+    var(--text-color)
+  );
+}
+
+// Fallback for engines without OKLCH relative-color syntax (pre-2023 Safari):
+// degrade to the original lightness-only palette rather than dropping highlight.
+@supports not (color: oklch(from white l c h)) {
+  :root {
+    --code-constant-color: color-mix(
+      in srgb,
+      var(--error-color) 35%,
+      var(--text-color)
+    );
+    --code-number-color: color-mix(
+      in srgb,
+      var(--error-color) 45%,
+      var(--text-color)
+    );
+    --code-string-color: color-mix(
+      in srgb,
+      var(--main-color) 30%,
+      var(--sub-color)
+    );
+    --code-type-color: color-mix(
+      in srgb,
+      var(--main-color) 55%,
+      var(--text-color)
+    );
+    --code-function-color: color-mix(
+      in srgb,
+      var(--main-color) 35%,
+      var(--text-color)
+    );
+  }
+}
+
+// The trainer is a two-pane IDE layout with a sensible minimum width
+// (min-w-[48rem] on the CodePage grid root). Make the page itself the
+// horizontal-scroll boundary so a too-narrow window scrolls instead of being
+// clipped by body{overflow-x:hidden} (which would otherwise cut off the editor's
+// right edge). overflow-y stays hidden: the editor manages its own vertical
+// scroll via transform and keeps the active line centered, so nothing needs the
+// page to scroll vertically. overscroll-behavior-x:contain stops a horizontal
+// trackpad fling from triggering the browser back-gesture; thin scrollbar to
+// match the app chrome (.ffscroll).
+#pageCode {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}

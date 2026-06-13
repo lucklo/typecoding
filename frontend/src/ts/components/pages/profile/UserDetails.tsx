@@ -1,20 +1,9 @@
-import {
-  TypingStats as TypingStatsType,
-  UserProfile,
-  UserProfileDetails,
-} from "@monkeytype/schemas/users";
-import {
-  getCurrentDayTimestamp,
-  isToday as dateIsToday,
-  isYesterday as dateIsYesterday,
-} from "@monkeytype/util/date-and-time";
-import { isSafeNumber } from "@monkeytype/util/numbers";
+// SPDX-License-Identifier: AGPL-3.0-only
+import { UserProfile, UserProfileDetails } from "@monkeytype/schemas/users";
 import { differenceInDays } from "date-fns/differenceInDays";
 import { formatDate } from "date-fns/format";
-import { formatDistanceToNowStrict } from "date-fns/formatDistanceToNowStrict";
 import { createEffect, createSignal, For, JSXElement, Show } from "solid-js";
 
-import { Snapshot } from "../../../constants/default-snapshot";
 import { addFriend, isFriend } from "../../../db";
 import * as UserReportModal from "../../../modals/user-report";
 import { bp } from "../../../states/breakpoints";
@@ -24,18 +13,15 @@ import {
   showNoticeNotification,
   showErrorNotification,
 } from "../../../states/notifications";
-import { getLastResult, getSnapshot } from "../../../states/snapshot";
+import { getSnapshot } from "../../../states/snapshot";
 import { cn } from "../../../utils/cn";
-import { secondsToString } from "../../../utils/date-and-time";
-import { formatXp, getXpDetails } from "../../../utils/levels";
-import { formatTypingStatsRatio } from "../../../utils/misc";
 import { AutoShrink } from "../../common/AutoShrink";
 import { Balloon, BalloonProps } from "../../common/Balloon";
-import { Bar } from "../../common/Bar";
 import { Button } from "../../common/Button";
-import { DiscordAvatar } from "../../common/DiscordAvatar";
+import { Fa } from "../../common/Fa";
 import { UserBadge } from "../../common/UserBadge";
 import { UserFlags } from "../../common/UserFlags";
+import { XLogo } from "../../common/XLogo";
 import { EditProfile } from "../../modals/EditProfileModal";
 
 type Variant = "basic" | "hasSocials" | "hasBioOrKeyboard" | "full";
@@ -81,10 +67,7 @@ export function UserDetails(props: {
         <Show when={variant() === "full" || variant() === "hasBioOrKeyboard"}>
           <BioAndKeyboard details={props.profile.details} variant={variant()} />
         </Show>
-        <TypingStats
-          typingStats={props.profile.typingStats}
-          variant={variant()}
-        />
+        <CodeStats codeStats={props.profile.codeStats} variant={variant()} />
         <Show when={variant() === "full" || variant() === "hasSocials"}>
           <Socials
             socials={props.profile.details?.socialProfiles}
@@ -220,53 +203,6 @@ function AvatarAndName(props: {
     return `${diffDays} day${diffDays !== 1 ? "s" : ""} ago`;
   };
 
-  const formatStreak = (length: number) =>
-    `${length} ${length === 1 ? "day" : "days"}`;
-
-  const extraStreakText = () => {
-    if (!props.isAccountPage) return "";
-    let hoverText = "";
-
-    const lastResult = getLastResult();
-    if (lastResult === undefined) return "";
-
-    const streakOffset = (props.profile as Snapshot).streakHourOffset;
-
-    const dayInMilis = 1000 * 60 * 60 * 24;
-
-    let target = getCurrentDayTimestamp(streakOffset) + dayInMilis;
-    if (target < Date.now()) {
-      target += dayInMilis;
-    }
-    const timeDif = formatDistanceToNowStrict(target);
-
-    if (lastResult !== undefined) {
-      //check if the last result is from today
-      const isToday = dateIsToday(lastResult.timestamp, streakOffset);
-      const isYesterday = dateIsYesterday(lastResult.timestamp, streakOffset);
-
-      const offsetString = isSafeNumber(streakOffset)
-        ? `(${streakOffset > 0 ? "+" : ""}${streakOffset} offset)`
-        : "";
-
-      if (isToday) {
-        hoverText += `\nClaimed today: yes`;
-        hoverText += `\nCome back in: ${timeDif} ${offsetString}`;
-      } else if (isYesterday) {
-        hoverText += `\nClaimed today: no`;
-        hoverText += `\nStreak lost in: ${timeDif} ${offsetString}`;
-      } else {
-        hoverText += `\nStreak lost ${timeDif} ${offsetString} ago`;
-        hoverText += `\nIt will be removed from your profile on the next result save`;
-      }
-
-      if (streakOffset === undefined) {
-        hoverText += `\n\nIf the streak reset time doesn't line up with your timezone, you can change it in Account Settings > Account > Set streak hour offset.`;
-      }
-    }
-    return hoverText;
-  };
-
   const balloonPosition = (): BalloonProps["position"] =>
     bp().md ? "right" : "up";
 
@@ -277,12 +213,7 @@ function AvatarAndName(props: {
         props.variant === "hasSocials" && "sm:col-span-2 md:col-span-1",
       )}
     >
-      <DiscordAvatar
-        class="h-auto w-full place-self-center"
-        size={256}
-        discordAvatar={props.profile.discordAvatar}
-        discordId={props.profile.discordId}
-      />
+      <Fa icon="fa-user-circle" class="place-self-center text-[4rem]" />
 
       <div class="flex h-min flex-col gap-1 text-xs [&>div]:w-fit">
         <AutoShrink upperLimitRem={2} class="flex text-text">
@@ -332,47 +263,8 @@ function AvatarAndName(props: {
           <Balloon inline text={accountAgeHint()} position={balloonPosition()}>
             Joined {formatDate(props.profile.addedAt ?? 0, "dd MMM yyyy")}
           </Balloon>
-          <Show when={(props.profile.streak ?? 0) > 1}>
-            <Balloon
-              inline
-              text={`Longest streak: ${formatStreak(props.profile.maxStreak)}${extraStreakText()}`}
-              position={balloonPosition()}
-              break
-              length="large"
-            >
-              Current streak {formatStreak(props.profile.streak)}
-            </Balloon>
-          </Show>
         </div>
       </div>
-
-      <LevelAndBar xp={props.profile.xp} />
-    </div>
-  );
-}
-
-function LevelAndBar(props: { xp?: number }): JSXElement {
-  const xpDetails = () => getXpDetails(props.xp ?? 0);
-  const bar = () => xpDetails().levelProgressPercent;
-
-  return (
-    <div class="col-span-2 flex w-full items-center gap-2">
-      <Balloon
-        class="shrink-0 text-text"
-        text={`${formatXp(props.xp ?? 0)} total xp`}
-      >
-        {xpDetails().level}
-      </Balloon>
-      <Bar percent={bar()} fill="main" bg="bg" showPercentageOnHover />
-      <Balloon
-        class="shrink-0 text-xs"
-        text={`${formatXp(
-          xpDetails().levelMaxXp - xpDetails().levelCurrentXp,
-        )} xp until next level`}
-      >
-        {formatXp(xpDetails().levelCurrentXp)}/
-        {formatXp(xpDetails().levelMaxXp)}{" "}
-      </Balloon>
     </div>
   );
 }
@@ -423,11 +315,16 @@ function BioAndKeyboard(props: {
   );
 }
 
-function TypingStats(props: {
-  typingStats: TypingStatsType;
+function CodeStats(props: {
+  codeStats?: UserProfile["codeStats"];
   variant: Variant;
 }): JSXElement {
-  const stats = () => formatTypingStatsRatio(props.typingStats);
+  const stats = () =>
+    props.codeStats ?? {
+      typedTokens: 0,
+      typedLines: 0,
+      filesCompleted: 0,
+    };
 
   return (
     <>
@@ -440,7 +337,6 @@ function TypingStats(props: {
           props.variant === "full" && "lg:order-1 lg:block",
         )}
       ></div>
-      {/* <div class="grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-4 sm:grid-cols-3 lg:flex lg:flex-col"> */}
       <div
         class={cn(
           "grid grid-cols-[repeat(auto-fit,minmax(10rem,1fr))] gap-2",
@@ -455,32 +351,21 @@ function TypingStats(props: {
         )}
       >
         <div class="flex flex-col">
-          <div class="text-em-sm text-sub">tests started</div>
+          <div class="text-em-sm text-sub">tokens typed</div>
           <div class="text-em-2xl leading-8">
-            {props.typingStats.startedTests}
+            {stats().typedTokens.toLocaleString()}
           </div>
         </div>
-        <Balloon
-          class="flex w-max flex-col"
-          text={
-            stats().completedPercentage !== ""
-              ? `${stats().completedPercentage}% (${stats().restartRatio} restarts per completed test)`
-              : undefined
-          }
-        >
-          <div class="text-em-sm text-sub">tests completed</div>
-          <div class="text-em-2xl leading-8">
-            {props.typingStats.completedTests}
-          </div>
-        </Balloon>
         <div class="flex flex-col">
-          <div class="text-em-sm text-sub">time typing</div>
+          <div class="text-em-sm text-sub">lines typed</div>
           <div class="text-em-2xl leading-8">
-            {secondsToString(
-              Math.round(props.typingStats.timeTyping ?? 0),
-              true,
-              true,
-            )}
+            {stats().typedLines.toLocaleString()}
+          </div>
+        </div>
+        <div class="flex flex-col">
+          <div class="text-em-sm text-sub">files completed</div>
+          <div class="text-em-2xl leading-8">
+            {stats().filesCompleted.toLocaleString()}
           </div>
         </div>
       </div>
@@ -538,10 +423,11 @@ function Socials(props: {
           <Show when={props.socials?.twitter}>
             <Button
               variant="text"
-              fa={{ icon: "fa-twitter", variant: "brand", fixedWidth: true }}
               href={`https://x.com/${props.socials?.twitter}`}
               balloon={{ text: props.socials?.twitter ?? "" }}
-            />
+            >
+              <XLogo />
+            </Button>
           </Show>
           <Show when={props.socials?.website}>
             <Button

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { DebounceStrategy, Transaction } from "@tanstack/solid-db";
 import { LiteDebouncer } from "@tanstack/pacer-lite/lite-debouncer";
 

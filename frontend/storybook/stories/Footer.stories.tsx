@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import preview from "#.storybook/preview";
 
 import { Footer } from "../../src/ts/components/layout/footer/Footer";

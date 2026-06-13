@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { createEvent } from "../hooks/createEvent";
 import { LoadingOptions } from "../pages/page";
 

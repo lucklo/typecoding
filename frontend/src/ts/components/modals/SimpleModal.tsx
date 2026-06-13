@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { AnyFieldApi, createForm } from "@tanstack/solid-form";
 import {
   Accessor,

@@ -1,0 +1,946 @@
+{
+  "_note": "Master catalog of permissively-licensed codebases for the code-typing trainer. Every entry must redistribute under a license on `allowedLicenses` (see docs/CODEBASES.md). `commit` is the pinned ingestion SHA (null = not yet pinned). Verify the LICENSE at the pinned commit before ingesting \u2014 licenses drift.",
+  "allowedLicenses": [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unlicense",
+    "BSL-1.0",
+    "curl",
+    "PostgreSQL",
+    "blessing",
+    "X11",
+    "NCSA"
+  ],
+  "excluded": {
+    "_note": "Deliberately NOT permissive \u2014 never ingest. Kept here so the exclusion is explicit, not accidental.",
+    "GPL-2.0-only": [
+      "torvalds/linux",
+      "git/git"
+    ],
+    "GPL-3.0 / AGPL-3.0": [
+      "grafana/grafana",
+      "redis/redis (>=7.4)",
+      "WordPress/WordPress",
+      "drupal/drupal",
+      "zed-industries/zed"
+    ],
+    "SSPL": [
+      "mongodb/mongo",
+      "elastic/elasticsearch"
+    ],
+    "BSL-1.1 / BUSL-1.1": [
+      "hashicorp/terraform",
+      "hashicorp/vault",
+      "cockroachdb/cockroach",
+      "getsentry/sentry"
+    ]
+  },
+  "languages": {
+    "c": {
+      "displayName": "C",
+      "codebases": [
+        {
+          "slug": "sqlite",
+          "repo": "sqlite/sqlite",
+          "url": "https://github.com/sqlite/sqlite",
+          "license": "blessing",
+          "commit": "002d33d8c569ce25f5001ae627a4e73dd52bf98d"
+        },
+        {
+          "slug": "curl",
+          "repo": "curl/curl",
+          "url": "https://github.com/curl/curl",
+          "license": "curl",
+          "commit": "3d721a1d41a7091525d6bbacae8d6580ca3199cd"
+        },
+        {
+          "slug": "valkey",
+          "repo": "valkey-io/valkey",
+          "url": "https://github.com/valkey-io/valkey",
+          "license": "BSD-3-Clause",
+          "commit": "c8c38e778b00f567245009269a8019c634179ba5"
+        },
+        {
+          "slug": "mimalloc",
+          "repo": "microsoft/mimalloc",
+          "url": "https://github.com/microsoft/mimalloc",
+          "license": "MIT",
+          "commit": "fef6b0dd70f9d7fa0750b0d0b9fbb471203b94cd"
+        },
+        {
+          "slug": "nginx",
+          "repo": "nginx/nginx",
+          "url": "https://github.com/nginx/nginx",
+          "license": "BSD-2-Clause",
+          "commit": "1c387799ca8eff23aea0166e97ebd8f4435839b1"
+        },
+        {
+          "slug": "libuv",
+          "repo": "libuv/libuv",
+          "url": "https://github.com/libuv/libuv",
+          "license": "MIT",
+          "commit": "cdc632c68feb3961f84ea109295db38dfa082347"
+        },
+        {
+          "slug": "zstd",
+          "repo": "facebook/zstd",
+          "url": "https://github.com/facebook/zstd",
+          "license": "BSD-3-Clause",
+          "commit": "5233c58e6ca0b1c4c6b353ad79649191ed195bdc"
+        },
+        {
+          "slug": "raylib",
+          "repo": "raysan5/raylib",
+          "url": "https://github.com/raysan5/raylib",
+          "license": "Zlib",
+          "commit": "fd79b8191841a24ec60287b404edfb45b1936f38"
+        },
+        {
+          "slug": "tmux",
+          "repo": "tmux/tmux",
+          "url": "https://github.com/tmux/tmux",
+          "license": "ISC",
+          "commit": "f43adc364aafa3f8ea39c901088c401591dfb9a6"
+        },
+        {
+          "slug": "jq",
+          "repo": "jqlang/jq",
+          "url": "https://github.com/jqlang/jq",
+          "license": "MIT",
+          "commit": "985abe534fdd48186015e169da7786c05fd7f868"
+        }
+      ]
+    },
+    "cpp": {
+      "displayName": "C++",
+      "codebases": [
+        {
+          "slug": "nlohmann-json",
+          "repo": "nlohmann/json",
+          "url": "https://github.com/nlohmann/json",
+          "license": "MIT",
+          "commit": "d10879bca8f0aa790105446075a9525b34a3f718"
+        },
+        {
+          "slug": "godot",
+          "repo": "godotengine/godot",
+          "url": "https://github.com/godotengine/godot",
+          "license": "MIT",
+          "commit": "72cc0fc9a75bf041e84b9d37e7e31e17cb114a9e"
+        },
+        {
+          "slug": "fmt",
+          "repo": "fmtlib/fmt",
+          "url": "https://github.com/fmtlib/fmt",
+          "license": "MIT",
+          "commit": "9afcd929ba675d942371de8ca1832f9d5d09b4bd"
+        },
+        {
+          "slug": "imgui",
+          "repo": "ocornut/imgui",
+          "url": "https://github.com/ocornut/imgui",
+          "license": "MIT",
+          "commit": "6acba3b47d2ac4c7bb5ffb6ab04bcd896b3d3658"
+        },
+        {
+          "slug": "abseil-cpp",
+          "repo": "abseil/abseil-cpp",
+          "url": "https://github.com/abseil/abseil-cpp",
+          "license": "Apache-2.0",
+          "commit": "d96371953c32563efccaac8263c1b7e3d4ad7c0e"
+        },
+        {
+          "slug": "leveldb",
+          "repo": "google/leveldb",
+          "url": "https://github.com/google/leveldb",
+          "license": "BSD-3-Clause",
+          "commit": "7ee830d02b623e8ffe0b95d59a74db1e58da04c5"
+        },
+        {
+          "slug": "re2",
+          "repo": "google/re2",
+          "url": "https://github.com/google/re2",
+          "license": "BSD-3-Clause",
+          "commit": "972a15cedd008d846f1a39b2e88ce48d7f166cbd"
+        },
+        {
+          "slug": "duckdb",
+          "repo": "duckdb/duckdb",
+          "url": "https://github.com/duckdb/duckdb",
+          "license": "MIT",
+          "commit": "0ce48ae355b2358414808c95216d8b79f8ee111d"
+        },
+        {
+          "slug": "mold",
+          "repo": "rui314/mold",
+          "url": "https://github.com/rui314/mold",
+          "license": "MIT",
+          "commit": "e9c3d1629fe92f178f6204295779c27fa40bdafc"
+        },
+        {
+          "slug": "ninja",
+          "repo": "ninja-build/ninja",
+          "url": "https://github.com/ninja-build/ninja",
+          "license": "Apache-2.0",
+          "commit": "5a7fe11473259e7111dfb6196541f503bc5fa512"
+        }
+      ]
+    },
+    "csharp": {
+      "displayName": "C#",
+      "codebases": [
+        {
+          "slug": "efcore",
+          "repo": "dotnet/efcore",
+          "url": "https://github.com/dotnet/efcore",
+          "license": "MIT",
+          "commit": "d87e0d3080f2e374a8905db248d6836559381dff"
+        },
+        {
+          "slug": "polly",
+          "repo": "App-vNext/Polly",
+          "url": "https://github.com/App-vNext/Polly",
+          "license": "BSD-3-Clause",
+          "commit": "e984839b8324a163270f0bc686929a1066de69e0"
+        },
+        {
+          "slug": "avalonia",
+          "repo": "AvaloniaUI/Avalonia",
+          "url": "https://github.com/AvaloniaUI/Avalonia",
+          "license": "MIT",
+          "commit": "392e3a4459df2872339ae9d4a153340861eefe5a"
+        },
+        {
+          "slug": "dapper",
+          "repo": "DapperLib/Dapper",
+          "url": "https://github.com/DapperLib/Dapper",
+          "license": "Apache-2.0",
+          "commit": "72a54c475f75e18cb93cba0809d00a5e6e49efd9"
+        },
+        {
+          "slug": "aspire",
+          "repo": "dotnet/aspire",
+          "url": "https://github.com/dotnet/aspire",
+          "license": "MIT",
+          "commit": "895de2c5f39ed6979aa261d89d9b29f042e9c4a1"
+        },
+        {
+          "slug": "garnet",
+          "repo": "microsoft/garnet",
+          "url": "https://github.com/microsoft/garnet",
+          "license": "MIT",
+          "commit": "e5ae3e8e943297b6f343c18dd5aacf0153cc942e"
+        },
+        {
+          "slug": "spectre-console",
+          "repo": "spectreconsole/spectre.console",
+          "url": "https://github.com/spectreconsole/spectre.console",
+          "license": "MIT",
+          "commit": "bbf51e4c2841dae4d574193a7a5695499d453f60"
+        },
+        {
+          "slug": "benchmarkdotnet",
+          "repo": "dotnet/BenchmarkDotNet",
+          "url": "https://github.com/dotnet/BenchmarkDotNet",
+          "license": "MIT",
+          "commit": "bcdcc98407faf392179fb76ee96a187ca7b1e591"
+        },
+        {
+          "slug": "serilog",
+          "repo": "serilog/serilog",
+          "url": "https://github.com/serilog/serilog",
+          "license": "Apache-2.0",
+          "commit": "2ef63645cf0d0edd4b187510b238754249c4348f"
+        },
+        {
+          "slug": "opentelemetry-dotnet",
+          "repo": "open-telemetry/opentelemetry-dotnet",
+          "url": "https://github.com/open-telemetry/opentelemetry-dotnet",
+          "license": "Apache-2.0",
+          "commit": "59895a6ad2b362828d84c2668d6e30bdce036fb5"
+        }
+      ]
+    },
+    "go": {
+      "displayName": "Go",
+      "codebases": [
+        {
+          "slug": "prometheus",
+          "repo": "prometheus/prometheus",
+          "url": "https://github.com/prometheus/prometheus",
+          "license": "Apache-2.0",
+          "commit": "afec04d3f547e8010608963993340ddfc5204e54"
+        },
+        {
+          "slug": "hugo",
+          "repo": "gohugoio/hugo",
+          "url": "https://github.com/gohugoio/hugo",
+          "license": "Apache-2.0",
+          "commit": "341f575d2db6abce3e9fbce871b9251f649e6e14"
+        },
+        {
+          "slug": "etcd",
+          "repo": "etcd-io/etcd",
+          "url": "https://github.com/etcd-io/etcd",
+          "license": "Apache-2.0",
+          "commit": "7d330a18e7524658ae994eaf13734b1018d0fcd8"
+        },
+        {
+          "slug": "caddy",
+          "repo": "caddyserver/caddy",
+          "url": "https://github.com/caddyserver/caddy",
+          "license": "Apache-2.0",
+          "commit": "3b7bde8f25122a3a83ae0777e5bdce47f449e47d"
+        },
+        {
+          "slug": "gin",
+          "repo": "gin-gonic/gin",
+          "url": "https://github.com/gin-gonic/gin",
+          "license": "MIT",
+          "commit": "d75fcd4c9ab260e5225de590f1f0f8c0e0e12d11"
+        },
+        {
+          "slug": "fzf",
+          "repo": "junegunn/fzf",
+          "url": "https://github.com/junegunn/fzf",
+          "license": "MIT",
+          "commit": "838ac7554bdbae2f457f2c4969e1b38f1c28c946"
+        },
+        {
+          "slug": "traefik",
+          "repo": "traefik/traefik",
+          "url": "https://github.com/traefik/traefik",
+          "license": "MIT",
+          "commit": "29406d42898547f1ffabd904f66af06c212740cf"
+        },
+        {
+          "slug": "gh-cli",
+          "repo": "cli/cli",
+          "url": "https://github.com/cli/cli",
+          "license": "MIT",
+          "commit": "674e02a56b020549b45f970808ce7c20e179824a"
+        },
+        {
+          "slug": "bubbletea",
+          "repo": "charmbracelet/bubbletea",
+          "url": "https://github.com/charmbracelet/bubbletea",
+          "license": "MIT",
+          "commit": "a23da80847e6fc928febc62114f761403ac5d2f1"
+        },
+        {
+          "slug": "lazygit",
+          "repo": "jesseduffield/lazygit",
+          "url": "https://github.com/jesseduffield/lazygit",
+          "license": "MIT",
+          "commit": "68f3bcf53b0e19da3f7b1aaee19718605e339e8c"
+        }
+      ]
+    },
+    "java": {
+      "displayName": "Java",
+      "codebases": [
+        {
+          "slug": "netty",
+          "repo": "netty/netty",
+          "url": "https://github.com/netty/netty",
+          "license": "Apache-2.0",
+          "commit": "667e3e8aa80962c6e044bba657d216586a51f8b7"
+        },
+        {
+          "slug": "guava",
+          "repo": "google/guava",
+          "url": "https://github.com/google/guava",
+          "license": "Apache-2.0",
+          "commit": "f86fd58e17a650bdb1ed8d99859dbe031619c1bc"
+        },
+        {
+          "slug": "lucene",
+          "repo": "apache/lucene",
+          "url": "https://github.com/apache/lucene",
+          "license": "Apache-2.0",
+          "commit": "d1f2aced7ff0136c872359713e9d17ce7bca3b09"
+        },
+        {
+          "slug": "rxjava",
+          "repo": "ReactiveX/RxJava",
+          "url": "https://github.com/ReactiveX/RxJava",
+          "license": "Apache-2.0",
+          "commit": "6beb0e3913a9003045161cb27fa048ecee21f389"
+        },
+        {
+          "slug": "gson",
+          "repo": "google/gson",
+          "url": "https://github.com/google/gson",
+          "license": "Apache-2.0",
+          "commit": "004e7a4949e08b430e3c8996998ee5a17ff9423a"
+        },
+        {
+          "slug": "libgdx",
+          "repo": "libgdx/libgdx",
+          "url": "https://github.com/libgdx/libgdx",
+          "license": "Apache-2.0",
+          "commit": "8f35bb0239a59587d200d1b9383d00532156e1f1"
+        },
+        {
+          "slug": "mockito",
+          "repo": "mockito/mockito",
+          "url": "https://github.com/mockito/mockito",
+          "license": "MIT",
+          "commit": "70a97b057b36b4c0c165318826e3b12b49dbd970"
+        },
+        {
+          "slug": "caffeine",
+          "repo": "ben-manes/caffeine",
+          "url": "https://github.com/ben-manes/caffeine",
+          "license": "Apache-2.0",
+          "commit": "802b72771cc81e8a8907a49cca104511dd2c82e1"
+        },
+        {
+          "slug": "graphhopper",
+          "repo": "graphhopper/graphhopper",
+          "url": "https://github.com/graphhopper/graphhopper",
+          "license": "Apache-2.0",
+          "commit": "c8bfa90531748c53d4d2054dad1d3c04f69ce7b6"
+        },
+        {
+          "slug": "jsoup",
+          "repo": "jhy/jsoup",
+          "url": "https://github.com/jhy/jsoup",
+          "license": "MIT",
+          "commit": "a57f14febb20f7887227598193781a290585a39d"
+        }
+      ]
+    },
+    "javascript": {
+      "displayName": "JavaScript",
+      "codebases": [
+        {
+          "slug": "react",
+          "repo": "facebook/react",
+          "url": "https://github.com/facebook/react",
+          "license": "MIT",
+          "commit": "43bcbf80065a4913b6a4eb69f4e001165974f11b"
+        },
+        {
+          "slug": "preact",
+          "repo": "preactjs/preact",
+          "url": "https://github.com/preactjs/preact",
+          "license": "MIT",
+          "commit": "850bbdb99c0e475b49146351a063243f008ef716"
+        },
+        {
+          "slug": "express",
+          "repo": "expressjs/express",
+          "url": "https://github.com/expressjs/express",
+          "license": "MIT",
+          "commit": "dae209ae6559c29cfca2a1f4414c51d89ea643d5"
+        },
+        {
+          "slug": "fastify",
+          "repo": "fastify/fastify",
+          "url": "https://github.com/fastify/fastify",
+          "license": "MIT",
+          "commit": "8a6c0d66ee340536edbddbf1e108ba1ca0b59790"
+        },
+        {
+          "slug": "axios",
+          "repo": "axios/axios",
+          "url": "https://github.com/axios/axios",
+          "license": "MIT",
+          "commit": "a8e4f13aeecc45a3b8fab3ecfd9ddb5d70fb772b"
+        },
+        {
+          "slug": "validatorjs",
+          "repo": "validatorjs/validator.js",
+          "url": "https://github.com/validatorjs/validator.js",
+          "license": "MIT",
+          "commit": "7fdc788ebd1ad79ca6d9edabb884eaaa1c51e36c"
+        },
+        {
+          "slug": "alpinejs",
+          "repo": "alpinejs/alpine",
+          "url": "https://github.com/alpinejs/alpine",
+          "license": "MIT",
+          "commit": "3b125f96058aa53904befbb3fa35dbfb1cd0e69a"
+        },
+        {
+          "slug": "date-fns",
+          "repo": "date-fns/date-fns",
+          "url": "https://github.com/date-fns/date-fns",
+          "license": "MIT",
+          "commit": "eefe78408f59540b1cac8e99adad0813e5d9adec"
+        },
+        {
+          "slug": "cheerio",
+          "repo": "cheeriojs/cheerio",
+          "url": "https://github.com/cheeriojs/cheerio",
+          "license": "MIT",
+          "commit": "ead1763d1b8d1686a99def88c8181e9cae44d045"
+        },
+        {
+          "slug": "commander",
+          "repo": "tj/commander.js",
+          "url": "https://github.com/tj/commander.js",
+          "license": "MIT",
+          "commit": "ba6d13ddb4243e5913367734f8c159089ffe7834"
+        }
+      ]
+    },
+    "kotlin": {
+      "displayName": "Kotlin",
+      "codebases": [
+        {
+          "slug": "ktor",
+          "repo": "ktorio/ktor",
+          "url": "https://github.com/ktorio/ktor",
+          "license": "Apache-2.0",
+          "commit": "9d125375bd52408f52a785719c956a42bbed7cba"
+        },
+        {
+          "slug": "okhttp",
+          "repo": "square/okhttp",
+          "url": "https://github.com/square/okhttp",
+          "license": "Apache-2.0",
+          "commit": "7a350986e3231a7b81cbfcc6e3c185327033422b"
+        },
+        {
+          "slug": "kotlinx-coroutines",
+          "repo": "Kotlin/kotlinx.coroutines",
+          "url": "https://github.com/Kotlin/kotlinx.coroutines",
+          "license": "Apache-2.0",
+          "commit": "8564f65764d3d05893cec026c6e94250e2b23874"
+        },
+        {
+          "slug": "kotlinx-serialization",
+          "repo": "Kotlin/kotlinx.serialization",
+          "url": "https://github.com/Kotlin/kotlinx.serialization",
+          "license": "Apache-2.0",
+          "commit": "b51076f4d612f7e81518a180e5cb0ebb78763c1e"
+        },
+        {
+          "slug": "exposed",
+          "repo": "JetBrains/Exposed",
+          "url": "https://github.com/JetBrains/Exposed",
+          "license": "Apache-2.0",
+          "commit": "72f4658235088af2ed5e1f0b0cc36c9378f229c1"
+        },
+        {
+          "slug": "coil",
+          "repo": "coil-kt/coil",
+          "url": "https://github.com/coil-kt/coil",
+          "license": "Apache-2.0",
+          "commit": "45a5f5b1f9f108f6f8ee64c5bc4472a254cbba8a"
+        },
+        {
+          "slug": "arrow",
+          "repo": "arrow-kt/arrow",
+          "url": "https://github.com/arrow-kt/arrow",
+          "license": "Apache-2.0",
+          "commit": "5b3db44c73ff1cda844e02828427b6b5b000fee4"
+        },
+        {
+          "slug": "kotlinx-datetime",
+          "repo": "Kotlin/kotlinx-datetime",
+          "url": "https://github.com/Kotlin/kotlinx-datetime",
+          "license": "Apache-2.0",
+          "commit": "2443a61a00c406d85d96e418115a713596cdd9a4"
+        },
+        {
+          "slug": "clikt",
+          "repo": "ajalt/clikt",
+          "url": "https://github.com/ajalt/clikt",
+          "license": "Apache-2.0",
+          "commit": "fa2e48c54995a88d492f05568a64889d99994877"
+        },
+        {
+          "slug": "koin",
+          "repo": "InsertKoinIO/koin",
+          "url": "https://github.com/InsertKoinIO/koin",
+          "license": "Apache-2.0",
+          "commit": "b6003c1fb3afaf61d78028129cf9411492b94452"
+        }
+      ]
+    },
+    "php": {
+      "displayName": "PHP",
+      "codebases": [
+        {
+          "slug": "composer",
+          "repo": "composer/composer",
+          "url": "https://github.com/composer/composer",
+          "license": "MIT",
+          "commit": "5ab8ff3d6da820dd8ad536245998fad93bc7cda8"
+        },
+        {
+          "slug": "guzzle",
+          "repo": "guzzle/guzzle",
+          "url": "https://github.com/guzzle/guzzle",
+          "license": "MIT",
+          "commit": "2b58257ecb619e462db4160adeae81471dc0579a"
+        },
+        {
+          "slug": "monolog",
+          "repo": "Seldaek/monolog",
+          "url": "https://github.com/Seldaek/monolog",
+          "license": "MIT",
+          "commit": "04c3499db98d7471abd9261dc83232f8fe1a252d"
+        },
+        {
+          "slug": "carbon",
+          "repo": "briannesbitt/Carbon",
+          "url": "https://github.com/briannesbitt/Carbon",
+          "license": "MIT",
+          "commit": "0b00a0d45860c5c778b156348e195c5c31afdf8e"
+        },
+        {
+          "slug": "slim",
+          "repo": "slimphp/Slim",
+          "url": "https://github.com/slimphp/Slim",
+          "license": "MIT",
+          "commit": "e12cb05ca2a14e8f459d019e87a31dc915b80470"
+        },
+        {
+          "slug": "filament",
+          "repo": "filamentphp/filament",
+          "url": "https://github.com/filamentphp/filament",
+          "license": "MIT",
+          "commit": "a55a7d0a0d3bd83397d6aaec3619dc6fc168d8c6"
+        },
+        {
+          "slug": "pest",
+          "repo": "pestphp/pest",
+          "url": "https://github.com/pestphp/pest",
+          "license": "MIT",
+          "commit": "2d93c9c373814b86b7da4cf38ce6a9dc408d336f"
+        },
+        {
+          "slug": "livewire",
+          "repo": "livewire/livewire",
+          "url": "https://github.com/livewire/livewire",
+          "license": "MIT",
+          "commit": "0c3fa684fddb74d52946469ee540aab980fd1ae9"
+        },
+        {
+          "slug": "flysystem",
+          "repo": "thephpleague/flysystem",
+          "url": "https://github.com/thephpleague/flysystem",
+          "license": "MIT",
+          "commit": "14bf5088213516e9282e2d4745d8ad94f799e2da"
+        },
+        {
+          "slug": "ramsey-uuid",
+          "repo": "ramsey/uuid",
+          "url": "https://github.com/ramsey/uuid",
+          "license": "MIT",
+          "commit": "1a1f98b037d664d9093a620cfa85305c7e50b244"
+        }
+      ]
+    },
+    "python": {
+      "displayName": "Python",
+      "codebases": [
+        {
+          "slug": "fastapi",
+          "repo": "fastapi/fastapi",
+          "url": "https://github.com/fastapi/fastapi",
+          "license": "MIT",
+          "commit": "5cdf820c8046edaf83c306ebd7435f038fc4a75a"
+        },
+        {
+          "slug": "flask",
+          "repo": "pallets/flask",
+          "url": "https://github.com/pallets/flask",
+          "license": "BSD-3-Clause",
+          "commit": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81"
+        },
+        {
+          "slug": "pydantic",
+          "repo": "pydantic/pydantic",
+          "url": "https://github.com/pydantic/pydantic",
+          "license": "MIT",
+          "commit": "e01b13b459a2249e804cde549a16a6b96cefaf85"
+        },
+        {
+          "slug": "loguru",
+          "repo": "Delgan/loguru",
+          "url": "https://github.com/Delgan/loguru",
+          "license": "MIT",
+          "commit": "9df5c033771a94fd150a42f19dbda69093fd542d"
+        },
+        {
+          "slug": "typer",
+          "repo": "fastapi/typer",
+          "url": "https://github.com/fastapi/typer",
+          "license": "MIT",
+          "commit": "4e10334990db4e7e1e9a71aff363bcae7f7fc76d"
+        },
+        {
+          "slug": "scrapy",
+          "repo": "scrapy/scrapy",
+          "url": "https://github.com/scrapy/scrapy",
+          "license": "BSD-3-Clause",
+          "commit": "13c1c1faf81100394cffc6cf088c18c315f09ede"
+        },
+        {
+          "slug": "sqlalchemy",
+          "repo": "sqlalchemy/sqlalchemy",
+          "url": "https://github.com/sqlalchemy/sqlalchemy",
+          "license": "MIT",
+          "commit": "f8191bfbc247a708d3f4af7488f7cc381f8c1216"
+        },
+        {
+          "slug": "celery",
+          "repo": "celery/celery",
+          "url": "https://github.com/celery/celery",
+          "license": "BSD-3-Clause",
+          "commit": "aa4c3b10181057dafba229aa1bf25faff02681f8"
+        },
+        {
+          "slug": "httpx",
+          "repo": "encode/httpx",
+          "url": "https://github.com/encode/httpx",
+          "license": "BSD-3-Clause",
+          "commit": "b5addb64f0161ff6bfe94c124ef76f6a1fba5254"
+        },
+        {
+          "slug": "textual",
+          "repo": "Textualize/textual",
+          "url": "https://github.com/Textualize/textual",
+          "license": "MIT",
+          "commit": "182277f69011ba0b9665a9a1b1b0c3e89630e913"
+        }
+      ]
+    },
+    "rust": {
+      "displayName": "Rust",
+      "codebases": [
+        {
+          "slug": "ripgrep",
+          "repo": "BurntSushi/ripgrep",
+          "url": "https://github.com/BurntSushi/ripgrep",
+          "license": "MIT OR Unlicense",
+          "commit": "48a6ad93f152dc848f1883ceb3bf2c7baab6738c"
+        },
+        {
+          "slug": "tokio",
+          "repo": "tokio-rs/tokio",
+          "url": "https://github.com/tokio-rs/tokio",
+          "license": "MIT",
+          "commit": "778e9d97d91cff2c3036cc5663936d479edb30cb"
+        },
+        {
+          "slug": "serde",
+          "repo": "serde-rs/serde",
+          "url": "https://github.com/serde-rs/serde",
+          "license": "MIT OR Apache-2.0",
+          "commit": "5f0f18b9211732f2d82f73b5a43e4f5ff3701251"
+        },
+        {
+          "slug": "starship",
+          "repo": "starship/starship",
+          "url": "https://github.com/starship/starship",
+          "license": "ISC",
+          "commit": "da264890e368c2e00c48b556cf914d4d38b86d1d"
+        },
+        {
+          "slug": "uv",
+          "repo": "astral-sh/uv",
+          "url": "https://github.com/astral-sh/uv",
+          "license": "MIT OR Apache-2.0",
+          "commit": "ff9bf54487fdb92d11e91bae8d9ed1234824e9d4"
+        },
+        {
+          "slug": "axum",
+          "repo": "tokio-rs/axum",
+          "url": "https://github.com/tokio-rs/axum",
+          "license": "MIT",
+          "commit": "4a72e063b916f39e0698a345a99a755deb8f345b"
+        },
+        {
+          "slug": "zellij",
+          "repo": "zellij-org/zellij",
+          "url": "https://github.com/zellij-org/zellij",
+          "license": "MIT",
+          "commit": "e9173cba163506491becbeacad162315d6e8f726"
+        },
+        {
+          "slug": "nushell",
+          "repo": "nushell/nushell",
+          "url": "https://github.com/nushell/nushell",
+          "license": "MIT",
+          "commit": "ec8a3b2f9e8d9752ed38767005b3751838b9d5f1"
+        },
+        {
+          "slug": "qdrant",
+          "repo": "qdrant/qdrant",
+          "url": "https://github.com/qdrant/qdrant",
+          "license": "Apache-2.0",
+          "commit": "44ad62f8cd69642be5afa6441612525e24a0d063"
+        },
+        {
+          "slug": "bevy",
+          "repo": "bevyengine/bevy",
+          "url": "https://github.com/bevyengine/bevy",
+          "license": "MIT OR Apache-2.0",
+          "commit": "ab14619d1924c4395435ad9ca13554e5bd41345d"
+        }
+      ]
+    },
+    "swift": {
+      "displayName": "Swift",
+      "codebases": [
+        {
+          "slug": "alamofire",
+          "repo": "Alamofire/Alamofire",
+          "url": "https://github.com/Alamofire/Alamofire",
+          "license": "MIT",
+          "commit": "7595cbcf59809f9977c5f6378500de2ad73b7ddb"
+        },
+        {
+          "slug": "vapor",
+          "repo": "vapor/vapor",
+          "url": "https://github.com/vapor/vapor",
+          "license": "MIT",
+          "commit": "712b0919a3ba772f7402ccaf07cdb6ca823dd650"
+        },
+        {
+          "slug": "swift-collections",
+          "repo": "apple/swift-collections",
+          "url": "https://github.com/apple/swift-collections",
+          "license": "Apache-2.0",
+          "commit": "9ade2f7ba3c819a760ae177e02f902f26007863f"
+        },
+        {
+          "slug": "snapkit",
+          "repo": "SnapKit/SnapKit",
+          "url": "https://github.com/SnapKit/SnapKit",
+          "license": "MIT",
+          "commit": "e27a338a03a5f388de759da63f9baf7988ed9e00"
+        },
+        {
+          "slug": "kingfisher",
+          "repo": "onevcat/Kingfisher",
+          "url": "https://github.com/onevcat/Kingfisher",
+          "license": "MIT",
+          "commit": "77173fa007500c701392d8376a5fa43a4aee9990"
+        },
+        {
+          "slug": "swift-composable-architecture",
+          "repo": "pointfreeco/swift-composable-architecture",
+          "url": "https://github.com/pointfreeco/swift-composable-architecture",
+          "license": "MIT",
+          "commit": "e5a0b43a9d2b840953da56902030c34a6081306d"
+        },
+        {
+          "slug": "swift-algorithms",
+          "repo": "apple/swift-algorithms",
+          "url": "https://github.com/apple/swift-algorithms",
+          "license": "Apache-2.0",
+          "commit": "0b4376902cfc3901c496a79f2cb70f1ffd583fff"
+        },
+        {
+          "slug": "swift-argument-parser",
+          "repo": "apple/swift-argument-parser",
+          "url": "https://github.com/apple/swift-argument-parser",
+          "license": "Apache-2.0",
+          "commit": "6a52f3251125d74daf04fcbd5e6f08a75d074382"
+        },
+        {
+          "slug": "rectangle",
+          "repo": "rxhanson/Rectangle",
+          "url": "https://github.com/rxhanson/Rectangle",
+          "license": "MIT",
+          "commit": "10ab2f3289449dd1e8c9b14f42587375387eb938"
+        },
+        {
+          "slug": "grdb",
+          "repo": "groue/GRDB.swift",
+          "url": "https://github.com/groue/GRDB.swift",
+          "license": "MIT",
+          "commit": "9ed8c8457e00ff9c7aedb3bf213f20a2cfdf509e"
+        }
+      ]
+    },
+    "typescript": {
+      "displayName": "TypeScript",
+      "codebases": [
+        {
+          "slug": "excalidraw",
+          "repo": "excalidraw/excalidraw",
+          "url": "https://github.com/excalidraw/excalidraw",
+          "license": "MIT",
+          "commit": "b6d80e4256e718d14b2dc173315fb524f473320c"
+        },
+        {
+          "slug": "playwright",
+          "repo": "microsoft/playwright",
+          "url": "https://github.com/microsoft/playwright",
+          "license": "Apache-2.0",
+          "commit": "e3f61c1d798795e2e93f6c36e934853bbdab1e75"
+        },
+        {
+          "slug": "vite",
+          "repo": "vitejs/vite",
+          "url": "https://github.com/vitejs/vite",
+          "license": "MIT",
+          "commit": "4551a4bbc26e3434048f87035dd5c2f8be411c3e"
+        },
+        {
+          "slug": "zod",
+          "repo": "colinhacks/zod",
+          "url": "https://github.com/colinhacks/zod",
+          "license": "MIT",
+          "commit": "bbc68f990c7e6a5e3f506c56fb04bd0279b9c9b5"
+        },
+        {
+          "slug": "trpc",
+          "repo": "trpc/trpc",
+          "url": "https://github.com/trpc/trpc",
+          "license": "MIT",
+          "commit": "c7360d4eb3c89c336468809a293e5cda4b302d4b"
+        },
+        {
+          "slug": "hono",
+          "repo": "honojs/hono",
+          "url": "https://github.com/honojs/hono",
+          "license": "MIT",
+          "commit": "c78932d745cdf6284ae131a156479ac930da0262"
+        },
+        {
+          "slug": "drizzle-orm",
+          "repo": "drizzle-team/drizzle-orm",
+          "url": "https://github.com/drizzle-team/drizzle-orm",
+          "license": "Apache-2.0",
+          "commit": "48e5406027103a9fca6eb66417187c4a8b5c6aa3"
+        },
+        {
+          "slug": "astro",
+          "repo": "withastro/astro",
+          "url": "https://github.com/withastro/astro",
+          "license": "MIT",
+          "commit": "c90ce9751c7862a7280e752549ef74298669693d"
+        },
+        {
+          "slug": "nest",
+          "repo": "nestjs/nest",
+          "url": "https://github.com/nestjs/nest",
+          "license": "MIT",
+          "commit": "c47518f611e635681dddd4eda6013bb84ae3a901"
+        },
+        {
+          "slug": "tanstack-query",
+          "repo": "TanStack/query",
+          "url": "https://github.com/TanStack/query",
+          "license": "MIT",
+          "commit": "3270e09ac0f11e804c400db01c2afd6393ce3c6f"
+        }
+      ]
+    }
+  }
+}

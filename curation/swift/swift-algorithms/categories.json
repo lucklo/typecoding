@@ -1,0 +1,1 @@
+{ "default": "core", "rules": [ { "category": "excluded", "match": ["Package.swift"] } ] }

@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["documentation-website/**/*.kts"] },
+    { "category": "excluded", "match": ["build.gradle.kts", "settings.gradle.kts"] },
+    { "category": "excluded", "match": ["buildSrc/build.gradle.kts", "buildSrc/settings.gradle.kts"] }
+  ]
+}

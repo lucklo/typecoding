@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["Benchmarks/**"] },
+    { "category": "others", "match": ["Utils/**"] },
+    { "category": "others", "match": ["Package.swift", "Package@swift-6.0.swift"] }
+  ]
+}

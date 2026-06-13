@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { PlaySoundOnClick } from "@monkeytype/schemas/configs";
 
 export const soundsConfig: SoundConfigType = {

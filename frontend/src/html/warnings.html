@@ -93,6 +93,13 @@
         window.location.reload();
       }, 500);
     }
+
+    // Wired here (not an inline onclick=) so the CSP needs no 'unsafe-hashes'.
+    // This <script> runs before the button exists, so defer to DOMContentLoaded.
+    document.addEventListener("DOMContentLoaded", function () {
+      var btn = document.querySelector(".noCssReinstallServiceWorker");
+      if (btn) btn.addEventListener("click", reinstallServiceWorker);
+    });
   </script>
   <div
     style="
@@ -160,7 +167,6 @@
       <br />
       <span
         class="noCssReinstallServiceWorker"
-        onclick="reinstallServiceWorker()"
         style="margin-bottom: 1rem"
       >
         Reinstall
@@ -169,12 +175,11 @@
       Various dark mode extensions are also known to cause this issue.
     </span>
     <span>
-      If that doesn't help contact support (support@monkeytype.com or
-      discord.gg/monkeytype)
+      If that doesn't help contact support (support@typecode.sh)
     </span>
     <span class="requestedStylesheets">
       If the website works for a bit but then this screen comes back, clear your
-      cache again and then on Monkeytype open the command line (esc) and search
+      cache again and then on typecode.sh open the command line (esc) and search
       for "Clear SW cache".
     </span>
     <span class="requestedJs"></span>

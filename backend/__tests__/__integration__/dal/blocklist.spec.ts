@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import {
   describe,
   it,
@@ -352,11 +353,17 @@ describe("BlocklistDal", () => {
     });
   });
   describe("hash", () => {
+    // The hash is a keyed HMAC (not a bare SHA-256), so assert behavior rather
+    // than a fixed digest: it is case-insensitive and collision-distinct.
     it("hashes case insensitive", () => {
+      const expected = BlacklistDal.hash("test");
       ["test", "TEST", "tESt"].forEach((value) =>
-        expect(BlacklistDal.hash(value)).toEqual(
-          "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-        ),
+        expect(BlacklistDal.hash(value)).toEqual(expected),
+      );
+    });
+    it("produces different hashes for different values", () => {
+      expect(BlacklistDal.hash("alice")).not.toEqual(
+        BlacklistDal.hash("bob"),
       );
     });
   });

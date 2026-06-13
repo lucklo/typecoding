@@ -1,0 +1,592 @@
+[
+  {
+    "path": "staging/src/k8s.io/apimachinery/pkg/util/sets/set.go",
+    "chunks": [
+      { "kind": "import", "startLine": 17, "endLine": 22 },
+      {
+        "kind": "type",
+        "startLine": 25,
+        "endLine": 25,
+        "docComment": ["// Set is a set of the same type elements, implemented via map[comparable]struct{} for minimal memory consumption."]
+      },
+      {
+        "kind": "function",
+        "startLine": 28,
+        "endLine": 28,
+        "docComment": ["// cast transforms specified set to generic Set[T]."]
+      },
+      {
+        "kind": "function",
+        "startLine": 32,
+        "endLine": 36,
+        "docComment": [
+          "// New creates a Set from a list of values.",
+          "// NOTE: type param must be explicitly instantiated if given items are empty."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 40,
+        "endLine": 46,
+        "docComment": [
+          "// KeySet creates a Set from a keys of a map[comparable](? extends interface{}).",
+          "// If the value passed in is not actually a map, this will panic."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 49,
+        "endLine": 54,
+        "docComment": ["// Insert adds items to the set."]
+      },
+      { "kind": "function", "startLine": 56, "endLine": 58 },
+      {
+        "kind": "method",
+        "startLine": 61,
+        "endLine": 66,
+        "docComment": ["// Delete removes all items from the set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 71,
+        "endLine": 74,
+        "docComment": [
+          "// Clear empties the set.",
+          "// It is preferable to replace the set with a newly constructed set,",
+          "// but not all callers can do that (when there are other references to the map)."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 77,
+        "endLine": 80,
+        "docComment": ["// Has returns true if and only if item is contained in the set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 83,
+        "endLine": 90,
+        "docComment": ["// HasAll returns true if and only if all items are contained in the set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 93,
+        "endLine": 100,
+        "docComment": ["// HasAny returns true if any items are contained in the set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 103,
+        "endLine": 109,
+        "docComment": ["// Clone returns a new set which is a copy of the current set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 117,
+        "endLine": 125,
+        "docComment": [
+          "// Difference returns a set of objects that are not in s2.",
+          "// For example:",
+          "// s1 = {a1, a2, a3}",
+          "// s2 = {a1, a2, a4, a5}",
+          "// s1.Difference(s2) = {a3}",
+          "// s2.Difference(s1) = {a4, a5}"
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 133,
+        "endLine": 135,
+        "docComment": [
+          "// SymmetricDifference returns a set of elements which are in either of the sets, but not in their intersection.",
+          "// For example:",
+          "// s1 = {a1, a2, a3}",
+          "// s2 = {a1, a2, a4, a5}",
+          "// s1.SymmetricDifference(s2) = {a3, a4, a5}",
+          "// s2.SymmetricDifference(s1) = {a3, a4, a5}"
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 143,
+        "endLine": 149,
+        "docComment": [
+          "// Union returns a new set which includes items in either s1 or s2.",
+          "// For example:",
+          "// s1 = {a1, a2}",
+          "// s2 = {a3, a4}",
+          "// s1.Union(s2) = {a1, a2, a3, a4}",
+          "// s2.Union(s1) = {a1, a2, a3, a4}"
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 156,
+        "endLine": 172,
+        "docComment": [
+          "// Intersection returns a new set which includes the item in BOTH s1 and s2",
+          "// For example:",
+          "// s1 = {a1, a2}",
+          "// s2 = {a2, a3}",
+          "// s1.Intersection(s2) = {a2}"
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 175,
+        "endLine": 182,
+        "docComment": ["// IsSuperset returns true if and only if s1 is a superset of s2."]
+      },
+      {
+        "kind": "method",
+        "startLine": 187,
+        "endLine": 189,
+        "docComment": [
+          "// Equal returns true if and only if s1 is equal (as a set) to s2.",
+          "// Two sets are equal if their membership is identical.",
+          "// (In practice, this means same elements, order doesn't matter)"
+        ]
+      },
+      { "kind": "type", "startLine": 191, "endLine": 195 },
+      {
+        "kind": "function",
+        "startLine": 201,
+        "endLine": 208,
+        "docComment": [
+          "// List returns the contents as a sorted T slice.",
+          "//",
+          "// This is a separate function and not a method because not all types supported",
+          "// by Generic are ordered and only those can be sorted."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 211,
+        "endLine": 217,
+        "docComment": ["// UnsortedList returns the slice with contents in random order."]
+      },
+      {
+        "kind": "method",
+        "startLine": 220,
+        "endLine": 227,
+        "docComment": ["// PopAny returns a single element from the set."]
+      },
+      {
+        "kind": "method",
+        "startLine": 230,
+        "endLine": 232,
+        "docComment": ["// Len returns the size of the set."]
+      },
+      { "kind": "function", "startLine": 234, "endLine": 236 }
+    ]
+  },
+  {
+    "path": "staging/src/k8s.io/apimachinery/pkg/util/errors/errors.go",
+    "chunks": [
+      { "kind": "import", "startLine": 17, "endLine": 24 },
+      {
+        "kind": "type",
+        "startLine": 27,
+        "endLine": 27,
+        "docComment": ["// MessageCountMap contains occurrence for each error message."]
+      },
+      {
+        "kind": "type",
+        "startLine": 35,
+        "endLine": 39,
+        "docComment": [
+          "// Aggregate represents an object that contains multiple errors, but does not",
+          "// necessarily have singular semantic meaning.",
+          "// The aggregate can be used with `errors.Is()` to check for the occurrence of",
+          "// a specific error type.",
+          "// Errors.As() is not supported, because the caller presumably cares about a",
+          "// specific error of potentially multiple that match the given type."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 46,
+        "endLine": 61,
+        "docComment": [
+          "// NewAggregate converts a slice of errors into an Aggregate interface, which",
+          "// is itself an implementation of the error interface.  If the slice is empty,",
+          "// this returns nil.",
+          "// It will check if any of the element of input error list is nil, to avoid",
+          "// nil pointer panic when call Error()."
+        ]
+      },
+      {
+        "kind": "type",
+        "startLine": 66,
+        "endLine": 66,
+        "docComment": [
+          "// This helper implements the error and Errors interfaces.  Keeping it private",
+          "// prevents people from making an aggregate of 0 errors, which is not",
+          "// an error, but does satisfy the error interface."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 69,
+        "endLine": 95,
+        "docComment": ["// Error is part of the error interface."]
+      },
+      { "kind": "method", "startLine": 97, "endLine": 101 },
+      { "kind": "method", "startLine": 103, "endLine": 124 },
+      {
+        "kind": "method",
+        "startLine": 127,
+        "endLine": 129,
+        "docComment": ["// Errors is part of the Aggregate interface."]
+      },
+      {
+        "kind": "type",
+        "startLine": 132,
+        "endLine": 132,
+        "docComment": ["// Matcher is used to match errors.  Returns true if the error matches."]
+      },
+      {
+        "kind": "function",
+        "startLine": 141,
+        "endLine": 152,
+        "docComment": [
+          "// FilterOut removes all errors that match any of the matchers from the input",
+          "// error.  If the input is a singular error, only that error is tested.  If the",
+          "// input implements the Aggregate interface, the list of errors will be",
+          "// processed recursively.",
+          "//",
+          "// This can be used, for example, to remove known-OK errors (such as io.EOF or",
+          "// os.PathNotFound) from a list of errors."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 155,
+        "endLine": 162,
+        "docComment": ["// matchesError returns true if any Matcher returns true"]
+      },
+      {
+        "kind": "function",
+        "startLine": 168,
+        "endLine": 177,
+        "docComment": [
+          "// filterErrors returns any errors (or nested errors, if the list contains",
+          "// nested Errors) for which all fns return false. If no errors",
+          "// remain a nil list is returned. The resulting slice will have all",
+          "// nested slices flattened as a side effect."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 181,
+        "endLine": 199,
+        "docComment": [
+          "// Flatten takes an Aggregate, which may hold other Aggregates in arbitrary",
+          "// nesting, and flattens them all into a single Aggregate, recursively."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 202,
+        "endLine": 215,
+        "docComment": ["// CreateAggregateFromMessageCountMap converts MessageCountMap Aggregate"]
+      },
+      {
+        "kind": "function",
+        "startLine": 219,
+        "endLine": 229,
+        "docComment": [
+          "// Reduce will return err or nil, if err is an Aggregate and only has one item,",
+          "// the first item in the aggregate."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 234,
+        "endLine": 246,
+        "docComment": [
+          "// AggregateGoroutines runs the provided functions in parallel, stuffing all",
+          "// non-nil errors into the returned Aggregate.",
+          "// Returns nil if all the functions complete successfully."
+        ]
+      },
+      {
+        "kind": "var",
+        "startLine": 249,
+        "endLine": 249,
+        "docComment": ["// ErrPreconditionViolated is returned when the precondition is violated"]
+      }
+    ]
+  },
+  {
+    "path": "staging/src/k8s.io/apimachinery/pkg/util/rand/rand.go",
+    "chunks": [
+      { "kind": "import", "startLine": 18, "endLine": 24 },
+      { "kind": "var", "startLine": 26, "endLine": 31 },
+      {
+        "kind": "function",
+        "startLine": 34,
+        "endLine": 38,
+        "docComment": ["// Int returns a non-negative pseudo-random int."]
+      },
+      {
+        "kind": "function",
+        "startLine": 42,
+        "endLine": 46,
+        "docComment": [
+          "// Intn generates an integer in range [0,max).",
+          "// By design this should panic if input is invalid, <= 0."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 50,
+        "endLine": 54,
+        "docComment": [
+          "// IntnRange generates an integer in range [min,max).",
+          "// By design this should panic if input is invalid, <= 0."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 58,
+        "endLine": 62,
+        "docComment": [
+          "// IntnRange generates an int64 integer in range [min,max).",
+          "// By design this should panic if input is invalid, <= 0."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 65,
+        "endLine": 70,
+        "docComment": ["// Seed seeds the rng with the provided seed."]
+      },
+      {
+        "kind": "function",
+        "startLine": 74,
+        "endLine": 78,
+        "docComment": [
+          "// Perm returns, as a slice of n ints, a pseudo-random permutation of the integers [0,n)",
+          "// from the default Source."
+        ]
+      },
+      { "kind": "const", "startLine": 80, "endLine": 90 },
+      {
+        "kind": "function",
+        "startLine": 98,
+        "endLine": 117,
+        "docComment": [
+          "// String generates a random alphanumeric string, without vowels, which is n",
+          "// characters long.  This will panic if n is less than zero.",
+          "// How the random string is created:",
+          "// - we generate random int63's",
+          "// - from each int63, we are extracting multiple random letters by bit-shifting and masking",
+          "// - if some index is out of range of alphanums we neglect it (unlikely to happen multiple times in a row)"
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 121,
+        "endLine": 127,
+        "docComment": [
+          "// SafeEncodeString encodes s using the same characters as rand.String. This reduces the chances of bad words and",
+          "// ensures that strings generated from hash functions appear consistent throughout the API."
+        ]
+      }
+    ]
+  },
+  {
+    "path": "staging/src/k8s.io/apimachinery/pkg/util/wait/wait.go",
+    "chunks": [
+      { "kind": "import", "startLine": 17, "endLine": 26 },
+      {
+        "kind": "var",
+        "startLine": 37,
+        "endLine": 37,
+        "docComment": [
+          "// For any test of the style:",
+          "//",
+          "//\t...",
+          "//\t<- time.After(timeout):",
+          "//\t   t.Errorf(\"Timed out\")",
+          "//",
+          "// The value for timeout should effectively be \"forever.\" Obviously we don't want our tests to truly lock up forever, but 30s",
+          "// is long enough that it is effectively forever for the things that can slow down a run on a heavily contended machine",
+          "// (GC, seeks, etc), but not so long as to make a developer ctrl-c a test run if they do happen to break that test."
+        ]
+      },
+      {
+        "kind": "var",
+        "startLine": 40,
+        "endLine": 40,
+        "docComment": ["// NeverStop may be passed to Until to make it never stop."]
+      },
+      {
+        "kind": "type",
+        "startLine": 43,
+        "endLine": 45,
+        "docComment": ["// Group allows to start a group of goroutines and wait for their completion."]
+      },
+      { "kind": "method", "startLine": 47, "endLine": 49 },
+      {
+        "kind": "method",
+        "startLine": 53,
+        "endLine": 57,
+        "docComment": [
+          "// StartWithChannel starts f in a new goroutine in the group.",
+          "// stopCh is passed to f as an argument. f should stop when stopCh is available."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 61,
+        "endLine": 65,
+        "docComment": [
+          "// StartWithContext starts f in a new goroutine in the group.",
+          "// ctx is passed to f as an argument. f should stop when ctx.Done() is available."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 68,
+        "endLine": 74,
+        "docComment": ["// Start starts f in a new goroutine in the group."]
+      },
+      {
+        "kind": "function",
+        "startLine": 79,
+        "endLine": 81,
+        "docComment": [
+          "// Forever calls f every period for ever.",
+          "//",
+          "// Forever is syntactic sugar on top of Until."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 88,
+        "endLine": 94,
+        "docComment": [
+          "// Jitter returns a time.Duration between duration and duration + maxFactor *",
+          "// duration.",
+          "//",
+          "// This allows clients to avoid converging on periodic behavior. If maxFactor",
+          "// is 0.0, a suggested default value will be chosen."
+        ]
+      },
+      {
+        "kind": "type",
+        "startLine": 98,
+        "endLine": 98,
+        "docComment": [
+          "// ConditionFunc returns true if the condition is satisfied, or an error",
+          "// if the loop should be aborted."
+        ]
+      },
+      {
+        "kind": "type",
+        "startLine": 104,
+        "endLine": 104,
+        "docComment": [
+          "// ConditionWithContextFunc returns true if the condition is satisfied, or an error",
+          "// if the loop should be aborted.",
+          "//",
+          "// The caller passes along a context that can be used by the condition function."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 107,
+        "endLine": 111,
+        "docComment": ["// WithContext converts a ConditionFunc into a ConditionWithContextFunc"]
+      },
+      {
+        "kind": "function",
+        "startLine": 116,
+        "endLine": 118,
+        "docComment": [
+          "// ContextForChannel provides a context that will be treated as cancelled",
+          "// when the provided parentCh is closed. The implementation returns",
+          "// context.Canceled for Err() if and only if the parentCh is closed."
+        ]
+      },
+      { "kind": "var", "startLine": 120, "endLine": 120 },
+      {
+        "kind": "type",
+        "startLine": 124,
+        "endLine": 126,
+        "docComment": [
+          "// channelContext will behave as if the context were cancelled when stopCh is",
+          "// closed."
+        ]
+      },
+      { "kind": "method", "startLine": 128, "endLine": 138 },
+      {
+        "kind": "function",
+        "startLine": 143,
+        "endLine": 146,
+        "docComment": [
+          "// runConditionWithCrashProtection runs a ConditionFunc with crash protection.",
+          "//",
+          "// Deprecated: Will be removed when the legacy polling methods are removed."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 152,
+        "endLine": 155,
+        "docComment": [
+          "// runConditionWithCrashProtectionWithContext runs a ConditionWithContextFunc",
+          "// with crash protection.",
+          "//",
+          "// Deprecated: Will be removed when the legacy polling methods are removed."
+        ]
+      },
+      {
+        "kind": "type",
+        "startLine": 162,
+        "endLine": 162,
+        "docComment": [
+          "// waitFunc creates a channel that receives an item every time a test",
+          "// should be executed and is closed when the last test should be invoked.",
+          "//",
+          "// Deprecated: Will be removed in a future release in favor of",
+          "// loopConditionUntilContext."
+        ]
+      },
+      {
+        "kind": "method",
+        "startLine": 165,
+        "endLine": 169,
+        "docComment": ["// WithContext converts the WaitFunc to an equivalent WaitWithContextFunc"]
+      },
+      {
+        "kind": "type",
+        "startLine": 179,
+        "endLine": 179,
+        "docComment": [
+          "// waitWithContextFunc creates a channel that receives an item every time a test",
+          "// should be executed and is closed when the last test should be invoked.",
+          "//",
+          "// When the specified context gets cancelled or expires the function",
+          "// stops sending item and returns immediately.",
+          "//",
+          "// Deprecated: Will be removed in a future release in favor of",
+          "// loopConditionUntilContext."
+        ]
+      },
+      {
+        "kind": "function",
+        "startLine": 200,
+        "endLine": 223,
+        "docComment": [
+          "// waitForWithContext continually checks 'fn' as driven by 'wait'.",
+          "//",
+          "// Deprecated: Will be removed in a future release in favor of",
+          "// loopConditionUntilContext."
+        ]
+      }
+    ]
+  }
+]

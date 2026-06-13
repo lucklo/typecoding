@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { COMPATIBILITY_CHECK } from "@monkeytype/contracts";
 import { default as etag } from "etag";
 

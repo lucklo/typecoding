@@ -1,0 +1,31 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "packages/excalidraw/subset/woff2/woff2-wasm.ts",
+        "packages/excalidraw/subset/harfbuzz/harfbuzz-wasm.ts",
+        "packages/excalidraw/subset/woff2/woff2-bindings.ts",
+        "packages/excalidraw/fonts/Xiaolai/index.ts",
+        "packages/excalidraw/components/icons.tsx",
+        "dev-docs/src/initialData.js"
+      ]
+    },
+    {
+      "category": "others",
+      "match": [
+        "scripts/**",
+        "dev-docs/**",
+        "vitest.config.mts",
+        "setupTests.ts",
+        ".lintstagedrc.js",
+        "public/service-worker.js",
+        "excalidraw-app/bug-issue-template.js",
+        "excalidraw-app/sentry.ts",
+        "packages/utils/src/test-utils.ts",
+        "packages/excalidraw/components/Sidebar/siderbar.test.helpers.tsx"
+      ]
+    }
+  ]
+}

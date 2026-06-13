@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, Match, Show, Switch } from "solid-js";
 
 import { bp } from "../../../states/breakpoints";
@@ -6,7 +7,7 @@ import { isDevEnvironment } from "../../../utils/env";
 export function MediaQueryDebugger(): JSXElement {
   return (
     <Show when={isDevEnvironment()}>
-      <div class="fixed top-2 z-999999999999999 flex flex-col gap-2 font-mono text-xs text-text">
+      <div class="fixed bottom-2 left-0 z-999999999999999 flex flex-col gap-2 font-mono text-xs text-text">
         <div class="flex w-min rounded-r bg-sub-alt px-2 py-1">
           <div class="mr-2">OLD</div>
           <div class="hidden 2xl:block">red</div>

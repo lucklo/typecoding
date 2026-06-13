@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": [".php-cs-fixer.php"] },
+    { "category": "excluded", "match": ["phpstan/**"] },
+    { "category": "excluded", "match": [
+      "tests/Composer/Test/Autoload/Fixtures/autoload_real_*.php",
+      "tests/Composer/Test/Autoload/Fixtures/autoload_static_*.php",
+      "tests/Composer/Test/Autoload/Fixtures/autoload_phar_static.php"
+    ] }
+  ]
+}

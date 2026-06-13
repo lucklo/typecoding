@@ -1,0 +1,28 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "others", "match": ["docs/**", "extra/**", "setup.py"] },
+    { "category": "tests", "match": [
+      "t/unit/conftest.py",
+      "t/unit/security/__init__.py",
+      "t/smoke/conftest.py",
+      "t/smoke/tasks.py",
+      "t/smoke/signals.py",
+      "t/smoke/workers/*.py",
+      "t/smoke/operations/*.py",
+      "t/integration/conftest.py",
+      "t/integration/tasks.py",
+      "t/integration/django_settings.py",
+      "t/integration/serialization_config.py",
+      "t/integration/worker_config.py"
+    ]},
+    { "category": "excluded", "match": [
+      "t/unit/contrib/proj/**",
+      "t/unit/tasks/unit_tasks.py",
+      "t/unit/security/case.py",
+      "t/**/__init__.py",
+      "t/__init__.py",
+      "t/skip.py"
+    ]}
+  ]
+}

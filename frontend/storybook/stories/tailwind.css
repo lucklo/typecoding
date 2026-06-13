@@ -1,2 +1,3 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
 @import "../../src/styles/tailwind.css";
 @source "../../src/ts/components/**/*.tsx";

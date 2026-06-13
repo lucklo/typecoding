@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ThemeName } from "@monkeytype/schemas/configs";
 import { Config } from "../../config/store";
 import { setConfig } from "../../config/setters";

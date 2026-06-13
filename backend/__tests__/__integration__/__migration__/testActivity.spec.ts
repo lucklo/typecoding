@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect } from "vitest";
 import * as Migration from "../../../__migration__/testActivity";
 import * as UserTestData from "../../__testData__/users";

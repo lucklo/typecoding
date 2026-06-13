@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ZodError } from "zod";
 
 //from https://github.com/colinhacks/zod/pull/3819

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as db from "./db";
 import { ObjectId } from "mongodb";
 import Logger from "../utils/logger";

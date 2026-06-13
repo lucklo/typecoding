@@ -1,0 +1,12 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": [".php-cs-fixer.dist.php", "phpunit.php", "mocked-functions.php"] },
+    { "category": "excluded", "match": ["test_files/**"] },
+    { "category": "excluded", "match": ["src/WebDAV/resources/**"] },
+    { "category": "tests", "match": ["src/AdapterTestUtilities/**"] },
+    { "category": "excluded", "match": ["src/**/*Stub*.php", "src/**/*StubConnection*.php"] },
+    { "category": "excluded", "match": ["src/Ftp/ConnectivityCheckerThatCanFail.php", "src/Ftp/StubConnectionProvider.php"] },
+    { "category": "tests", "match": ["src/**/*TestCase.php"] }
+  ]
+}

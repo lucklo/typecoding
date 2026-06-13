@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ObjectId } from "mongodb";
 import { describe, expect, it } from "vitest";
 import * as ConfigDal from "../../../src/dal/config";

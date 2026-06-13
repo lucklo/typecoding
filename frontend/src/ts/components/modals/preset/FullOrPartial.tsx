@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { ConfigGroupNameSchema } from "@monkeytype/schemas/configs";
 import { PresetType } from "@monkeytype/schemas/presets";
 import { For, JSXElement, Show } from "solid-js";

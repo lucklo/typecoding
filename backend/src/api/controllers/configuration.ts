@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import * as Configuration from "../../init/configuration";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import { CONFIGURATION_FORM_SCHEMA } from "../../constants/base-configuration";

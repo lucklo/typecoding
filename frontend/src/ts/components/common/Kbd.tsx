@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { formatForDisplay, Hotkey } from "@tanstack/solid-hotkeys";
 import { JSXElement } from "solid-js";
 

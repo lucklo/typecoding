@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["CMake/**", "ci/**"] },
+    { "category": "others", "match": ["**/*_benchmark.cc", "**/benchmarks.cc", "**/randen_benchmarks.cc", "**/nanobenchmark.cc", "**/nanobenchmark.h"] },
+    { "category": "others", "match": ["absl/random/mock_distributions.h", "absl/random/mocking_access.h", "absl/random/mocking_bit_gen.h", "absl/random/internal/mock_helpers.h", "absl/random/internal/mock_overload_set.h", "absl/random/internal/mock_validators.h"] },
+    { "category": "others", "match": ["absl/log/scoped_mock_log.cc", "absl/log/scoped_mock_log.h"] }
+  ]
+}

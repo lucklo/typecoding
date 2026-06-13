@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": [".php-cs-fixer.dist.php"] },
+    { "category": "excluded", "match": ["src/functions_include.php"] },
+    { "category": "excluded", "match": ["tests/bootstrap.php", "tests/bootstrap-phpstan.php"] },
+    { "category": "excluded", "match": ["tests/TestLogger.php"] }
+  ]
+}

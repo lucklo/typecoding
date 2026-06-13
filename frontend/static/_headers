@@ -1,0 +1,40 @@
+# Security headers for every response. These header names don't appear in the
+# cache rules below, so they apply additively. helmet only covers the API; the
+# SPA documents need these set here (and in docker/frontend/nginx.conf for the
+# self-hosted image).
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'
+
+# Cloudflare Pages cache rules for the code-typing corpus.
+# First match wins, so most specific first.
+#
+# The project-picker catalog: tiny + derived; always revalidate so newly-built
+# projects flip to available without a hard refresh.
+/code_catalog.json
+  Cache-Control: no-cache, must-revalidate
+
+# index.json is the tiny bootstrap pointer — always revalidate so a new build
+# (new commit / new spine hash) is picked up immediately.
+/code_sequential/*/*/index.json
+  Cache-Control: no-cache, must-revalidate
+
+# The spine filename is content-addressed (<hash>.spine.json), so it is safe to
+# cache forever — a changed corpus yields a new filename.
+/code_sequential/*/*/*.spine.json
+  Cache-Control: public, max-age=31536000, immutable
+
+# Per-file tokenized JSON: deterministic + served from the edge. Stable URL per
+# fileId, so cap browser cache at a day (content-hashed filenames would let this
+# be immutable — a follow-up).
+/code_sequential/*/*/files/*
+  Cache-Control: public, max-age=86400
+
+# Integrity manifest: same cache as files/ so a cached file is verified against a
+# cache-consistent hash (never a fresh hash vs a stale file).
+/code_sequential/*/*/_hashes.json
+  Cache-Control: public, max-age=86400

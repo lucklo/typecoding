@@ -1,0 +1,8 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["internal/testmocks/**"] },
+    { "category": "excluded", "match": ["**/*_fuzz.go"] },
+    { "category": "excluded", "match": ["modules/logging/filewriter_test_windows.go"] }
+  ]
+}

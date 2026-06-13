@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { z, ZodSchema } from "zod";
 import { RateLimitIds, RateLimiterId } from "../rate-limit";
 import { RequireConfiguration } from "../require-configuration";
 
 export type OpenApiTag =
   | "configs"
+  | "code-progress"
+  | "code-history"
   | "presets"
   | "ape-keys"
   | "admin"
@@ -62,8 +65,6 @@ export type RequestAuthenticationOptions = {
   noCache?: boolean;
   /** Allow unauthenticated requests on dev  */
   isPublicOnDev?: boolean;
-  /** Endpoint is a webhook only to be called by Github */
-  isGithubWebhook?: boolean;
 };
 
 export const MonkeyResponseSchema = z.object({

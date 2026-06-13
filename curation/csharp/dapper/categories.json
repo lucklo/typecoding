@@ -1,0 +1,13 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": [
+        "benchmarks/Dapper.Tests.Performance/PetaPoco/PetaPoco.cs",
+        "benchmarks/Dapper.Tests.Performance/Massive/Massive.cs",
+        "benchmarks/Dapper.Tests.Performance/Linq2Sql/DataClasses.designer.cs"
+      ]
+    }
+  ]
+}

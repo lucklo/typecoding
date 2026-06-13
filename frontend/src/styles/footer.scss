@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Creator credit (radiant.sh) in the footer. The mark ships as monochrome
+// black/white transparent PNGs, so we show the variant that contrasts with the
+// active theme's background. The theme controller adds `body.darkMode` for
+// dark-background themes (see controllers/theme-controller.ts), which covers
+// every built-in and custom theme — not just a single light/dark pair.
+// Display is toggled here (not via a Tailwind utility) because the swap keys off
+// the `body.darkMode` ancestor, and these rules must win deterministically over
+// the image's default `display`. This file is imported inside the
+// `@layer custom-styles` block in index.scss, so no self-wrapping layer here.
+
+// Light themes (default): show the black mark, hide the white one.
+.radiantCredit__mark--dark {
+  display: none;
+}
+
+body.darkMode {
+  .radiantCredit__mark--light {
+    display: none;
+  }
+
+  .radiantCredit__mark--dark {
+    display: inline-block;
+  }
+}

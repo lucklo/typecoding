@@ -1,0 +1,7 @@
+{
+  "default": "core",
+  "rules": [
+    { "category": "excluded", "match": ["test/gtest/**"] },
+    { "category": "excluded", "match": ["test/add-subdirectory-test/**", "test/find-package-test/**", "test/cuda-test/**", "test/static-export-test/**"] }
+  ]
+}

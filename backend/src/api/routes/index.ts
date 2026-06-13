@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: AGPL-3.0-only
 import { contract } from "@monkeytype/contracts/index";
 import psas from "./psas";
 import publicStats from "./public";
@@ -9,14 +10,14 @@ import presets from "./presets";
 import apeKeys from "./ape-keys";
 import admin from "./admin";
 import docs from "./docs";
-import webhooks from "./webhooks";
 import dev from "./dev";
 import configs from "./configs";
+import codeProgress from "./code-progress";
+import codeHistory from "./code-history";
 import configuration from "./configuration";
 import { version } from "../../version";
 import leaderboards from "./leaderboards";
 import connections from "./connections";
-import addSwaggerMiddlewares from "./swagger";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import {
   Application,
@@ -50,6 +51,8 @@ const router = s.router(contract, {
   admin,
   apeKeys,
   configs,
+  codeProgress,
+  codeHistory,
   presets,
   psas,
   public: publicStats,
@@ -59,7 +62,6 @@ const router = s.router(contract, {
   dev,
   users,
   quotes,
-  webhooks,
   connections,
 });
 
@@ -153,8 +155,6 @@ function applyDevApiRoutes(app: Application): void {
 }
 
 function applyApiRoutes(app: Application): void {
-  addSwaggerMiddlewares(app);
-
   app.use(
     (
       req: ExpressRequestWithContext,
