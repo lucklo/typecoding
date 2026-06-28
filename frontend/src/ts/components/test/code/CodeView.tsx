@@ -97,13 +97,13 @@ export function CodeView(props: {
   // in sync() — short for a line advance, capped for a big skip, 0 at mount. See
   // sync() and the transform layer in render.
   const [glideMs, setGlideMs] = createSignal(0);
-  // Promote the transform layer to its own compositing layer ONLY while a slide
-  // is actually running. A PERMANENTLY-promoted layer (the old static
-  // `will-change`) routes every keystroke's active-char repaint through a slower
-  // compositing path, adding presentation latency to each keystroke; gating it
-  // keeps mid-line typing (which never moves the offset) on the fast path. Set in
-  // sync() on a real offset change, cleared shortly after the slide ends.
-  const [sliding, setSliding] = createSignal(false);
+  // Whether the user is actively typing. The overlay caret's idle blink is a
+  // perpetual opacity animation that forces a paint EVERY vsync (~60/s) on top of
+  // the per-keystroke paints. So we pause it while typing: set true on each caret
+  // move (in sync(), once per keystroke) and fall back to the idle blink only
+  // after ~900ms of no keystroke. A steady typist therefore sees a SOLID caret
+  // (no per-frame blink paint); a paused one sees it blink.
+  const [isTyping, setIsTyping] = createSignal(false);
   // Overlay caret geometry, in the transform layer's coordinate space. The
   // caret is rendered OUT of the text flow (an absolutely-positioned overlay)
   // so it can never perturb the line's wrapping — an inline caret shifted the
@@ -126,8 +126,9 @@ export function CodeView(props: {
   // Previous centering offset (plain local, NOT a tracked signal) so sync() can
   // size the adaptive slide from the jump without self-triggering its own effect.
   let lastOffset = 0;
-  // Timer that de-promotes the transform layer (`sliding` → false) after a slide.
-  let slideTimer: number | undefined;
+  // Timer that flips back to the idle caret blink (`isTyping` → false) after a
+  // pause in typing.
+  let typingTimer: number | undefined;
 
   // Sequential 1-based display line numbers for the left gutter. The data has no
   // real source line numbers (chunks are non-contiguous excerpts, so real ones
@@ -283,6 +284,12 @@ export function CodeView(props: {
       top: rowCenter - caretHeight / 2,
       height: caretHeight,
     });
+    // The caret just moved → the user is typing: render it solid (suppress the
+    // per-vsync blink paint) and arm the timer that restores the idle blink after
+    // ~900ms of no keystroke.
+    setIsTyping(true);
+    if (typingTimer !== undefined) clearTimeout(typingTimer);
+    typingTimer = window.setTimeout(() => setIsTyping(false), 900);
     // Anchor against the cached visible height (measured on resize/scroll, see
     // measureVisibleHeight) so this keystroke-hot path does no getBoundingClientRect.
     const nextOffset = visibleHeight * ACTIVE_LINE_ANCHOR - rowCenter;
@@ -291,18 +298,11 @@ export function CodeView(props: {
     // ~160ms cap — a burst of Enters then retargets quickly instead of queueing a
     // long ease per press. `lastOffset` is a plain local (not a tracked signal
     // read) so this can't self-trigger the effect. A sub-pixel jump is a mid-line
-    // keystroke that didn't move the row: leave the layer un-promoted and don't
-    // restart the (no-op) transition.
+    // keystroke that didn't move the row: don't restart the (no-op) transition.
     const jump = Math.abs(nextOffset - lastOffset);
     lastOffset = nextOffset;
     if (jump >= 1) {
       setGlideMs(Math.round(Math.min(90 + (jump / caretHeight) * 35, 160)));
-      setSliding(true);
-      if (slideTimer !== undefined) clearTimeout(slideTimer);
-      // Drop will-change shortly after the (≤160ms) transition ends so the layer
-      // de-promotes between slides and the per-keystroke char repaint stays on the
-      // fast (un-promoted) compositing path.
-      slideTimer = window.setTimeout(() => setSliding(false), 260);
     }
     setOffset(nextOffset);
   };
@@ -363,7 +363,7 @@ export function CodeView(props: {
     onCleanup(() => {
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
-      if (slideTimer !== undefined) clearTimeout(slideTimer);
+      if (typingTimer !== undefined) clearTimeout(typingTimer);
     });
     // Fit + center instantly first, then enable the transition for later moves.
     requestAnimationFrame(() =>
@@ -386,18 +386,18 @@ export function CodeView(props: {
     >
       {/* transform layer: full width, carries the vertical-centering translateY */}
       <div
-        // Stable hook for the centering layer (will-change is now gated to slides,
-        // so it can't be selected by that class). Used by the verification script.
+        // Stable hook for the centering layer. Used by the verification script.
         data-scroll-layer=""
         class={cn(
           "absolute inset-x-0 top-0",
-          // Promote to its own layer ONLY while a slide is running (gated by
-          // `sliding`), not permanently — a permanently-promoted layer routes the
-          // per-keystroke active-char repaint through a slower compositing path,
-          // adding presentation latency to every keystroke. Mid-line typing never
-          // changes the offset, so `sliding` stays false and the char repaint
-          // composites on the fast path.
-          sliding() && "will-change-transform",
+          // No `will-change` here, by design. Toggling `will-change-transform` per
+          // slide created and destroyed a compositing layer on EVERY line advance,
+          // churning the layer tree (Layerize cost). A PERMANENT will-change is
+          // worse — it routes every keystroke's active-char repaint through a
+          // slower compositing path. Modern Chrome composites this transform
+          // transition on its own (it's promoted for the duration of the running
+          // animation and dropped afterwards) without an explicit hint, so the
+          // slide stays smooth with zero per-keystroke or per-advance layer churn.
           animate() ? "transition-transform" : "transition-none",
         )}
         style={{
@@ -482,10 +482,22 @@ export function CodeView(props: {
               // own translate composes with the parent layer's centering translateY
               // (transforms multiply down the tree); the blink animates opacity
               // only, so it never contends with this transform.
-              class="pointer-events-none absolute top-0 left-0 w-[2px] rounded-full bg-caret motion-safe:animate-[caretFlashSmooth_1s_infinite]"
+              class={cn(
+                "pointer-events-none absolute top-0 left-0 w-[2px] rounded-full bg-caret",
+                // Blink ONLY when idle. A steady typist sees a SOLID caret: the
+                // perpetual opacity blink would otherwise force a paint every vsync
+                // on top of the per-keystroke paints. While typing, isTyping() is
+                // true so the animation class is dropped and opacity is pinned to 1
+                // (below); ~900ms after the last keystroke it flips back to blink.
+                !isTyping() &&
+                  "motion-safe:animate-[caretFlashSmooth_1s_infinite]",
+              )}
               style={{
                 transform: `translate(${g().left}px, ${g().top}px)`,
                 height: `${g().height}px`,
+                // Solid (visible) while typing — no animation is driving opacity
+                // then; when idle, leave opacity to the blink animation.
+                opacity: isTyping() ? 1 : undefined,
               }}
             ></span>
           )}
