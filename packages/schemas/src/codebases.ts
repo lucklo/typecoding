@@ -270,12 +270,7 @@ export const CodebaseHistoryEntrySchema = z.object({
   /** Permalink to the original source on GitHub (repo + pinned commit + path).
    * Constrained to an absolute https URL so a stored value can never be a
    * `javascript:`/`data:` URI rendered into an anchor href. */
-  githubUrl: z
-    .string()
-    .url()
-    .max(2048)
-    .startsWith("https://")
-    .optional(),
+  githubUrl: z.string().url().max(2048).startsWith("https://").optional(),
   chunksCompleted: z.number().int().nonnegative(),
   tokens: z.number().int().nonnegative(),
   lines: z.number().int().nonnegative(),
@@ -494,4 +489,65 @@ export function aggregateCodeProfileStats(
     filesCompleted: codebases.reduce((sum, c) => sum + c.filesCompleted, 0),
     codebases,
   };
+}
+
+/**
+ * Per-language code-typing summary: the per-codebase summaries for one language,
+ * summed, with the contributing codebases ("projects") nested for drill-down.
+ */
+export const CodeLanguageSummarySchema = z.object({
+  language: z.string(),
+  typedTokens: z.number().int().nonnegative(),
+  totalTokens: z.number().int().nonnegative(),
+  typedLines: z.number().int().nonnegative(),
+  totalLines: z.number().int().nonnegative(),
+  filesCompleted: z.number().int().nonnegative(),
+  /** codebases (projects) contributing to this language, sorted by typedTokens desc */
+  codebases: z.array(CodeProfileCodebaseSummarySchema),
+});
+export type CodeLanguageSummary = z.infer<typeof CodeLanguageSummarySchema>;
+
+/**
+ * Groups per-codebase profile summaries by language: sums tokens/lines/files and
+ * nests the contributing codebases as `codebases`. Languages, and the projects
+ * within each, are sorted by typed tokens desc (tie-break typed lines). Pure; no
+ * I/O. Drives the profile "languages" widget; the popularity share is left to the
+ * caller (language.typedTokens / grand-total typed tokens) so this stays
+ * integer-only and float-free.
+ */
+export function aggregateByLanguage(
+  codebases: CodeProfileCodebaseSummary[],
+): CodeLanguageSummary[] {
+  const byLanguage = new Map<string, CodeLanguageSummary>();
+  for (const cb of codebases) {
+    let lang = byLanguage.get(cb.language);
+    if (lang === undefined) {
+      lang = {
+        language: cb.language,
+        typedTokens: 0,
+        totalTokens: 0,
+        typedLines: 0,
+        totalLines: 0,
+        filesCompleted: 0,
+        codebases: [],
+      };
+      byLanguage.set(cb.language, lang);
+    }
+    lang.typedTokens += cb.typedTokens;
+    lang.totalTokens += cb.totalTokens;
+    lang.typedLines += cb.typedLines;
+    lang.totalLines += cb.totalLines;
+    lang.filesCompleted += cb.filesCompleted;
+    lang.codebases.push(cb);
+  }
+
+  const byTypedDesc = (
+    a: { typedTokens: number; typedLines: number },
+    b: { typedTokens: number; typedLines: number },
+  ): number => b.typedTokens - a.typedTokens || b.typedLines - a.typedLines;
+
+  const languages = [...byLanguage.values()];
+  for (const lang of languages) lang.codebases.sort(byTypedDesc);
+  languages.sort(byTypedDesc);
+  return languages;
 }

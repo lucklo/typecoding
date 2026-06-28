@@ -19,7 +19,10 @@ import {
   CodeProfileStatsSchema,
   PartialCodeProgressDocSchema,
   CodebaseHistoryEntrySchema,
+  CodebaseHistoryEntry,
 } from "./codebases";
+import * as Dates from "date-fns";
+import { UTCDateMini } from "@date-fns/utc";
 
 export const ResultFilterPresetNameSchema = slug().max(16);
 
@@ -232,6 +235,74 @@ export const CountByYearAndDaySchema = z.record(
   ),
 );
 export type CountByYearAndDay = z.infer<typeof CountByYearAndDaySchema>;
+
+/**
+ * Buckets activity timestamps (e.g. code-typing run history) into the
+ * `CountByYearAndDay` shape — per-year arrays indexed by day-of-year, value =
+ * number of entries that day — so `generateCurrentTestActivity` can render the
+ * activity calendar. Pure; shared by the backend (public profile) and the
+ * frontend (own account page, built from local code history).
+ */
+export function bucketHistoryByYearAndDay(
+  entries: CodebaseHistoryEntry[],
+): CountByYearAndDay {
+  const out: CountByYearAndDay = {};
+  for (const entry of entries) {
+    const date = new UTCDateMini(entry.timestamp);
+    const year = date.getFullYear().toString();
+    const dayOfYear = Dates.differenceInCalendarDays(
+      date,
+      Dates.startOfYear(date),
+    );
+    const arr = (out[year] ??= []);
+    while (arr.length <= dayOfYear) arr.push(null);
+    arr[dayOfYear] = (arr[dayOfYear] ?? 0) + 1;
+  }
+  return out;
+}
+
+/**
+ * Collapses a `CountByYearAndDay` map into the 372-day rolling `TestActivity`
+ * window the activity calendar renders (last year's tail + this year, so the
+ * graph's first column is always full). Returns undefined when there is no data
+ * for this or last year. Pure; shared by backend and frontend.
+ */
+export function generateCurrentTestActivity(
+  testActivity: CountByYearAndDay | undefined,
+): TestActivity | undefined {
+  const thisYear = Dates.startOfYear(new UTCDateMini());
+  const lastYear = Dates.startOfYear(Dates.subYears(thisYear, 1));
+
+  let thisYearData = testActivity?.[thisYear.getFullYear().toString()];
+  let lastYearData = testActivity?.[lastYear.getFullYear().toString()];
+
+  if (lastYearData === undefined && thisYearData === undefined) {
+    return undefined;
+  }
+
+  lastYearData = lastYearData ?? [];
+  thisYearData = thisYearData ?? [];
+
+  //make sure lastYearData covers the full year
+  if (lastYearData.length < Dates.getDaysInYear(lastYear)) {
+    lastYearData.push(
+      ...(new Array(Dates.getDaysInYear(lastYear) - lastYearData.length).fill(
+        undefined,
+      ) as (number | null)[]),
+    );
+  }
+  //use enough days of the last year to have 372 days in total to always fill the first week of the graph
+  lastYearData = lastYearData.slice(-372 + thisYearData.length);
+
+  const lastDay = Dates.startOfDay(
+    Dates.addDays(thisYear, thisYearData.length - 1),
+  );
+
+  return {
+    testsByDays: [...lastYearData, ...thisYearData],
+    lastDay: lastDay.valueOf(),
+  };
+}
 
 //Record<language, array with quoteIds as string
 export const FavoriteQuotesSchema = z.record(

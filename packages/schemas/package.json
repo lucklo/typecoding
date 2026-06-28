@@ -23,7 +23,9 @@
     "lint-fast": "oxlint ."
   },
   "dependencies": {
-    "@monkeytype/util": "workspace:*"
+    "@date-fns/utc": "1.2.0",
+    "@monkeytype/util": "workspace:*",
+    "date-fns": "3.6.0"
   },
   "devDependencies": {
     "@monkeytype/tsup-config": "workspace:*",

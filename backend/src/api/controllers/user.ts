@@ -21,24 +21,19 @@ import { v4 as uuidv4 } from "uuid";
 import { ObjectId } from "mongodb";
 import * as ReportDAL from "../../dal/report";
 import * as AuthUtil from "../../utils/auth";
-import * as Dates from "date-fns";
-import { UTCDateMini } from "@date-fns/utc";
 import * as BlocklistDal from "../../dal/blocklist";
 import * as CodeProgressDAL from "../../dal/code-progress";
 import * as CodeHistoryDAL from "../../dal/code-history";
 import { isAdmin } from "../../dal/admin-uids";
-import {
-  aggregateCodeProfileStats,
-  CodebaseHistoryEntry,
-} from "@monkeytype/schemas/codebases";
+import { aggregateCodeProfileStats } from "@monkeytype/schemas/codebases";
 import {
   AllTimeLbs,
   ResultFilters,
   User,
   UserProfile,
-  CountByYearAndDay,
-  TestActivity,
   UserProfileDetails,
+  bucketHistoryByYearAndDay,
+  generateCurrentTestActivity,
 } from "@monkeytype/schemas/users";
 import { addImportantLog, addLog, deleteUserLogs } from "../../dal/logs";
 import { sendForgotPasswordEmail as authSendForgotPasswordEmail } from "../../utils/auth";
@@ -712,29 +707,6 @@ export async function getProfile(
   return new MonkeyResponse("Profile retrieved", profileData);
 }
 
-/**
- * Buckets code-typing run-history timestamps into the `CountByYearAndDay` shape
- * (per-year arrays indexed by day-of-year) so `generateCurrentTestActivity` can
- * render the activity calendar from code runs, reusing the word-typing renderer.
- */
-function bucketHistoryByYearAndDay(
-  entries: CodebaseHistoryEntry[],
-): CountByYearAndDay {
-  const out: CountByYearAndDay = {};
-  for (const entry of entries) {
-    const date = new UTCDateMini(entry.timestamp);
-    const year = date.getFullYear().toString();
-    const dayOfYear = Dates.differenceInCalendarDays(
-      date,
-      Dates.startOfYear(date),
-    );
-    const arr = (out[year] ??= []);
-    while (arr.length <= dayOfYear) arr.push(null);
-    arr[dayOfYear] = (arr[dayOfYear] ?? 0) + 1;
-  }
-  return out;
-}
-
 export async function updateProfile(
   req: MonkeyRequest<undefined, UpdateUserProfileRequest>,
 ): Promise<UpdateUserProfileResponse> {
@@ -931,43 +903,6 @@ async function getAllTimeLbs(uid: string): Promise<AllTimeLbs> {
         english: english60,
       },
     },
-  };
-}
-
-export function generateCurrentTestActivity(
-  testActivity: CountByYearAndDay | undefined,
-): TestActivity | undefined {
-  const thisYear = Dates.startOfYear(new UTCDateMini());
-  const lastYear = Dates.startOfYear(Dates.subYears(thisYear, 1));
-
-  let thisYearData = testActivity?.[thisYear.getFullYear().toString()];
-  let lastYearData = testActivity?.[lastYear.getFullYear().toString()];
-
-  if (lastYearData === undefined && thisYearData === undefined) {
-    return undefined;
-  }
-
-  lastYearData = lastYearData ?? [];
-  thisYearData = thisYearData ?? [];
-
-  //make sure lastYearData covers the full year
-  if (lastYearData.length < Dates.getDaysInYear(lastYear)) {
-    lastYearData.push(
-      ...(new Array(Dates.getDaysInYear(lastYear) - lastYearData.length).fill(
-        undefined,
-      ) as (number | null)[]),
-    );
-  }
-  //use enough days of the last year to have 372 days in total to always fill the first week of the graph
-  lastYearData = lastYearData.slice(-372 + thisYearData.length);
-
-  const lastDay = Dates.startOfDay(
-    Dates.addDays(thisYear, thisYearData.length - 1),
-  );
-
-  return {
-    testsByDays: [...lastYearData, ...thisYearData],
-    lastDay: lastDay.valueOf(),
   };
 }
 

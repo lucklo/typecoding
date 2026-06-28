@@ -4,6 +4,7 @@ import { JSXElement, Show } from "solid-js";
 
 import { ActivityCalendar } from "./ActivityCalendar";
 import { CodeProgress } from "./CodeProgress";
+import { LanguageStats } from "./LanguageStats";
 import { UserDetails } from "./UserDetails";
 
 export function UserProfile(props: {
@@ -16,6 +17,8 @@ export function UserProfile(props: {
         profile={props.profile}
         isAccountPage={props.isAccountPage}
       />
+
+      <LanguageStats codeStats={props.profile.codeStats} />
 
       <CodeProgress codeStats={props.profile.codeStats} />
 

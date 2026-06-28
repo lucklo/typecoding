@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { TestActivity } from "@monkeytype/schemas/users";
-import { createSignal, JSXElement, onMount, Show } from "solid-js";
+import {
+  bucketHistoryByYearAndDay,
+  generateCurrentTestActivity,
+  TestActivity,
+} from "@monkeytype/schemas/users";
+import { createMemo, createSignal, JSXElement, onMount, Show } from "solid-js";
 
 import { get as getSeverConfiguration } from "../../../ape/server-configuration";
-import { getSnapshot, getTestActivityCalendar } from "../../../db";
+import { getSnapshot } from "../../../db";
 import {
   clear as clearTestActivity,
   init as initTestActivity,
@@ -11,10 +15,12 @@ import {
 } from "../../../elements/test-activity";
 import { TestActivityCalendar } from "../../../elements/test-activity-calendar";
 import { useRefWithUtils } from "../../../hooks/useRefWithUtils";
+import { getHistory } from "../../../test/code/progress";
 import { getFirstDayOfTheWeek } from "../../../utils/date-and-time";
 import SlimSelect, { SlimSelectProps } from "../../ui/SlimSelect";
 
 const firstDayOfTheWeek = getFirstDayOfTheWeek();
+const MS_PER_DAY = 86_400_000;
 
 export function ActivityCalendar(props: {
   isAccountPage?: true;
@@ -25,57 +31,92 @@ export function ActivityCalendar(props: {
 
   let calendar: TestActivityCalendar | undefined;
 
-  const sync = () => {
-    if (props.testActivity === undefined || element() === undefined) {
-      calendar = undefined;
-      clearTestActivity(element()?.native);
-      return;
-    }
+  // Account page: the activity graph counts CODE typing, derived from the user's
+  // local code-completion history (word typing never credits code activity). This
+  // is the same pipeline the backend uses for public profiles, so the own-account
+  // and public views render identically (login sync reconciles local↔server).
+  const codeActivityByYear = createMemo(() =>
+    bucketHistoryByYearAndDay(getHistory()),
+  );
 
-    if (props.isAccountPage) {
-      //signals cannot store classes, use the testActivity from the snapshot for now
-      calendar = getSnapshot()?.testActivity;
-    } else {
-      calendar = new TestActivityCalendar(
-        props.testActivity.testsByDays,
-        new Date(props.testActivity.lastDay),
+  /** Builds the calendar for a selector value ("current" or a year) from history. */
+  const codeCalendarForYear = (
+    yearString: string,
+  ): TestActivityCalendar | undefined => {
+    const byYear = codeActivityByYear();
+    if (yearString === "current") {
+      const activity = generateCurrentTestActivity(byYear);
+      if (activity === undefined) return undefined;
+      return new TestActivityCalendar(
+        activity.testsByDays,
+        new Date(activity.lastDay),
         firstDayOfTheWeek,
       );
     }
-
-    initTestActivity(
-      // oxlint-disable-next-line typescript/no-non-null-assertion
-      element()!.native,
-      calendar,
+    // A specific year => full Jan–Dec calendar; lastDay = year start + #days.
+    const testsByDays = byYear[yearString] ?? [];
+    const lastDay = new Date(
+      Date.UTC(Number(yearString), 0, 1) + testsByDays.length * MS_PER_DAY,
     );
+    return new TestActivityCalendar(
+      testsByDays,
+      lastDay,
+      firstDayOfTheWeek,
+      true,
+    );
+  };
 
-    if (!props.isAccountPage) {
-      // oxlint-disable-next-line typescript/no-non-null-assertion
-      const title = element()!.qsr(".top .title");
-      title.appendHtml(" last 12 months");
+  const sync = () => {
+    const el = element();
+    if (el === undefined) return;
+
+    if (props.isAccountPage) {
+      calendar = codeCalendarForYear("current");
+      if (calendar === undefined) {
+        clearTestActivity(el.native);
+        return;
+      }
+      initTestActivity(el.native, calendar);
+      return;
     }
+
+    // Public profile: the backend already derived code activity into testActivity.
+    if (props.testActivity === undefined) {
+      calendar = undefined;
+      clearTestActivity(el.native);
+      return;
+    }
+    calendar = new TestActivityCalendar(
+      props.testActivity.testsByDays,
+      new Date(props.testActivity.lastDay),
+      firstDayOfTheWeek,
+    );
+    initTestActivity(el.native, calendar);
+    const title = el.qsr(".top .title");
+    title.appendHtml(" last 12 months");
   };
 
   onMount(() => sync());
 
   const yearOptions = () => {
-    const startYear =
-      getSnapshot()?.addedAt !== undefined
-        ? new Date(getSnapshot()?.addedAt ?? 0).getFullYear()
-        : 2020;
     const currentYear = new Date().getFullYear();
+    const premium =
+      (getSeverConfiguration()?.users.premium.enabled ?? false) &&
+      (getSnapshot()?.isPremium ?? false);
     const years: SlimSelectProps["options"] = [
       {
         text: "last 12 months",
         value: "current",
       },
     ];
-    for (let year = currentYear; year >= startYear; year--) {
-      if (
-        years.length < 2 ||
-        (getSeverConfiguration()?.users.premium.enabled &&
-          getSnapshot()?.isPremium)
-      ) {
+    // Only offer years the user actually has code activity in (no empty years).
+    const present = Object.keys(codeActivityByYear())
+      .map((y) => Number(y))
+      .filter((y) => Number.isInteger(y))
+      .sort((a, b) => b - a);
+    for (const year of present) {
+      // Always offer the current year; past years are a premium feature.
+      if (year === currentYear || premium) {
         years.push({
           text: year.toString(),
           value: year.toString(),
@@ -99,12 +140,12 @@ export function ActivityCalendar(props: {
                 settings={{ showSearch: false }}
                 onChange={setSelectedYear}
                 events={{
-                  afterChange: async (newVal) => {
-                    const activity = await getTestActivityCalendar(
-                      newVal[0]?.value as string,
+                  afterChange: (newVal) => {
+                    const cal = codeCalendarForYear(
+                      (newVal[0]?.value as string) ?? "current",
                     );
                     // oxlint-disable-next-line typescript/no-non-null-assertion
-                    update(element()!.native, activity);
+                    update(element()!.native, cal);
                   },
                 }}
               />

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect } from "vitest";
 import {
+  aggregateByLanguage,
   aggregateCodeProfileStats,
   CodebaseFileProgress,
+  CodeProfileCodebaseSummary,
   PartialCodeProgressDoc,
 } from "../src/codebases";
 
@@ -126,5 +128,80 @@ describe("aggregateCodeProfileStats", () => {
     expect(stats.totalTokens).toBe(1000);
     expect(stats.totalLines).toBe(200);
     expect(stats.filesCompleted).toBe(1);
+  });
+});
+
+function summary(
+  partial: Partial<CodeProfileCodebaseSummary> & {
+    language: string;
+    codebase: string;
+  },
+): CodeProfileCodebaseSummary {
+  return {
+    typedTokens: 0,
+    totalTokens: 0,
+    typedLines: 0,
+    totalLines: 0,
+    filesCompleted: 0,
+    ...partial,
+  };
+}
+
+describe("aggregateByLanguage", () => {
+  it("returns an empty array for no codebases", () => {
+    expect(aggregateByLanguage([])).toEqual([]);
+  });
+
+  it("sums codebases of the same language and nests them as projects", () => {
+    const langs = aggregateByLanguage([
+      summary({
+        language: "python",
+        codebase: "fastapi",
+        typedTokens: 100,
+        totalTokens: 1000,
+        typedLines: 20,
+        totalLines: 200,
+        filesCompleted: 2,
+      }),
+      summary({
+        language: "python",
+        codebase: "flask",
+        typedTokens: 50,
+        totalTokens: 500,
+        typedLines: 10,
+        totalLines: 100,
+        filesCompleted: 1,
+      }),
+    ]);
+
+    expect(langs).toHaveLength(1);
+    const python = langs[0];
+    expect(python?.language).toBe("python");
+    expect(python?.typedTokens).toBe(150);
+    expect(python?.totalTokens).toBe(1500);
+    expect(python?.typedLines).toBe(30);
+    expect(python?.totalLines).toBe(300);
+    expect(python?.filesCompleted).toBe(3);
+    // projects nested and sorted by typedTokens desc
+    expect(python?.codebases.map((c) => c.codebase)).toEqual([
+      "fastapi",
+      "flask",
+    ]);
+  });
+
+  it("sorts languages by typed tokens desc, tie-breaking on typed lines", () => {
+    const langs = aggregateByLanguage([
+      summary({ language: "go", codebase: "kubernetes", typedTokens: 10 }),
+      summary({ language: "rust", codebase: "tokio", typedTokens: 300 }),
+      summary({
+        language: "ts",
+        codebase: "a",
+        typedTokens: 10,
+        typedLines: 5,
+      }),
+    ]);
+
+    // rust (300) first; go and ts both 10 tokens, ts wins the tie (5 lines > 0)
+    expect(langs.map((l) => l.language)).toEqual(["rust", "ts", "go"]);
   });
 });
