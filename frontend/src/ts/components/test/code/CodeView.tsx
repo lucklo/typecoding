@@ -129,6 +129,13 @@ export function CodeView(props: {
   // Timer that flips back to the idle caret blink (`isTyping` → false) after a
   // pause in typing.
   let typingTimer: number | undefined;
+  // Active line at the last sync (plain local, NOT a tracked signal) so the caret
+  // effect can tell a mid-line caret move (sync synchronously, zero lag) from a
+  // line advance (defer sync one frame — see the effect below). -1 = not yet synced.
+  let lastSyncedLine = -1;
+  // Handle for the deferred line-advance sync, so a burst of rapid Enters coalesces
+  // to a single corrective measure instead of stacking one rAF per press.
+  let pendingSyncRaf: number | undefined;
 
   // Sequential 1-based display line numbers for the left gutter. The data has no
   // real source line numbers (chunks are non-contiguous excerpts, so real ones
@@ -312,17 +319,36 @@ export function CodeView(props: {
   // rescaled (which shifts every line's offsetTop and re-wraps, moving the active
   // char). A column-WIDTH change (viewport/sidebar resize) re-wraps too, but it's
   // re-synced by the ResizeObserver's deferred sync() rather than tracked here.
-  // Runs synchronously per keystroke so the caret never lags the typed glyph:
-  // mid-line the active-line re-render only changes paint (color/opacity), not
-  // geometry, so these offset reads hit clean layout and don't force a reflow —
-  // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs here.
+  //
+  // Mid-line (only caretCharIndex moved) runs synchronously so the caret never lags
+  // the typed glyph: the active-line re-render only changes paint (color/opacity),
+  // not geometry, so the offset reads hit clean layout without forcing a reflow —
+  // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs.
+  //
+  // A LINE ADVANCE is different: a new line/chunk becomes active, which can move real
+  // geometry (a new row, a virtualized chunk flipping from its estimated to its real
+  // height, a different wrap). Solid flushes the DOM synchronously, but the browser
+  // hasn't re-laid-out yet, so a synchronous offsetTop read here lands the caret on a
+  // stale row (intermittently one row low until the next keystroke re-measures). Defer
+  // that measure one frame so it reads settled layout — same trick the ResizeObserver
+  // below already uses for the re-wrap case.
   createEffect(() => {
-    void props.state.activeLineIndex;
+    const line = props.state.activeLineIndex;
     void props.state.activeChunkIndex;
     void props.state.caretCharIndex;
     void viewportEl();
     void fontSize();
-    sync();
+    const advanced = line !== lastSyncedLine;
+    lastSyncedLine = line;
+    if (advanced) {
+      if (pendingSyncRaf !== undefined) cancelAnimationFrame(pendingSyncRaf);
+      pendingSyncRaf = requestAnimationFrame(() => {
+        pendingSyncRaf = undefined;
+        sync();
+      });
+    } else {
+      sync();
+    }
   });
 
   // Re-fit when the file changes (its widest code line — and so the needed scale
@@ -364,6 +390,7 @@ export function CodeView(props: {
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
       if (typingTimer !== undefined) clearTimeout(typingTimer);
+      if (pendingSyncRaf !== undefined) cancelAnimationFrame(pendingSyncRaf);
     });
     // Fit + center instantly first, then enable the transition for later moves.
     requestAnimationFrame(() =>
