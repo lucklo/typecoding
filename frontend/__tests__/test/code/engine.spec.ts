@@ -337,10 +337,10 @@ describe("CodeEngine", () => {
   });
 });
 
-// --- Tab fills leading indentation ----------------------------------------
-// A code line is whitespace-indented; the engine flattens those leading spaces
-// into typeable chars. handleTab() should fill one indent level per press
-// instead of forcing the user to press space N times.
+// --- Indented-code fixtures -------------------------------------------------
+// Whitespace-indented lines whose leading spaces/tabs the engine flattens into
+// typeable chars. Used to exercise auto-indent (leading whitespace is satisfied
+// automatically when a line becomes active) and Tab's mid-line alignment fills.
 const ws = (
   text: string,
 ): { text: string; tokenType: "whitespace"; typeable: true; tokens: 0 } => ({
@@ -353,7 +353,7 @@ function codeLine(segments: CodeFile["chunks"][0]["lines"][0]["segments"]) {
   const tokenCount = segments.reduce((n, s) => n + s.tokens, 0);
   return { typeable: true, hasCode: tokenCount > 0, tokenCount, segments };
 }
-// Depths 0,4,8,4 → dominant positive delta is 4 ⇒ detected indent width 4.
+// A 4-space-indented (Python-style) fixture: leading depths 0, 4, 8, 4.
 function spaceIndentFixture(): CodeFile {
   return {
     order: 1,
@@ -447,42 +447,9 @@ function goStructFixture(gap = "    "): CodeFile {
 }
 
 describe("CodeEngine — Tab indentation", () => {
-  it("one Tab fills a full indent level of leading spaces", () => {
-    const e = new CodeEngine(spaceIndentFixture());
-    type(e, "def f():"); // advance to the 4-space-indented line (lineIndex 1)
-    expect(e.getState().caretCharIndex).toBe(0);
-    e.handleTab();
-    const s = e.getState();
-    expect(s.caretCharIndex).toBe(4); // jumped past the 4 leading spaces
-    expect(s.status["0:1:0"]).toBe("correct");
-    expect(s.status["0:1:3"]).toBe("correct");
-  });
-
-  it("counts one Tab as a single keystroke", () => {
-    const e = new CodeEngine(spaceIndentFixture());
-    type(e, "def f():");
-    const before = e.getState().stats;
-    e.handleTab();
-    const after = e.getState().stats;
-    expect(after.totalKeystrokes - before.totalKeystrokes).toBe(1);
-    expect(after.correctKeystrokes - before.correctKeystrokes).toBe(1);
-  });
-
-  it("one Tab per level on a deeper (8-space) line", () => {
-    const e = new CodeEngine(spaceIndentFixture());
-    type(e, "def f():");
-    type(e, "    return x"); // finish lineIndex 1, advance to the 8-space line
-    expect(e.getState().activeLineIndex).toBe(2);
-    e.handleTab();
-    expect(e.getState().caretCharIndex).toBe(4);
-    e.handleTab();
-    expect(e.getState().caretCharIndex).toBe(8); // second level
-  });
-
   it("is a no-op on a lone mid-line space (single spaces are typed)", () => {
     const e = new CodeEngine(spaceIndentFixture());
-    type(e, "def f():");
-    e.handleTab(); // fill the indent
+    type(e, "def f():"); // lands on the 4-space line; indent auto-applied
     for (const ch of "return") e.handleChar(ch);
     const before = e.getState();
     expect(before.caretCharIndex).toBe(10); // at the space before "x"
@@ -501,22 +468,10 @@ describe("CodeEngine — Tab indentation", () => {
     expect(s.stats.totalKeystrokes).toBe(0);
   });
 
-  it("consumes a single real tab char for tab-indented source", () => {
-    const e = new CodeEngine(tabIndentFixture());
-    type(e, "def f():");
-    const before = e.getState().stats.totalKeystrokes;
-    e.handleTab();
-    const s = e.getState();
-    expect(s.caretCharIndex).toBe(1); // one \t consumed
-    expect(s.status["0:1:0"]).toBe("correct");
-    expect(s.stats.totalKeystrokes - before).toBe(1);
-  });
-
   // --- mid-line alignment gaps (Go struct column padding etc.) -------------
   it("one Tab fills a multi-space mid-line alignment gap", () => {
     const e = new CodeEngine(goStructFixture("    "));
-    type(e, "type T struct {");
-    e.handleTab(); // leading 4-space indent
+    type(e, "type T struct {"); // lands on the field line; 4-space indent auto-applied
     for (const ch of "Name") e.handleChar(ch);
     const before = e.getState();
     expect(before.caretCharIndex).toBe(8); // 4 indent + "Name"
@@ -534,7 +489,6 @@ describe("CodeEngine — Tab indentation", () => {
   it("one Tab fills a tab-containing mid-line gap", () => {
     const e = new CodeEngine(goStructFixture("\t\t"));
     type(e, "type T struct {");
-    e.handleTab();
     for (const ch of "Name") e.handleChar(ch);
     const before = e.getState();
     expect(before.caretCharIndex).toBe(8);
@@ -549,7 +503,6 @@ describe("CodeEngine — Tab indentation", () => {
   it("leaves a lone single mid-line space to be typed", () => {
     const e = new CodeEngine(goStructFixture(" "));
     type(e, "type T struct {");
-    e.handleTab();
     for (const ch of "Name") e.handleChar(ch);
     const before = e.getState();
     expect(before.caretCharIndex).toBe(8);
@@ -562,7 +515,6 @@ describe("CodeEngine — Tab indentation", () => {
   it("fills the remainder of a partly-typed alignment gap as one keystroke", () => {
     const e = new CodeEngine(goStructFixture("    "));
     type(e, "type T struct {");
-    e.handleTab();
     for (const ch of "Name") e.handleChar(ch);
     e.handleChar(" "); // type 1 of the 4 gap spaces
     const before = e.getState();
@@ -577,7 +529,6 @@ describe("CodeEngine — Tab indentation", () => {
   it("does not fill a mid-line gap while an incorrect char is outstanding", () => {
     const e = new CodeEngine(goStructFixture("    "));
     type(e, "type T struct {");
-    e.handleTab();
     for (const ch of "Name") e.handleChar(ch);
     e.handleChar("z"); // wrong (expected a space) => incorrect at idx 8
     const before = e.getState();
@@ -594,7 +545,6 @@ describe("CodeEngine — Tab indentation", () => {
   it("fills a lone mid-line tab (otherwise un-typeable)", () => {
     const e = new CodeEngine(goStructFixture("\t"));
     type(e, "type T struct {");
-    e.handleTab();
     for (const ch of "Name") e.handleChar(ch);
     const before = e.getState();
     expect(before.caretCharIndex).toBe(8);
@@ -603,5 +553,193 @@ describe("CodeEngine — Tab indentation", () => {
     expect(after.caretCharIndex).toBe(9); // start of "string"
     expect(after.status["0:1:8"]).toBe("correct");
     expect(after.stats.totalKeystrokes - before.stats.totalKeystrokes).toBe(1);
+  });
+});
+
+// --- auto-indent on new line -----------------------------------------------
+// IDE-style auto-indent: leading indentation is satisfied automatically when a
+// line becomes active (first line, after Enter, and on resume), so the caret
+// lands on the first code char and the user never types leading whitespace.
+
+// A single chunk whose first typeable line IS indented — exercises the
+// constructor's first-line auto-indent path (distinct from the resume path).
+function indentedFirstLineFixture(): CodeFile {
+  return {
+    order: 1,
+    fileId: "first",
+    original: { path: "MOCK/first.py", repo: "mock", commit: "MOCK" },
+    license: "MIT",
+    length: { tokens: 2, codeLines: 1, totalLines: 1 },
+    chunks: [
+      {
+        id: "c",
+        kind: "other",
+        order: 0,
+        tokenCount: 2,
+        lineCount: 1,
+        lines: [
+          codeLine([
+            ws("    "),
+            { text: "return", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "x", tokenType: "plain", typeable: true, tokens: 1 },
+          ]),
+        ],
+      },
+    ],
+  };
+}
+
+// Two chunks where the resume target (chunk 1) line 0 IS indented — exercises
+// the seekToChunk landing-line auto-indent and the constructor/seek equivalence.
+function indentedResumeFixture(): CodeFile {
+  return {
+    order: 1,
+    fileId: "resume",
+    original: { path: "MOCK/r.py", repo: "mock", commit: "MOCK" },
+    license: "MIT",
+    length: { tokens: 4, codeLines: 2, totalLines: 2 },
+    chunks: [
+      {
+        id: "a",
+        kind: "function",
+        order: 0,
+        tokenCount: 2,
+        lineCount: 1,
+        lines: [
+          codeLine([
+            { text: "def", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "a():", tokenType: "function", typeable: true, tokens: 1 },
+          ]),
+        ],
+      },
+      {
+        id: "b",
+        kind: "function",
+        order: 1,
+        tokenCount: 2,
+        lineCount: 1,
+        lines: [
+          codeLine([
+            ws("    "),
+            { text: "return", tokenType: "keyword", typeable: true, tokens: 1 },
+            ws(" "),
+            { text: "b", tokenType: "plain", typeable: true, tokens: 1 },
+          ]),
+        ],
+      },
+    ],
+  };
+}
+
+describe("CodeEngine — auto-indent on new line", () => {
+  it("auto-applies leading indentation when advancing onto an indented line", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():"); // Enter advances onto the 4-space line (lineIndex 1)
+    const s = e.getState();
+    expect(s.activeLineIndex).toBe(1);
+    expect(s.caretCharIndex).toBe(4); // caret past the auto-filled indent
+    expect(s.status["0:1:0"]).toBe("correct");
+    expect(s.status["0:1:3"]).toBe("correct");
+    expect(s.status["0:1:4"]).toBe("untyped"); // first code char is NOT auto-filled
+  });
+
+  it("auto-applies one real tab for tab-indented source", () => {
+    const e = new CodeEngine(tabIndentFixture());
+    type(e, "def f():");
+    const s = e.getState();
+    expect(s.caretCharIndex).toBe(1); // single \t auto-filled
+    expect(s.status["0:1:0"]).toBe("correct");
+  });
+
+  it("fills deeper indentation in one step", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():"); // -> 4-space line
+    type(e, "return x"); // (typed without leading spaces) -> 8-space line
+    const s = e.getState();
+    expect(s.activeLineIndex).toBe(2);
+    expect(s.caretCharIndex).toBe(8); // all 8 leading spaces auto-filled at once
+    expect(s.status["0:2:7"]).toBe("correct");
+  });
+
+  it("is free: auto-indent adds no keystrokes", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():"); // 8 keystrokes; landing-line indent auto-applied
+    const s = e.getState();
+    expect(s.stats.totalKeystrokes).toBe(8);
+    expect(s.stats.correctKeystrokes).toBe(8);
+  });
+
+  it("auto-indents the very first line at construction (free, clock idle)", () => {
+    const e = new CodeEngine(indentedFirstLineFixture());
+    const s = e.getState();
+    expect(s.caretCharIndex).toBe(4); // landed past the 4-space indent
+    expect(s.status["0:0:0"]).toBe("correct");
+    expect(s.stats.totalKeystrokes).toBe(0); // nothing typed yet
+    expect(s.stats.elapsedMs).toBe(0); // construction did not start the clock
+  });
+
+  it("you type only the code through to completion", () => {
+    const e = new CodeEngine(spaceIndentFixture());
+    type(e, "def f():");
+    type(e, "return x");
+    type(e, "return y");
+    type(e, "return z");
+    const s = e.getState();
+    expect(s.done).toBe(true);
+    expect(s.stats.typedLines).toBe(4);
+    // keystrokes = sum of trimmed line lengths (no leading whitespace typed)
+    expect(s.stats.totalKeystrokes).toBe(8 + 8 + 8 + 8);
+    expect(s.stats.accuracy).toBe(100);
+  });
+
+  describe("backspace protects auto-indent", () => {
+    it("is a no-op on a freshly-entered indented line", () => {
+      const e = new CodeEngine(spaceIndentFixture());
+      type(e, "def f():"); // on the 4-space line, no code typed yet
+      expect(e.getState().caretCharIndex).toBe(4);
+      e.handleBackspace();
+      const s = e.getState();
+      expect(s.caretCharIndex).toBe(4); // did NOT dedent into the indent
+      expect(s.status["0:1:3"]).toBe("correct");
+    });
+
+    it("clears typed code but stops at the first code char", () => {
+      const e = new CodeEngine(spaceIndentFixture());
+      type(e, "def f():");
+      for (const ch of "ret") e.handleChar(ch); // caret 7
+      expect(e.getState().caretCharIndex).toBe(7);
+      e.handleBackspace(); // undo 't' -> 6
+      e.handleBackspace(); // undo 'e' -> 5
+      e.handleBackspace(); // undo 'r' -> 4
+      expect(e.getState().caretCharIndex).toBe(4);
+      e.handleBackspace(); // nothing above the floor
+      expect(e.getState().caretCharIndex).toBe(4); // never enters the indent
+      expect(e.getState().status["0:1:3"]).toBe("correct");
+    });
+  });
+
+  describe("resume landing line", () => {
+    it("auto-indents the resume landing line", () => {
+      const e = new CodeEngine(indentedResumeFixture(), { startChunkIndex: 1 });
+      const s = e.getState();
+      expect(s.activeChunkIndex).toBe(1);
+      expect(s.caretCharIndex).toBe(4); // landed past the 4-space indent
+      expect(s.status["1:0:0"]).toBe("correct");
+      expect(s.status["1:0:3"]).toBe("correct");
+    });
+
+    it("standalone seekToChunk matches the constructor option (indented landing)", () => {
+      const viaCtor = new CodeEngine(indentedResumeFixture(), {
+        startChunkIndex: 1,
+      }).getState();
+      const e = new CodeEngine(indentedResumeFixture());
+      e.seekToChunk(1);
+      const viaSeek = e.getState();
+      expect(viaSeek.caretCharIndex).toBe(viaCtor.caretCharIndex);
+      expect(viaSeek.status["1:0:0"]).toBe(viaCtor.status["1:0:0"]);
+      expect(viaSeek.status["1:0:3"]).toBe(viaCtor.status["1:0:3"]);
+    });
   });
 });

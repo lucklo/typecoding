@@ -47,8 +47,6 @@ export class CodeEngine {
   private readonly file: CodeFile;
   /** flattened, ordered list of typeable lines (skips blank/comment-only lines) */
   private readonly lines: LineView[];
-  /** spaces consumed by one Tab keypress in leading indentation (detected) */
-  private readonly indentWidth: number;
   private activeIndex = 0; // index into this.lines
 
   private readonly status = new Map<string, CharState>();
@@ -83,8 +81,6 @@ export class CodeEngine {
     this.totalLines = this.lines.filter((l) => l.line.hasCode).length;
     this.totalTokens = this.lines.reduce((sum, l) => sum + sumTokens(l), 0);
 
-    this.indentWidth = detectIndentWidth(this.lines);
-
     // No typeable lines => already done.
     this.done = this.lines.length === 0;
 
@@ -92,6 +88,12 @@ export class CodeEngine {
     if (options?.startChunkIndex !== undefined && options.startChunkIndex > 0) {
       this.seekToChunk(options.startChunkIndex);
     }
+
+    // Land the caret on the first code char of the starting line — leading
+    // indentation is auto-applied, never typed (see autoIndentActiveLine). The
+    // resume path already auto-indented its landing line inside seekToChunk;
+    // this covers the fresh first line.
+    if (!this.done) this.autoIndentActiveLine();
   }
 
   /**
@@ -133,6 +135,10 @@ export class CodeEngine {
       this.done = true;
     } else {
       this.activeIndex = firstIndex;
+      // Auto-apply the landing line's leading indentation so a resumed line
+      // behaves exactly like one reached by Enter (idempotent; keeps a
+      // standalone seekToChunk() consistent with constructing via the option).
+      this.autoIndentActiveLine();
     }
   }
 
@@ -161,6 +167,36 @@ export class CodeEngine {
   /** Expected typeable string for the active line ("" if done). */
   public getActiveLineText(): string {
     return this.active?.text ?? "";
+  }
+
+  /** Count of leading whitespace chars on a line — the run auto-indent owns. */
+  private leadingIndentLength(lv: LineView): number {
+    let n = 0;
+    for (const c of lv.chars) {
+      if (c.ch !== " " && c.ch !== "\t") break;
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * IDE-style auto-indent: silently satisfy the active line's leading
+   * indentation so the caret lands on its first code char (`caretCharIndex`
+   * returns the first non-"correct" char). The user never types leading
+   * whitespace — arriving at a line applies the source's exact indentation.
+   * Free: not counted as keystrokes and never starts the clock. Idempotent.
+   */
+  private autoIndentActiveLine(): void {
+    const lv = this.active;
+    if (lv === undefined) return;
+    const n = this.leadingIndentLength(lv);
+    // Defensive: never auto-complete a whole line. Every typeable line has a
+    // code char (so n < chars.length holds today), but don't rely on a contract
+    // owned by the tokenizer — a fully-whitespace line must not be free-passed.
+    if (n >= lv.chars.length) return;
+    for (let i = 0; i < n; i++) {
+      this.status.set(this.charKey(lv, i), "correct");
+    }
   }
 
   public handleChar(ch: string, now = this.lastNow): void {
@@ -212,21 +248,19 @@ export class CodeEngine {
   }
 
   /**
-   * Tab "fulfils" a whitespace gap at the caret in a single press — nobody
-   * types alignment whitespace by hand. Two cases:
+   * Tab "fulfils" a mid-line alignment gap at the caret in a single press —
+   * nobody types alignment whitespace by hand. Leading indentation is no longer
+   * Tab's job: it's auto-applied when a line becomes active (see
+   * `autoIndentActiveLine`), so the caret never sits inside leading whitespace.
    *
-   * - *Leading indentation*: one Tab marks up to `indentWidth` consecutive
-   *   leading spaces correct (stopping at the first non-space so it never eats
-   *   real code), or a single real `\t` if the source is tab-indented — i.e.
-   *   one indent level per press.
-   * - *Mid-line alignment gap* (e.g. gofmt struct/const column padding, which
-   *   is spaces): one Tab fills the whole contiguous run of spaces/tabs up to
-   *   the next token (or line end). Only multi-char gaps are filled; a lone
-   *   single space is still typed by hand (preserves space-typing practice). A
-   *   lone mid-line `\t` is also filled — it's otherwise un-typeable (the
-   *   keyboard never feeds `\t` to handleChar), which would soft-lock the line.
+   * *Mid-line alignment gap* (e.g. gofmt struct/const column padding, which is
+   * spaces): one Tab fills the whole contiguous run of spaces/tabs up to the
+   * next token (or line end). Only multi-char gaps are filled; a lone single
+   * space is still typed by hand (preserves space-typing practice). A lone
+   * mid-line `\t` is also filled — it's otherwise un-typeable (the keyboard
+   * never feeds `\t` to handleChar), which would soft-lock the line.
    *
-   * Either fill counts as exactly one keystroke; no-op paths count nothing.
+   * The fill counts as exactly one keystroke; no-op paths count nothing.
    */
   public handleTab(now = this.lastNow): void {
     this.lastNow = now;
@@ -246,26 +280,6 @@ export class CodeEngine {
     // handleChar so a Tab can't skip past an outstanding error).
     if (this.status.get(key) === "incorrect") {
       this.totalKeystrokes++;
-      return;
-    }
-
-    if (this.inLeadingIndent(lv, idx)) {
-      this.startedAt ??= now;
-      this.totalKeystrokes++;
-      this.correctKeystrokes++;
-      if (target.ch === "\t") {
-        // Tab-indented source: one Tab key == one indent char.
-        this.status.set(key, "correct");
-        this.creditTokens(lv, idx);
-        return;
-      }
-      // Space-indented source: fill up to one indent level of leading spaces.
-      const limit = Math.min(idx + this.indentWidth, lv.chars.length);
-      for (let i = idx; i < limit; i++) {
-        if (lv.chars[i]?.ch !== " ") break; // stop at the first non-space
-        this.status.set(this.charKey(lv, i), "correct");
-        this.creditTokens(lv, i);
-      }
       return;
     }
 
@@ -289,24 +303,18 @@ export class CodeEngine {
     }
   }
 
-  /** True if every typeable char before `idx` on the line is whitespace. */
-  private inLeadingIndent(lv: LineView, idx: number): boolean {
-    for (let i = 0; i < idx; i++) {
-      const c = lv.chars[i]?.ch;
-      if (c !== " " && c !== "\t") return false;
-    }
-    return true;
-  }
-
   public handleBackspace(now = this.lastNow): void {
     this.lastNow = now;
     if (this.done) return;
     const lv = this.active;
     if (lv === undefined) return;
 
-    // Find the last char on this line that has a status (correct/incorrect).
+    // Never undo auto-applied leading indentation (the user didn't type it) —
+    // mirrors IDE dedent semantics, and backspace already never crosses to the
+    // previous line. Scan only chars at/after the first code char.
+    const floor = this.leadingIndentLength(lv);
     let i = -1;
-    for (let j = lv.chars.length - 1; j >= 0; j--) {
+    for (let j = lv.chars.length - 1; j >= floor; j--) {
       const s = this.status.get(this.charKey(lv, j));
       if (s === "correct" || s === "incorrect") {
         i = j;
@@ -368,6 +376,7 @@ export class CodeEngine {
     // Advance to next typeable line (inter-chunk jump is implicit: this.lines
     // already excludes non-typeable lines and gaps between chunks).
     this.activeIndex++;
+    this.autoIndentActiveLine();
   }
 
   private isLastTypeableLineInChunk(index: number): boolean {
@@ -453,46 +462,4 @@ function sumTokens(lv: LineView): number {
   let n = 0;
   for (const t of lv.segmentTokens.values()) n += t;
   return n;
-}
-
-/** Count leading whitespace at the start of a line's typeable char stream. */
-function leadingWhitespace(lv: LineView): { spaces: number; tab: boolean } {
-  let spaces = 0;
-  for (const c of lv.chars) {
-    if (c.ch === " ") spaces++;
-    else if (c.ch === "\t") return { spaces, tab: true };
-    else break;
-  }
-  return { spaces, tab: false };
-}
-
-/**
- * One indent level, in spaces (what a single Tab fills). Detected as the most
- * common positive jump in leading-space depth between consecutive typeable
- * lines — i.e. the file's real indent unit (Python 4, many JS/Ruby files 2),
- * robust to paren-alignment outliers. Tab-indented lines don't contribute
- * (they're handled char-for-char); defaults to 4 when nothing is detectable.
- */
-function detectIndentWidth(lines: LineView[]): number {
-  const freq = new Map<number, number>();
-  let prev = 0;
-  for (const lv of lines) {
-    const { spaces, tab } = leadingWhitespace(lv);
-    if (tab) {
-      prev = 0;
-      continue;
-    }
-    const delta = spaces - prev;
-    if (delta > 0) freq.set(delta, (freq.get(delta) ?? 0) + 1);
-    prev = spaces;
-  }
-  let best = 4;
-  let bestN = 0;
-  for (const [width, n] of freq) {
-    if (n > bestN || (n === bestN && width < best)) {
-      best = width;
-      bestN = n;
-    }
-  }
-  return best;
 }
