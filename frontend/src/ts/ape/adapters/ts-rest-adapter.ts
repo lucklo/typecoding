@@ -6,7 +6,7 @@ import {
   type ApiFetcherArgs,
 } from "@ts-rest/core";
 import { envConfig } from "virtual:env-config";
-import { getIdToken } from "../../auth-client";
+import { getIdToken, handleSessionExpired } from "../../auth-client";
 import {
   COMPATIBILITY_CHECK,
   COMPATIBILITY_CHECK_HEADER,
@@ -44,6 +44,25 @@ function buildApi(timeout: number): (args: ApiFetcherArgs) => Promise<{
           : AbortSignal.timeout(timeout),
       };
       const response = await tsRestFetchApi(request);
+
+      // We attached a bearer token but the backend rejected the session as dead
+      // ("Token expired/revoked - please login again"). Self-heal: purge the
+      // token and flip the app to logged-out so the user need not reload. Gated
+      // on `token` (we actually sent one) and the specific "please login again"
+      // message so freshness-gated and ape-key 401s don't trip it. Idempotent in
+      // the handler, so the burst of concurrent 401s a page-load fires is fine.
+      if (
+        response.status === 401 &&
+        token !== null &&
+        typeof (response.body as { message?: unknown } | null)?.message ===
+          "string" &&
+        (response.body as { message: string }).message.includes(
+          "please login again",
+        )
+      ) {
+        void handleSessionExpired();
+      }
+
       if (response.status >= 400) {
         console.error(`${request.method} ${request.path} failed`, {
           status: response.status,

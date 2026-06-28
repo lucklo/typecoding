@@ -7,6 +7,7 @@
 import { envConfig } from "virtual:env-config";
 import { promiseWithResolvers } from "./utils/misc";
 import { setUserId, setUserVerified } from "./states/core";
+import { showNoticeNotification } from "./states/notifications";
 import {
   authClient,
   getStoredToken,
@@ -49,16 +50,55 @@ function toAuthUser(user: BetterAuthUser): AuthUser {
 
 function applyUser(user: AuthUser | null): void {
   currentUser = user;
+  // A successful (re)login re-arms the mid-session expiry handler so a later
+  // expiry can self-heal again.
+  if (user !== null) sessionExpiryHandled = false;
   setUserState(
     user === null ? null : { uid: user.uid, emailVerified: user.emailVerified },
   );
+}
+
+// Guards {@link handleSessionExpired} so the burst of concurrent 401s a single
+// page-load can produce only signs the user out (and notifies) once.
+let sessionExpiryHandled = false;
+
+/**
+ * React to the backend rejecting our stored bearer token mid-session — a 401
+ * "...please login again" (expired/revoked). The token is dead, so purge it and
+ * flip the whole app to a clean logged-out state via the same callback a normal
+ * sign-out uses, so the user does NOT have to reload. Idempotent: re-armed on
+ * the next successful login by {@link applyUser}.
+ */
+export async function handleSessionExpired(): Promise<void> {
+  if (sessionExpiryHandled) return;
+  // Nothing to recover from if we never had a session in the first place.
+  if (getStoredToken() === null && currentUser === null) return;
+  sessionExpiryHandled = true;
+
+  setStoredToken(null);
+  applyUser(null);
+  showNoticeNotification("Your session expired — please sign in again.", {
+    durationMs: 5000,
+  });
+  // Drive the rest of the app (DB snapshot, header, account UI) to logged-out.
+  await readyCallback?.(true, null);
 }
 
 export async function init(callback: ReadyCallback): Promise<void> {
   readyCallback = callback;
   try {
     const { data } = await authClient.getSession();
-    applyUser(data?.user ? toAuthUser(data.user as BetterAuthUser) : null);
+    const user = data?.user ? toAuthUser(data.user as BetterAuthUser) : null;
+    // The server authoritatively returned no session: any token still sitting
+    // in localStorage is expired/revoked. Purge it now — otherwise the Ape API
+    // client keeps attaching it as a Bearer header to *every* request (including
+    // public endpoints like /configuration and /psas), which the backend then
+    // rejects with 401 "Token expired", flooding the console on every page load
+    // and leaving the app stuck until a manual sign-out.
+    if (user === null && getStoredToken() !== null) {
+      setStoredToken(null);
+    }
+    applyUser(user);
     await callback(true, currentUser);
   } catch (e) {
     console.error("Auth failed to initialize", e);
