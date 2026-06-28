@@ -33,6 +33,7 @@ import { showSuccessNotification } from "../../../states/notifications";
 import { getSnapshot } from "../../../states/snapshot";
 import { setFocus } from "../../../states/test";
 import { CodeEngine } from "../../../test/code/engine";
+import * as keystrokeProfiler from "../../../test/code/profiler";
 import {
   backfillTotals,
   creditFile,
@@ -62,7 +63,6 @@ import {
   queueCodeProgressSync,
 } from "../../../test/code/sync";
 import { CodeEngineState } from "../../../test/code/types";
-import { isDevEnvironment } from "../../../utils/env";
 import { getLevelFromTotalXp, getXpDetails } from "../../../utils/levels";
 import { CodeView } from "../../test/code/CodeView";
 import {
@@ -631,7 +631,21 @@ export function CodeTrainer(): JSXElement {
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (typeof e.key !== "string") return;
+    // Only these keys feed the engine; bail before preventDefault/profiling on
+    // modifier and navigation keys we don't handle.
+    const handled =
+      e.key === "Backspace" ||
+      e.key === "Enter" ||
+      e.key === "Tab" ||
+      e.key.length === 1;
+    if (!handled) return;
 
+    // Per-keystroke profiling. DEV-ONLY: import.meta.env.DEV is a build-time
+    // literal, so in production this is `null` and the whole keystrokeProfiler
+    // reference sits in a dead branch — the module is tree-shaken out entirely
+    // (no window.__codeProfiler, no observers, no cost). Each stamp?.stage()
+    // splits the handler so we can see *which* stage spikes — see profiler.ts.
+    const stamp = import.meta.env.DEV ? keystrokeProfiler.start(e.key) : null;
     const now = performance.now();
     if (e.key === "Backspace") {
       engine.handleBackspace(now);
@@ -643,20 +657,27 @@ export function CodeTrainer(): JSXElement {
       // a mid-line alignment gap (e.g. gofmt struct column padding) up to the
       // next token — instead of forcing the user to press space N times.
       engine.handleTab(now);
-    } else if (e.key.length === 1) {
-      engine.handleChar(e.key, now);
     } else {
-      return; // modifier / navigation keys
+      engine.handleChar(e.key, now);
     }
+    stamp?.stage("handle");
     e.preventDefault();
     // Enter focus mode: typing hides the surrounding chrome (sidebar, header
     // nav, footer links) so only the code, top stats, and bottom shortcuts
     // remain. A mouse move / tap (listeners below) brings everything back.
     setFocus(true);
+    stamp?.stage("focus");
     const next = engine.getState();
+    stamp?.stage("getState");
+    // Solid store writes flush effects synchronously here, so this stage
+    // captures the full re-render (caret sync, char restyle, centering).
     setState(reconcile(next));
+    stamp?.stage("render");
     pushSession(next.stats);
+    stamp?.stage("session");
     maybeCreditProgress(next);
+    stamp?.stage("credit");
+    stamp?.end();
   };
 
   const handleOpenFile = (file: CodebaseManifestFile): void => {
@@ -758,34 +779,12 @@ export function CodeTrainer(): JSXElement {
   onMount(() => {
     void loadProject();
 
-    // Dev-only typing-latency probe. The Event Timing API reports, per keydown,
-    // the authoritative split: `processing` (our JS handler) vs the presentation
-    // tail (style/layout/paint/composite until the frame is shown). A small
-    // processing + large presentation tail means the cost is in the paint path
-    // (compositing), not the handler — exactly what to watch when tuning this.
-    if (isDevEnvironment() && "PerformanceObserver" in window) {
-      const po = new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) {
-          const e = entry as PerformanceEventTiming;
-          if (e.name !== "keydown") continue;
-          const processing = Math.round(e.processingEnd - e.processingStart);
-          const presentation = Math.round(
-            e.startTime + e.duration - e.processingEnd,
-          );
-          console.debug(
-            `[code-latency] total=${Math.round(e.duration)}ms processing=${processing}ms presentation=${presentation}ms`,
-          );
-        }
-      });
-      // `durationThreshold` is an Event Timing observe option not yet in the
-      // PerformanceObserverInit lib type — cast to pass it through.
-      po.observe({
-        type: "event",
-        durationThreshold: 16,
-        buffered: true,
-      } as PerformanceObserverInit);
-      onCleanup(() => po.disconnect());
-    }
+    // Per-keystroke profiling. Splits each keydown into handler stages (User
+    // Timing) and folds in the Event Timing processing/presentation split and
+    // Long Animation Frame attribution. Active in dev or via ?profile=1; the
+    // raw data + aggregates are on window.__codeProfiler. See profiler.ts and
+    // scripts/code-typing-profile.mjs.
+    if (import.meta.env.DEV) keystrokeProfiler.init();
 
     window.addEventListener("keydown", onKeyDown);
     // Reveal the chrome again on any pointer activity. pointerdown covers a

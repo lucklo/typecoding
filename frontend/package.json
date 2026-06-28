@@ -26,7 +26,8 @@
     "storybook": "cd storybook && pnpm run storybook",
     "import-tree": "tsx ./scripts/import-tree.ts",
     "build-codebases": "tsx ./scripts/build-codebases.ts",
-    "dev-data": "tsx ./scripts/build-codebases.ts --all-samples"
+    "dev-data": "tsx ./scripts/build-codebases.ts --all-samples",
+    "profile-code": "node ./scripts/code-typing-profile.mjs"
   },
   "dependencies": {
     "@date-fns/utc": "1.2.0",
@@ -75,16 +76,16 @@
   "devDependencies": {
     "@actions/core": "3.0.1",
     "@eslint/json": "1.2.0",
-    "@solid-devtools/overlay": "0.33.5",
-    "@tanstack/solid-devtools": "0.8.2",
-    "@tanstack/solid-hotkeys-devtools": "0.6.6",
-    "@tanstack/solid-query-devtools": "5.100.3",
     "@fortawesome/fontawesome-free": "5.15.4",
     "@monkeytype/oxlint-config": "workspace:*",
     "@monkeytype/typescript-config": "workspace:*",
+    "@solid-devtools/overlay": "0.33.5",
     "@solidjs/testing-library": "0.8.10",
     "@tailwindcss/vite": "4.2.1",
     "@tanstack/eslint-plugin-query": "5.100.3",
+    "@tanstack/solid-devtools": "0.8.2",
+    "@tanstack/solid-hotkeys-devtools": "0.6.6",
+    "@tanstack/solid-query-devtools": "5.100.3",
     "@testing-library/dom": "10.4.1",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/user-event": "14.6.1",

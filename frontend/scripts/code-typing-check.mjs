@@ -14,9 +14,8 @@
 //
 // Usage: node scripts/code-typing-check.mjs [baseUrl]
 // Resolve Playwright from the monorepo's hoisted node_modules (not a direct dep here).
-import { createRequire } from "node:module";
-const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+import { loadPlaywright } from "./load-playwright.mjs";
+const { chromium } = loadPlaywright();
 
 const baseUrl = (process.argv[2] ?? "http://localhost:3000").replace(/\/$/, "");
 

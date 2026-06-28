@@ -98,7 +98,10 @@ export function CodeCompletionScreen(props: {
   );
 
   return (
-    <div class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-bg/95 p-6 backdrop-blur-sm">
+    <div
+      data-code-complete
+      class="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-bg/95 p-6 backdrop-blur-sm"
+    >
       <Anime
         class="w-full max-w-2xl"
         initial={{ opacity: 0, scale: 0.97, translateY: 12 }}

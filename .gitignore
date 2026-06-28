@@ -2,6 +2,11 @@
 logs
 *.log
 npm-debug.log*
+
+# Keystroke profiler artifacts (scripts/code-typing-profile.mjs output)
+code-typing-profile.json
+code-typing-trace.json
+code-typing.cpuprofile
 yarn-debug.log*
 yarn-error.log*
 firebase-debug.log*
