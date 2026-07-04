@@ -129,13 +129,12 @@ export function CodeView(props: {
   // Timer that flips back to the idle caret blink (`isTyping` → false) after a
   // pause in typing.
   let typingTimer: number | undefined;
-  // Active line at the last sync (plain local, NOT a tracked signal) so the caret
-  // effect can tell a mid-line caret move (sync synchronously, zero lag) from a
-  // line advance (defer sync one frame — see the effect below). -1 = not yet synced.
-  let lastSyncedLine = -1;
-  // Handle for the deferred line-advance sync, so a burst of rapid Enters coalesces
-  // to a single corrective measure instead of stacking one rAF per press.
-  let pendingSyncRaf: number | undefined;
+  // Active chunk at the last sync + a pending deferred-resync handle (plain locals,
+  // NOT tracked signals). A chunk-boundary advance toggles content-visibility on
+  // nearby chunks, whose relayout is async — so the caret is re-synced one frame
+  // later (see the caret effect). -1 = not yet synced.
+  let lastChunk = -1;
+  let chunkResyncRaf: number | undefined;
 
   // Sequential 1-based display line numbers for the left gutter. The data has no
   // real source line numbers (chunks are non-contiguous excerpts, so real ones
@@ -319,35 +318,59 @@ export function CodeView(props: {
   // rescaled (which shifts every line's offsetTop and re-wraps, moving the active
   // char). A column-WIDTH change (viewport/sidebar resize) re-wraps too, but it's
   // re-synced by the ResizeObserver's deferred sync() rather than tracked here.
-  //
-  // Mid-line (only caretCharIndex moved) runs synchronously so the caret never lags
-  // the typed glyph: the active-line re-render only changes paint (color/opacity),
-  // not geometry, so the offset reads hit clean layout without forcing a reflow —
-  // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs.
-  //
-  // A LINE ADVANCE is different: a new line/chunk becomes active, which can move real
-  // geometry (a new row, a virtualized chunk flipping from its estimated to its real
-  // height, a different wrap). Solid flushes the DOM synchronously, but the browser
-  // hasn't re-laid-out yet, so a synchronous offsetTop read here lands the caret on a
-  // stale row (intermittently one row low until the next keystroke re-measures). Defer
-  // that measure one frame so it reads settled layout — same trick the ResizeObserver
-  // below already uses for the re-wrap case.
+  // Runs synchronously per keystroke so the caret never lags the typed glyph:
+  // mid-line the active-line re-render only changes paint (color/opacity), not
+  // geometry, so these offset reads hit clean layout and don't force a reflow —
+  // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs here.
   createEffect(() => {
-    const line = props.state.activeLineIndex;
-    void props.state.activeChunkIndex;
+    void props.state.activeLineIndex;
+    const chunk = props.state.activeChunkIndex;
     void props.state.caretCharIndex;
     void viewportEl();
     void fontSize();
-    const advanced = line !== lastSyncedLine;
-    lastSyncedLine = line;
-    if (advanced) {
-      if (pendingSyncRaf !== undefined) cancelAnimationFrame(pendingSyncRaf);
-      pendingSyncRaf = requestAnimationFrame(() => {
-        pendingSyncRaf = undefined;
+    sync();
+    // A chunk-boundary advance toggles content-visibility on the chunks entering /
+    // leaving the kept-rendered window (see the virtualize() style on the chunk
+    // wrapper). The FIRST time a chunk renders, its reserved intrinsic-size ESTIMATE
+    // is replaced by its REAL laid-out height (thereafter `contain-intrinsic-size:
+    // auto` remembers the real size, so it only shifts once per chunk). The browser
+    // performs that relayout ASYNCHRONOUSLY — one or more frames AFTER this
+    // synchronous sync() has already placed the caret from the pre-relayout
+    // offsetTop — so the active char slides out from under the caret and it's
+    // stranded ~a row off until the next keystroke re-syncs (the "caret one line off
+    // after Enter" bug). CHASE the relayout: re-sync each frame until the active
+    // char's offsetTop stops moving (or a small cap). Reading offsetTop inside rAF
+    // forces the pending layout, so the caret rides the row down as it settles
+    // instead of being left behind. Only on a CHUNK change (in-chunk advances don't
+    // toggle content-visibility) and bounded to a few frames, so the per-keystroke
+    // hot path stays untouched.
+    if (chunk !== lastChunk) {
+      lastChunk = chunk;
+      if (chunkResyncRaf !== undefined) cancelAnimationFrame(chunkResyncRaf);
+      let prevTop = Number.NaN;
+      let frames = 0;
+      const activeCharTop = (): number => {
+        const vp = viewportEl();
+        const line = vp?.querySelector<HTMLElement>("[data-active-line]");
+        const t =
+          line?.querySelector<HTMLElement>("[data-active-char]") ??
+          line?.querySelector<HTMLElement>("[data-active-char-end]") ??
+          null;
+        return t?.offsetTop ?? Number.NaN;
+      };
+      const chase = (): void => {
         sync();
-      });
-    } else {
-      sync();
+        const top = activeCharTop();
+        frames++;
+        // Stop once the row is stable (two equal reads) or after ~6 frames.
+        if (top !== prevTop && frames < 6) {
+          prevTop = top;
+          chunkResyncRaf = requestAnimationFrame(chase);
+        } else {
+          chunkResyncRaf = undefined;
+        }
+      };
+      chunkResyncRaf = requestAnimationFrame(chase);
     }
   });
 
@@ -390,7 +413,7 @@ export function CodeView(props: {
       ro.disconnect();
       window.removeEventListener("scroll", onScroll);
       if (typingTimer !== undefined) clearTimeout(typingTimer);
-      if (pendingSyncRaf !== undefined) cancelAnimationFrame(pendingSyncRaf);
+      if (chunkResyncRaf !== undefined) cancelAnimationFrame(chunkResyncRaf);
     });
     // Fit + center instantly first, then enable the transition for later moves.
     requestAnimationFrame(() =>

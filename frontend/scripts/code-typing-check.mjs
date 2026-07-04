@@ -182,6 +182,387 @@ const report = await page.evaluate(async () => {
 });
 
 // ---------------------------------------------------------------------------
+// Phase 1.5 — CARET ↔ ACTIVE-LINE ALIGNMENT SWEEP.
+// The teleprompter caret is an out-of-flow overlay positioned from a single
+// measurement of the active char (sync(), CodeView.tsx:262-308). That coupling is
+// easy to break (a stale offsetTop after a line advance lands the caret a row off).
+// This sweep types through a long run — line ends, comment/blank clusters, chunk
+// boundaries — and after EVERY keystroke and EVERY Enter asserts the caret's
+// vertical CENTER coincides with the active target's row center. The target is the
+// [data-active-char] span, or [data-active-char-end] at line end (the SAME element
+// sync() drives the caret from). Both the caret and the target descend from the
+// one [data-scroll-layer], so the centering translateY cancels in the delta and
+// the invariant holds at every frame of the glide. We anchor on the CHAR row, NOT
+// the [data-active-line] block, so it stays correct for wrapped lines (the block
+// center is not the caret's visual row).
+//
+// Each line advance is measured TWICE:
+//   • "immediate" — right after the Enter dispatch. sync() is synchronous and
+//     nothing re-syncs until the next keystroke, so this is exactly what the user
+//     sees after pressing Enter; a full-row delta here is the "caret one line down
+//     after Enter" bug.
+//   • "settled" — after 2 rAF (past any ResizeObserver deferred re-sync). The idle
+//     resting state; the tight regression gate.
+// Defined as a page function so the same sweep runs at normal AND narrow (wrapping)
+// viewports with no duplicated logic.
+const caretSweep = async ({ maxIter }) => {
+  const rAF = () => new Promise((r) => requestAnimationFrame(() => r()));
+  const q = (s) => document.querySelector(`#pageCode ${s}`);
+  const activeChar = () => q("[data-active-line] [data-active-char]");
+  const activeEnd = () => q("[data-active-line] [data-active-char-end]");
+  const caretEl = () => q('[class*="bg-caret"]');
+  const lineEl = () => q("[data-active-line]");
+  // caret vs active target: vertical CENTER delta, horizontal delta (the caret
+  // straddles the boundary 1px before the char), and whether the target sits on a
+  // wrapped continuation row (its top is a row below the active line's own top).
+  const probe = () => {
+    const c = caretEl();
+    const t = activeChar() ?? activeEnd();
+    const ln = lineEl();
+    if (!c || !t || !ln) return null;
+    const cr = c.getBoundingClientRect();
+    const tr = t.getBoundingClientRect();
+    const lr = ln.getBoundingClientRect();
+    return {
+      v: cr.top + cr.height / 2 - (tr.top + tr.height / 2),
+      h: cr.left - (tr.left - 1),
+      cont: tr.top - lr.top > tr.height * 0.6,
+    };
+  };
+  const nextKey = () => {
+    const span = activeChar();
+    if (!span) return null;
+    const raw = span.textContent ?? "";
+    // tab glyph: an icon child with only whitespace text
+    if (span.children.length > 0 && raw.trim() === "") return "Tab";
+    const t = raw.replace(/\s+$/, "");
+    return t.length > 0 ? t[0] : " ";
+  };
+  const send = (key) =>
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+
+  // Wait out the async content-visibility relayout + the caret's chunk-boundary
+  // re-sync chase: poll until the caret's own transform is unchanged for 2 frames
+  // (or a small cap). The centering GLIDE lives on the layer, not the caret, so the
+  // caret transform only moves while sync() re-runs — this detects exactly when the
+  // caret has stopped chasing the settling row, without a fixed sleep.
+  const settle = async () => {
+    const ct = () => caretEl()?.style.transform ?? "";
+    let prev = ct();
+    let stable = 0;
+    for (let f = 0; f < 12; f++) {
+      await rAF();
+      const cur = ct();
+      if (cur === prev) {
+        if (++stable >= 2) return;
+      } else {
+        stable = 0;
+        prev = cur;
+      }
+    }
+  };
+  const s = {
+    keystrokes: 0,
+    advances: 0,
+    settledSamples: 0,
+    missing: 0,
+    wrapSamples: 0,
+    maxImmediateV: 0, // right after the Enter dispatch
+    maxSettledV: 0, // after the row has settled (idle resting state)
+    maxSettledH: 0,
+    worstImmediate: null,
+    worstSettled: null,
+  };
+  for (let i = 0; i < maxIter; i++) {
+    if (!lineEl()) break; // completion screen / no active line → done
+    const k = nextKey();
+    if (k === null) {
+      // line complete → advance to the next line. Measure the caret↔target center
+      // delta at TWO points:
+      //   imm     — right after dispatch (the synchronous sync placement)
+      //   settled — after the row settles = the idle resting state the user sees
+      // A persistent gap at `settled` is the "caret one row off after Enter, stays
+      // until I type" bug (a chunk-boundary advance whose async relayout shifted the
+      // active char out from under the caret).
+      send("Enter");
+      s.advances++;
+      const imm = probe();
+      if (imm && Math.abs(imm.v) > s.maxImmediateV) {
+        s.maxImmediateV = Math.abs(imm.v);
+        s.worstImmediate = { ...imm, i };
+      }
+      await settle();
+      const set = probe();
+      if (set) {
+        s.settledSamples++;
+        if (set.cont) s.wrapSamples++;
+        if (Math.abs(set.v) > s.maxSettledV) {
+          s.maxSettledV = Math.abs(set.v);
+          s.worstSettled = { ...set, i, kind: "advance" };
+        }
+        if (Math.abs(set.h) > s.maxSettledH) s.maxSettledH = Math.abs(set.h);
+      } else {
+        s.missing++;
+      }
+      continue;
+    }
+    send(k);
+    s.keystrokes++;
+    // mid-line: sync() is synchronous so the caret placement is final in this same
+    // task — read immediately (no rAF) to keep the sweep fast.
+    const p = probe();
+    if (p) {
+      s.settledSamples++;
+      if (p.cont) s.wrapSamples++;
+      if (Math.abs(p.v) > s.maxSettledV) {
+        s.maxSettledV = Math.abs(p.v);
+        s.worstSettled = { ...p, i, kind: "midline" };
+      }
+      if (Math.abs(p.h) > s.maxSettledH) s.maxSettledH = Math.abs(p.h);
+    } else {
+      s.missing++;
+    }
+  }
+  const r = (n) => Math.round(n * 100) / 100;
+  s.maxImmediateV = r(s.maxImmediateV);
+  s.maxSettledV = r(s.maxSettledV);
+  s.maxSettledH = r(s.maxSettledH);
+  return s;
+};
+
+// The tiny dev corpus (2 files, ~20 lines) can't exercise many advances, chunk
+// boundaries or virtualization — the exact conditions under which the caret's
+// single-measurement placement is most likely to land a row off. So we SYNTHESIZE
+// a large file by tiling a real sample file's chunks to ~200 lines / many chunks
+// and serve it via route interception (the on-disk corpus is untouched), exactly
+// like the profiler's --bench mode (code-typing-profile.mjs:201-301). This makes
+// the sweep deterministic and independent of corpus size (dev sample OR full/prod).
+const SRC_LANG = "php";
+const SRC_CB = "carbon";
+const BENCH_LINES = 200; // > 80 so chunk virtualization (content-visibility) engages
+const cbase = `${baseUrl}/code_sequential/${SRC_LANG}/${SRC_CB}`;
+const getJson = async (u) => {
+  const res = await fetch(u);
+  if (!res.ok) throw new Error(`${res.status} ${u}`);
+  return res.json();
+};
+// Pick the largest sample file in the source codebase as the tile unit.
+let src = null;
+try {
+  const idx = await getJson(`${cbase}/index.json`);
+  const spine = await getJson(`${cbase}/${idx.spine}`);
+  const entries = Array.isArray(spine) ? spine : (spine.files ?? []);
+  for (const e of entries.slice(0, 60)) {
+    const fileId = e.fileId ?? e.id;
+    if (!fileId) continue;
+    try {
+      const f = await getJson(`${cbase}/files/${fileId}.json`);
+      const lines = (f.chunks ?? []).reduce(
+        (n, c) => n + (c.lines ?? []).length,
+        0,
+      );
+      if (src === null || lines > src.lines) src = { fileId, lines, file: f };
+    } catch {
+      /* skip unreadable */
+    }
+  }
+} catch (e) {
+  console.error(
+    `caret sweep: could not read ${SRC_LANG}/${SRC_CB} corpus — ${e}`,
+  );
+}
+
+let caretNormal = null;
+let caretNarrow = null;
+if (src !== null && src.lines > 0) {
+  // Tile the source chunks until we span ~BENCH_LINES lines (mirrors profiler).
+  const srcChunks = src.file.chunks ?? [];
+  const copies = Math.max(1, Math.ceil(BENCH_LINES / (src.lines || 1)));
+  const chunks = [];
+  let order = 0;
+  let tokens = 0;
+  let codeLines = 0;
+  let totalLines = 0;
+  // Prepend a chunk of deliberately LONG lines so the narrow-viewport sweep is
+  // guaranteed to soft-wrap (the short sample lines fit even at MIN_FONT_PX). Each
+  // long line is assembled from REAL typeable segments of the source (real
+  // tokenTypes/tokens), so it types + tokenizes like any code line — no synthetic
+  // edge cases. Being the widest line it just pins the auto-fit font a little
+  // smaller; the caret invariant is scale-independent.
+  const realSegs = [];
+  for (const ch of srcChunks) {
+    for (const ln of ch.lines ?? []) {
+      if (!ln.hasCode) continue;
+      for (const sg of ln.segments ?? []) {
+        if (sg.typeable && (sg.text ?? "").trim().length > 0) realSegs.push(sg);
+      }
+    }
+  }
+  if (realSegs.length > 0) {
+    const longLine = () => {
+      const segs = [];
+      let len = 0;
+      let toks = 0;
+      // CLONE each segment — Solid's <For> keys rows by reference, so reused
+      // references in the same line break rendering (the caret never mounts).
+      for (let k = 0; len < 90; k++) {
+        const sg = realSegs[k % realSegs.length];
+        segs.push({ ...sg });
+        len += (sg.text ?? "").length;
+        toks += sg.tokens ?? 0;
+      }
+      return {
+        typeable: true,
+        hasCode: true,
+        tokenCount: toks,
+        segments: segs,
+      };
+    };
+    const wrapLines = [longLine(), longLine()];
+    totalLines += wrapLines.length;
+    codeLines += wrapLines.length;
+    for (const ln of wrapLines) tokens += ln.tokenCount;
+    // Base on a real chunk so any chunk-level fields the renderer reads are present.
+    chunks.push({
+      ...srcChunks[0],
+      docComment: undefined,
+      id: `${src.fileId}::wrap`,
+      order,
+      lines: wrapLines,
+    });
+    order++;
+  }
+  for (let c = 0; c < copies; c++) {
+    for (const ch of srcChunks) {
+      const lines = ch.lines ?? [];
+      totalLines += lines.length;
+      for (const ln of lines) {
+        if (ln.hasCode) codeLines++;
+        tokens += ln.tokenCount ?? 0;
+      }
+      chunks.push({ ...ch, id: `${src.fileId}::c${order}`, order, lines });
+      order++;
+    }
+  }
+  const spineName = "bench.spine.json";
+  const fileJson = {
+    order: 1,
+    fileId: src.fileId,
+    original: src.file.original ?? {
+      path: "bench",
+      repo: "bench",
+      commit: "BENCH",
+    },
+    license: src.file.license ?? "bench",
+    length: { tokens, codeLines, totalLines },
+    chunks,
+  };
+  const indexJson = {
+    version: 1,
+    language: SRC_LANG,
+    codebase: SRC_CB,
+    repo: "bench",
+    commit: "BENCH",
+    license: "bench",
+    totals: { tokens, codeLines, files: 1 },
+    spine: spineName,
+  };
+  const spineJson = [{ order: 1, fileId: src.fileId, path: "bench" }];
+  console.log(
+    `caret sweep: synthetic ${SRC_LANG}/${SRC_CB} file tiled x${copies} -> ${totalLines} lines, ${chunks.length} chunks`,
+  );
+
+  // Intercept the three fetches loadProject makes for this codebase.
+  const b = `**/code_sequential/${SRC_LANG}/${SRC_CB}`;
+  const fulfillJson = (route, obj) =>
+    route.fulfill({
+      contentType: "application/json",
+      body: JSON.stringify(obj),
+    });
+  await page.route(`${b}/index.json`, (r) => fulfillJson(r, indexJson));
+  await page.route(`${b}/${spineName}`, (r) => fulfillJson(r, spineJson));
+  await page.route(`${b}/files/${src.fileId}.json`, (r) =>
+    fulfillJson(r, fileJson),
+  );
+
+  // Pin the synthetic file as the project + queue head (fresh, so it opens at
+  // chunk 0), then reload so loadProject fetches it through the routes above.
+  await page.evaluate(
+    ({ lang, cb, fileId }) => {
+      localStorage.setItem(
+        "codeLastProject",
+        JSON.stringify({ language: lang, codebase: cb }),
+      );
+      localStorage.setItem(
+        `codeQueue_${lang}_${cb}`,
+        JSON.stringify({ language: lang, codebase: cb, fileIds: [fileId] }),
+      );
+      localStorage.setItem(
+        `codeProgress_${lang}_${cb}`,
+        JSON.stringify({ language: lang, codebase: cb, files: {} }),
+      );
+    },
+    { lang: SRC_LANG, cb: SRC_CB, fileId: src.fileId },
+  );
+  await page.reload({ waitUntil: "networkidle", timeout: 20000 });
+  await page.waitForSelector('#pageCode [class*="bg-caret"]', {
+    timeout: 15000,
+  });
+  await page.waitForTimeout(450); // mount centering + fit + deferred sync settle
+
+  // Main sweep: full file at the normal viewport — many advances, chunk boundaries
+  // and (>80 lines) virtualization.
+  caretNormal = await page.evaluate(caretSweep, { maxIter: 1600 });
+
+  // Wrapped-line coverage: shrink the viewport so the (injected) long first line
+  // soft-wraps, and sweep again — as the caret descends continuation rows it must
+  // stay centered on ITS row, not the line block. The resize also exercises the
+  // ResizeObserver deferred re-sync (CodeView.tsx:346-355). RESET progress first:
+  // the normal sweep persisted its typed progress to localStorage, so without this
+  // the reload would RESUME past the wrap chunk (chunk 0) and never re-type it.
+  await page.evaluate(
+    ({ lang, cb }) => {
+      localStorage.setItem(
+        `codeProgress_${lang}_${cb}`,
+        JSON.stringify({ language: lang, codebase: cb, files: {} }),
+      );
+    },
+    { lang: SRC_LANG, cb: SRC_CB },
+  );
+  await page.setViewportSize({ width: 300, height: 820 });
+  await page.reload({ waitUntil: "networkidle", timeout: 20000 });
+  await page
+    .waitForSelector('#pageCode [class*="bg-caret"]', { timeout: 15000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(500);
+  caretNarrow = await page.evaluate(caretSweep, { maxIter: 400 });
+
+  // Restore for Phase 2 and stop intercepting so its real-corpus fetches pass through.
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.unroute(`${b}/index.json`);
+  await page.unroute(`${b}/${spineName}`);
+  await page.unroute(`${b}/files/${src.fileId}.json`);
+  await page.waitForTimeout(200);
+}
+// Empty fallback so verdicts below never dereference null.
+const EMPTY_SWEEP = {
+  keystrokes: 0,
+  advances: 0,
+  settledSamples: 0,
+  missing: 0,
+  wrapSamples: 0,
+  maxImmediateV: 0,
+  maxSettledV: 0,
+  maxSettledH: 0,
+  worstImmediate: null,
+  worstSettled: null,
+};
+caretNormal = caretNormal ?? EMPTY_SWEEP;
+caretNarrow = caretNarrow ?? EMPTY_SWEEP;
+
+// ---------------------------------------------------------------------------
 // Phase 2 — RESUME a started, virtualized (>80-line) file.
 // Pin python/fastapi (its dev sample has large files), find a real >80-line file
 // with enough chunks to resume deep into, seed a deep resume cursor + pin it as
@@ -386,6 +767,46 @@ console.log(
 );
 if (errors.length) console.log(errors.join("\n"));
 
+// Phase 1.5 verdicts — the caret must ride the active line's row.
+const V_TOL = 2; // vertical center delta: ~0 by construction, allow offsetTop rounding
+const H_TOL = 3; // horizontal straddle (caret.left == target.left - 1)
+const ROW_JUMP = 6; // a full-row misplacement is ~30-45px — far past this
+const maxSettledV = Math.max(caretNormal.maxSettledV, caretNarrow.maxSettledV);
+const maxSettledH = Math.max(caretNormal.maxSettledH, caretNarrow.maxSettledH);
+const maxImmediateV = Math.max(
+  caretNormal.maxImmediateV,
+  caretNarrow.maxImmediateV,
+);
+const wrapSamples = caretNormal.wrapSamples + caretNarrow.wrapSamples;
+// Guard against a vacuous pass: the synthetic file must actually have been typed
+// through many lines (advances) and sampled densely.
+const caretSweptEnough =
+  caretNormal.advances >= 30 && caretNormal.settledSamples >= 150;
+const caretAlignedSettled =
+  caretSweptEnough && maxSettledV <= V_TOL && maxSettledH <= H_TOL;
+const caretAlignedAfterEnter = caretSweptEnough && maxImmediateV <= ROW_JUMP;
+// The narrow sweep must actually have descended wrapped continuation rows (the
+// caret has to anchor on the char's visual row, not the line block) — else that
+// edge case is silently untested.
+const caretWrapCovered = caretNarrow.wrapSamples > 0;
+
+console.log("\n--- caret ↔ active-line alignment ---");
+console.log(
+  JSON.stringify({ normal: caretNormal, narrow: caretNarrow }, null, 2),
+);
+console.log(
+  `${PASS(caretSweptEnough)}  swept enough (${caretNormal.advances} advances, ${caretNormal.settledSamples} samples; want >= 10 / >= 150)`,
+);
+console.log(
+  `${PASS(caretAlignedSettled)}  caret centered on active line — settled (max vΔ ${maxSettledV}px, hΔ ${maxSettledH}px; want vΔ <= ${V_TOL}, hΔ <= ${H_TOL})`,
+);
+console.log(
+  `${PASS(caretAlignedAfterEnter)}  caret on the right row immediately after Enter (max vΔ ${maxImmediateV}px; want <= ${ROW_JUMP})`,
+);
+console.log(
+  `${PASS(caretWrapCovered)}  wrapped-line rows exercised (${wrapSamples} continuation-row samples, narrow sweep ${caretNarrow.wrapSamples})`,
+);
+
 console.log("\n--- resume (>80-line file) ---");
 console.log(JSON.stringify({ pick, resumeChunk, resume }, null, 2));
 console.log(
@@ -413,6 +834,10 @@ const fail =
   report.lineCompleteNoAutoAdvance !== true ||
   report.enterAdvanced !== true ||
   !caretStableAtLineEnd ||
+  !caretSweptEnough ||
+  !caretAlignedSettled ||
+  !caretAlignedAfterEnter ||
+  !caretWrapCovered ||
   !resumePrecondition ||
   !resumeCaretVisible ||
   !resumeActiveCharRendered ||
