@@ -8,7 +8,15 @@
  * names are mapped onto our CodeTokenType enum; every tokenized character range
  * becomes a CodeSegment and gaps between captures are emitted as
  * `whitespace`/`plain`/`punctuation` filler so the concatenation of all segment
- * texts is byte-for-byte the original source line.
+ * texts reproduces the original source line char-for-char.
+ *
+ * IMPORTANT: web-tree-sitter reports node `startIndex`/`endIndex` as UTF-16
+ * code-unit offsets (it parses a JS string), so we index the source *string*
+ * directly (`String.slice`, which is UTF-16-code-unit based). We must NOT convert
+ * to a UTF-8 byte array and slice by byte offset — a single non-ASCII character
+ * (em-dash, ©, curly quote, accent) makes the two offset spaces diverge and
+ * garbles every following segment in the file. For pure-ASCII source the two
+ * spaces coincide, so this only matters once non-ASCII appears.
  */
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -63,8 +71,8 @@ const COUNTS_AS_TOKEN: ReadonlySet<CodeTokenType> = new Set<CodeTokenType>([
 ]);
 
 type RawSegment = {
-  start: number; // byte offset
-  end: number; // byte offset
+  start: number; // UTF-16 code-unit offset (matches String.slice / tree-sitter)
+  end: number; // UTF-16 code-unit offset
   tokenType: CodeTokenType;
 };
 
@@ -94,6 +102,9 @@ type TreeSitter = {
 type GrammarCache = {
   language: unknown;
   query: InstanceType<TreeSitter["Query"]>;
+  /** Optional query matching documentation strings (e.g. Python docstrings) whose
+   *  ranges are demoted from `string` to non-typeable `comment`. */
+  docQuery?: InstanceType<TreeSitter["Query"]>;
 };
 
 let ts: TreeSitter | undefined;
@@ -119,7 +130,11 @@ export async function initTokenizer(key: GrammarKey): Promise<void> {
   const language = await mod.Language.load(resolveWasm(spec.wasm));
   const scm = await resolveHighlights(spec.highlights);
   const query = new mod.Query(language, scm);
-  caches.set(key, { language, query });
+  const docQuery =
+    spec.docstrings === undefined
+      ? undefined
+      : new mod.Query(language, spec.docstrings);
+  caches.set(key, { language, query, docQuery });
 }
 
 /** True once {@link initTokenizer} has succeeded for the grammar (default go). */
@@ -141,7 +156,7 @@ function fallbackType(text: string): CodeTokenType {
   return /^[A-Za-z0-9_]+$/.test(text) ? "plain" : "punctuation";
 }
 
-/** Claimed (captured) byte ranges, non-overlapping, in source order. */
+/** Claimed (captured) UTF-16 code-unit ranges, non-overlapping, in source order. */
 function claimedSegments(key: GrammarKey, source: string): RawSegment[] {
   const cache = caches.get(key);
   if (cache === undefined) {
@@ -153,38 +168,45 @@ function claimedSegments(key: GrammarKey, source: string): RawSegment[] {
   parser.setLanguage(cache.language);
   const parsed = parser.parse(source);
   if (parsed === null) throw new Error("parse failed");
+  // Documentation string ranges (e.g. Python docstrings): captured by a separate
+  // query so we can demote them from typeable `string` to non-typeable `comment`.
+  const docRanges =
+    cache.docQuery === undefined
+      ? []
+      : cache.docQuery
+          .captures(parsed.rootNode)
+          .map((c) => [c.node.startIndex, c.node.endIndex] as const);
+  const inDocstring = (start: number, end: number): boolean =>
+    docRanges.some(([ds, de]) => start >= ds && end <= de);
   const caps = cache.query.captures(parsed.rootNode);
-  // Keep the first (outermost/earliest) capture per byte range; tree-sitter
+  // Keep the first (outermost/earliest) capture per code-unit range; tree-sitter
   // emits captures in source order, deeper patterns later — first wins.
   const claimed: RawSegment[] = [];
   let lastEnd = 0;
   for (const c of caps) {
     const { startIndex, endIndex } = c.node;
     if (startIndex < lastEnd) continue; // overlaps an already-claimed range
-    const tokenType = mapCapture(c.name);
+    let tokenType = mapCapture(c.name);
     if (tokenType === undefined) continue;
+    // A string that is really a docstring is documentation, not code to type —
+    // treat it exactly like a comment (non-typeable, 0 tokens).
+    if (tokenType === "string" && inDocstring(startIndex, endIndex)) {
+      tokenType = "comment";
+    }
     claimed.push({ start: startIndex, end: endIndex, tokenType });
     lastEnd = endIndex;
   }
   return claimed;
 }
 
-const enc = new TextEncoder();
-const dec = new TextDecoder();
-
-/** Slice a UTF-8 byte range back to a string. */
-function sliceBytes(bytes: Uint8Array, start: number, end: number): string {
-  return dec.decode(bytes.subarray(start, end));
-}
-
 /**
- * Tokenize source into highlighted, byte-accurate CodeLine[] using `key`'s
+ * Tokenize source into highlighted, char-accurate CodeLine[] using `key`'s
  * grammar. Build dense segments (claimed captures + filler) over the whole
- * source, then split them at line boundaries.
+ * source, then split them at line boundaries. All offsets are UTF-16 code units
+ * (see the file header) so the source string is sliced directly.
  */
 export function tokenize(key: GrammarKey, source: string): CodeLine[] {
   const claimed = claimedSegments(key, source);
-  const bytes = enc.encode(source);
 
   // Fill gaps between claimed ranges; mark filler with captured=false.
   type Span = {
@@ -207,10 +229,10 @@ export function tokenize(key: GrammarKey, source: string): CodeLine[] {
     dense.push({ ...seg, captured: true });
     pos = seg.end;
   }
-  if (pos < bytes.length) {
+  if (pos < source.length) {
     dense.push({
       start: pos,
-      end: bytes.length,
+      end: source.length,
       tokenType: "plain",
       captured: false,
     });
@@ -221,7 +243,7 @@ export function tokenize(key: GrammarKey, source: string): CodeLine[] {
   type Mat = { text: string; tokenType: CodeTokenType };
   const mats: Mat[] = [];
   for (const seg of dense) {
-    const text = sliceBytes(bytes, seg.start, seg.end);
+    const text = source.slice(seg.start, seg.end);
     if (seg.captured) {
       mats.push({ text, tokenType: seg.tokenType });
       continue;

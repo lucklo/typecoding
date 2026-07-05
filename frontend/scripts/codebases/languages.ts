@@ -61,6 +61,14 @@ export type GrammarSpec = {
   wasm: WasmSource;
   /** highlights.scm sources, concatenated in order (base grammar first). */
   highlights: HighlightSource[];
+  /**
+   * Optional tree-sitter query (inline .scm) whose captures mark string ranges
+   * that are really DOCUMENTATION, not code — so the tokenizer demotes them to
+   * non-typeable `comment`. Needed for languages (Python) whose doc convention is
+   * a bare string literal, not a comment node; comment-based doc (Rust ///, JSDoc,
+   * PHPDoc) is already captured as `@comment` by the highlights query.
+   */
+  docstrings?: string;
 };
 
 /**
@@ -129,6 +137,18 @@ export const GRAMMARS: Record<GrammarKey, GrammarSpec> = {
     highlights: [
       { pkg: "tree-sitter-python", query: "queries/highlights.scm" },
     ],
+    // Any bare string-literal statement is documentation / a no-op, never code to
+    // type: PEP 257 module/class/function docstrings, attribute docstrings (a string
+    // right after an attribute — a Sphinx/autodoc convention, heavy in Pydantic), and
+    // any other standalone string. These ranges are demoted to non-typeable `comment`
+    // in the tokenizer. A string that is real code (`x = "..."`, `f("...")`,
+    // `return "..."`, `help="""..."""`) is nested under an assignment/call/argument
+    // and is therefore NOT a direct child of `expression_statement`, so it is not
+    // matched here and stays typeable. `[(string) (concatenated_string)]` also covers
+    // a doc written as implicitly-concatenated adjacent string literals.
+    docstrings: `
+      (expression_statement [(string) (concatenated_string)] @docstring)
+    `,
   },
   rust: {
     wasm: { pkg: "tree-sitter-rust", file: "tree-sitter-rust.wasm" },
