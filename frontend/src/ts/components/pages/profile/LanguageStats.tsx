@@ -6,8 +6,8 @@ import {
 import { UserProfile } from "@monkeytype/schemas/users";
 import { For, JSXElement, Show, createMemo, createSignal } from "solid-js";
 
+import { cn } from "../../../utils/cn";
 import { fmtNum, fmtPct, pctOf } from "../../../utils/code-format";
-import { Bar } from "../../common/Bar";
 import { Fa } from "../../common/Fa";
 
 /**
@@ -35,14 +35,16 @@ export function LanguageStats(props: {
           <Fa icon="fa-code" fixedWidth />
           <span class="text-sm">languages</span>
         </div>
-        <For each={languages()}>
-          {(lang) => (
-            <LanguageRow
-              lang={lang}
-              share={pctOf(lang.typedTokens, grandTokens())}
-            />
-          )}
-        </For>
+        <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
+          <For each={languages()}>
+            {(lang) => (
+              <LanguageRow
+                lang={lang}
+                share={pctOf(lang.typedTokens, grandTokens())}
+              />
+            )}
+          </For>
+        </div>
       </div>
     </Show>
   );
@@ -72,12 +74,7 @@ function LanguageRow(props: {
           />
         </span>
         <div class="col-span-2">
-          <Bar
-            percent={Math.min(100, props.share)}
-            fill="main"
-            bg="sub-alt"
-            showPercentageOnHover
-          />
+          <LangBar percent={Math.min(100, props.share)} fill="main" />
         </div>
         <div class="col-span-2 text-center text-xs text-sub tabular-nums">
           {fmtNum(props.lang.typedTokens)} tokens ·{" "}
@@ -98,14 +95,13 @@ function LanguageRow(props: {
                   lines
                 </span>
                 <div class="col-span-2">
-                  <Bar
+                  <LangBar
                     percent={Math.min(
                       100,
                       pctOf(cb.typedTokens, props.lang.typedTokens),
                     )}
                     fill="text"
-                    bg="sub-alt"
-                    showPercentageOnHover
+                    thin
                   />
                 </div>
               </li>
@@ -113,6 +109,38 @@ function LanguageRow(props: {
           </For>
         </ul>
       </Show>
+    </div>
+  );
+}
+
+/**
+ * A deterministic inline-width progress bar for the language/codebase shares. Uses
+ * a plain CSS width transition (no anime.js) so the fill is always painted, and is
+ * tall enough (`h-2`, or `h-1.5` for the subordinate per-codebase `thin` bars) to
+ * read clearly as a progress bar. Mirrors the hover-percentage tooltip contract of
+ * the shared `common/Bar`.
+ */
+function LangBar(props: {
+  percent: number;
+  fill: "main" | "text";
+  thin?: boolean;
+}): JSXElement {
+  return (
+    <div
+      class={cn(
+        "overflow-hidden rounded-full bg-sub-alt",
+        (props.thin ?? false) ? "h-1.5" : "h-2",
+      )}
+      data-balloon-pos="up"
+      aria-label={`${props.percent.toFixed(2)}%`}
+    >
+      <div
+        class={cn(
+          "h-full rounded-full transition-[width] duration-200",
+          props.fill === "main" ? "bg-main" : "bg-text",
+        )}
+        style={{ width: `${props.percent}%` }}
+      ></div>
     </div>
   );
 }
