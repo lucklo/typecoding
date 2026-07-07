@@ -358,6 +358,11 @@ export const commandlineConfigMetadata: CommandlineConfigMetadataObject = {
       options: "fromSchema",
     },
   },
+  codeIncludeTestFiles: {
+    subgroup: {
+      options: "fromSchema",
+    },
+  },
   //sound
   soundVolume: {
     subgroup: {

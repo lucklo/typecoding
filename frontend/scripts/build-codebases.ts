@@ -836,7 +836,12 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     hashes[`files/${fileId}.json`] = sha256(json);
     await writeFile(join(filesDir, `${fileId}.json`), json);
 
-    spine.push({ order: orderNum, fileId, path: tf.rel });
+    spine.push({
+      order: orderNum,
+      fileId,
+      path: tf.rel,
+      isTest: tf.category === "tests",
+    });
     totalTokens += tf.tokens;
     totalCodeLines += tf.codeLines;
   }

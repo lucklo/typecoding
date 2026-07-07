@@ -433,6 +433,7 @@ export const ConfigSchema = z
     lazyMode: z.boolean(),
     layout: LayoutSchema,
     codeUnindentOnBackspace: z.boolean(),
+    codeIncludeTestFiles: z.boolean(),
 
     // sound
     soundVolume: SoundVolumeSchema,

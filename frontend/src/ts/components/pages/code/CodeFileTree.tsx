@@ -58,6 +58,14 @@ function FileRow(props: RowProps & { node: TreeFileNode }): JSXElement {
       >
         <Fa icon="fa-file-code" class="shrink-0 text-sub" fixedWidth />
         <span class="min-w-0 truncate font-mono">{props.node.name}</span>
+        <Show when={props.node.file.isTest === true}>
+          <span
+            class="shrink-0 rounded border border-sub/40 px-1 text-[0.6rem] leading-tight text-sub"
+            title="test file — not auto-proposed unless enabled in settings"
+          >
+            test
+          </span>
+        </Show>
       </button>
 
       <FileStatusIndicator

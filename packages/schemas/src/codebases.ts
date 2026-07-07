@@ -116,6 +116,12 @@ export const CodebaseManifestFileSchema = z.object({
    * Defaults true for back-compat with manifests written before this field.
    */
   tokenized: z.boolean().default(true),
+  /**
+   * true => the file is one of the project's tests (see {@link isTestFile}).
+   * Optional: absent on manifests/spines written before this field, in which
+   * case the loader derives it from the path. Consumers test `isTest === true`.
+   */
+  isTest: z.boolean().optional(),
 });
 export type CodebaseManifestFile = z.infer<typeof CodebaseManifestFileSchema>;
 
@@ -147,8 +153,74 @@ export const CodeIndexEntrySchema = z.object({
   order: z.number().int().nonnegative(),
   fileId: z.string(),
   path: z.string(),
+  /**
+   * true => a test file (baked in by the build from the file's category).
+   * Optional with NO default: spines written before this field parse to
+   * `undefined`, which is distinguishable from an explicit `false` and lets the
+   * loader fall back to deriving the flag from the path via {@link isTestFile}.
+   */
+  isTest: z.boolean().optional(),
 });
 export type CodeIndexEntry = z.infer<typeof CodeIndexEntrySchema>;
+
+/* --------------------------- test-file detection -------------------------- */
+
+type TestRule = { dirs?: string[]; regexes?: RegExp[] };
+
+/**
+ * Per-language test-file detection, keyed by the served language code (e.g.
+ * "go"). A file is a test if any path segment matches `dirs` or the whole
+ * repo-relative path matches a `regex`. Keyed by extension so a regex can't
+ * misfire across languages.
+ *
+ * This is the single source of truth shared by the browser (the manifest loader
+ * derives `isTest` from the path when the served spine predates the baked flag)
+ * and the build pipeline (`frontend/scripts/codebases/categories.ts` delegates
+ * its "tests" classification here). Keep it pure + node-free.
+ */
+const TEST_RULES: Record<string, TestRule> = {
+  c: { dirs: ["test", "tests"], regexes: [/_test\.(c|h)$/] },
+  cpp: { dirs: ["test", "tests"], regexes: [/_test\.(cc|cpp|cxx|hpp|hh|h)$/] },
+  csharp: { dirs: ["test", "tests"], regexes: [/Tests?\.cs$/] },
+  go: { regexes: [/_test\.go$/] },
+  java: {
+    dirs: ["test", "tests"],
+    regexes: [/Test\.java$/, /Tests\.java$/, /IT\.java$/],
+  },
+  javascript: {
+    dirs: ["test", "tests", "__tests__"],
+    regexes: [/\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/],
+  },
+  kotlin: { dirs: ["test", "tests"], regexes: [/Test\.kt$/, /Tests\.kt$/] },
+  php: { dirs: ["test", "tests"], regexes: [/Test\.php$/] },
+  python: {
+    dirs: ["test", "tests"],
+    regexes: [/(^|\/)test_[^/]*\.pyi?$/, /_test\.pyi?$/],
+  },
+  rust: { dirs: ["tests"] },
+  swift: { dirs: ["test", "tests", "Tests"], regexes: [/Tests?\.swift$/] },
+  typescript: {
+    dirs: ["test", "tests", "__tests__"],
+    regexes: [/\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/],
+  },
+};
+
+/**
+ * Whether a repo-relative `path` is one of `language`'s test files. Unknown
+ * languages (no rule) are never tests. Pure — safe in the browser and the build.
+ */
+export function isTestFile(language: string, path: string): boolean {
+  const rule = TEST_RULES[language];
+  if (rule === undefined) return false;
+  const parts = path.split("/");
+  for (const d of rule.dirs ?? []) {
+    if (parts.includes(d)) return true;
+  }
+  for (const re of rule.regexes ?? []) {
+    if (re.test(path)) return true;
+  }
+  return false;
+}
 
 /** The file spine: every file's lightweight entry, in manifest order. Served as
  *  a content-hashed, immutable `*.spine.json` (cached forever; re-fetched only

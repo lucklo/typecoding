@@ -130,6 +130,40 @@ describe("CodebaseController", () => {
       );
     });
 
+    it("derives isTest from the path when the spine omits it", async () => {
+      const spineWithTest = [
+        { order: 1, fileId: "0001_greeter", path: "MOCK/greeter.go" },
+        { order: 2, fileId: "0002_greeter_test", path: "MOCK/greeter_test.go" },
+      ];
+      fetchMock.mockResolvedValueOnce(jsonResponse(index));
+      fetchMock.mockResolvedValueOnce(jsonResponse(spineWithTest));
+      const { getManifest } = await loadController();
+
+      const result = await getManifest("go", "kubernetes");
+
+      expect(result.files.find((f) => f.order === 1)?.isTest).toBeFalsy();
+      expect(result.files.find((f) => f.order === 2)?.isTest).toBe(true);
+    });
+
+    it("respects a baked isTest flag over the path heuristic", async () => {
+      // greeter.go is not a test by path, but the build baked isTest: true.
+      const spineBaked = [
+        {
+          order: 1,
+          fileId: "0001_greeter",
+          path: "MOCK/greeter.go",
+          isTest: true,
+        },
+      ];
+      fetchMock.mockResolvedValueOnce(jsonResponse(index));
+      fetchMock.mockResolvedValueOnce(jsonResponse(spineBaked));
+      const { getManifest } = await loadController();
+
+      const result = await getManifest("go", "kubernetes");
+
+      expect(result.files.find((f) => f.order === 1)?.isTest).toBe(true);
+    });
+
     it("memoizes by language/codebase", async () => {
       fetchMock.mockResolvedValueOnce(jsonResponse(index));
       fetchMock.mockResolvedValueOnce(jsonResponse(spine));
@@ -234,6 +268,68 @@ describe("CodebaseController", () => {
         },
       };
       expect(getNextFile(manifest, progress)).toBeUndefined();
+    });
+
+    describe("test-file filtering", () => {
+      const manifestWithTest: CodebaseManifest = {
+        ...manifest,
+        files: [
+          {
+            order: 1,
+            fileId: "0001_greeter",
+            path: "MOCK/greeter.go",
+            tokens: 21,
+            codeLines: 5,
+            chunkCount: 2,
+            tokenized: true,
+            isTest: false,
+          },
+          {
+            order: 2,
+            fileId: "0002_greeter_test",
+            path: "MOCK/greeter_test.go",
+            tokens: 10,
+            codeLines: 3,
+            chunkCount: 1,
+            tokenized: true,
+            isTest: true,
+          },
+        ],
+      };
+      const greeterDone: CodebaseProgress = {
+        language: "go",
+        codebase: "kubernetes",
+        totalTokens: 31,
+        totalLines: 8,
+        typedTokens: 21,
+        typedLines: 5,
+        files: {
+          "0001_greeter": {
+            tokens: 21,
+            lines: 5,
+            completed: true,
+            chunksCompleted: 2,
+            resumeChunkIndex: 2,
+            totalTokens: 21,
+            totalLines: 5,
+          },
+        },
+      };
+
+      it("skips test files by default (no auto-proposal)", async () => {
+        const { getNextFile } = await loadController();
+        // first pick (no progress) is the non-test file
+        expect(getNextFile(manifestWithTest)?.fileId).toBe("0001_greeter");
+        // once the only non-test file is done, nothing remains to propose
+        expect(getNextFile(manifestWithTest, greeterDone)).toBeUndefined();
+      });
+
+      it("includes test files when includeTests is true", async () => {
+        const { getNextFile } = await loadController();
+        expect(getNextFile(manifestWithTest, greeterDone, true)?.fileId).toBe(
+          "0002_greeter_test",
+        );
+      });
     });
   });
 });

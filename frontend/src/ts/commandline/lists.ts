@@ -28,7 +28,6 @@ import {
 } from "../components/layout/overlays/FpsCounter";
 import { applyConfigFromJson } from "../config/lifecycle";
 
-
 const adsCommands = buildCommands("ads");
 
 export const commands: CommandsSubgroup = {
@@ -50,6 +49,7 @@ export const commands: CommandsSubgroup = {
     ...buildCommands(
       "stopOnError",
       "codeUnindentOnBackspace",
+      "codeIncludeTestFiles",
     ),
 
     //sound
@@ -255,7 +255,6 @@ export function doesListExist(listName: string): boolean {
 export async function getList(
   listName: CommandlineListKey | ConfigKey,
 ): Promise<CommandsSubgroup> {
-
   const subGroup = subgroupByConfigKey[listName];
   if (subGroup !== undefined) {
     return subGroup;

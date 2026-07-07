@@ -19,6 +19,7 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 
+import { getConfig } from "../../../config/store";
 import {
   getCatalog,
   getFile,
@@ -233,8 +234,16 @@ export function CodeTrainer(): JSXElement {
    *   - return false only when the codebase has no typeable files at all (the
    *     caller then shows a hard error).
    */
+  // Whether test files join the auto-proposal sequence (the file tree always
+  // lists them; this only gates auto-selection). Read live so a settings change
+  // takes effect on the very next advance without a restart.
+  const includeTests = (): boolean => getConfig.codeIncludeTestFiles;
+  /** Selectable = published, and not a test unless the pref includes tests. */
+  const isSelectable = (f: CodebaseManifestFile): boolean =>
+    f.tokenized && (includeTests() || f.isTest !== true);
+
   const openNextOrComplete = (m: CodebaseManifest): boolean => {
-    const next = getNextFile(m, progress());
+    const next = getNextFile(m, progress(), includeTests());
     if (next !== undefined) {
       // Not actually done — an unresolved/stale target sent us here. Open the
       // next incomplete file without any "completed everything" message.
@@ -242,7 +251,7 @@ export function CodeTrainer(): JSXElement {
       return true;
     }
     const firstFile = [...m.files]
-      .filter((f) => f.tokenized)
+      .filter(isSelectable)
       .sort((a, b) => a.order - b.order)[0];
     if (firstFile === undefined) return false; // genuinely no typeable files
     showSuccessNotification(
@@ -263,7 +272,9 @@ export function CodeTrainer(): JSXElement {
     const m = manifest();
     if (m === undefined) return undefined;
     return [...m.files]
-      .filter((f) => f.order > afterOrder)
+      .filter(
+        (f) => f.order > afterOrder && (includeTests() || f.isTest !== true),
+      )
       .sort((a, b) => a.order - b.order)[0];
   };
 
@@ -292,7 +303,7 @@ export function CodeTrainer(): JSXElement {
       // still-incomplete file. Enqueue it so the active file stays the head.
       target =
         nextInSequenceAfter(activeFile?.order ?? 0) ??
-        getNextFile(m, progress());
+        getNextFile(m, progress(), includeTests());
       if (target !== undefined) q = enqueue(lang, cb, target.fileId);
     }
 
@@ -747,7 +758,13 @@ export function CodeTrainer(): JSXElement {
       const loaded = getProgress(lang, cb, loadedManifest);
       setProgress(loaded);
 
-      const q = ensureQueueHasNext(lang, cb, loadedManifest, loaded);
+      const q = ensureQueueHasNext(
+        lang,
+        cb,
+        loadedManifest,
+        loaded,
+        includeTests(),
+      );
       setQueue({ ...q });
 
       const headId = q.fileIds[0];
@@ -757,7 +774,7 @@ export function CodeTrainer(): JSXElement {
       const first =
         (headId !== undefined
           ? loadedManifest.files.find((f) => f.fileId === headId)
-          : undefined) ?? getNextFile(loadedManifest, loaded);
+          : undefined) ?? getNextFile(loadedManifest, loaded, includeTests());
       if (first === undefined) {
         // No next file. openNextOrComplete re-checks progress: it only claims the
         // codebase is complete (loop back to the first file for practice) when

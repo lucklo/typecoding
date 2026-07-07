@@ -595,6 +595,15 @@ export const configMetadata: ConfigMetadataObject = {
     description:
       "Automatically go back to the previous line when deleting line leading tab characters. Only works in code languages.",
   },
+  codeIncludeTestFiles: {
+    key: "codeIncludeTestFiles",
+    fa: { icon: "fa-code" },
+    displayString: "code include test files",
+    changeRequiresRestart: false,
+    group: "input",
+    description:
+      "Include a project's test files (e.g. *_test.go, *.test.ts) in the auto-typing sequence. Off by default — test files stay listed in the tree and can still be opened manually, they just aren't auto-proposed.",
+  },
 
   // sound
   soundVolume: {

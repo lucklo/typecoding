@@ -23,6 +23,7 @@ const obj: Config = {
   showKeyTips: true,
   smoothCaret: "medium",
   codeUnindentOnBackspace: false,
+  codeIncludeTestFiles: false,
   quickRestart: "off",
   punctuation: false,
   numbers: false,

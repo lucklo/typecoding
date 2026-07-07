@@ -18,6 +18,7 @@
  * This is build-time only (never shipped to the browser), so its schema lives
  * here rather than in @monkeytype/schemas.
  */
+import { isTestFile } from "@monkeytype/schemas/codebases";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -94,40 +95,6 @@ function matchesAny(globs: string[], relPath: string): boolean {
 
 /* --------------------------- built-in classifier -------------------------- */
 
-type TestRule = { dirs?: string[]; regexes?: RegExp[] };
-
-/**
- * Per-language test-file detection. These patterns USED to live in languages.ts
- * `EXCLUDES` (where they dropped tests entirely); they now route tests into the
- * "tests" tier instead. Keyed by extension so a regex can't misfire across langs.
- */
-const TEST_RULES: Record<LanguageId, TestRule> = {
-  c: { dirs: ["test", "tests"], regexes: [/_test\.(c|h)$/] },
-  cpp: { dirs: ["test", "tests"], regexes: [/_test\.(cc|cpp|cxx|hpp|hh|h)$/] },
-  csharp: { dirs: ["test", "tests"], regexes: [/Tests?\.cs$/] },
-  go: { regexes: [/_test\.go$/] },
-  java: {
-    dirs: ["test", "tests"],
-    regexes: [/Test\.java$/, /Tests\.java$/, /IT\.java$/],
-  },
-  javascript: {
-    dirs: ["test", "tests", "__tests__"],
-    regexes: [/\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/],
-  },
-  kotlin: { dirs: ["test", "tests"], regexes: [/Test\.kt$/, /Tests\.kt$/] },
-  php: { dirs: ["test", "tests"], regexes: [/Test\.php$/] },
-  python: {
-    dirs: ["test", "tests"],
-    regexes: [/(^|\/)test_[^/]*\.pyi?$/, /_test\.pyi?$/],
-  },
-  rust: { dirs: ["tests"] },
-  swift: { dirs: ["test", "tests", "Tests"], regexes: [/Tests?\.swift$/] },
-  typescript: {
-    dirs: ["test", "tests", "__tests__"],
-    regexes: [/\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/],
-  },
-};
-
 /**
  * Directory components that mark relevant-but-not-core code -> "others".
  * Covers common example/tutorial/doc-source/benchmark conventions (incl.
@@ -170,17 +137,11 @@ export function classifyBuiltin(
   langId: LanguageId,
   relPath: string,
 ): Category | undefined {
-  const parts = relPath.split("/");
+  // Test detection is shared with the browser (the served-index loader derives
+  // the same flag from the path), so it lives in @monkeytype/schemas/codebases.
+  if (isTestFile(langId, relPath)) return "tests";
 
-  const test = TEST_RULES[langId];
-  for (const d of test.dirs ?? []) {
-    if (parts.includes(d)) return "tests";
-  }
-  for (const re of test.regexes ?? []) {
-    if (re.test(relPath)) return "tests";
-  }
-
-  for (const p of parts) {
+  for (const p of relPath.split("/")) {
     if (OTHERS_DIRS.has(p)) return "others";
   }
 

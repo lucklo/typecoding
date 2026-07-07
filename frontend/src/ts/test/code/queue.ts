@@ -119,6 +119,7 @@ export function ensureQueueHasNext(
   codebase: string,
   manifest: CodebaseManifest,
   progress?: CodebaseProgress,
+  includeTests = false,
 ): CodeQueue {
   const store = getStore(language, codebase);
   const queue = store.get();
@@ -133,7 +134,7 @@ export function ensureQueueHasNext(
     store.set(queue);
   }
   if (queue.fileIds.length === 0) {
-    const next = getNextFile(manifest, progress);
+    const next = getNextFile(manifest, progress, includeTests);
     if (next !== undefined) {
       queue.fileIds.push(next.fileId);
       store.set(queue);
