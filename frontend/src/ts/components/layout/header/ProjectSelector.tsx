@@ -81,19 +81,21 @@ export function ProjectSelector(): JSXElement {
 
   return (
     <div
-      class="relative flex items-center gap-1"
+      class="relative flex min-w-0 items-center gap-1"
       ref={(n) => (containerRef = n)}
     >
       {/* Language picker */}
-      <div class="relative">
+      <div class="relative min-w-0">
         <Button
           variant="text"
-          text={currentLang()?.displayName ?? project().language}
           onClick={() => toggle("lang")}
           active={openMenu() === "lang"}
-          class="justify-start text-left"
+          class="max-w-[40vw] min-w-0 justify-start text-left lg:max-w-none"
         >
-          <Fa icon="fa-chevron-down" class="text-xs text-sub" />
+          <span class="min-w-0 truncate">
+            {currentLang()?.displayName ?? project().language}
+          </span>
+          <Fa icon="fa-chevron-down" class="shrink-0 text-xs text-sub" />
         </Button>
         <Show when={openMenu() === "lang"}>
           <Panel loading={catalog.loading}>
@@ -122,15 +124,15 @@ export function ProjectSelector(): JSXElement {
       </div>
 
       {/* Codebase picker */}
-      <div class="relative">
+      <div class="relative min-w-0">
         <Button
           variant="text"
-          text={project().codebase}
           onClick={() => toggle("codebase")}
           active={openMenu() === "codebase"}
-          class="justify-start text-left"
+          class="max-w-[40vw] min-w-0 justify-start text-left lg:max-w-none"
         >
-          <Fa icon="fa-chevron-down" class="text-xs text-sub" />
+          <span class="min-w-0 truncate">{project().codebase}</span>
+          <Fa icon="fa-chevron-down" class="shrink-0 text-xs text-sub" />
         </Button>
         <Show when={openMenu() === "codebase"}>
           <Panel loading={catalog.loading}>
@@ -203,7 +205,7 @@ export function ProjectSelector(): JSXElement {
  */
 function Panel(props: { loading: boolean; children: JSXElement }): JSXElement {
   return (
-    <div class="absolute left-0 z-1000 mt-2 w-72 text-xs">
+    <div class="absolute left-0 z-1000 mt-2 w-72 max-w-[calc(100vw-1rem)] text-xs">
       <div class="grid max-h-[70vh] grid-flow-row gap-0.5 overflow-y-auto rounded bg-sub-alt p-2 ring-6 ring-bg">
         <Show
           when={!props.loading}
