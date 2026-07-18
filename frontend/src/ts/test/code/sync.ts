@@ -11,14 +11,21 @@ import {
   PartialCodeProgressDoc,
   CodebaseProgress,
   CodebaseHistoryEntry,
+  CodeBundleClaim,
+  CodeBundleCompleteResponseData,
   CodeCompleteRequest,
   CodeCompleteResponseData,
   CodeReconcileItem,
   CodeReconcileResponseData,
+  MAX_BUNDLE_MEMBER_FILES,
 } from "@monkeytype/schemas/codebases";
 import Ape from "../../ape";
+import { getBundles, getManifest } from "../../controllers/codebase-controller";
+import { adoptServerActiveBundles } from "../../states/code-bundle";
 import { isAuthenticated } from "../../states/core";
 import { showErrorNotification } from "../../states/notifications";
+import { projectKey, readActiveBundles } from "./active-bundle";
+import { buildIsTestById, computeBundleProgress } from "./bundle-progress";
 import { CODE_PROJECTS } from "./projects";
 import {
   readProgress,
@@ -29,17 +36,14 @@ import {
 } from "./progress";
 import { getQueue, writeQueue } from "./queue";
 
-function projectKey(language: string, codebase: string): string {
-  return `${language}/${codebase}`;
-}
-
 /**
  * Whether a codebase has any real progress (vs a zeroed placeholder). Reading
  * an untouched codebase returns an all-zero `emptyProgress`; syncing those would
  * push a doc carrying an entry for EVERY catalogued codebase, bloating the
- * server doc and flooding the profile with empty 0/0 cards.
+ * server doc and flooding the profile with empty 0/0 cards. Exported for the
+ * trainer's first-open bundle auto-select (only fresh projects auto-select).
  */
-function hasProgress(p: CodebaseProgress): boolean {
+export function hasProgress(p: CodebaseProgress): boolean {
   return (
     p.typedTokens > 0 ||
     p.typedLines > 0 ||
@@ -65,7 +69,12 @@ function buildLocalDoc(): CodeProgressDoc {
     if (hasProgress(progress)) codebases[key] = progress;
     if (queue.length > 0) queues[key] = queue;
   }
-  return { codebases, queues, updatedAt: Date.now() };
+  const doc: CodeProgressDoc = { codebases, queues, updatedAt: Date.now() };
+  // Only carry the active-bundle map when non-empty (same bloat-avoidance as
+  // queues: users who never touched bundles don't push an empty record).
+  const activeBundles = readActiveBundles();
+  if (Object.keys(activeBundles).length > 0) doc.activeBundles = activeBundles;
+  return doc;
 }
 
 async function pushDoc(doc: PartialCodeProgressDoc): Promise<void> {
@@ -83,6 +92,18 @@ const debouncedPush = debounce(1500, () => {
 /** Schedule a debounced push of the local snapshot to the server. */
 export function queueCodeProgressSync(): void {
   debouncedPush();
+}
+
+/**
+ * Push the local snapshot NOW, bypassing the debounce. Used before a bundle
+ * claim: /complete-bundle validates every member against the SERVER-side doc,
+ * so the just-finished file must land there first or the claim 403s (and a
+ * ledger-only member would contribute 0 mass, permanently shrinking the
+ * one-time bonus). Resolves when the push completes; no-op when signed out.
+ */
+export async function flushCodeProgressSync(): Promise<void> {
+  if (!isAuthenticated()) return;
+  await pushDoc(buildLocalDoc());
 }
 
 /**
@@ -104,9 +125,31 @@ export async function awardCompletion(
   }
 }
 
+/**
+ * Claim the one-time completion bonus for a bundle (server-authoritative and
+ * idempotent — a re-claim returns alreadyCredited with 0 XP). Returns the award
+ * data, or null when not signed in or the request fails — the success screen
+ * then keeps its local estimate without persisting. Never throws.
+ */
+export async function awardBundleCompletion(
+  claim: CodeBundleClaim,
+): Promise<CodeBundleCompleteResponseData | null> {
+  if (!isAuthenticated()) return null;
+  try {
+    const res = await Ape.codeProgress.completeBundle({ body: claim });
+    if (res.status !== 200) return null;
+    return res.body.data;
+  } catch {
+    return null;
+  }
+}
+
 function mergeServerDoc(server: PartialCodeProgressDoc): void {
   const serverCodebases = server.codebases ?? {};
   const serverQueues = server.queues ?? {};
+  if (server.activeBundles !== undefined) {
+    adoptServerActiveBundles(server.activeBundles);
+  }
   for (const p of CODE_PROJECTS) {
     const key = projectKey(p.language, p.codebase);
 
@@ -183,18 +226,70 @@ function bestAccuracyFor(
   return best ?? 100;
 }
 
+/** Schema cap on bundle claims per reconcile request. */
+const MAX_RECONCILE_BUNDLES = 100;
+
+/**
+ * Bundle claims for a reconcile batch: every completed-but-possibly-uncredited
+ * bundle across the touched codebases, each with its non-test member fileIds
+ * (what the server verifies against the progress doc / XP ledger). Bundle
+ * definitions come from the served assets; best-effort — a codebase whose
+ * manifest fails to load contributes no claims (getBundles itself never throws).
+ */
+async function buildBundleClaims(
+  touched: CodebaseProgress[],
+): Promise<CodeBundleClaim[]> {
+  const claims: CodeBundleClaim[] = [];
+  for (const p of touched) {
+    try {
+      const bundles = await getBundles(p.language, p.codebase);
+      if (bundles.length === 0) continue;
+      const isTestById = buildIsTestById(
+        await getManifest(p.language, p.codebase),
+      );
+      for (const bundle of bundles) {
+        if (!computeBundleProgress(bundle, p, isTestById).completed) continue;
+        const memberFileIds = bundle.members
+          .filter(
+            (m) =>
+              isTestById.has(m.fileId) &&
+              (m.isTest ?? isTestById.get(m.fileId)) !== true,
+          )
+          .map((m) => m.fileId);
+        if (
+          memberFileIds.length === 0 ||
+          memberFileIds.length > MAX_BUNDLE_MEMBER_FILES
+        ) {
+          continue;
+        }
+        claims.push({
+          language: p.language,
+          codebase: p.codebase,
+          bundleId: bundle.id,
+          memberFileIds,
+        });
+      }
+    } catch {
+      // skip codebases whose served assets can't load right now
+    }
+  }
+  return claims.slice(0, MAX_RECONCILE_BUNDLES);
+}
+
 /**
  * On login: ask the server to award XP for files completed while signed out.
- * Sends every locally-completed file; the server awards XP exactly once per file
- * (skipping any already in its ledger) and validates each against the persisted
- * progress doc, so this must run AFTER loadCodeProgressFromServer has pushed the
- * merged progress. Returns the award (for the caller to animate the XP bar), or
- * null when not signed in / nothing to do / on failure. Never throws.
+ * Sends every locally-completed file plus every completed bundle; the server
+ * awards XP exactly once per file/bundle (skipping any already in its ledger)
+ * and validates each against the persisted progress doc, so this must run AFTER
+ * loadCodeProgressFromServer has pushed the merged progress. Returns the award
+ * (for the caller to animate the XP bar), or null when not signed in / nothing
+ * to do / on failure. Never throws.
  */
 export async function reconcileXp(): Promise<CodeReconcileResponseData | null> {
   if (!isAuthenticated()) return null;
+  const touched = getAllProgress();
   const items: CodeReconcileItem[] = [];
-  for (const p of getAllProgress()) {
+  for (const p of touched) {
     for (const [fileId, f] of Object.entries(p.files)) {
       if (!f.completed) continue;
       items.push({
@@ -209,7 +304,10 @@ export async function reconcileXp(): Promise<CodeReconcileResponseData | null> {
   }
   if (items.length === 0) return null;
   try {
-    const res = await Ape.codeProgress.reconcile({ body: { items } });
+    // A completed bundle implies completed member files, so `items` is never
+    // empty when a claim exists — the early return above can't drop claims.
+    const bundles = await buildBundleClaims(touched);
+    const res = await Ape.codeProgress.reconcile({ body: { items, bundles } });
     if (res.status !== 200) return null;
     return res.body.data;
   } catch (e) {

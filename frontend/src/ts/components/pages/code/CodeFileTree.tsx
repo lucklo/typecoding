@@ -22,6 +22,8 @@ type RowProps = {
   progress?: CodebaseProgress;
   selectedFileId?: string;
   queuedFileIds: string[];
+  /** members of the ACTIVE bundle (marks the rows with a bundle glyph) */
+  bundleFileIds?: Set<string>;
   onOpenFile: (file: CodebaseManifestFile) => void;
   onEnqueueFile: (file: CodebaseManifestFile) => void;
 };
@@ -58,6 +60,14 @@ function FileRow(props: RowProps & { node: TreeFileNode }): JSXElement {
       >
         <Fa icon="fa-file-code" class="shrink-0 text-sub" fixedWidth />
         <span class="min-w-0 truncate font-mono">{props.node.name}</span>
+        <Show when={props.bundleFileIds?.has(fileId()) === true}>
+          <span
+            class="shrink-0 text-[0.6rem] text-main"
+            title="part of the active bundle"
+          >
+            <Fa icon="fa-layer-group" fixedWidth />
+          </span>
+        </Show>
         <Show when={props.node.file.isTest === true}>
           <span
             class="shrink-0 rounded border border-sub/40 px-1 text-[0.6rem] leading-tight text-sub"
@@ -127,6 +137,7 @@ function DirRow(props: RowProps & { node: TreeDirNode }): JSXElement {
               progress={props.progress}
               selectedFileId={props.selectedFileId}
               queuedFileIds={props.queuedFileIds}
+              bundleFileIds={props.bundleFileIds}
               onOpenFile={props.onOpenFile}
               onEnqueueFile={props.onEnqueueFile}
             />
@@ -153,6 +164,8 @@ export type CodeFileTreeProps = {
   progress?: CodebaseProgress;
   selectedFileId?: string;
   queuedFileIds?: string[];
+  /** members of the ACTIVE bundle (marks the rows with a bundle glyph) */
+  bundleFileIds?: Set<string>;
   onOpenFile: (file: CodebaseManifestFile) => void;
   onEnqueueFile: (file: CodebaseManifestFile) => void;
 };
@@ -180,6 +193,7 @@ export function CodeFileTree(props: CodeFileTreeProps): JSXElement {
               progress={props.progress}
               selectedFileId={props.selectedFileId}
               queuedFileIds={props.queuedFileIds ?? []}
+              bundleFileIds={props.bundleFileIds}
               onOpenFile={props.onOpenFile}
               onEnqueueFile={props.onEnqueueFile}
             />

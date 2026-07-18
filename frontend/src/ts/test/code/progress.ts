@@ -58,6 +58,7 @@ function emptyProgress(language: string, codebase: string): CodebaseProgress {
     typedTokens: 0,
     typedLines: 0,
     files: {},
+    completedBundles: [],
   };
 }
 
@@ -251,6 +252,32 @@ function clamp(value: number, max: number): number {
   return Math.min(Math.max(0, value), max);
 }
 
+/** Cap on stored bundle ids per codebase (mirrors the schema's .max(200)). */
+const MAX_COMPLETED_BUNDLES = 200;
+
+/**
+ * Records a completed bundle id (append-only, deduped, bounded so the stored
+ * doc always passes the schema's cap). Client-maintained: this list feeds
+ * profile stats; the backend's award ledger — not this — makes the one-time
+ * bundle XP idempotent. Returns the updated progress.
+ */
+export function recordCompletedBundle(
+  language: string,
+  codebase: string,
+  bundleId: string,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  // Guarded despite the schema default: docs written before the field (and
+  // never re-parsed) reach here without it at runtime.
+  const list = progress.completedBundles ?? [];
+  if (!list.includes(bundleId) && list.length < MAX_COMPLETED_BUNDLES) {
+    progress.completedBundles = [...list, bundleId];
+    store.set(progress);
+  }
+  return progress;
+}
+
 /* ------------------------------- sync helpers ----------------------------- */
 
 /** The raw stored progress for a codebase (no manifest sync). */
@@ -299,6 +326,13 @@ export function mergeServerProgress(
           };
   }
   local.files = files;
+  // Union-merge completed bundle ids (monotonic like per-file `completed`),
+  // keeping local order and re-applying the schema cap.
+  const mergedBundles = [...(local.completedBundles ?? [])];
+  for (const id of server.completedBundles ?? []) {
+    if (!mergedBundles.includes(id)) mergedBundles.push(id);
+  }
+  local.completedBundles = mergedBundles.slice(0, MAX_COMPLETED_BUNDLES);
   recomputeTotals(local);
   store.set(local);
   return local;

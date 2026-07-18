@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  codeBundleBonusXp,
+  CodeBundleClaim,
+  CodeBundleCompleteRequest,
+  codeBundleMemberBase,
   CodeCompleteRequest,
   CodeReconcileItem,
   CodeReconcileRequest,
@@ -11,8 +15,10 @@ import * as CodeProgressDAL from "../../dal/code-progress";
 import * as UserDAL from "../../dal/user";
 import { getCachedConfiguration } from "../../init/configuration";
 import { getConnection } from "../../init/redis";
+import MonkeyError from "../../utils/error";
 import { MonkeyResponse } from "../../utils/monkey-response";
 import {
+  CodeBundleCompleteResponse,
   CodeCompleteResponse,
   CodeReconcileResponse,
   GetCodeProgressResponse,
@@ -46,10 +52,13 @@ export async function saveCodeProgress(
 // LIMITATION: we cannot yet validate `fileId` existence or recompute
 // tokens/lines against an authoritative server-side codebase manifest, because
 // the manifest (index.json) is a frontend static asset the backend does not
-// load. Until manifests are ingested backend-side, the abuse ceiling is bounded
-// by (a) these per-file caps and (b) the per-user DAILY_CODE_XP_CAP below, which
-// caps farming regardless of forged fileIds. This is the proportionate control
-// for a self-scoped (profile-XP-only) integrity issue.
+// load. The same holds for bundles.json: bundle membership is client-reported,
+// not checked against the curated definition — loading both from the corpus
+// dir is the future hardening. Until manifests are ingested backend-side, the
+// abuse ceiling is bounded by (a) these per-file caps and (b) the per-user
+// DAILY_CODE_XP_CAP below, which caps farming regardless of forged fileIds.
+// This is the proportionate control for a self-scoped (profile-XP-only)
+// integrity issue.
 const MAX_TOKENS = 20_000;
 const MAX_LINES = 6_000;
 const MAX_FILE_STREAK = 100;
@@ -89,9 +98,69 @@ async function reserveDailyCodeXp(
   }
 }
 
+/**
+ * Return a previously reserved (but not awarded) amount to the daily cap.
+ * Best-effort: an unrefunded reservation only tightens today's cap, it never
+ * over-awards.
+ */
+async function refundDailyCodeXp(uid: string, amount: number): Promise<void> {
+  if (amount <= 0) return;
+  const redis = getConnection();
+  if (redis === null) return;
+  try {
+    const day = new Date().toISOString().slice(0, 10); // YYYY-MM-DD (UTC)
+    await redis.decrby(`code-xp-daily:${uid}:${day}`, amount);
+  } catch {
+    // best-effort — see docstring
+  }
+}
+
 /** `"<language>/<codebase>/<fileId>"` — the per-file XP-ledger key. */
 function ledgerKey(language: string, codebase: string, fileId: string): string {
   return `${language}/${codebase}/${fileId}`;
+}
+
+/**
+ * `"bundle:<language>/<codebase>/<bundleId>"` — the one-time bundle-bonus
+ * ledger key, sharing `awarded[]` with the per-file keys. Collision with a file
+ * key is impossible: request languages are constrained to CodeSlugSchema
+ * (packages/schemas/codebases.ts), which admits no `:`, so no file key can
+ * start with `bundle:`.
+ */
+function bundleLedgerKey(
+  language: string,
+  codebase: string,
+  bundleId: string,
+): string {
+  return `bundle:${language}/${codebase}/${bundleId}`;
+}
+
+/**
+ * Verify a bundle claim against server-held evidence: every claimed member
+ * fileId must be `completed` in the stored progress doc OR already in the
+ * per-file XP ledger (covers the save-debounce race where a file was credited
+ * via /complete but the doc push hasn't landed yet). On success returns the
+ * member base XP mass summed from the doc-present members' stored counts;
+ * ledger-only members contribute 0 (their counts are unknown server-side).
+ */
+function evaluateBundleClaim(
+  claim: CodeBundleClaim,
+  codebases: NonNullable<PartialCodeProgressDoc["codebases"]>,
+  awardedKeys: ReadonlySet<string>,
+): { ok: true; memberBase: number } | { ok: false } {
+  const files = codebases[`${claim.language}/${claim.codebase}`]?.files;
+  const members: { tokens: number; lines: number }[] = [];
+  for (const fileId of new Set(claim.memberFileIds)) {
+    const file = files?.[fileId];
+    if (file?.completed === true) {
+      members.push({ tokens: file.tokens, lines: file.lines });
+    } else if (
+      !awardedKeys.has(ledgerKey(claim.language, claim.codebase, fileId))
+    ) {
+      return { ok: false };
+    }
+  }
+  return { ok: true, memberBase: codeBundleMemberBase(members) };
 }
 
 /**
@@ -180,13 +249,89 @@ export async function completeFile(
 }
 
 /**
+ * Award the once-only completion bonus for a curated bundle. The claim is
+ * verified BEFORE anything is written: every claimed member file must be
+ * completed per the stored progress doc or the XP ledger, else 403 (a failed
+ * claim must not burn the one-time ledger slot). The bonus is a fixed share of
+ * the members' stored typing mass — no accuracy/streak multipliers (those
+ * already applied to each member file's own XP) and no daily-streak advance
+ * (a milestone payout, not typing activity).
+ */
+export async function completeBundle(
+  req: MonkeyRequest<undefined, CodeBundleCompleteRequest>,
+): Promise<CodeBundleCompleteResponse> {
+  const { uid } = req.ctx.decodedToken;
+  const { language, codebase, bundleId } = req.body;
+
+  const stored = await CodeProgressDAL.getCodeProgress(uid);
+  const codebases = stored?.doc?.codebases ?? {};
+  const awarded = new Set(stored?.awarded ?? []);
+
+  const evaluated = evaluateBundleClaim(req.body, codebases, awarded);
+  if (!evaluated.ok) {
+    throw new MonkeyError(403, "Bundle is not fully completed");
+  }
+
+  // The once-ever bonus is all-or-nothing: reserve the FULL amount against the
+  // daily cap BEFORE burning the one-time ledger slot. A capped (or zero-mass)
+  // claim leaves the slot unburnt so it retries cleanly — tomorrow, or via the
+  // login reconcile — instead of forfeiting the bonus forever.
+  const bonusXp = codeBundleBonusXp(evaluated.memberBase);
+  if (bonusXp <= 0) {
+    return new MonkeyResponse("Bundle has no awardable mass", {
+      xpGained: 0,
+      bonusXp: 0,
+      memberBase: evaluated.memberBase,
+      alreadyCredited: false,
+    });
+  }
+  const reserved = await reserveDailyCodeXp(uid, bonusXp);
+  if (reserved < bonusXp) {
+    await refundDailyCodeXp(uid, reserved);
+    return new MonkeyResponse("Daily XP cap reached — bonus not awarded", {
+      xpGained: 0,
+      bonusXp,
+      memberBase: evaluated.memberBase,
+      alreadyCredited: false,
+    });
+  }
+
+  // The bonus is awarded at most once per bundle; a re-claim earns nothing and
+  // the client shows "already earned" instead of "+0 XP".
+  const credited = await CodeProgressDAL.tryCreditFile(
+    uid,
+    bundleLedgerKey(language, codebase, bundleId),
+  );
+  if (!credited) {
+    await refundDailyCodeXp(uid, reserved); // a concurrent claim won the slot
+    return new MonkeyResponse("Bundle already credited", {
+      xpGained: 0,
+      bonusXp: 0,
+      memberBase: 0,
+      alreadyCredited: true,
+    });
+  }
+
+  await UserDAL.incrementXp(uid, reserved);
+
+  return new MonkeyResponse("Bundle completion recorded", {
+    xpGained: reserved,
+    bonusXp,
+    memberBase: evaluated.memberBase,
+    alreadyCredited: false,
+  });
+}
+
+/**
  * Award profile XP for files completed while signed out, exactly once. Called on
  * login after the local progress has been merged + pushed. For each claimed file
  * that is genuinely `completed` in the persisted progress doc and not already in
  * the XP ledger, award XP (flat file-streak multiplier — historical work has no
  * trustworthy live streak), advance the daily streak ONCE for the whole batch,
- * and add the files to the ledger. Idempotent across logins/devices/storage
- * resets: re-claiming a ledgered file awards nothing.
+ * and add the files to the ledger. Uncredited bundle claims are then verified
+ * against the post-credit ledger + doc and their one-time bonuses awarded (no
+ * streak advance for bundle-only batches). Idempotent across logins/devices/
+ * storage resets: re-claiming a ledgered file or bundle awards nothing.
  */
 export async function reconcileFiles(
   req: MonkeyRequest<undefined, CodeReconcileRequest>,
@@ -213,7 +358,46 @@ export async function reconcileFiles(
     ...candidates.keys(),
   ]);
 
-  if (fresh.length === 0) {
+  // Bundle pass, AFTER file crediting so files credited in this very request
+  // count as completion evidence. Invalid or already-credited claims are
+  // silently skipped — reconcile is best-effort, not an error surface.
+  const creditedFileKeys = new Set([...already, ...fresh]);
+  const bundleBonuses = new Map<string, number>();
+  for (const claim of req.body.bundles) {
+    const key = bundleLedgerKey(claim.language, claim.codebase, claim.bundleId);
+    if (already.has(key) || bundleBonuses.has(key)) continue;
+    const evaluated = evaluateBundleClaim(claim, codebases, creditedFileKeys);
+    if (evaluated.ok) {
+      bundleBonuses.set(key, codeBundleBonusXp(evaluated.memberBase));
+    }
+  }
+  // Fund each bundle against the daily cap BEFORE burning its once-ever ledger
+  // slot (all-or-nothing per bundle, like completeBundle): an unfunded or
+  // zero-mass claim is left unburnt for a future reconcile instead of being
+  // forfeited at a reduced amount.
+  const fundedKeys: string[] = [];
+  for (const [key, bonus] of bundleBonuses) {
+    if (bonus <= 0) continue;
+    const granted = await reserveDailyCodeXp(uid, bonus);
+    if (granted < bonus) {
+      await refundDailyCodeXp(uid, granted);
+      continue;
+    }
+    fundedKeys.push(key);
+  }
+  const freshBundles =
+    fundedKeys.length > 0
+      ? await CodeProgressDAL.creditFilesBatch(uid, fundedKeys)
+      : [];
+  // Keys funded but lost to a concurrent reconcile: return their reservation.
+  const freshBundleSet = new Set(freshBundles);
+  for (const key of fundedKeys) {
+    if (!freshBundleSet.has(key)) {
+      await refundDailyCodeXp(uid, bundleBonuses.get(key) ?? 0);
+    }
+  }
+
+  if (fresh.length === 0 && freshBundles.length === 0) {
     const { streak } = await UserDAL.getPartialUser(
       uid,
       "code reconcile nothing",
@@ -229,25 +413,40 @@ export async function reconcileFiles(
         dailyStreakMult: 1,
       },
       dailyStreak: streak?.length ?? 0,
+      bundlesCredited: 0,
+      bundleXpGained: 0,
     });
   }
 
-  // One daily-streak advance for the whole batch.
-  const dailyStreak = await UserDAL.updateStreak(uid, Date.now());
-  const xpStreak = (await getCachedConfiguration()).users.xp.streak;
-  const dailyStreakMult = xpStreak.enabled
-    ? 1 +
-      mapRange(
-        dailyStreak,
-        0,
-        xpStreak.maxStreakDays,
-        0,
-        xpStreak.maxStreakMultiplier,
-        true,
-      )
-    : 1;
+  // One daily-streak advance for the whole batch — but only when file work was
+  // credited. A bundle-only batch is a milestone payout, not typing activity,
+  // so it reads the current streak without advancing it.
+  let dailyStreak: number;
+  let dailyStreakMult = 1;
+  if (fresh.length > 0) {
+    dailyStreak = await UserDAL.updateStreak(uid, Date.now());
+    const xpStreak = (await getCachedConfiguration()).users.xp.streak;
+    dailyStreakMult = xpStreak.enabled
+      ? 1 +
+        mapRange(
+          dailyStreak,
+          0,
+          xpStreak.maxStreakDays,
+          0,
+          xpStreak.maxStreakMultiplier,
+          true,
+        )
+      : 1;
+  } else {
+    const { streak } = await UserDAL.getPartialUser(
+      uid,
+      "code reconcile bundles only",
+      ["streak"],
+    );
+    dailyStreak = streak?.length ?? 0;
+  }
 
-  let total = 0;
+  let fileTotal = 0;
   for (const key of fresh) {
     const it = candidates.get(key);
     if (it === undefined) continue;
@@ -257,16 +456,23 @@ export async function reconcileFiles(
     const base = Math.round(safeTokens + safeLines * 2);
     const accuracyMult = 0.5 + 0.5 * (acc / 100);
     // fileStreakMult = 1.0 — no live session streak for historical completions.
-    total += Math.max(0, Math.round(base * accuracyMult * dailyStreakMult));
+    fileTotal += Math.max(0, Math.round(base * accuracyMult * dailyStreakMult));
   }
 
-  const granted = await reserveDailyCodeXp(uid, total);
-  await UserDAL.incrementXp(uid, granted);
+  // Bundle bonuses are flat (no multipliers), pre-clamped per bundle, and were
+  // already reserved against the daily cap in the funding pass above.
+  let bundleGranted = 0;
+  for (const key of freshBundles) bundleGranted += bundleBonuses.get(key) ?? 0;
+
+  const fileGranted = await reserveDailyCodeXp(uid, fileTotal);
+  await UserDAL.incrementXp(uid, fileGranted + bundleGranted);
 
   return new MonkeyResponse("Files reconciled", {
-    xpGained: granted,
+    xpGained: fileGranted + bundleGranted,
     creditedCount: fresh.length,
     breakdown: { base: 0, accuracyMult: 1, fileStreakMult: 1, dailyStreakMult },
     dailyStreak,
+    bundlesCredited: freshBundles.length,
+    bundleXpGained: bundleGranted,
   });
 }

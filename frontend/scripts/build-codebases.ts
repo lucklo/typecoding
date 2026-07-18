@@ -4,8 +4,8 @@
  *
  * Reads a repo's source, selects typeable files, tokenizes them with
  * web-tree-sitter (one grammar per file extension), applies the optional
- * editorial curation layer (order.json + chunks.json) and emits the served
- * `code_sequential` assets, validating every object against the
+ * editorial curation layer (order.json + chunks.json + bundles.json) and emits
+ * the served `code_sequential` assets, validating every object against the
  * @monkeytype/schemas/codebases Zod schemas before writing.
  *
  * Usage (from repo root):
@@ -32,6 +32,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CodeFileSchema,
+  CodebaseBundlesSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
   CodeCatalogSchema,
@@ -45,6 +46,11 @@ import {
   tokenize,
   isTokenizerReady,
 } from "./codebases/tokenize";
+import {
+  loadBundles,
+  resolveBundles,
+  type BundleMemberFacts,
+} from "./codebases/bundles";
 import { autoChunk, buildChunks, type CurationFile } from "./codebases/chunk";
 import {
   loadCategories,
@@ -550,31 +556,34 @@ async function emitCatalog(sources: Sources): Promise<void> {
   const built = await loadLedger();
   const totals = await loadTotals();
   const zeroTotals: CodebaseTotals = { tokens: 0, codeLines: 0, files: 0 };
-  const catalog = CodeCatalogSchema.parse({
-    languages: Object.entries(sources.languages)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([code, lang]) => ({
-        code,
-        displayName: lang.displayName,
-        codebases: lang.codebases.map((cb) => ({
-          slug: cb.slug,
-          repo: cb.repo,
-          available:
-            built.has(`${code}/${cb.slug}`) ||
-            existsSync(
-              join(
-                frontendDir,
-                "static",
-                "code_sequential",
-                code,
-                cb.slug,
-                "index.json",
-              ),
+  const languages = [];
+  for (const [code, lang] of Object.entries(sources.languages).sort(
+    ([a], [b]) => a.localeCompare(b),
+  )) {
+    const codebases = [];
+    for (const cb of lang.codebases) {
+      codebases.push({
+        slug: cb.slug,
+        repo: cb.repo,
+        available:
+          built.has(`${code}/${cb.slug}`) ||
+          existsSync(
+            join(
+              frontendDir,
+              "static",
+              "code_sequential",
+              code,
+              cb.slug,
+              "index.json",
             ),
-          totals: totals[`${code}/${cb.slug}`] ?? zeroTotals,
-        })),
-      })),
-  });
+          ),
+        totals: totals[`${code}/${cb.slug}`] ?? zeroTotals,
+        bundles: await countCurationBundles(code, cb.slug),
+      });
+    }
+    languages.push({ code, displayName: lang.displayName, codebases });
+  }
+  const catalog = CodeCatalogSchema.parse({ languages });
 
   await writeFile(
     join(frontendDir, "static", "code_catalog.json"),
@@ -592,6 +601,22 @@ async function emitCatalog(sources: Sources): Promise<void> {
   console.log(
     `Wrote code_catalog.json: ${catalog.languages.length} languages, ${codebaseCount} codebases (${availableCount} available)`,
   );
+}
+
+/**
+ * Best-effort curated-bundle count for the catalog (0 when absent/malformed).
+ * Advisory only — the served per-codebase index.json stays authoritative.
+ */
+async function countCurationBundles(
+  code: string,
+  slug: string,
+): Promise<number> {
+  try {
+    const doc = await loadBundles(join(repoRoot, "curation", code, slug));
+    return doc?.bundles.length ?? 0;
+  } catch {
+    return 0; // a malformed bundles.json must not break catalog emission
+  }
 }
 
 /**
@@ -698,7 +723,8 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     await rm(filesDir, { recursive: true, force: true });
   }
   await mkdir(filesDir, { recursive: true });
-  await removeStaleSpines(outputDir); // orphaned <hash>.spine.json from prior builds
+  // orphaned <hash>.spine.json / <hash>.bundles.json from prior builds
+  await removeStaleSpines(outputDir);
 
   // Pass 1: tokenize every selectable file (grammars initialised lazily). Keep
   // the tokenized lines in memory so we can order by substance before writing.
@@ -807,6 +833,8 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   // Pass 2: assign order/fileId in sequence and write each file's JSON.
   const hashes: Record<string, string> = {};
   const spine: CodeIndexEntry[] = [];
+  /** path -> facts, for resolving curated bundle members against THIS build */
+  const byPath = new Map<string, BundleMemberFacts>();
   let totalTokens = 0;
   let totalCodeLines = 0;
 
@@ -842,6 +870,12 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       path: tf.rel,
       isTest: tf.category === "tests",
     });
+    byPath.set(tf.rel, {
+      fileId,
+      isTest: tf.category === "tests",
+      tokens: tf.tokens,
+      codeLines: tf.codeLines,
+    });
     totalTokens += tf.tokens;
     totalCodeLines += tf.codeLines;
   }
@@ -854,6 +888,38 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   const spineName = `${spineHash}.spine.json`;
   hashes[spineName] = sha256(spineJson);
   await writeFile(join(outputDir, spineName), spineJson);
+
+  // Curated bundles, resolved against THIS build's corpus and emitted as a
+  // second content-hashed immutable asset. Skipped for sample builds — bundle
+  // members reference real repo paths a sample can never contain.
+  let bundlesName: string | undefined;
+  if (!sample) {
+    const curatedBundles = await loadBundles(curationDir);
+    if (curatedBundles !== undefined) {
+      const { doc, warnings } = resolveBundles(curatedBundles, byPath);
+      for (const w of warnings) console.warn(`bundles: ${w}`);
+      if (doc === undefined) {
+        console.warn(
+          `bundles: all ${curatedBundles.bundles.length} bundle(s) invalidated — regenerate bundles.json`,
+        );
+      } else {
+        doc.commit = commit; // stamp the actually-ingested commit
+        const bundlesJson = jsonDoc(CodebaseBundlesSchema.parse(doc));
+        bundlesName = `${sha256(bundlesJson).slice(0, 16)}.bundles.json`;
+        hashes[bundlesName] = sha256(bundlesJson);
+        await writeFile(join(outputDir, bundlesName), bundlesJson);
+        const memberCount = doc.bundles.reduce(
+          (n, b) => n + b.members.length,
+          0,
+        );
+        const droppedCount = curatedBundles.bundles.length - doc.bundles.length;
+        console.log(
+          `Wrote ${doc.bundles.length} bundle(s) (${memberCount} members, ` +
+            `${droppedCount} dropped, ${warnings.length} warning(s)); ${bundlesName}`,
+        );
+      }
+    }
+  }
 
   const index: CodebaseIndex = CodebaseIndexSchema.parse({
     version: 1,
@@ -868,6 +934,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       files: spine.length,
     },
     spine: spineName,
+    ...(bundlesName === undefined ? {} : { bundles: bundlesName }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
@@ -904,6 +971,10 @@ async function main(): Promise<void> {
     await checkCategories();
     return;
   }
+  if (a === "--check-bundles") {
+    await checkBundles();
+    return;
+  }
   if (a === "--all-samples") {
     // Dev bootstrap: build the inline SAMPLE for EVERY catalogued codebase so
     // the trainer loads any project the picker offers, no clone required.
@@ -923,7 +994,8 @@ async function main(): Promise<void> {
   if (langId === undefined || slug === undefined) {
     throw new Error(
       "usage: build-codebases <lang> <slug> [<inputDir>] | " +
-        "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog",
+        "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog | " +
+        "--check-categories | --check-bundles",
     );
   }
   await build(langId, slug);
@@ -1016,11 +1088,129 @@ async function checkCategories(): Promise<void> {
   );
 }
 
-/** Delete orphaned `<hash>.spine.json` files left by previous builds. */
+/**
+ * Pre-flight every curation/<lang>/<slug>/bundles.json before a re-ingest,
+ * mirroring the build's member resolution as closely as a listing allows.
+ * Always checked: id rules (duplicates, retired ids), buildsOn ordering, and
+ * the tests-follow rule (kept simple: a bundle must not OPEN with a test).
+ * When listing.json is present, every member path is cross-checked too: it must
+ * exist in the tree, be selectable, be under the build's size cap and not
+ * resolve to the excluded tier ("others" members are warned, not flagged).
+ */
+async function checkBundles(): Promise<void> {
+  const curationRoot = join(repoRoot, "curation");
+  let problems = 0;
+  let withBundles = 0;
+  for (const l of await readdir(curationRoot, { withFileTypes: true })) {
+    if (!l.isDirectory()) continue;
+    const langId = l.name as LanguageId;
+    const langDir = join(curationRoot, langId);
+    for (const s of await readdir(langDir, { withFileTypes: true })) {
+      if (!s.isDirectory()) continue;
+      const slug = s.name;
+      const cdir = join(langDir, slug);
+      if (!existsSync(join(cdir, "bundles.json"))) continue;
+      withBundles++;
+
+      let doc;
+      let rules;
+      try {
+        doc = await loadBundles(cdir);
+        rules = await loadCategories(cdir);
+      } catch (e) {
+        console.error(`PARSE ERROR ${langId}/${slug}: ${String(e)}`);
+        problems++;
+        continue;
+      }
+      if (doc === undefined) continue; // unreachable (existsSync above)
+
+      const flags: string[] = [];
+      const warns: string[] = [];
+      const samples: string[] = [];
+      const flagPath = (flag: string, path: string): void => {
+        flags.push(flag);
+        if (samples.length < 3) samples.push(path);
+      };
+
+      // id rules + buildsOn ordering (mirrors resolveBundles' hard errors)
+      const retired = new Set(doc.retired);
+      const earlier = new Set<string>();
+      for (const b of doc.bundles) {
+        if (earlier.has(b.id)) flags.push(`DUP-ID:${b.id}`);
+        if (retired.has(b.id)) flags.push(`RETIRED-ID:${b.id}`);
+        for (const ref of b.buildsOn ?? []) {
+          if (!earlier.has(ref)) flags.push(`BUILDS-ON-FWD:${b.id}->${ref}`);
+        }
+        earlier.add(b.id);
+      }
+
+      // per-member checks (listing-backed where a listing exists)
+      const listingPath = join(cdir, "listing.json");
+      const listed = existsSync(listingPath)
+        ? new Map(
+            (
+              JSON.parse(await readFile(listingPath, "utf8")) as {
+                files: { path: string; bytes: number }[];
+              }
+            ).files.map((f) => [f.path, f]),
+          )
+        : undefined;
+      let memberCount = 0;
+      let testCount = 0;
+      for (const b of doc.bundles) {
+        const seen = new Set<string>();
+        let nonTest = 0;
+        for (const [i, path] of b.files.entries()) {
+          memberCount++;
+          if (seen.has(path)) flagPath(`DUP-MEMBER:${b.id}`, path);
+          seen.add(path);
+          const cat = resolveCategory(path, langId, rules);
+          if (cat === "tests") testCount++;
+          else nonTest++;
+          if (i === 0 && cat === "tests") {
+            flagPath(`FIRST-IS-TEST:${b.id}`, path);
+          }
+          if (listed === undefined) continue;
+          const entry = listed.get(path);
+          if (entry === undefined) {
+            flagPath(`MISSING:${b.id}`, path);
+            continue;
+          }
+          if (entry.bytes > MAX_FILE_BYTES) flagPath(`TOO-BIG:${b.id}`, path);
+          if (!isSelectableFile(langId, path)) {
+            flagPath(`NOT-SELECTABLE:${b.id}`, path);
+          }
+          if (cat === "excluded") flagPath(`EXCLUDED-MEMBER:${b.id}`, path);
+          else if (cat === "others") warns.push(`others-member:${b.id}`);
+        }
+        // resolveBundles silently drops bundles with < 2 NON-TEST members —
+        // a [code + test] pair passes the 2-file schema minimum but dies at
+        // build. Surface it here so it can never ship silently.
+        if (nonTest < 2) flags.push(`THIN:${b.id}(${nonTest} non-test)`);
+      }
+
+      if (flags.length > 0) problems++;
+      const shown = [...flags, ...warns.map((w) => `warn:${w}`)];
+      console.log(
+        `${langId}/${slug}: ${doc.bundles.length} bundles, ${memberCount} members ` +
+          `(${testCount} tests)${listed === undefined ? " [no listing]" : ""}` +
+          `${shown.length > 0 ? `  <<< ${shown.join(" ")}` : ""}` +
+          `${samples.length > 0 ? `\n      e.g. ${samples.join(", ")}` : ""}`,
+      );
+    }
+  }
+  const verdict = problems > 0 ? " — REVIEW before ingest" : " — all OK";
+  console.log(
+    `\n${withBundles} with bundles.json; ${problems} flagged${verdict}`,
+  );
+}
+
+/** Delete orphaned content-hashed `<hash>.spine.json` / `<hash>.bundles.json`
+ *  files left by previous builds. */
 async function removeStaleSpines(dir: string): Promise<void> {
   if (!existsSync(dir)) return;
   for (const name of await readdir(dir)) {
-    if (name.endsWith(".spine.json")) {
+    if (name.endsWith(".spine.json") || name.endsWith(".bundles.json")) {
       await rm(join(dir, name), { force: true });
     }
   }

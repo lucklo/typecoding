@@ -1,6 +1,7 @@
+import { UserProfile as UserProfileType } from "@monkeytype/schemas/users";
+
 // SPDX-License-Identifier: AGPL-3.0-only
 import preview from "#.storybook/preview";
-import { UserProfile as UserProfileType } from "@monkeytype/schemas/users";
 
 import { UserProfile } from "../../src/ts/components/pages/profile/UserProfile";
 
@@ -17,6 +18,7 @@ const baseProfile: UserProfileType = {
     totalTokens: 95000,
     totalLines: 16000,
     filesCompleted: 12,
+    bundlesCompleted: 2,
     codebases: [
       {
         language: "go",
@@ -26,6 +28,8 @@ const baseProfile: UserProfileType = {
         typedLines: 2400,
         totalLines: 13000,
         filesCompleted: 9,
+        bundlesCompleted: 2,
+        completedBundleIds: ["scheduler-core", "kubelet-lifecycle"],
       },
       {
         language: "rust",
@@ -35,6 +39,8 @@ const baseProfile: UserProfileType = {
         typedLines: 720,
         totalLines: 3000,
         filesCompleted: 3,
+        bundlesCompleted: 0,
+        completedBundleIds: [],
       },
     ],
   },
@@ -109,6 +115,7 @@ export const NoCode = meta.story({
         totalTokens: 0,
         totalLines: 0,
         filesCompleted: 0,
+        bundlesCompleted: 0,
         codebases: [],
       },
     },

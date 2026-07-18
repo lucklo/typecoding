@@ -11,6 +11,7 @@ import {
   CodeQueue,
   CodeQueueSchema,
   CodebaseManifest,
+  CodebaseManifestFile,
   CodebaseProgress,
 } from "@monkeytype/schemas/codebases";
 import { LocalStorageWithSchema } from "../../utils/local-storage-with-schema";
@@ -112,7 +113,9 @@ export function writeQueue(queue: CodeQueue): void {
 
 /**
  * If the queue is empty, auto-enqueue the next not-completed openable file from
- * the codebase (one at a time). Returns the (possibly updated) queue.
+ * the codebase (one at a time). A caller-supplied `preferred` file (e.g. the
+ * active bundle's next member) wins over plain manifest order unless it is
+ * already completed. Returns the (possibly updated) queue.
  */
 export function ensureQueueHasNext(
   language: string,
@@ -120,6 +123,7 @@ export function ensureQueueHasNext(
   manifest: CodebaseManifest,
   progress?: CodebaseProgress,
   includeTests = false,
+  preferred?: CodebaseManifestFile,
 ): CodeQueue {
   const store = getStore(language, codebase);
   const queue = store.get();
@@ -134,7 +138,12 @@ export function ensureQueueHasNext(
     store.set(queue);
   }
   if (queue.fileIds.length === 0) {
-    const next = getNextFile(manifest, progress, includeTests);
+    const preferredOpen =
+      preferred !== undefined &&
+      progress?.files[preferred.fileId]?.completed !== true
+        ? preferred
+        : undefined;
+    const next = preferredOpen ?? getNextFile(manifest, progress, includeTests);
     if (next !== undefined) {
       queue.fileIds.push(next.fileId);
       store.set(queue);

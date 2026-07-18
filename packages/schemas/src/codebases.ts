@@ -249,8 +249,89 @@ export const CodebaseIndexSchema = z.object({
   }),
   /** content-hashed filename of the spine, e.g. "a1b2c3d4e5f6a7b8.spine.json" */
   spine: z.string(),
+  /**
+   * Content-hashed filename of the bundles doc, e.g. "a1b2….bundles.json".
+   * Absent when the codebase has no curated bundles (or a sample build).
+   */
+  bundles: z.string().optional(),
 });
 export type CodebaseIndex = z.infer<typeof CodebaseIndexSchema>;
+
+/* -------------------------------- bundles --------------------------------- */
+
+/** Generic id-length caps shared by the request schemas further down. */
+const MAX_ID_LEN = 120;
+const MAX_FILE_ID_LEN = 256;
+
+/**
+ * Language/codebase slugs as they appear in served asset paths and XP-ledger
+ * keys ("go", "gh-cli", …). Constraining request fields to this shape
+ * guarantees a file ledger key `<language>/<codebase>/<fileId>` can never
+ * collide with the `bundle:`-prefixed bundle-ledger namespace (no `:`
+ * possible).
+ */
+export const CODE_SLUG_REGEX = /^[a-z0-9][a-z0-9-]*$/;
+export const CodeSlugSchema = z
+  .string()
+  .min(1)
+  .max(MAX_ID_LEN)
+  .regex(CODE_SLUG_REGEX);
+
+/**
+ * Stable bundle id: kebab slug, minted once at curation time and never renamed
+ * or reused for a different flow (the backend one-time award ledger keys on
+ * `bundle:<language>/<codebase>/<id>`).
+ */
+export const CODE_BUNDLE_ID_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/;
+
+/**
+ * One member of a bundle, resolved against the CURRENT spine at build time.
+ * `tokens`/`codeLines` are exact (from tokenization) so bundle progress bars
+ * need no per-file payload fetches (spine entries carry no counts).
+ */
+export const CodeBundleMemberSchema = z.object({
+  fileId: z.string(),
+  path: z.string(),
+  /**
+   * true => typed only when codeIncludeTestFiles is on; never required for
+   * bundle completion. Optional (absent = false) to keep the doc small.
+   */
+  isTest: z.boolean().optional(),
+  tokens: z.number().int().nonnegative(),
+  codeLines: z.number().int().nonnegative(),
+});
+export type CodeBundleMember = z.infer<typeof CodeBundleMemberSchema>;
+
+/**
+ * A curated, named set of connected files with a pedagogical typing order
+ * (dependencies first; each test file directly after the code file it tests).
+ * Typing a whole bundle should teach one core-functionality flow of the
+ * codebase.
+ */
+export const CodeBundleSchema = z.object({
+  id: z.string().regex(CODE_BUNDLE_ID_REGEX),
+  name: z.string().min(1).max(80),
+  shortDescription: z.string().min(1).max(200),
+  longDescription: z.string().min(1).max(2000),
+  /** ids of EARLIER bundles this one builds on (UI hint; forward refs invalid) */
+  buildsOn: z.array(z.string()).optional(),
+  members: z.array(CodeBundleMemberSchema).min(2),
+});
+export type CodeBundle = z.infer<typeof CodeBundleSchema>;
+
+/**
+ * Served `<hash>.bundles.json`: content-hashed + immutable (like the spine),
+ * referenced from index.json's optional `bundles` pointer. Array order IS the
+ * relevancy order — bundles[0] is auto-selected for fresh projects.
+ */
+export const CodebaseBundlesSchema = z.object({
+  version: z.literal(1),
+  language: z.string(),
+  codebase: z.string(),
+  commit: z.string(),
+  bundles: z.array(CodeBundleSchema).min(1),
+});
+export type CodebaseBundles = z.infer<typeof CodebaseBundlesSchema>;
 
 /* ------------------------------- catalog ---------------------------------- */
 
@@ -278,6 +359,13 @@ export const CodeCatalogCodebaseSchema = z.object({
       files: z.number().int().nonnegative(),
     })
     .default({ tokens: 0, codeLines: 0, files: 0 }),
+  /**
+   * Number of curated bundles (from the committed curation bundles.json).
+   * Advisory — the served index.json is authoritative (a not-yet-re-ingested
+   * deployment may briefly serve no bundles pointer). Defaulted so catalogs
+   * written before this field still parse.
+   */
+  bundles: z.number().int().nonnegative().default(0),
 });
 export type CodeCatalogCodebase = z.infer<typeof CodeCatalogCodebaseSchema>;
 
@@ -323,6 +411,17 @@ export const CodebaseProgressSchema = z.object({
   typedTokens: z.number().int().nonnegative(),
   typedLines: z.number().int().nonnegative(),
   files: z.record(z.string(), CodebaseFileProgressSchema),
+  /**
+   * Ids of bundles the user has completed in this codebase. Client-maintained
+   * (derived from per-file completion × the served bundle definitions; the
+   * server never writes it) and feeds profile stats only — the backend
+   * `awarded[]` ledger, not this list, is what makes the one-time bundle XP
+   * award idempotent. Defaulted so docs written before this field parse.
+   */
+  completedBundles: z
+    .array(z.string().min(1).max(MAX_ID_LEN))
+    .max(200)
+    .default([]),
   position: z
     .object({
       fileId: z.string(),
@@ -381,6 +480,12 @@ export const CodeProgressDocSchema = z.object({
   codebases: z.record(z.string(), CodebaseProgressSchema),
   queues: z.record(z.string(), z.array(z.string())),
   lastProject: CodeLastProjectSchema.optional(),
+  /**
+   * Active bundle per project, keyed `"<language>/<codebase>"`. `null` = the
+   * user explicitly chose free play; an ABSENT key = never chosen (drives
+   * first-open auto-select). Last-write-wins like queues/lastProject.
+   */
+  activeBundles: z.record(z.string(), z.string().nullable()).optional(),
   /** epoch millis of the last client write that produced this doc */
   updatedAt: z.number().int().nonnegative(),
 });
@@ -422,12 +527,10 @@ const MAX_REPORTED_TOKENS = 20_000;
 const MAX_REPORTED_LINES = 6_000;
 const MAX_REPORTED_SECONDS = 86_400; // 24h
 const MAX_REPORTED_FILE_STREAK = 100;
-const MAX_ID_LEN = 120;
-const MAX_FILE_ID_LEN = 256;
 
 export const CodeCompleteRequestSchema = z.object({
-  language: z.string().min(1).max(MAX_ID_LEN),
-  codebase: z.string().min(1).max(MAX_ID_LEN),
+  language: CodeSlugSchema,
+  codebase: CodeSlugSchema,
   fileId: z.string().min(1).max(MAX_FILE_ID_LEN),
   tokens: z.number().int().nonnegative().max(MAX_REPORTED_TOKENS),
   lines: z.number().int().nonnegative().max(MAX_REPORTED_LINES),
@@ -453,6 +556,81 @@ export type CodeCompleteResponseData = z.infer<
   typeof CodeCompleteResponseDataSchema
 >;
 
+/* --------------------------- bundle completion ---------------------------- */
+
+export const MAX_BUNDLE_MEMBER_FILES = 100;
+
+/** Ratio of the summed member base XP granted as the one-time bundle bonus. */
+export const CODE_BUNDLE_BONUS_RATIO = 0.25;
+/** Hard per-claim clamp on the bundle bonus (applied before the daily cap). */
+export const MAX_CODE_BUNDLE_XP = 20_000;
+
+/**
+ * Base XP mass of a bundle's members (same per-file clamps as file XP). Pure;
+ * shared by the backend award (fed from the stored progress doc) and the
+ * client (anonymous estimate fed from local progress).
+ */
+export function codeBundleMemberBase(
+  members: Array<{ tokens: number; lines: number }>,
+): number {
+  let base = 0;
+  for (const m of members) {
+    base += Math.round(
+      Math.min(m.tokens, MAX_REPORTED_TOKENS) +
+        2 * Math.min(m.lines, MAX_REPORTED_LINES),
+    );
+  }
+  return base;
+}
+
+/**
+ * One-time bundle completion bonus: a fixed share of the member base, clamped.
+ * No accuracy/streak multipliers — those already applied to each member file's
+ * own XP, and a once-ever milestone shouldn't vary with a volatile daily
+ * multiplier.
+ */
+export function codeBundleBonusXp(memberBase: number): number {
+  return Math.min(
+    Math.round(CODE_BUNDLE_BONUS_RATIO * memberBase),
+    MAX_CODE_BUNDLE_XP,
+  );
+}
+
+/**
+ * A claimed-completed bundle. The server verifies every claimed (non-test)
+ * member file is completed — via the persisted progress doc or the per-file XP
+ * ledger — before reserving `bundle:<language>/<codebase>/<bundleId>` in the
+ * ledger and awarding the bonus.
+ */
+export const CodeBundleClaimSchema = z.object({
+  language: CodeSlugSchema,
+  codebase: CodeSlugSchema,
+  bundleId: z.string().regex(CODE_BUNDLE_ID_REGEX),
+  /** the bundle's NON-TEST member fileIds, per the served bundles.json */
+  memberFileIds: z
+    .array(z.string().min(1).max(MAX_FILE_ID_LEN))
+    .min(1)
+    .max(MAX_BUNDLE_MEMBER_FILES),
+});
+export type CodeBundleClaim = z.infer<typeof CodeBundleClaimSchema>;
+
+export const CodeBundleCompleteRequestSchema = CodeBundleClaimSchema;
+export type CodeBundleCompleteRequest = CodeBundleClaim;
+
+export const CodeBundleCompleteResponseDataSchema = z.object({
+  /** XP actually granted (after the daily cap) */
+  xpGained: z.number().int().nonnegative(),
+  /** pre-daily-cap bonus (post ratio + clamp); equals xpGained unless capped */
+  bonusXp: z.number().int().nonnegative(),
+  /** Σ member base (tokens + 2·lines from stored progress) the ratio applied to */
+  memberBase: z.number().int().nonnegative(),
+  /** true => bundle already in the ledger; xpGained is 0 */
+  alreadyCredited: z.boolean().default(false),
+});
+export type CodeBundleCompleteResponseData = z.infer<
+  typeof CodeBundleCompleteResponseDataSchema
+>;
+
 /* ------------------------ login XP reconciliation ------------------------- */
 
 /**
@@ -462,8 +640,8 @@ export type CodeCompleteResponseData = z.infer<
  * (bound-checked) XP for newly-credited files.
  */
 export const CodeReconcileItemSchema = z.object({
-  language: z.string().min(1).max(MAX_ID_LEN),
-  codebase: z.string().min(1).max(MAX_ID_LEN),
+  language: CodeSlugSchema,
+  codebase: CodeSlugSchema,
   fileId: z.string().min(1).max(MAX_FILE_ID_LEN),
   tokens: z.number().int().nonnegative().max(MAX_REPORTED_TOKENS),
   lines: z.number().int().nonnegative().max(MAX_REPORTED_LINES),
@@ -474,6 +652,12 @@ export type CodeReconcileItem = z.infer<typeof CodeReconcileItemSchema>;
 export const CodeReconcileRequestSchema = z.object({
   /** every file the client believes is completed but may not be XP-credited yet */
   items: z.array(CodeReconcileItemSchema).max(5000),
+  /**
+   * Bundles the client believes are complete but possibly uncredited.
+   * Validated AFTER file crediting (so members credited in this very request
+   * count as completion evidence). Defaulted for requests from older clients.
+   */
+  bundles: z.array(CodeBundleClaimSchema).max(100).default([]),
 });
 export type CodeReconcileRequest = z.infer<typeof CodeReconcileRequestSchema>;
 
@@ -486,6 +670,10 @@ export const CodeReconcileResponseDataSchema = z.object({
   breakdown: CodeXpBreakdownSchema,
   /** the user's daily-activity streak length after the (single) batch advance */
   dailyStreak: z.number().int().nonnegative(),
+  /** number of bundles newly credited in this batch */
+  bundlesCredited: z.number().int().nonnegative().default(0),
+  /** bundle bonus XP included in `xpGained` */
+  bundleXpGained: z.number().int().nonnegative().default(0),
 });
 export type CodeReconcileResponseData = z.infer<
   typeof CodeReconcileResponseDataSchema
@@ -507,6 +695,9 @@ export const CodeProfileCodebaseSummarySchema = z.object({
   typedLines: z.number().int().nonnegative(),
   totalLines: z.number().int().nonnegative(),
   filesCompleted: z.number().int().nonnegative(),
+  /** bundles completed in this codebase (defaulted for pre-bundle summaries) */
+  bundlesCompleted: z.number().int().nonnegative().default(0),
+  completedBundleIds: z.array(z.string()).default([]),
 });
 export type CodeProfileCodebaseSummary = z.infer<
   typeof CodeProfileCodebaseSummarySchema
@@ -519,6 +710,7 @@ export const CodeProfileStatsSchema = z.object({
   totalTokens: z.number().int().nonnegative(),
   totalLines: z.number().int().nonnegative(),
   filesCompleted: z.number().int().nonnegative(),
+  bundlesCompleted: z.number().int().nonnegative().default(0),
   codebases: z.array(CodeProfileCodebaseSummarySchema),
 });
 export type CodeProfileStats = z.infer<typeof CodeProfileStatsSchema>;
@@ -535,22 +727,34 @@ export function aggregateCodeProfileStats(
   const codebases: CodeProfileCodebaseSummary[] = Object.values(
     doc.codebases ?? {},
   )
-    .map((cb) => ({
-      language: cb.language,
-      codebase: cb.codebase,
-      typedTokens: cb.typedTokens,
-      totalTokens: cb.totalTokens,
-      typedLines: cb.typedLines,
-      totalLines: cb.totalLines,
-      filesCompleted: Object.values(cb.files).filter((f) => f.completed).length,
-    }))
+    .map((cb) => {
+      // Guarded despite the schema default: stored docs written before the
+      // field (and never re-parsed) reach here without it at runtime.
+      const completedBundleIds = cb.completedBundles ?? [];
+      return {
+        language: cb.language,
+        codebase: cb.codebase,
+        typedTokens: cb.typedTokens,
+        totalTokens: cb.totalTokens,
+        typedLines: cb.typedLines,
+        totalLines: cb.totalLines,
+        filesCompleted: Object.values(cb.files).filter((f) => f.completed)
+          .length,
+        bundlesCompleted: completedBundleIds.length,
+        completedBundleIds,
+      };
+    })
     // Only codebases the user has actually engaged with. A synced snapshot can
     // carry a zeroed entry for EVERY catalogued codebase (older clients built
     // the doc from the full project list), which would otherwise flood the
     // profile with empty 0/0 cards. Untouched entries contribute 0 to the
     // totals below, so dropping them here leaves the aggregate sums unchanged.
     .filter(
-      (c) => c.typedTokens > 0 || c.typedLines > 0 || c.filesCompleted > 0,
+      (c) =>
+        c.typedTokens > 0 ||
+        c.typedLines > 0 ||
+        c.filesCompleted > 0 ||
+        c.bundlesCompleted > 0,
     );
 
   return {
@@ -559,6 +763,7 @@ export function aggregateCodeProfileStats(
     totalTokens: codebases.reduce((sum, c) => sum + c.totalTokens, 0),
     totalLines: codebases.reduce((sum, c) => sum + c.totalLines, 0),
     filesCompleted: codebases.reduce((sum, c) => sum + c.filesCompleted, 0),
+    bundlesCompleted: codebases.reduce((sum, c) => sum + c.bundlesCompleted, 0),
     codebases,
   };
 }
@@ -574,6 +779,7 @@ export const CodeLanguageSummarySchema = z.object({
   typedLines: z.number().int().nonnegative(),
   totalLines: z.number().int().nonnegative(),
   filesCompleted: z.number().int().nonnegative(),
+  bundlesCompleted: z.number().int().nonnegative().default(0),
   /** codebases (projects) contributing to this language, sorted by typedTokens desc */
   codebases: z.array(CodeProfileCodebaseSummarySchema),
 });
@@ -601,6 +807,7 @@ export function aggregateByLanguage(
         typedLines: 0,
         totalLines: 0,
         filesCompleted: 0,
+        bundlesCompleted: 0,
         codebases: [],
       };
       byLanguage.set(cb.language, lang);
@@ -610,6 +817,7 @@ export function aggregateByLanguage(
     lang.typedLines += cb.typedLines;
     lang.totalLines += cb.totalLines;
     lang.filesCompleted += cb.filesCompleted;
+    lang.bundlesCompleted += cb.bundlesCompleted;
     lang.codebases.push(cb);
   }
 

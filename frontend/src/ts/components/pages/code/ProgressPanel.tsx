@@ -41,6 +41,7 @@ const DEFAULT_PROGRESS: CodebaseProgress = {
       totalLines: 0,
     },
   },
+  completedBundles: [],
 };
 
 type FileEntry = CodebaseProgress["files"][string];
@@ -63,6 +64,8 @@ export function ProgressPanel(props: {
   currentFile?: CurrentFileStats;
   /** active file id, to label the "current file" block with its name */
   selectedFileId?: string;
+  /** completed/total curated bundles (absent when the codebase has none) */
+  bundleSummary?: { completed: number; total: number };
 }): JSXElement {
   const progress = (): CodebaseProgress => props.progress ?? DEFAULT_PROGRESS;
 
@@ -168,6 +171,17 @@ export function ProgressPanel(props: {
           typed={completedCount()}
           total={totalFiles()}
         />
+        <Show when={props.bundleSummary}>
+          {(bs) => (
+            <MetricRow
+              icon="fa-layer-group"
+              label="bundles"
+              fill="main"
+              typed={bs().completed}
+              total={bs().total}
+            />
+          )}
+        </Show>
       </div>
 
       {/* CURRENT FILE — live engine counts for the file open right now. Set apart

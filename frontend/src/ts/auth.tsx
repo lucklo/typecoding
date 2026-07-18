@@ -2,11 +2,6 @@
 import { tryCatch } from "@monkeytype/util/trycatch";
 
 import Ape from "./ape";
-import { waitForPresetsReady } from "./collections/presets";
-import { waitForTagsReady } from "./collections/tags";
-import { updateFromServer as updateConfigFromServer } from "./config/remote";
-import * as DB from "./db";
-import { authEvent } from "./events/auth";
 import {
   AuthUser,
   SocialProvider,
@@ -18,6 +13,11 @@ import {
   signInWithSocialProvider,
   captureOAuthSession,
 } from "./auth-client";
+import { waitForPresetsReady } from "./collections/presets";
+import { waitForTagsReady } from "./collections/tags";
+import { updateFromServer as updateConfigFromServer } from "./config/remote";
+import * as DB from "./db";
+import { authEvent } from "./events/auth";
 import { isAuthenticated, setUserId } from "./states/core";
 import { showLoaderBar, hideLoaderBar } from "./states/loader-bar";
 import {
@@ -81,10 +81,17 @@ async function getDataAndInit(): Promise<boolean> {
     const reward = await reconcileXp();
     if (reward !== null && reward.xpGained > 0) {
       DB.applyCodeCompletionReward(reward.xpGained, reward.dailyStreak);
+      const files = `${reward.creditedCount} file${
+        reward.creditedCount === 1 ? "" : "s"
+      }`;
+      const bundles =
+        reward.bundlesCredited > 0
+          ? ` and ${reward.bundlesCredited} bundle${
+              reward.bundlesCredited === 1 ? "" : "s"
+            }`
+          : "";
       showSuccessNotification(
-        `Earned ${reward.xpGained} XP for ${reward.creditedCount} file${
-          reward.creditedCount === 1 ? "" : "s"
-        } you typed before signing in`,
+        `Earned ${reward.xpGained} XP for ${files}${bundles} you completed before signing in`,
       );
     }
     return true;

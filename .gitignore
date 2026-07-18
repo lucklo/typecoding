@@ -152,6 +152,9 @@ frontend/static/code_sequential/
 # per-codebase file listings: regenerable build-time input for authoring
 # categories.json (--emit-listing); only categories.json itself is committed
 curation/**/listing.json
+# per-codebase bundle candidates: regenerable machine evidence for authoring
+# bundles.json (generate-bundles); only bundles.json itself is committed
+curation/**/bundles.candidates.json
 
 # deploy toolkit lives in a separate private repo, pulled in locally (as a
 # submodule or a plain clone). Never tracked here — keeps the repo public and

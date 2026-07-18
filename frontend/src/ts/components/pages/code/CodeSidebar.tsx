@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  CodeBundle,
   CodebaseManifest,
   CodebaseManifestFile,
   CodebaseProgress,
   CodeQueue as CodeQueueData,
 } from "@monkeytype/schemas/codebases";
-import { JSXElement, Show, createSignal } from "solid-js";
+import { JSXElement, Show, createMemo, createSignal } from "solid-js";
 
+import { BundleProgress } from "../../../test/code/bundle-progress";
 import { cn } from "../../../utils/cn";
 import { Fa } from "../../common/Fa";
+import { BundleSelector } from "./BundleSelector";
 import { CodeFileTree } from "./CodeFileTree";
 import { CodeQueue } from "./CodeQueue";
 import { CurrentFileStats, ProgressPanel } from "./ProgressPanel";
@@ -22,11 +25,21 @@ export type CodeSidebarProps = {
   currentFile?: CurrentFileStats;
   queue: CodeQueueData;
   selectedFileId?: string;
+  /** curated bundles ([] when the codebase has none — hides the selector) */
+  bundles: CodeBundle[];
+  bundleProgress: BundleProgress[];
+  /** string = active bundle id; null = explicit free play; undefined = never chosen */
+  activeBundleId?: string | null;
+  includeTests: boolean;
   onOpenFile: (file: CodebaseManifestFile) => void;
   onEnqueueFile: (file: CodebaseManifestFile) => void;
   onRemoveFromQueue: (fileId: string) => void;
   onAdvance: () => void;
   onRetypeFile?: (fileId: string) => void;
+  onSelectBundle: (id: string | null) => void;
+  onTypeBundle: (id: string) => void;
+  /** open the full-screen bundle information pane (BundleBrowser) */
+  onShowBundleDetails: (id: string) => void;
 };
 
 /**
@@ -39,8 +52,24 @@ export function CodeSidebar(props: CodeSidebarProps): JSXElement {
   const [hovered, setHovered] = createSignal(false);
   const expanded = (): boolean => props.pinned || hovered();
 
-  // The stacked queue + explorer + progress, reused by both the pinned-inline
-  // layout and the hover overlay so the markup isn't duplicated.
+  // Members of the ACTIVE bundle, marked with a glyph in the explorer.
+  const bundleFileIds = createMemo(() => {
+    const active =
+      typeof props.activeBundleId === "string"
+        ? props.bundles.find((b) => b.id === props.activeBundleId)
+        : undefined;
+    return new Set(active?.members.map((m) => m.fileId) ?? []);
+  });
+  const bundleSummary = (): { completed: number; total: number } | undefined =>
+    props.bundleProgress.length > 0
+      ? {
+          completed: props.bundleProgress.filter((bp) => bp.completed).length,
+          total: props.bundleProgress.length,
+        }
+      : undefined;
+
+  // The stacked queue + bundles + explorer + progress, reused by both the
+  // pinned-inline layout and the hover overlay so the markup isn't duplicated.
   const panel = (): JSXElement => (
     // grid-cols-1 (= minmax(0,1fr)) pins the single column to the panel width so
     // the boxes can't grow to their content width and overflow — long file paths
@@ -55,11 +84,22 @@ export function CodeSidebar(props: CodeSidebarProps): JSXElement {
         onRemove={props.onRemoveFromQueue}
         onAdvance={props.onAdvance}
       />
+      <Show when={props.bundles.length > 0}>
+        <BundleSelector
+          bundles={props.bundles}
+          bundleProgress={props.bundleProgress}
+          activeBundleId={props.activeBundleId}
+          onSelectBundle={props.onSelectBundle}
+          onTypeBundle={props.onTypeBundle}
+          onShowDetails={props.onShowBundleDetails}
+        />
+      </Show>
       <CodeFileTree
         manifest={props.manifest}
         progress={props.progress}
         selectedFileId={props.selectedFileId}
         queuedFileIds={props.queue.fileIds}
+        bundleFileIds={bundleFileIds()}
         onOpenFile={props.onOpenFile}
         onEnqueueFile={props.onEnqueueFile}
       />
@@ -68,6 +108,7 @@ export function CodeSidebar(props: CodeSidebarProps): JSXElement {
         manifest={props.manifest}
         currentFile={props.currentFile}
         selectedFileId={props.selectedFileId}
+        bundleSummary={bundleSummary()}
         onRetype={props.onRetypeFile}
       />
     </div>
@@ -94,6 +135,16 @@ export function CodeSidebar(props: CodeSidebarProps): JSXElement {
       >
         <Fa icon="fa-list" fixedWidth />
       </button>
+      <Show when={props.bundles.length > 0}>
+        <button
+          type="button"
+          class="cursor-pointer bg-transparent text-base text-sub hover:text-text"
+          title="bundles"
+          onClick={() => props.setPinned(true)}
+        >
+          <Fa icon="fa-layer-group" fixedWidth />
+        </button>
+      </Show>
       <button
         type="button"
         class="cursor-pointer bg-transparent text-base text-sub hover:text-text"

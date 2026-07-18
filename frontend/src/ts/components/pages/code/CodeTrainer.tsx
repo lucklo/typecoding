@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  CodeBundle,
   CodebaseManifest,
   CodebaseManifestFile,
   CodebaseProgress,
   CodeFile,
   CodeQueue as CodeQueueData,
+  codeBundleBonusXp,
+  codeBundleMemberBase,
 } from "@monkeytype/schemas/codebases";
 import {
   JSXElement,
   Show,
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   on,
@@ -21,18 +25,29 @@ import { createStore, reconcile } from "solid-js/store";
 
 import { getConfig } from "../../../config/store";
 import {
+  getBundles,
   getCatalog,
   getFile,
   getManifest,
   getNextFile,
 } from "../../../controllers/codebase-controller";
 import { applyCodeCompletionReward } from "../../../db";
+import {
+  activeBundleIdFor,
+  setActiveBundle,
+} from "../../../states/code-bundle";
 import { project } from "../../../states/code-project";
 import { setCodeSession } from "../../../states/code-session";
 import { getActivePage, isAuthenticated } from "../../../states/core";
 import { showSuccessNotification } from "../../../states/notifications";
 import { getSnapshot } from "../../../states/snapshot";
 import { setFocus } from "../../../states/test";
+import {
+  buildIsTestById,
+  computeBundleProgress,
+  firstBundleFile,
+  getNextBundleFile,
+} from "../../../test/code/bundle-progress";
 import { CodeEngine } from "../../../test/code/engine";
 import * as keystrokeProfiler from "../../../test/code/profiler";
 import {
@@ -43,6 +58,7 @@ import {
   languageLineTotals,
   languageTokenPercent,
   linePercent,
+  recordCompletedBundle,
   recordHistory,
   tokenPercent,
 } from "../../../test/code/progress";
@@ -59,13 +75,17 @@ import {
   resetFileStreak,
 } from "../../../test/code/streak";
 import {
+  awardBundleCompletion,
   awardCompletion,
+  flushCodeProgressSync,
+  hasProgress,
   pushHistory,
   queueCodeProgressSync,
 } from "../../../test/code/sync";
 import { CodeEngineState } from "../../../test/code/types";
 import { getLevelFromTotalXp, getXpDetails } from "../../../utils/levels";
 import { CodeView } from "../../test/code/CodeView";
+import { BundleBrowser } from "./BundleBrowser";
 import {
   CodeCompletionScreen,
   CodeCompletionSummary,
@@ -121,6 +141,8 @@ export function CodeTrainer(): JSXElement {
   const [queue, setQueue] = createSignal<CodeQueueData>();
   const [selectedFileId, setSelectedFileId] = createSignal<string>();
   const [error, setError] = createSignal<string>();
+  // Curated bundles of the current codebase ([] when it has none).
+  const [bundles, setBundles] = createSignal<CodeBundle[]>([]);
   // The completion success screen: set on file `done`, gates auto-advance.
   const [completion, setCompletion] = createSignal<CodeCompletionSummary>();
   // Project catalog (cached): carries whole-codebase totals so the completion
@@ -148,17 +170,28 @@ export function CodeTrainer(): JSXElement {
   // Whether the active file was already completed (hence already XP-credited)
   // BEFORE this session — a retype earns no XP for a signed-in user.
   let openWasCompleted = false;
+  // Bundle baselines captured when the active file opened: which bundles were
+  // already complete (so onFileDone can spot the false→true flips) and how many
+  // of the ACTIVE bundle's code files were done (drives the +N delta chip).
+  let openCompletedBundleIds = new Set<string>();
+  let openActiveBundleFilesDone = 0;
   // Monotonic load token: a rapid project re-switch bumps this so a stale
   // in-flight loadProject bails after its awaits instead of clobbering state.
   let loadSeq = 0;
 
+  // Last elapsed the HUD saw — lets the interval tick below skip pushes while
+  // the clock is frozen (before the first keystroke / after the file is done).
+  let hudElapsedMs = -1;
+
   /** Publish the live session stats to the global header HUD. */
   const pushSession = (s: CodeEngineState["stats"]): void => {
+    hudElapsedMs = s.elapsedMs;
     setCodeSession({
       typedTokens: s.typedTokens,
       typedLines: s.typedLines,
       accuracy: s.accuracy,
       elapsedMs: s.elapsedMs,
+      running: engine?.isRunning() ?? false,
     });
   };
 
@@ -216,6 +249,19 @@ export function CodeTrainer(): JSXElement {
       openProjectLines = healed.typedLines;
       openLanguageLines = languageLineTotals(lang, codebasesOf(lang)).typed;
       openWasCompleted = healed.files[file.fileId]?.completed === true;
+      // Bundle baselines (see the declarations above): completed set + the
+      // active bundle's code-files-done count as of this open.
+      openCompletedBundleIds = new Set(
+        bundles()
+          .map((b) => computeBundleProgress(b, healed, isTestById()))
+          .filter((bp) => bp.completed)
+          .map((bp) => bp.bundleId),
+      );
+      const ab = activeBundle();
+      openActiveBundleFilesDone =
+        ab !== undefined
+          ? computeBundleProgress(ab, healed, isTestById()).codeFilesCompleted
+          : 0;
       pushSession(opened.stats);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load file.");
@@ -241,6 +287,37 @@ export function CodeTrainer(): JSXElement {
   /** Selectable = published, and not a test unless the pref includes tests. */
   const isSelectable = (f: CodebaseManifestFile): boolean =>
     f.tokenized && (includeTests() || f.isTest !== true);
+
+  // fileId → isTest for the manifest's tokenized files; presence in the map is
+  // what the bundle helpers treat as "still exists and is typeable".
+  const isTestById = createMemo(() => {
+    const m = manifest();
+    return m !== undefined ? buildIsTestById(m) : new Map<string, boolean>();
+  });
+  // Session-only IMPLICIT default: bundles[0], set at load for a fresh
+  // never-chosen project. Deliberately NOT persisted or synced — persisting an
+  // auto-pick would race the login merge and overwrite the user's explicit
+  // synced choice (e.g. free-play null) with our guess. An explicit choice
+  // (locally or arriving via the server merge) always wins; a fresh device
+  // derives the same deterministic default on its own.
+  const [implicitBundleId, setImplicitBundleId] = createSignal<string>();
+  /** Explicit record value when present, else the session-implicit default. */
+  const effectiveBundleId = (): string | null | undefined => {
+    const explicit = activeBundleIdFor(language(), codebase());
+    return explicit !== undefined ? explicit : implicitBundleId();
+  };
+  // The active bundle resolved against the loaded definitions. undefined covers
+  // free play (explicit null), never-chosen, AND an id that no longer resolves
+  // (a curation rename) — in every case no bundle drives the sequence.
+  const activeBundle = (): CodeBundle | undefined => {
+    const id = effectiveBundleId();
+    return typeof id === "string"
+      ? bundles().find((b) => b.id === id)
+      : undefined;
+  };
+  const bundleProgressList = createMemo(() =>
+    bundles().map((b) => computeBundleProgress(b, progress(), isTestById())),
+  );
 
   const openNextOrComplete = (m: CodebaseManifest): boolean => {
     const next = getNextFile(m, progress(), includeTests());
@@ -299,9 +376,15 @@ export function CodeTrainer(): JSXElement {
         ? m.files.find((f) => f.fileId === headId)
         : undefined;
     if (target === undefined) {
-      // The next file in sequence after the selected one, else the first
-      // still-incomplete file. Enqueue it so the active file stays the head.
+      // The active bundle's next member first (its pedagogical order beats
+      // manifest order), then the next file in sequence after the selected one,
+      // else the first still-incomplete file. Enqueue it so the active file
+      // stays the head.
+      const b = activeBundle();
       target =
+        (b !== undefined
+          ? getNextBundleFile(b, m, progress(), includeTests())
+          : undefined) ??
         nextInSequenceAfter(activeFile?.order ?? 0) ??
         getNextFile(m, progress(), includeTests());
       if (target !== undefined) q = enqueue(lang, cb, target.fileId);
@@ -332,7 +415,8 @@ export function CodeTrainer(): JSXElement {
       : { dir: "", name: path };
   };
 
-  /** Up to 3 upcoming files (queue, else next-in-sequence) for the screen. */
+  /** Up to 3 upcoming files (queue, else active-bundle members, else
+   *  next-in-sequence) for the screen. */
   const nextPreview = (): { name: string; dir: string }[] => {
     const m = manifest();
     if (m === undefined) return [];
@@ -340,6 +424,27 @@ export function CodeTrainer(): JSXElement {
       .fileIds.filter((id) => id !== activeFile?.fileId)
       .slice(0, 3);
     let list = ids;
+    if (list.length === 0) {
+      // Queue empty + a bundle active: preview its upcoming members in
+      // pedagogical order (present, tokenized, test-filtered, not completed).
+      const b = activeBundle();
+      if (b !== undefined) {
+        const byId = new Map(m.files.map((f) => [f.fileId, f]));
+        list = b.members
+          .filter((mm) => {
+            const f = byId.get(mm.fileId);
+            return (
+              f !== undefined &&
+              f.tokenized &&
+              (includeTests() || (mm.isTest ?? f.isTest) !== true) &&
+              mm.fileId !== activeFile?.fileId &&
+              progress()?.files[mm.fileId]?.completed !== true
+            );
+          })
+          .slice(0, 3)
+          .map((mm) => mm.fileId);
+      }
+    }
     if (list.length === 0) {
       const n = nextInSequenceAfter(activeFile?.order ?? 0);
       list = n !== undefined ? [n.fileId] : [];
@@ -437,6 +542,83 @@ export function CodeTrainer(): JSXElement {
     const projectTotalLines =
       catCodebases?.find((c) => c.slug === cb)?.totals.codeLines ?? 0;
 
+    // Bundle after-state: which bundles did THIS file's completion newly finish
+    // (completed flipped false→true vs the open baseline)? A file can belong to
+    // several bundles, so one completion may finish more than one.
+    const bundleList = bundles();
+    const testMap = isTestById();
+    const afterBundleProgress = bundleList.map((b) =>
+      computeBundleProgress(b, proj, testMap),
+    );
+    const newlyCompleted = bundleList.filter((b, i) => {
+      return (
+        afterBundleProgress[i]?.completed === true &&
+        !openCompletedBundleIds.has(b.id) &&
+        b.members.some((mm) => mm.fileId === file.fileId)
+      );
+    });
+
+    const ab = activeBundle();
+    const abProgress =
+      ab !== undefined
+        ? afterBundleProgress[bundleList.findIndex((b) => b.id === ab.id)]
+        : undefined;
+    const abMember = ab?.members.find((mm) => mm.fileId === file.fileId);
+    const abJustCompleted =
+      ab !== undefined && newlyCompleted.some((b) => b.id === ab.id);
+
+    // Local bonus estimate mirroring the backend formula: Σ member base (from
+    // the curated per-member counts, non-test members only) × the bonus ratio,
+    // clamped — summed across every newly completed bundle.
+    const nonTestMemberIds = (b: CodeBundle): string[] =>
+      b.members
+        .filter(
+          (mm) =>
+            testMap.has(mm.fileId) &&
+            (mm.isTest ?? testMap.get(mm.fileId)) !== true,
+        )
+        .map((mm) => mm.fileId);
+    const estBundleXp = newlyCompleted.reduce((sum, b) => {
+      const memberIds = new Set(nonTestMemberIds(b));
+      return (
+        sum +
+        codeBundleBonusXp(
+          codeBundleMemberBase(
+            b.members
+              .filter((mm) => memberIds.has(mm.fileId))
+              .map((mm) => ({ tokens: mm.tokens, lines: mm.codeLines })),
+          ),
+        )
+      );
+    }, 0);
+
+    // Record newly completed bundles (feeds profile stats) before deriving the
+    // "next bundle" proposal, and sync the updated doc.
+    if (newlyCompleted.length > 0) {
+      for (const b of newlyCompleted) recordCompletedBundle(lang, cb, b.id);
+      queueCodeProgressSync();
+    }
+    // Finishing the ACTIVE bundle moves the user onward automatically: the
+    // next incomplete bundle in relevancy order starting AFTER the finished
+    // one (wrapping), or — every bundle done — simply the next in sequence,
+    // treated as if it were fresh (a practice retype; the screen shows a
+    // less-XP warning for completed selections). Auto-select is a real,
+    // persisted selection: the completion IS the user's interaction.
+    let nextBundle: CodeBundle | undefined;
+    if (abJustCompleted) {
+      const i = bundleList.findIndex((b) => b.id === ab.id);
+      const rotated = [
+        ...bundleList.slice(i + 1),
+        ...bundleList.slice(0, i + 1),
+      ];
+      nextBundle =
+        rotated.find((b) => {
+          const bp = computeBundleProgress(b, proj, testMap);
+          return bp.codeFilesTotal > 0 && !bp.completed;
+        }) ?? rotated[0];
+      if (nextBundle !== undefined) handleSelectBundle(nextBundle.id);
+    }
+
     setCompletion({
       fileName: name,
       fileDir: dir,
@@ -487,7 +669,83 @@ export function CodeTrainer(): JSXElement {
       persisted: retypeNoCredit,
       signedIn: isAuthenticated(),
       alreadyCredited: retypeNoCredit,
+      bundle:
+        ab !== undefined && abProgress !== undefined
+          ? {
+              id: ab.id,
+              name: ab.name,
+              filesCompleted: abProgress.codeFilesCompleted,
+              filesTotal: abProgress.codeFilesTotal,
+              pct: abProgress.pct,
+              filesDelta: Math.max(
+                0,
+                abProgress.codeFilesCompleted - openActiveBundleFilesDone,
+              ),
+              memberIsTest:
+                abMember !== undefined &&
+                (abMember.isTest ?? testMap.get(file.fileId)) === true,
+              justCompleted: abJustCompleted,
+            }
+          : undefined,
+      alsoCompletedBundles: newlyCompleted
+        .filter((b) => b.id !== ab?.id)
+        .map((b) => b.name),
+      nextBundle:
+        nextBundle !== undefined
+          ? { id: nextBundle.id, name: nextBundle.name }
+          : undefined,
+      bundleXp:
+        newlyCompleted.length > 0
+          ? {
+              gained: estBundleXp,
+              // Estimate until every claim below resolves; nothing to persist
+              // when signed out (reconciles once on login).
+              persisted: false,
+              alreadyCredited: false,
+            }
+          : undefined,
     });
+
+    // Claim the one-time bonus for each newly completed bundle, then patch the
+    // screen with the server-confirmed XP (mirrors the awardCompletion patch
+    // below). A null award (signed out / failed) keeps the local estimate.
+    // The claim MUST wait for the local doc to land on the server first:
+    // /complete-bundle validates members against the server-side doc, and the
+    // regular push is debounced 1.5s — claiming immediately would 403 on every
+    // ordinary completion (or shrink the bonus to the ledger-only mass).
+    if (newlyCompleted.length > 0) {
+      void flushCodeProgressSync()
+        .then(async () =>
+          Promise.all(
+            newlyCompleted.map(async (b) =>
+              awardBundleCompletion({
+                language: lang,
+                codebase: cb,
+                bundleId: b.id,
+                memberFileIds: nonTestMemberIds(b),
+              }),
+            ),
+          ),
+        )
+        .then((awards) => {
+          const confirmed = awards.filter((a) => a !== null);
+          if (confirmed.length === 0) return;
+          const gained = confirmed.reduce((sum, a) => sum + a.xpGained, 0);
+          if (gained > 0) applyCodeCompletionReward(gained);
+          setCompletion((prev) =>
+            prev === undefined
+              ? prev
+              : {
+                  ...prev,
+                  bundleXp: {
+                    gained,
+                    persisted: true,
+                    alreadyCredited: confirmed.every((a) => a.alreadyCredited),
+                  },
+                },
+          );
+        });
+    }
 
     void awardCompletion({
       language: lang,
@@ -628,16 +886,12 @@ export function CodeTrainer(): JSXElement {
     ) {
       return;
     }
-    // When the success screen is up it owns the keyboard: Enter/Space advance,
-    // Escape dismisses; everything else is swallowed (don't feed the engine or
-    // let keys like Tab move focus to the page behind the overlay).
+    // When the success screen is up it owns the keyboard (its own capture-phase
+    // listener handles Enter/Space/Esc across the summary/picker/details views);
+    // here we only swallow whatever it left unhandled so keys never feed the
+    // engine or move focus to the page behind the overlay.
     if (completion() !== undefined) {
       e.preventDefault();
-      if (e.key === "Enter" || e.key === " ") {
-        handleNext();
-      } else if (e.key === "Escape") {
-        setCompletion(undefined);
-      }
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -710,6 +964,49 @@ export function CodeTrainer(): JSXElement {
     const f = manifest()?.files.find((x) => x.fileId === fileId);
     if (f !== undefined) void openFile(f, { resume: false });
   };
+  /** Choose the active bundle (null = explicit free play) for this project.
+   *  setActiveBundle persists locally; the sync ride-along is scheduled here
+   *  (the state module can't import sync — see states/code-bundle.ts). */
+  const handleSelectBundle = (id: string | null): void => {
+    setActiveBundle(language(), codebase(), id);
+    queueCodeProgressSync();
+  };
+  /** Select a bundle and jump into it: its next incomplete member, else (all
+   *  done — a practice retype) its first file, skipping the file just typed so
+   *  re-selecting a bundle can't loop back into the same file. Dismisses the
+   *  success screen. Completed targets reopen from scratch (a full retype, not
+   *  a resume pinned at the end); crediting is monotonic so nothing double-
+   *  counts. */
+  const handleTypeBundle = (id: string): void => {
+    const m = manifest();
+    const b = bundles().find((x) => x.id === id);
+    if (m === undefined || b === undefined) return;
+    handleSelectBundle(id);
+    setCompletion(undefined);
+    const target =
+      getNextBundleFile(b, m, progress(), includeTests()) ??
+      firstBundleFile(b, m, includeTests(), selectedFileId());
+    if (target !== undefined) {
+      const alreadyCompleted =
+        progress()?.files[target.fileId]?.completed === true;
+      void openFile(target, { resume: !alreadyCompleted });
+    }
+  };
+  /** From the celebration: make `id` active and advance into it. */
+  const handleStartNextBundle = (id: string): void => {
+    handleSelectBundle(id);
+    handleNext();
+  };
+  // Bundle whose full-screen information pane (BundleBrowser) is open —
+  // requested from the sidebar selector's info affordance. Never shown on top
+  // of the completion screen (that screen hosts its own details view).
+  const [browserBundleId, setBrowserBundleId] = createSignal<string>();
+  const browserBundle = (): CodeBundle | undefined =>
+    bundles().find((b) => b.id === browserBundleId());
+  const handleShowBundleDetails = (id: string): void => {
+    if (completion() !== undefined) return;
+    setBrowserBundleId(id);
+  };
 
   // Codebase TOKEN completion — the primary scoring dimension shown on the
   // completion screen (compared against the token baseline `openCodebasePct`).
@@ -752,11 +1049,46 @@ export function CodeTrainer(): JSXElement {
     try {
       const lang = language();
       const cb = codebase();
-      const loadedManifest = await getManifest(lang, cb);
+      // Bundles load alongside the manifest (both behind the same staleness
+      // guard); getBundles never rejects — no bundles is just [].
+      const [loadedManifest, loadedBundles] = await Promise.all([
+        getManifest(lang, cb),
+        getBundles(lang, cb),
+      ]);
       if (seq !== loadSeq) return;
       setManifest(loadedManifest);
+      setBundles(loadedBundles);
       const loaded = getProgress(lang, cb, loadedManifest);
       setProgress(loaded);
+
+      // First open of a bundled project: default to the most relevant bundle
+      // (bundles[0] — array order IS relevancy) as a session-only IMPLICIT
+      // choice. Only when the user has never chosen (absent key; an explicit
+      // free-play null sticks) and the project is untouched (returning users
+      // keep their own flow). Never persisted — see implicitBundleId.
+      setImplicitBundleId(undefined);
+      const firstBundle = loadedBundles[0];
+      if (
+        firstBundle !== undefined &&
+        activeBundleIdFor(lang, cb) === undefined &&
+        !hasProgress(loaded)
+      ) {
+        setImplicitBundleId(firstBundle.id);
+      }
+
+      // The active bundle's next member steers the auto-filled queue and the
+      // first-open fallback so a bundle-led session opens IN the bundle.
+      const explicitId = activeBundleIdFor(lang, cb);
+      const activeId =
+        explicitId !== undefined ? explicitId : implicitBundleId();
+      const active =
+        typeof activeId === "string"
+          ? loadedBundles.find((b) => b.id === activeId)
+          : undefined;
+      const preferred =
+        active !== undefined
+          ? getNextBundleFile(active, loadedManifest, loaded, includeTests())
+          : undefined;
 
       const q = ensureQueueHasNext(
         lang,
@@ -764,17 +1096,21 @@ export function CodeTrainer(): JSXElement {
         loadedManifest,
         loaded,
         includeTests(),
+        preferred,
       );
       setQueue({ ...q });
 
       const headId = q.fileIds[0];
-      // Prefer the queue head, but fall back to the next openable file if the
-      // head is missing/stale (e.g. a persisted queue from a previous ingest
-      // whose fileIds were re-numbered) so a stale queue can't dead-end load.
+      // Prefer the queue head, but fall back to the active bundle's next file,
+      // then the next openable file, if the head is missing/stale (e.g. a
+      // persisted queue from a previous ingest whose fileIds were re-numbered)
+      // so a stale queue can't dead-end load.
       const first =
         (headId !== undefined
           ? loadedManifest.files.find((f) => f.fileId === headId)
-          : undefined) ?? getNextFile(loadedManifest, loaded, includeTests());
+          : undefined) ??
+        preferred ??
+        getNextFile(loadedManifest, loaded, includeTests());
       if (first === undefined) {
         // No next file. openNextOrComplete re-checks progress: it only claims the
         // codebase is complete (loop back to the first file for practice) when
@@ -813,7 +1149,16 @@ export function CodeTrainer(): JSXElement {
     };
     window.addEventListener("mousemove", revealUi, { passive: true });
     window.addEventListener("pointerdown", revealUi, { passive: true });
+    // The engine clock only advances on keystrokes; tick it so the HUD's
+    // time/tpm flow continuously during a run. engine.tick is a no-op outside
+    // a live run, so the elapsed guard stops the pushes once the clock freezes.
+    const hudTicker = window.setInterval(() => {
+      if (engine === undefined) return;
+      const s = engine.tick(performance.now());
+      if (s.elapsedMs !== hudElapsedMs) pushSession(s);
+    }, 100);
     onCleanup(() => {
+      window.clearInterval(hudTicker);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousemove", revealUi);
       window.removeEventListener("pointerdown", revealUi);
@@ -863,22 +1208,54 @@ export function CodeTrainer(): JSXElement {
             // way down or fine-grained reactivity breaks (re-renders the panel).
             currentFile={state.stats}
             queue={queue()}
+            bundles={bundles()}
+            bundleProgress={bundleProgressList()}
+            activeBundleId={effectiveBundleId()}
+            includeTests={includeTests()}
             onOpenFile={handleOpenFile}
             onEnqueueFile={handleEnqueue}
             onRemoveFromQueue={handleRemove}
             onAdvance={advanceToNext}
             onRetypeFile={handleRetype}
+            onSelectBundle={handleSelectBundle}
+            onTypeBundle={handleTypeBundle}
+            onShowBundleDetails={handleShowBundleDetails}
           >
             <CodeView file={file()} state={state} />
           </CodePage>
+        )}
+      </Show>
+      <Show when={completion() === undefined && browserBundle()}>
+        {(b) => (
+          <BundleBrowser
+            bundle={b()}
+            manifest={manifest()}
+            progress={progress()}
+            includeTests={includeTests()}
+            onType={(id) => {
+              setBrowserBundleId(undefined);
+              handleTypeBundle(id);
+            }}
+            onClose={() => setBrowserBundleId(undefined)}
+          />
         )}
       </Show>
       <Show when={completion()}>
         {(summary) => (
           <CodeCompletionScreen
             summary={summary()}
+            bundles={bundles()}
+            bundleProgress={bundleProgressList()}
+            manifest={manifest()}
+            progress={progress()}
+            includeTests={includeTests()}
+            activeBundleId={effectiveBundleId()}
+            liveNextFiles={nextPreview()}
             onNext={handleNext}
             onStay={() => setCompletion(undefined)}
+            onSelectBundle={handleSelectBundle}
+            onTypeBundle={handleTypeBundle}
+            onStartNextBundle={handleStartNextBundle}
           />
         )}
       </Show>

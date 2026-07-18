@@ -25,17 +25,21 @@ export function CodeProgress(props: {
 }): JSXElement {
   const codebases = () => props.codeStats?.codebases ?? [];
 
-  // Whole-codebase totals (tokens/lines/files) live in the served catalog, not
-  // in the per-user progress doc. Overlay them so each bar has an authoritative
-  // denominator (the doc's stored totals can be stale or 0) and so we can show a
-  // files-completed bar at all (the doc has no per-codebase file count). Best-
-  // effort: if the catalog can't load, fall back to the doc's stored totals.
+  // Whole-codebase totals (tokens/lines/files) and the curated bundle count
+  // live in the served catalog, not in the per-user progress doc. Overlay them
+  // so each bar has an authoritative denominator (the doc's stored totals can
+  // be stale or 0) and so we can show files-completed / bundle bars at all (the
+  // doc has no per-codebase file or bundle counts). Best-effort: if the catalog
+  // can't load, fall back to the doc's stored totals / a bare count.
   const [catalog] = createResource(getCatalog);
   const totalsByKey = createMemo(() => {
-    const m = new Map<string, CatalogTotals>();
+    const m = new Map<string, { totals: CatalogTotals; bundles: number }>();
     for (const lang of catalog()?.languages ?? []) {
       for (const cb of lang.codebases) {
-        m.set(`${lang.code}/${cb.slug}`, cb.totals);
+        m.set(`${lang.code}/${cb.slug}`, {
+          totals: cb.totals,
+          bundles: cb.bundles,
+        });
       }
     }
     return m;
@@ -43,7 +47,8 @@ export function CodeProgress(props: {
   const totalsFor = (
     language: string,
     codebase: string,
-  ): CatalogTotals | undefined => totalsByKey().get(`${language}/${codebase}`);
+  ): { totals: CatalogTotals; bundles: number } | undefined =>
+    totalsByKey().get(`${language}/${codebase}`);
 
   return (
     <Show
@@ -58,7 +63,7 @@ export function CodeProgress(props: {
         <For each={codebases()}>
           {(cb) => {
             const meta = getCodeProjectMeta(cb.language, cb.codebase);
-            const totals = () => totalsFor(cb.language, cb.codebase);
+            const totals = () => totalsFor(cb.language, cb.codebase)?.totals;
             // Prefer the catalog's whole-codebase totals; fall back to the doc's
             // stored totals when the catalog hasn't loaded / lacks the entry (a
             // catalog total of 0 means "not built", so treat it as missing).
@@ -71,6 +76,8 @@ export function CodeProgress(props: {
               return t > 0 ? t : cb.totalLines;
             };
             const fileTotal = (): number => totals()?.files ?? 0;
+            const bundleTotal = (): number =>
+              totalsFor(cb.language, cb.codebase)?.bundles ?? 0;
             return (
               <div class="grid content-start gap-3 rounded bg-sub-alt p-4">
                 <div class="flex items-center justify-between gap-2">
@@ -132,6 +139,26 @@ export function CodeProgress(props: {
                     typed={cb.filesCompleted}
                     total={fileTotal()}
                   />
+                </Show>
+                {/* Curated bundles completed — hidden entirely at 0 (most
+                    codebases have no bundles yet); the bar needs the catalog's
+                    bundle count for a denominator, else a bare count. */}
+                <Show when={(cb.bundlesCompleted ?? 0) > 0}>
+                  <Show
+                    when={bundleTotal() > 0}
+                    fallback={
+                      <div class="text-xs text-sub">
+                        bundles completed: {cb.bundlesCompleted}
+                      </div>
+                    }
+                  >
+                    <ProgressRow
+                      label="bundles"
+                      fill="success"
+                      typed={cb.bundlesCompleted}
+                      total={bundleTotal()}
+                    />
+                  </Show>
                 </Show>
               </div>
             );

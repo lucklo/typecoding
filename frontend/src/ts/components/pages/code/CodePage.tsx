@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  CodeBundle,
   CodebaseManifest,
   CodebaseManifestFile,
   CodebaseProgress,
@@ -8,6 +9,7 @@ import {
 import { JSXElement, Show, createSignal } from "solid-js";
 
 import { getFocus } from "../../../states/test";
+import { BundleProgress } from "../../../test/code/bundle-progress";
 import { getCodeProjectMeta } from "../../../test/code/project-meta";
 import { cn } from "../../../utils/cn";
 import { Fa } from "../../common/Fa";
@@ -53,11 +55,20 @@ export type CodePageProps = {
   children?: JSXElement;
   selectedFileId?: string;
   queue?: CodeQueueData;
+  /** curated bundles ([] / absent when the codebase has none) */
+  bundles?: CodeBundle[];
+  bundleProgress?: BundleProgress[];
+  /** string = active bundle id; null = explicit free play; undefined = never chosen */
+  activeBundleId?: string | null;
+  includeTests?: boolean;
   onOpenFile?: (file: CodebaseManifestFile) => void;
   onEnqueueFile?: (file: CodebaseManifestFile) => void;
   onRemoveFromQueue?: (fileId: string) => void;
   onAdvance?: () => void;
   onRetypeFile?: (fileId: string) => void;
+  onSelectBundle?: (id: string | null) => void;
+  onTypeBundle?: (id: string) => void;
+  onShowBundleDetails?: (id: string) => void;
 };
 
 /**
@@ -109,11 +120,18 @@ export function CodePage(props: CodePageProps): JSXElement {
       currentFile={props.currentFile}
       queue={queue()}
       selectedFileId={props.selectedFileId}
+      bundles={props.bundles ?? []}
+      bundleProgress={props.bundleProgress ?? []}
+      activeBundleId={props.activeBundleId}
+      includeTests={props.includeTests ?? false}
       onOpenFile={props.onOpenFile ?? noop}
       onEnqueueFile={props.onEnqueueFile ?? noop}
       onRemoveFromQueue={props.onRemoveFromQueue ?? noop}
       onAdvance={props.onAdvance ?? noop}
       onRetypeFile={props.onRetypeFile}
+      onSelectBundle={props.onSelectBundle ?? noop}
+      onTypeBundle={props.onTypeBundle ?? noop}
+      onShowBundleDetails={props.onShowBundleDetails ?? noop}
     />
   );
 

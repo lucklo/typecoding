@@ -2,6 +2,8 @@
 import { initContract } from "@ts-rest/core";
 import { z } from "zod";
 import {
+  CodeBundleCompleteRequestSchema,
+  CodeBundleCompleteResponseDataSchema,
   CodeCompleteRequestSchema,
   CodeCompleteResponseDataSchema,
   CodeReconcileRequestSchema,
@@ -32,6 +34,13 @@ export const CodeReconcileResponseSchema = responseWithData(
   CodeReconcileResponseDataSchema,
 );
 export type CodeReconcileResponse = z.infer<typeof CodeReconcileResponseSchema>;
+
+export const CodeBundleCompleteResponseSchema = responseWithData(
+  CodeBundleCompleteResponseDataSchema,
+);
+export type CodeBundleCompleteResponse = z.infer<
+  typeof CodeBundleCompleteResponseSchema
+>;
 
 const c = initContract();
 
@@ -76,6 +85,20 @@ export const codeProgressContract = c.router(
       },
       metadata: meta({
         rateLimit: "codeProgressComplete",
+      }),
+    },
+    completeBundle: {
+      summary: "award one-time bonus xp for a completed bundle",
+      description:
+        "Claim the once-only completion bonus for a curated file bundle. The server verifies every claimed (non-test) member file is completed — via the persisted progress doc or the per-file XP ledger — reserves the bundle in the per-user ledger, and awards bonus XP proportional to the bundle's stored typing mass (a fixed share of the member base, clamped and daily-capped). No streak advance and no multipliers. Idempotent: a re-claim returns alreadyCredited with 0 XP.",
+      method: "POST",
+      path: "/complete-bundle",
+      body: CodeBundleCompleteRequestSchema.strict(),
+      responses: {
+        200: CodeBundleCompleteResponseSchema,
+      },
+      metadata: meta({
+        rateLimit: "codeProgressCompleteBundle",
       }),
     },
     reconcile: {

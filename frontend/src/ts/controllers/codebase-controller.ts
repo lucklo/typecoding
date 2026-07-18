@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import {
+  CodebaseBundlesSchema,
+  CodebaseIndex,
   CodebaseIndexSchema,
   CodebaseManifest,
   CodebaseManifestSchema,
   CodebaseSpineSchema,
+  CodeBundle,
   CodeFile,
   CodeFileSchema,
   CodebaseProgress,
@@ -25,6 +28,13 @@ function indexUrl(language: string, codebase: string): string {
 }
 function spineUrl(language: string, codebase: string, spine: string): string {
   return `${BASE}/${language}/${codebase}/${spine}`;
+}
+function bundlesUrl(
+  language: string,
+  codebase: string,
+  bundles: string,
+): string {
+  return `${BASE}/${language}/${codebase}/${bundles}`;
 }
 function fileUrl(language: string, codebase: string, fileId: string): string {
   return `${BASE}/${language}/${codebase}/files/${fileId}.json`;
@@ -66,6 +76,23 @@ const getCatalog = memoizeAsync<string, [], CodeCatalog>(
 );
 
 /**
+ * Loads + parses the `index.json` bootstrap for a codebase. Memoized separately
+ * so getManifest and getBundles share one fetch of the (tiny, revalidated)
+ * document instead of each re-requesting it.
+ */
+const getIndex = memoizeAsync<
+  string,
+  [language: string, codebase: string],
+  CodebaseIndex
+>(
+  async (language, codebase) => {
+    const { data } = await fetchJsonRaw(indexUrl(language, codebase));
+    return CodebaseIndexSchema.parse(data);
+  },
+  (language, codebase) => `${language}/${codebase}`,
+);
+
+/**
  * Loads the codebase manifest. The served form is split for cacheability: a
  * tiny, revalidated `index.json` bootstrap that points at a content-hashed,
  * immutable `*.spine.json` (the file list). We fetch both and assemble the
@@ -80,10 +107,7 @@ const getManifest = memoizeAsync<
   CodebaseManifest
 >(
   async (language, codebase) => {
-    const { data: indexData } = await fetchJsonRaw(
-      indexUrl(language, codebase),
-    );
-    const index = CodebaseIndexSchema.parse(indexData);
+    const index = await getIndex(language, codebase);
     const { data: spineData } = await fetchJsonRaw(
       spineUrl(language, codebase, index.spine),
     );
@@ -108,6 +132,33 @@ const getManifest = memoizeAsync<
         isTest: e.isTest ?? isTestFile(index.language, e.path),
       })),
     });
+  },
+  (language, codebase) => `${language}/${codebase}`,
+);
+
+/**
+ * Loads the curated bundles for a codebase: index.json's optional `bundles`
+ * pointer names a content-hashed `*.bundles.json` (immutable, like the spine).
+ * Bundles are an OPTIONAL layer — an absent pointer, a fetch failure or a parse
+ * failure all resolve to [] silently, and the UI simply renders no bundle
+ * affordances. Memoized like getManifest.
+ */
+const getBundles = memoizeAsync<
+  string,
+  [language: string, codebase: string],
+  CodeBundle[]
+>(
+  async (language, codebase) => {
+    try {
+      const index = await getIndex(language, codebase);
+      if (index.bundles === undefined) return [];
+      const { data } = await fetchJsonRaw(
+        bundlesUrl(language, codebase, index.bundles),
+      );
+      return CodebaseBundlesSchema.parse(data).bundles;
+    } catch {
+      return [];
+    }
   },
   (language, codebase) => `${language}/${codebase}`,
 );
@@ -145,4 +196,4 @@ function getNextFile(
   return ordered.find((f) => progress.files[f.fileId]?.completed !== true);
 }
 
-export { getCatalog, getManifest, getFile, getNextFile };
+export { getCatalog, getManifest, getBundles, getFile, getNextFile };

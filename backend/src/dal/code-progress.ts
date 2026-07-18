@@ -10,9 +10,11 @@ export type DBCodeProgress = {
   doc: PartialCodeProgressDoc;
   /**
    * Server-only XP ledger: the set of `"<language>/<codebase>/<fileId>"` keys
-   * that have already been XP-credited. Each file is awarded XP at most once;
-   * this lives OUTSIDE `doc` so the client (which dot-patches `doc`) can neither
-   * read nor forge it. Absent on documents written before the ledger existed.
+   * that have already been XP-credited, plus `"bundle:<language>/<codebase>/<bundleId>"`
+   * keys for one-time bundle bonuses (no collision — request slugs cannot
+   * contain `:`). Each key is awarded XP at most once; this lives OUTSIDE `doc`
+   * so the client (which dot-patches `doc`) can neither read nor forge it.
+   * Absent on documents written before the ledger existed.
    */
   awarded?: string[];
 };

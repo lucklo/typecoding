@@ -222,6 +222,7 @@ describe("CodebaseController", () => {
         totalLines: 8,
         typedTokens: 21,
         typedLines: 5,
+        completedBundles: [],
         files: {
           "0001_greeter": {
             tokens: 21,
@@ -246,6 +247,7 @@ describe("CodebaseController", () => {
         totalLines: 8,
         typedTokens: 31,
         typedLines: 8,
+        completedBundles: [],
         files: {
           "0001_greeter": {
             tokens: 21,
@@ -303,6 +305,7 @@ describe("CodebaseController", () => {
         totalLines: 8,
         typedTokens: 21,
         typedLines: 5,
+        completedBundles: [],
         files: {
           "0001_greeter": {
             tokens: 21,

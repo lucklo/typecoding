@@ -50,6 +50,11 @@ export const limits = {
     max: 500,
   },
 
+  codeProgressCompleteBundle: {
+    window: "hour",
+    max: 100,
+  },
+
   codeProgressReconcile: {
     window: "hour",
     max: 30,

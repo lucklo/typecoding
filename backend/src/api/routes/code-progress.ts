@@ -19,6 +19,10 @@ export default s.router(codeProgressContract, {
     handler: async (r) =>
       callController(CodeProgressController.completeFile)(r),
   },
+  completeBundle: {
+    handler: async (r) =>
+      callController(CodeProgressController.completeBundle)(r),
+  },
   reconcile: {
     handler: async (r) =>
       callController(CodeProgressController.reconcileFiles)(r),

@@ -32,6 +32,7 @@ describe("aggregateCodeProfileStats", () => {
       totalTokens: 0,
       totalLines: 0,
       filesCompleted: 0,
+      bundlesCompleted: 0,
       codebases: [],
     });
     expect(aggregateCodeProfileStats({ codebases: {} }).codebases).toHaveLength(
@@ -49,6 +50,7 @@ describe("aggregateCodeProfileStats", () => {
           totalLines: 200,
           typedTokens: 250,
           typedLines: 60,
+          completedBundles: [],
           files: {
             a: file({ tokens: 250, lines: 60, completed: true }),
             b: file({ tokens: 0, lines: 0, completed: false }),
@@ -61,6 +63,7 @@ describe("aggregateCodeProfileStats", () => {
           totalLines: 100,
           typedTokens: 100,
           typedLines: 25,
+          completedBundles: [],
           files: {
             c: file({ tokens: 100, lines: 25, completed: true }),
           },
@@ -100,6 +103,7 @@ describe("aggregateCodeProfileStats", () => {
           totalLines: 200,
           typedTokens: 250,
           typedLines: 60,
+          completedBundles: [],
           files: { a: file({ tokens: 250, lines: 60, completed: true }) },
         },
         // A synced snapshot can carry a zeroed placeholder for every catalogued
@@ -111,6 +115,7 @@ describe("aggregateCodeProfileStats", () => {
           totalLines: 100,
           typedTokens: 0,
           typedLines: 0,
+          completedBundles: [],
           files: {},
         },
       },
@@ -129,6 +134,66 @@ describe("aggregateCodeProfileStats", () => {
     expect(stats.totalLines).toBe(200);
     expect(stats.filesCompleted).toBe(1);
   });
+
+  it("counts completed bundles per codebase and in the totals", () => {
+    const doc: PartialCodeProgressDoc = {
+      codebases: {
+        "go/kubernetes": {
+          language: "go",
+          codebase: "kubernetes",
+          totalTokens: 1000,
+          totalLines: 200,
+          typedTokens: 250,
+          typedLines: 60,
+          files: { a: file({ tokens: 250, lines: 60, completed: true }) },
+          completedBundles: ["auth-flow", "scheduler"],
+        },
+        // Docs persisted before the field (never re-parsed) lack it at runtime.
+        "rust/ripgrep": {
+          language: "rust",
+          codebase: "ripgrep",
+          totalTokens: 500,
+          totalLines: 100,
+          typedTokens: 100,
+          typedLines: 25,
+          files: { c: file({ tokens: 100, lines: 25, completed: true }) },
+        } as never,
+      },
+      queues: {},
+      updatedAt: 0,
+    };
+
+    const stats = aggregateCodeProfileStats(doc);
+
+    expect(stats.bundlesCompleted).toBe(2);
+    const k8s = stats.codebases.find((c) => c.codebase === "kubernetes");
+    expect(k8s?.bundlesCompleted).toBe(2);
+    expect(k8s?.completedBundleIds).toEqual(["auth-flow", "scheduler"]);
+    const rg = stats.codebases.find((c) => c.codebase === "ripgrep");
+    expect(rg?.bundlesCompleted).toBe(0);
+    expect(rg?.completedBundleIds).toEqual([]);
+  });
+
+  it("keeps a bundle-only codebase visible (engaged filter)", () => {
+    const doc: PartialCodeProgressDoc = {
+      codebases: {
+        "go/gin": {
+          language: "go",
+          codebase: "gin",
+          totalTokens: 100,
+          totalLines: 20,
+          typedTokens: 0,
+          typedLines: 0,
+          files: {},
+          completedBundles: ["routing"],
+        },
+      },
+      queues: {},
+      updatedAt: 0,
+    };
+
+    expect(aggregateCodeProfileStats(doc).codebases).toHaveLength(1);
+  });
 });
 
 function summary(
@@ -143,6 +208,8 @@ function summary(
     typedLines: 0,
     totalLines: 0,
     filesCompleted: 0,
+    bundlesCompleted: 0,
+    completedBundleIds: [],
     ...partial,
   };
 }
