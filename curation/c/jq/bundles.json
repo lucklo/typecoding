@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "jq",
+  "commit": "985abe534fdd48186015e169da7786c05fd7f868",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "jv-value-type",
+      "name": "JSON value type: allocation, Unicode & the jv API",
+      "shortDescription": "The foundational jv tagged-union type that represents every JSON value in jq, from reference-counted allocation to UTF-8 validation.",
+      "longDescription": "Everything in jq is built on a single tagged-union C type called jv. This bundle starts with jv_alloc.h, the tiny header that declares the custom allocator hooks used to wrap malloc. jv_unicode.h exposes the UTF-8 byte-level validators that string construction and comparison rely on. jv.h then declares the complete public API — constructors for null, booleans, numbers, strings, arrays, and objects; type predicates; arithmetic; object/array access; and the reference-counting primitives copy/free. Finally, jv.c implements every one of those operations, covering intern-based string deduplication, copy-on-write array/object storage, and the precise equality semantics that downstream filter evaluation depends on. Typing this bundle gives you the complete mental model of how JSON values are born, shared, mutated, and freed in a zero-dependency C library.",
+      "buildsOn": [],
+      "files": ["src/jv_alloc.h", "src/jv_unicode.h", "src/jv.h", "src/jv.c"]
+    },
+    {
+      "id": "json-parse-print",
+      "name": "JSON parsing, printing & higher-level value operations",
+      "shortDescription": "The complete read-write cycle for JSON values and higher-level operations such as sort, group, contains, and tojson.",
+      "longDescription": "With the jv value type in place, this bundle adds the full JSON serialisation stack and the non-trivial value algorithms that builtins delegate to. jv_parse.c is a hand-written recursive-descent parser that turns a byte stream into a tree of jv values, handling streaming (line-delimited) and slurp modes, and emitting the flat path-value pairs of jq's streaming output format. jv_print.c serialises a jv tree back to text, supporting colour escape codes, tab or space indenting, ASCII-safe mode, and jq's streaming format. jv_aux.c rounds out the value layer with operations that require non-trivial algorithms: sort_by and group_by (using a merge-sort on jv arrays), unique_by, index/rindex, contains and inside (recursive structural matching), and the tojson/fromjson round-trip helpers. Together these three files cover everything a caller needs to read, transform, and write JSON without yet touching the filter compiler or VM.",
+      "buildsOn": ["jv-value-type"],
+      "files": ["src/jv_parse.c", "src/jv_print.c", "src/jv_aux.c"]
+    },
+    {
+      "id": "bytecode-compile",
+      "name": "Source locations, bytecode & filter compilation",
+      "shortDescription": "The jq filter compiler: source-location tracking, opcode definitions, and the recursive pass that lowers an AST into a flat bytecode program.",
+      "longDescription": "After a jq filter string is parsed, it must be compiled to bytecode before the VM can execute it. This bundle covers that entire translation. locfile.h / locfile.c define the source-location type (file, line, column) used to attach positions to every instruction so error messages can cite the right spot in the original filter. jq_parser.h is the bridge header that exposes the Bison parser's entry-point to the compiler. bytecode.h declares the bytecode_program struct — the flat instruction array, the constant pool of jv literals, and nested sub-program slots for closures — and bytecode.c implements allocation, duplication, and the debug dump that prints a disassembly. compile.h / compile.c are the heart of the compilation pass: they walk the AST recursively, lower each node to one or more opcodes (LOAD_CONST, EACH, FORK/BACKTRACK for alternation, CALL_BUILTIN, CALL_JQ for user-defined functions), perform basic tail-call optimisation, and return a fully linked bytecode_program ready for the executor.",
+      "buildsOn": ["jv-value-type"],
+      "files": [
+        "src/locfile.h",
+        "src/locfile.c",
+        "src/jq_parser.h",
+        "src/bytecode.h",
+        "src/bytecode.c",
+        "src/compile.h",
+        "src/compile.c"
+      ]
+    },
+    {
+      "id": "linker-execute-builtins",
+      "name": "Module linker, VM execution engine & built-in functions",
+      "shortDescription": "The linker that resolves jq imports, the bytecode interpreter with its fork/backtrack stack, and the full library of built-in filter functions.",
+      "longDescription": "This bundle covers the runtime half of jq. linker.c resolves import / include directives: it searches a configurable library path, reads and compiles each .jq file, and merges the resulting bytecode programs into the caller's constant pool so cross-module function references are satisfied before execution begins. exec_stack.h implements the growable execution stack — a slab allocator for stack frames that avoids per-frame heap allocation and supports efficient backtracking via saved fork-points. libm.h is a portability shim that maps POSIX math functions (floor, ceil, pow, log, etc.) to their platform equivalents so the builtins compile on Windows. builtin.h declares the single entry-point jq_init_builtins that registers all built-in filters. execute.c is the main interpreter loop: it dispatches opcodes one at a time, implements the fork/backtrack mechanism that gives jq its generator semantics (multiple outputs from a single input), handles try-catch, manages call frames for user-defined functions, and delegates CALL_BUILTIN instructions to builtin.c. builtin.c implements the complete built-in library — type tests, arithmetic, string/path operations, regex via Oniguruma, date/time, SQL-style operators, environment access, and debug I/O — making it the single largest file in the codebase.",
+      "buildsOn": ["jv-value-type", "json-parse-print", "bytecode-compile"],
+      "files": [
+        "src/exec_stack.h",
+        "src/libm.h",
+        "src/linker.c",
+        "src/builtin.h",
+        "src/execute.c",
+        "src/builtin.c"
+      ]
+    },
+    {
+      "id": "cli-entrypoint",
+      "name": "CLI entrypoint, utilities & integration tests",
+      "shortDescription": "The jq binary's main function that wires argument parsing, input reading, and program execution into the finished tool, plus the C-level integration test suite.",
+      "longDescription": "The final bundle ties everything together into the jq binary. jq.h declares the public embedding API — jq_state, jq_init, jq_compile, jq_start, jq_next, jq_teardown — used by both main.c and external embedders that want to run jq filters from C code. util.h / util.c supply cross-cutting helpers: safe string duplication, jv-aware path manipulation, the stdin/file line-iterator, and JSON-sequence and streaming-output utilities. main.c is the CLI entry point: it parses the full argument set (--arg, --argjson, --slurp, --rawfile, --jsonargs, --stream, --tab, --indent, etc.), opens input files or reads from stdin, compiles the filter via the public API, drives the jq_next output loop, and implements jq's exit-status conventions (0 = true output, 1 = false/null, 5 = system error). src/jq_test.c exercises the public C API directly through hundreds of filter/input/expected-output triples, demonstrating the minimal embedding pattern and verifying correctness end-to-end.",
+      "buildsOn": [
+        "jv-value-type",
+        "json-parse-print",
+        "bytecode-compile",
+        "linker-execute-builtins"
+      ],
+      "files": [
+        "src/jq.h",
+        "src/util.h",
+        "src/util.c",
+        "src/main.c",
+        "src/jq_test.c"
+      ]
+    }
+  ]
+}

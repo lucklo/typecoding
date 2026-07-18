@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "express",
+  "commit": "dae209ae6559c29cfca2a1f4414c51d89ea643d5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "express-factory-and-app",
+      "name": "Express factory & application prototype",
+      "shortDescription": "How express() constructs an app: shared utilities, the createApplication factory, and the full application prototype with routing, settings, and server lifecycle.",
+      "longDescription": "This bundle walks the bootstrap path from require('express') all the way to app.listen(). lib/utils.js comes first because every other module depends on its HTTP-method list, ETag generators, trust-proxy compiler, and query-parser helpers. index.js is the thin package entry that re-exports lib/express.js. lib/express.js defines createApplication(): it creates the app function, mixes in EventEmitter and the application prototype, sets up per-app request and response prototypes, wires in built-in middleware exports (json, static, urlencoded), and calls app.init(). lib/application.js is the heart of the bundle: app.init() establishes the lazy router, app.defaultConfiguration() seeds all settings, app.set/get/enable/disable manage the settings map, app.use/route delegate to the Router, app.render() drives the view engine, and app.listen() wraps Node's http.createServer. Typing these four files builds a complete mental model of how a framework factory assembles a composable HTTP application from a handful of prototypes.",
+      "buildsOn": [],
+      "files": [
+        "lib/utils.js",
+        "index.js",
+        "lib/express.js",
+        "lib/application.js"
+      ]
+    },
+    {
+      "id": "express-request-response",
+      "name": "Request & response prototypes",
+      "shortDescription": "The req and res prototypes Express grafts onto Node's IncomingMessage and ServerResponse, covering header access, content negotiation, body sending, redirects, cookies, and view rendering.",
+      "longDescription": "lib/request.js extends Node's IncomingMessage with everything a handler needs to interrogate an incoming request. Simple header getters (req.get) open the file, followed by computed properties built from the raw socket and headers: req.protocol detects TLS and the X-Forwarded-Proto header when trust proxy is on; req.secure, req.hostname, req.ip, and req.ips apply the proxy trust settings from lib/utils.js to resolve the real client address. The content-negotiation group — req.accepts, req.acceptsCharsets, req.acceptsEncodings, req.acceptsLanguages — delegates to the 'accepts' package for RFC-correct negotiation. Route introspection properties (req.path, req.baseUrl, req.originalUrl, req.params, req.query) give handlers a clean view of the matched URL. req.is() checks Content-Type against MIME patterns; req.range() parses HTTP range headers; req.fresh/req.stale implement conditional-GET ETag and Last-Modified checks. lib/response.js then extends Node's ServerResponse with the complete reply surface. res.status(), res.set(), res.get(), and res.append() manage status and headers. res.send() is the central dispatcher: it detects body type, sets Content-Type and Content-Length, computes ETags via lib/utils.js, and handles HEAD and 304 short-circuits. res.json() and res.jsonp() build on it with JSON serialisation and JSONP callback wrapping. File delivery comes via res.sendFile() and res.download(); res.redirect() resolves absolute URLs and emits an HTML body; res.cookie() and res.clearCookie() manage cookies including signed-cookie support. res.format() does response-side content negotiation; res.render() resolves a view name, merges app and res.locals, and calls the template engine. Typing both files together makes the req/res duality — the two sides of every HTTP exchange — viscerally concrete.",
+      "buildsOn": ["express-factory-and-app"],
+      "files": ["lib/request.js", "lib/response.js"]
+    }
+  ]
+}

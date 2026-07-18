@@ -1,0 +1,452 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "tanstack-query",
+  "commit": "3270e09ac0f11e804c400db01c2afd6393ce3c6f",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "query-core-primitives",
+      "name": "query-core: timers, scheduler & notify manager",
+      "shortDescription": "The lowest-level primitives: timeout scheduling and the batched notification bus.",
+      "longDescription": "TanStack Query's entire reactivity model rests on two tiny modules. timeoutManager.ts wraps setTimeout/clearTimeout into a trackable registry so the library can cancel all pending timers on destroy — crucial for test isolation and SSR. notifyManager.ts sits on top of it: it batches state-update callbacks into microtask queues and exposes a schedule() / batch() / flush() API that decouples React renders from cache mutations. Nothing else in query-core fires a notification without going through notifyManager. Typing these files first gives you the mental model for how the cache avoids redundant re-renders throughout the rest of the codebase.",
+      "buildsOn": [],
+      "files": [
+        "packages/query-core/src/timeoutManager.ts",
+        "packages/query-core/src/__tests__/timeoutManager.test.tsx",
+        "packages/query-core/src/notifyManager.ts",
+        "packages/query-core/src/__tests__/notifyManager.test.tsx"
+      ]
+    },
+    {
+      "id": "query-core-subscribable",
+      "name": "query-core: Subscribable, focusManager & onlineManager",
+      "shortDescription": "The observer base class and the two environment-status singletons every query reacts to.",
+      "longDescription": "Subscribable<TListener> is the abstract base every cache and observer extends — it holds a Set of listeners, provides subscribe/unsubscribe, and exposes onSubscribe/onUnsubscribe hooks. focusManager watches document visibility events so queries re-fetch when a tab regains focus; onlineManager watches navigator.onLine to pause fetches while offline. Both are configurable so environments without a DOM (React Native, Node.js) can substitute their own event sources. After typing this bundle you understand the subscription plumbing that propagates cache changes out to UI observers.",
+      "buildsOn": ["query-core-primitives"],
+      "files": [
+        "packages/query-core/src/subscribable.ts",
+        "packages/query-core/src/focusManager.ts",
+        "packages/query-core/src/__tests__/focusManager.test.tsx",
+        "packages/query-core/src/onlineManager.ts",
+        "packages/query-core/src/__tests__/onlineManager.test.tsx"
+      ]
+    },
+    {
+      "id": "query-core-retryer",
+      "name": "query-core: retryer, removable & thenable utilities",
+      "shortDescription": "Async retry logic with backoff and the lifecycle helpers every cache entry shares.",
+      "longDescription": "retryer.ts implements the cancelable promise that drives every fetch attempt: it applies exponential back-off, respects shouldRetry / retryDelay options, pauses while offline (via onlineManager), and supports the cancel() method used by queryClient.cancelQueries. removable.ts is the mix-in that gives QueryCache and MutationCache entries a gcTime countdown — it schedules garbage collection via timeoutManager and resets on each subscription. thenable.ts is a small utility that converts query-result objects into pseudo-thenables so they work with React's use() hook without being real Promises. environmentManager.ts centralises the isServer check and default environment overrides.",
+      "buildsOn": ["query-core-primitives", "query-core-subscribable"],
+      "files": [
+        "packages/query-core/src/environmentManager.ts",
+        "packages/query-core/src/thenable.ts",
+        "packages/query-core/src/removable.ts",
+        "packages/query-core/src/retryer.ts"
+      ]
+    },
+    {
+      "id": "query-core-types-utils",
+      "name": "query-core: types, utils & mutation model",
+      "shortDescription": "The master type definitions, shared utilities, and the Mutation state machine.",
+      "longDescription": "types.ts is the most-imported file in the entire codebase (inDeg 45): it declares QueryState, MutationState, FetchStatus, QueryKey, QueryOptions, MutationOptions, and every other public type. utils.ts (inDeg 60) provides hashKey, hashQueryKeyByOptions, replaceEqualDeep, sleep, keepPreviousData, and other helpers depended on by query.ts, queryClient.ts, and every framework adapter. mutation.ts (inDeg 27) models a single mutation lifecycle — it holds MutationState, drives state transitions (idle → loading → success/error), calls onMutate/onSuccess/onError/onSettled callbacks, and delegates retries to the retryer. Together these three files define the data model for the whole library.",
+      "buildsOn": [
+        "query-core-primitives",
+        "query-core-subscribable",
+        "query-core-retryer"
+      ],
+      "files": [
+        "packages/query-core/src/types.ts",
+        "packages/query-core/src/utils.ts",
+        "packages/query-core/src/__tests__/utils.test.tsx",
+        "packages/query-core/src/mutation.ts"
+      ]
+    },
+    {
+      "id": "query-core-cache",
+      "name": "query-core: Query, QueryCache & MutationCache",
+      "shortDescription": "The in-memory query store: individual Query instances and their two cache containers.",
+      "longDescription": "query.ts (777 lines, inDeg 36) is the heart of the library: it tracks QueryState, schedules fetches via the retryer, manages staleTime / gcTime, handles background refetch triggers, and dispatches state-change events to its observers through notifyManager. infiniteQueryBehavior.ts overrides fetchBehavior to page through results and prepend/append pages. streamedQuery.ts adds per-fetch streaming support. queryCache.ts is the singleton Map of queryKey hash → Query; it emits cache-level events (added, removed, updated, observerAdded) and is the authority for find/findAll. mutationCache.ts manages active Mutation instances and their global event bus. After this bundle you understand every cache operation QueryClient delegates to.",
+      "buildsOn": [
+        "query-core-primitives",
+        "query-core-subscribable",
+        "query-core-retryer",
+        "query-core-types-utils"
+      ],
+      "files": [
+        "packages/query-core/src/infiniteQueryBehavior.ts",
+        "packages/query-core/src/streamedQuery.ts",
+        "packages/query-core/src/query.ts",
+        "packages/query-core/src/__tests__/query.test.tsx",
+        "packages/query-core/src/queryCache.ts",
+        "packages/query-core/src/__tests__/queryCache.test.tsx",
+        "packages/query-core/src/mutationCache.ts",
+        "packages/query-core/src/__tests__/mutationCache.test.tsx"
+      ]
+    },
+    {
+      "id": "query-core-observers",
+      "name": "query-core: observers — queryObserver, queriesObserver & infiniteQueryObserver",
+      "shortDescription": "The observer layer that binds a live UI component to one or many query results.",
+      "longDescription": "queryObserver.ts (the primary observer) subscribes to a single Query, computes a derived result object, applies select transforms and placeholder data, and notifies listeners only when the result actually changes — it is the main integration point for every framework adapter. queriesObserver.ts aggregates an array of queryObserver instances and tracks combined loading/error/data state for useQueries. infiniteQueryObserver.ts extends queryObserver with hasNextPage / fetchNextPage / fetchPreviousPage logic. mutationObserver.ts does the same for mutations: it subscribes to a Mutation, exposes reset/mutate, and fires result callbacks. All four observers extend Subscribable and are framework-agnostic.",
+      "buildsOn": [
+        "query-core-primitives",
+        "query-core-subscribable",
+        "query-core-retryer",
+        "query-core-types-utils",
+        "query-core-cache"
+      ],
+      "files": [
+        "packages/query-core/src/queryObserver.ts",
+        "packages/query-core/src/__tests__/queryObserver.test.tsx",
+        "packages/query-core/src/infiniteQueryObserver.ts",
+        "packages/query-core/src/__tests__/infiniteQueryObserver.test.tsx",
+        "packages/query-core/src/queriesObserver.ts",
+        "packages/query-core/src/__tests__/queriesObserver.test.tsx",
+        "packages/query-core/src/mutationObserver.ts",
+        "packages/query-core/src/__tests__/mutationObserver.test.tsx"
+      ]
+    },
+    {
+      "id": "query-core-client-hydration",
+      "name": "query-core: QueryClient, hydration & public index",
+      "shortDescription": "The high-level QueryClient API, SSR dehydrate/hydrate, and the package entry barrel.",
+      "longDescription": "queryClient.ts (637 lines) is the user-facing facade: it owns a QueryCache and MutationCache, exposes fetchQuery, prefetchQuery, invalidateQueries, setQueryData, getQueryData, refetchQueries, cancelQueries, and all mutation methods. It also manages default options and the isFetching / isMutating counters. hydration.ts provides dehydrate() (serialise cache state to a plain object for SSR) and hydrate() (rehydrate that state on the client), enabling frameworks like Next.js to pass server-fetched data without extra round-trips. index.ts is the barrel that re-exports the entire public API. After this bundle you have a complete picture of query-core's API surface.",
+      "buildsOn": [
+        "query-core-primitives",
+        "query-core-subscribable",
+        "query-core-retryer",
+        "query-core-types-utils",
+        "query-core-cache",
+        "query-core-observers"
+      ],
+      "files": [
+        "packages/query-core/src/queryClient.ts",
+        "packages/query-core/src/__tests__/queryClient.test.tsx",
+        "packages/query-core/src/hydration.ts",
+        "packages/query-core/src/__tests__/hydration.test.tsx",
+        "packages/query-core/src/index.ts"
+      ]
+    },
+    {
+      "id": "react-query-basics",
+      "name": "react-query: QueryClientProvider, context & option helpers",
+      "shortDescription": "How React gains a QueryClient via context, plus typed query/mutation/infiniteQuery option factories.",
+      "longDescription": "QueryClientProvider.tsx wraps the app in a React context that makes a QueryClient available to every hook — without it no hook can reach the cache. QueryErrorResetBoundary.tsx provides a matching context for React error boundaries: when resetErrorBoundary() is called, all suspended queries inside are reset so they can retry. The three option helpers — queryOptions, mutationOptions, and infiniteQueryOptions — are identity functions whose sole job is to infer the full type from a plain object literal so TypeScript carries generic parameters through call sites without explicit annotation. types.ts re-exports every consumer-facing type. index.ts ties it all together as the package barrel.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/react-query/src/QueryClientProvider.tsx",
+        "packages/react-query/src/__tests__/QueryClientProvider.test.tsx",
+        "packages/react-query/src/QueryErrorResetBoundary.tsx",
+        "packages/react-query/src/types.ts",
+        "packages/react-query/src/queryOptions.ts",
+        "packages/react-query/src/__tests__/queryOptions.test.tsx",
+        "packages/react-query/src/infiniteQueryOptions.ts",
+        "packages/react-query/src/__tests__/infiniteQueryOptions.test.tsx",
+        "packages/react-query/src/mutationOptions.ts",
+        "packages/react-query/src/__tests__/mutationOptions.test.tsx",
+        "packages/react-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "react-query-hooks",
+      "name": "react-query: useQuery, useMutation & useBaseQuery",
+      "shortDescription": "The core React hooks: base observer wiring, useQuery, useInfiniteQuery, and useMutation.",
+      "longDescription": "useBaseQuery.ts is the hook all query hooks derive from: it creates or reuses a queryObserver, subscribes to it, and uses React's useSyncExternalStore to stay in sync with the cache. The clever part is the optimistic result calculation — it skips the subscribe round-trip when the result is already current. useQuery.ts and useInfiniteQuery.ts are thin wrappers that pass the correct observer class to useBaseQuery. useMutation.ts is independent: it creates a mutationObserver and wires mutate/mutateAsync/reset to component state, handling cleanup on unmount. usePrefetchQuery.ts and usePrefetchInfiniteQuery.ts call prefetch during render so Next.js and Remix can warm the cache server-side.",
+      "buildsOn": ["query-core-client-hydration", "react-query-basics"],
+      "files": [
+        "packages/react-query/src/useBaseQuery.ts",
+        "packages/react-query/src/useQuery.ts",
+        "packages/react-query/src/useInfiniteQuery.ts",
+        "packages/react-query/src/__tests__/useInfiniteQuery.test.tsx",
+        "packages/react-query/src/useMutation.ts",
+        "packages/react-query/src/__tests__/useMutation.test.tsx",
+        "packages/react-query/src/usePrefetchQuery.tsx",
+        "packages/react-query/src/__tests__/usePrefetchQuery.test.tsx",
+        "packages/react-query/src/usePrefetchInfiniteQuery.tsx",
+        "packages/react-query/src/__tests__/usePrefetchInfiniteQuery.test.tsx"
+      ]
+    },
+    {
+      "id": "react-query-advanced",
+      "name": "react-query: useQueries, suspense, HydrationBoundary & status hooks",
+      "shortDescription": "Parallel queries, Suspense integration, SSR hydration boundary, and mutation state tracking.",
+      "longDescription": "useQueries.ts drives queriesObserver to run N queries in parallel and return a stable tuple of results — it handles dynamic array length changes without unmounting observers. suspense.ts and errorBoundaryUtils.ts add first-class Suspense support: useSuspenseQuery throws a Promise while loading, catches it in React's Suspense boundary, and lets ErrorBoundary catch query errors; ensureStaleTime prevents infinite suspend loops. HydrationBoundary.tsx is the component that calls hydrate() with serialised server state, enabling seamless SSR hand-off. useIsFetching and useIsMutating expose cache-level loading counters. useMutationState lets components track all active mutations by filter. useSuspenseQueries and useSuspenseInfiniteQuery round out the Suspense API.",
+      "buildsOn": [
+        "query-core-client-hydration",
+        "react-query-basics",
+        "react-query-hooks"
+      ],
+      "files": [
+        "packages/react-query/src/useQueries.ts",
+        "packages/react-query/src/__tests__/useQueries.test.tsx",
+        "packages/react-query/src/errorBoundaryUtils.ts",
+        "packages/react-query/src/suspense.ts",
+        "packages/react-query/src/__tests__/suspense.test.tsx",
+        "packages/react-query/src/HydrationBoundary.tsx",
+        "packages/react-query/src/__tests__/HydrationBoundary.test.tsx",
+        "packages/react-query/src/useIsFetching.ts",
+        "packages/react-query/src/__tests__/useIsFetching.test.tsx",
+        "packages/react-query/src/useMutationState.ts",
+        "packages/react-query/src/__tests__/useMutationState.test.tsx",
+        "packages/react-query/src/useSuspenseQuery.ts",
+        "packages/react-query/src/__tests__/useSuspenseQuery.test.tsx",
+        "packages/react-query/src/useSuspenseInfiniteQuery.ts",
+        "packages/react-query/src/__tests__/useSuspenseInfiniteQuery.test.tsx",
+        "packages/react-query/src/useSuspenseQueries.ts",
+        "packages/react-query/src/__tests__/useSuspenseQueries.test.tsx"
+      ]
+    },
+    {
+      "id": "query-devtools",
+      "name": "query-devtools: the framework-agnostic devtools panel",
+      "shortDescription": "The standalone Solid-powered devtools UI that any adapter embeds into its own devtools component.",
+      "longDescription": "query-devtools is a framework-agnostic Solid.js component that all per-framework devtools packages wrap. TanstackQueryDevtools.tsx and TanstackQueryDevtoolsPanel.tsx are the top-level components: they render the floating button, the slide-in panel, and the full query explorer. Explorer.tsx recursively renders arbitrary JS values as collapsible trees — used to display query data, errors, and filters. DevtoolsComponent.tsx and DevtoolsPanelComponent.tsx manage the open/close animation, panel position, and keyboard shortcut. contexts.ts shares the active QueryClient across all subcomponents via Solid context. utils.ts provides formatting helpers (getQueryStatusLabel, getQueryStatusColor). PiPContext.tsx enables the panel to detach into a Picture-in-Picture window.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/query-devtools/src/contexts/index.ts",
+        "packages/query-devtools/src/constants.ts",
+        "packages/query-devtools/src/utils.tsx",
+        "packages/query-devtools/src/__tests__/utils.test.ts",
+        "packages/query-devtools/src/Explorer.tsx",
+        "packages/query-devtools/src/DevtoolsComponent.tsx",
+        "packages/query-devtools/src/DevtoolsPanelComponent.tsx",
+        "packages/query-devtools/src/contexts/PiPContext.tsx",
+        "packages/query-devtools/src/TanstackQueryDevtools.tsx",
+        "packages/query-devtools/src/TanstackQueryDevtoolsPanel.tsx",
+        "packages/query-devtools/src/__tests__/Devtools.test.tsx",
+        "packages/query-devtools/src/index.ts"
+      ]
+    },
+    {
+      "id": "react-query-devtools",
+      "name": "react-query-devtools: React adapter for devtools",
+      "shortDescription": "Thin React wrappers that mount the query-devtools panel inside a React app.",
+      "longDescription": "react-query-devtools re-exports the core devtools panel through React-specific wrappers. ReactQueryDevtools.tsx is the floating button + panel combo intended for production bundles with tree-shaking; ReactQueryDevtoolsPanel.tsx is the always-visible panel variant for layouts that embed the panel permanently. Both accept the same props as the underlying Solid components and forward a QueryClient from React context. The package is intentionally a thin adapter — all real rendering logic lives in query-devtools.",
+      "buildsOn": [
+        "query-core-client-hydration",
+        "react-query-basics",
+        "query-devtools"
+      ],
+      "files": [
+        "packages/react-query-devtools/src/ReactQueryDevtools.tsx",
+        "packages/react-query-devtools/src/ReactQueryDevtoolsPanel.tsx",
+        "packages/react-query-devtools/src/index.ts"
+      ]
+    },
+    {
+      "id": "persist-client-core",
+      "name": "Persistence: query-persist-client-core & storage persisters",
+      "shortDescription": "The persister contract, retry strategies, and both synchronous and async storage adapters.",
+      "longDescription": "query-persist-client-core defines the Persister interface (persistClient/restoreClient/removeClient) and the PersistQueryClientOptions. retryStrategies.ts exports removeOldestQuery — a built-in GC strategy for trimming the persisted cache when it exceeds a size budget. createPersister.ts builds the high-level persister used by PersistQueryClientProvider, handling version mismatches and scheduled sync. persist.ts wires a persister into a QueryClient's onSuccess/onError callbacks. query-sync-storage-persister wraps localStorage / sessionStorage; query-async-storage-persister wraps any async key-value store (React Native AsyncStorage, IndexedDB adapters). query-async-storage-persister's asyncThrottle.ts debounces writes to avoid hammering async storage on rapid mutations.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/query-persist-client-core/src/retryStrategies.ts",
+        "packages/query-persist-client-core/src/__tests__/retryStrategies.test.ts",
+        "packages/query-persist-client-core/src/createPersister.ts",
+        "packages/query-persist-client-core/src/persist.ts",
+        "packages/query-persist-client-core/src/index.ts",
+        "packages/query-sync-storage-persister/src/index.ts",
+        "packages/query-async-storage-persister/src/asyncThrottle.ts",
+        "packages/query-async-storage-persister/src/index.ts"
+      ]
+    },
+    {
+      "id": "react-query-persist-client",
+      "name": "react-query-persist-client: PersistQueryClientProvider for React",
+      "shortDescription": "React component that restores a persisted cache on mount and subscribes it to a storage persister.",
+      "longDescription": "PersistQueryClientProvider.tsx wraps QueryClientProvider: on mount it calls the persister's restoreClient, marks the client as restored, and subscribes QueryClient's cache-sync callback so every mutation is durably written to storage. The isRestoring flag is exposed via a React context so child components (and the optional loading UI) can distinguish the hydrating phase from steady state. The accompanying test exercises localStorage round-trips, version-mismatch purge, and gcTime interaction.",
+      "buildsOn": [
+        "query-core-client-hydration",
+        "react-query-basics",
+        "persist-client-core"
+      ],
+      "files": [
+        "packages/react-query-persist-client/src/PersistQueryClientProvider.tsx",
+        "packages/react-query-persist-client/src/__tests__/PersistQueryClientProvider.test.tsx",
+        "packages/react-query-persist-client/src/index.ts"
+      ]
+    },
+    {
+      "id": "react-query-next-experimental",
+      "name": "react-query-next-experimental: streamed SSR hydration",
+      "shortDescription": "Experimental Next.js App Router adapter that streams dehydrated query state via React Server Components.",
+      "longDescription": "react-query-next-experimental enables TanStack Query to work with the React Server Components streaming model. HydrationStreamProvider.tsx renders on the server and uses React's built-in streaming serialisation to send dehydrated query state inline with the HTML stream — no separate API call required. ReactQueryStreamedHydration.tsx is the client-side counterpart: it picks up the streamed chunks and hydrates the cache as each Promise resolves. Together they replace the traditional getServerSideProps / dehydrate / HydrationBoundary pattern with a zero-boilerplate streaming solution.",
+      "buildsOn": ["query-core-client-hydration", "react-query-basics"],
+      "files": [
+        "packages/react-query-next-experimental/src/HydrationStreamProvider.tsx",
+        "packages/react-query-next-experimental/src/ReactQueryStreamedHydration.tsx",
+        "packages/react-query-next-experimental/src/index.ts"
+      ]
+    },
+    {
+      "id": "svelte-query",
+      "name": "svelte-query: the full Svelte 5 adapter",
+      "shortDescription": "TanStack Query for Svelte using runes-based reactive containers and Svelte context.",
+      "longDescription": "svelte-query adapts query-core to Svelte 5's reactive model. context.ts stores and retrieves the QueryClient from Svelte's setContext/getContext, mirroring QueryClientProvider. containers.svelte is the rune-based reactive wrapper: it holds a queryObserver, subscribes to it, and exposes the result as a Svelte 5 $state so templates auto-update. createBaseQuery.svelte contains the shared logic all query composables delegate to — it mirrors useBaseQuery in React. createQuery, createInfiniteQuery, createMutation.svelte, createQueries.svelte, useSuspenseQuery, useSuspenseInfiniteQuery, useIsFetching.svelte, useIsMutating.svelte, and useMutationState.svelte each map to their React hook counterparts. useHydrate activates SSR-fetched cache. index.ts ties everything together.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/svelte-query/src/context.ts",
+        "packages/svelte-query/src/types.ts",
+        "packages/svelte-query/src/queryOptions.ts",
+        "packages/svelte-query/src/mutationOptions.ts",
+        "packages/svelte-query/src/infiniteQueryOptions.ts",
+        "packages/svelte-query/src/containers.svelte.ts",
+        "packages/svelte-query/src/createBaseQuery.svelte.ts",
+        "packages/svelte-query/src/createQuery.ts",
+        "packages/svelte-query/src/createInfiniteQuery.ts",
+        "packages/svelte-query/src/createMutation.svelte.ts",
+        "packages/svelte-query/src/createQueries.svelte.ts",
+        "packages/svelte-query/src/useHydrate.ts",
+        "packages/svelte-query/src/useIsRestoring.ts",
+        "packages/svelte-query/src/useQueryClient.ts",
+        "packages/svelte-query/src/useIsFetching.svelte.ts",
+        "packages/svelte-query/src/useIsMutating.svelte.ts",
+        "packages/svelte-query/src/useMutationState.svelte.ts",
+        "packages/svelte-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "vue-query",
+      "name": "vue-query: QueryClient, composables & Vue plugin",
+      "shortDescription": "TanStack Query for Vue 3 — reactive composables, a Vue-aware QueryClient wrapper, and the install plugin.",
+      "longDescription": "vue-query adapts TanStack Query to Vue 3's reactivity system. types.ts and utils.ts define Vue-specific helpers: MaybeRef/MaybeRefDeep unwrap reactive refs from options so composables accept both static values and reactive refs. queryClient.ts wraps the core QueryClient to coerce MaybeRef query keys and options before every call. vueQueryPlugin.ts is the Vue plugin install function — it registers the QueryClient on the app's provide/inject system and wires focusManager to Vue's app lifecycle events. queryCache.ts and mutationCache.ts are thin re-exports that pass through to the core. useQueryClient.ts retrieves the injected client. useBaseQuery.ts / useQuery.ts / useInfiniteQuery.ts / useQueries.ts / useMutation.ts / useMutationState.ts / useIsFetching.ts / usePrefetchQuery.ts / usePrefetchInfiniteQuery.ts mirror the React hooks using Vue's watchEffect + ref. infiniteQueryOptions.ts / queryOptions.ts / mutationOptions.ts are Vue-typed option factories. index.ts is the barrel.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/vue-query/src/types.ts",
+        "packages/vue-query/src/utils.ts",
+        "packages/vue-query/src/__tests__/utils.test.ts",
+        "packages/vue-query/src/queryCache.ts",
+        "packages/vue-query/src/__tests__/queryCache.test.ts",
+        "packages/vue-query/src/mutationCache.ts",
+        "packages/vue-query/src/__tests__/mutationCache.test.ts",
+        "packages/vue-query/src/queryClient.ts",
+        "packages/vue-query/src/__tests__/queryClient.test.ts",
+        "packages/vue-query/src/vueQueryPlugin.ts",
+        "packages/vue-query/src/__tests__/vueQueryPlugin.test.ts",
+        "packages/vue-query/src/useQueryClient.ts",
+        "packages/vue-query/src/__tests__/useQueryClient.test.ts",
+        "packages/vue-query/src/queryOptions.ts",
+        "packages/vue-query/src/__tests__/queryOptions.test.ts",
+        "packages/vue-query/src/mutationOptions.ts",
+        "packages/vue-query/src/__tests__/mutationOptions.test.ts",
+        "packages/vue-query/src/infiniteQueryOptions.ts",
+        "packages/vue-query/src/__tests__/infiniteQueryOptions.test.ts",
+        "packages/vue-query/src/useBaseQuery.ts",
+        "packages/vue-query/src/useQuery.ts",
+        "packages/vue-query/src/__tests__/useQuery.test.ts",
+        "packages/vue-query/src/useInfiniteQuery.ts",
+        "packages/vue-query/src/__tests__/useInfiniteQuery.test.ts",
+        "packages/vue-query/src/useIsFetching.ts",
+        "packages/vue-query/src/__tests__/useIsFetching.test.ts",
+        "packages/vue-query/src/useMutation.ts",
+        "packages/vue-query/src/__tests__/useMutation.test.ts",
+        "packages/vue-query/src/useMutationState.ts",
+        "packages/vue-query/src/__tests__/useMutationState.test.ts",
+        "packages/vue-query/src/usePrefetchQuery.ts",
+        "packages/vue-query/src/__tests__/usePrefetchQuery.test.ts",
+        "packages/vue-query/src/usePrefetchInfiniteQuery.ts",
+        "packages/vue-query/src/__tests__/usePrefetchInfiniteQuery.test.ts",
+        "packages/vue-query/src/useQueries.ts",
+        "packages/vue-query/src/__tests__/useQueries.test.ts",
+        "packages/vue-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "angular-query",
+      "name": "angular-query-experimental: Injectable query signals",
+      "shortDescription": "TanStack Query for Angular using signals — injectQuery, injectMutation, providers, and devtools wiring.",
+      "longDescription": "angular-query-experimental adapts TanStack Query to Angular's DI and signals model. providers.ts registers a QueryClient as an Angular provider via provideAngularQuery and exposes withDevtools(). signal-proxy.ts converts a queryObserver result into an Angular signal so templates react to cache updates with zero boilerplate. create-base-query.ts mirrors useBaseQuery but uses Angular's effect() to subscribe to the observer and pending-tasks-compat.ts delays Angular's ApplicationRef.isStable so hydration waits for in-flight queries. inject-query.ts / inject-infinite-query.ts / inject-mutation.ts / inject-queries.ts are the user-facing injection functions. inject-is-fetching.ts / inject-is-mutating.ts / inject-mutation-state.ts expose cache-level status signals. The devtools/with-devtools.ts function wires the TanStack devtools panel into Angular's provider graph. index.ts is the barrel.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/angular-query-experimental/src/types.ts",
+        "packages/angular-query-experimental/src/signal-proxy.ts",
+        "packages/angular-query-experimental/src/__tests__/signal-proxy.test.ts",
+        "packages/angular-query-experimental/src/pending-tasks-compat.ts",
+        "packages/angular-query-experimental/src/providers.ts",
+        "packages/angular-query-experimental/src/inject-is-restoring.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-is-restoring.test.ts",
+        "packages/angular-query-experimental/src/inject-is-fetching.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-is-fetching.test.ts",
+        "packages/angular-query-experimental/src/inject-is-mutating.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-is-mutating.test.ts",
+        "packages/angular-query-experimental/src/inject-mutation-state.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-mutation-state.test.ts",
+        "packages/angular-query-experimental/src/query-options.ts",
+        "packages/angular-query-experimental/src/__tests__/query-options.test.ts",
+        "packages/angular-query-experimental/src/mutation-options.ts",
+        "packages/angular-query-experimental/src/__tests__/mutation-options.test.ts",
+        "packages/angular-query-experimental/src/infinite-query-options.ts",
+        "packages/angular-query-experimental/src/__tests__/infinite-query-options.test.ts",
+        "packages/angular-query-experimental/src/create-base-query.ts",
+        "packages/angular-query-experimental/src/inject-query.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-query.test.ts",
+        "packages/angular-query-experimental/src/inject-infinite-query.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-infinite-query.test.ts",
+        "packages/angular-query-experimental/src/inject-mutation.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-mutation.test.ts",
+        "packages/angular-query-experimental/src/inject-queries.ts",
+        "packages/angular-query-experimental/src/__tests__/inject-queries.test.ts",
+        "packages/angular-query-experimental/src/devtools/types.ts",
+        "packages/angular-query-experimental/src/devtools/with-devtools.ts",
+        "packages/angular-query-experimental/src/__tests__/with-devtools.test.ts",
+        "packages/angular-query-experimental/src/index.ts"
+      ]
+    },
+    {
+      "id": "lit-query",
+      "name": "lit-query: Lit reactive controllers for TanStack Query",
+      "shortDescription": "TanStack Query for Lit web components via Lit's ReactiveController API — query, mutation, and queries controllers.",
+      "longDescription": "lit-query implements TanStack Query as Lit ReactiveControllers so any LitElement can use server-state management. context.ts stores the QueryClient using Lit's @lit/context package. QueryClientProvider.ts is a custom element that provides the context to its subtree. controllers/BaseController.ts is the abstract controller base: on hostConnected it subscribes to a queryObserver and calls requestUpdate() on every result change; on hostDisconnected it unsubscribes. accessor.ts is a decorator factory that creates a getter/setter pair on the host element backed by the controller result. createQueryController.ts / createInfiniteQueryController.ts / createQueriesController.ts / createMutationController.ts are the four public factory functions — each creates the appropriate observer and returns a configured BaseController. queryOptions.ts / mutationOptions.ts / infiniteQueryOptions.ts are typed option factories. useIsFetching.ts / useIsMutating.ts / useMutationState.ts expose cache-level status as reactive properties.",
+      "buildsOn": ["query-core-client-hydration"],
+      "files": [
+        "packages/lit-query/src/accessor.ts",
+        "packages/lit-query/src/queryObserverResultTracker.ts",
+        "packages/lit-query/src/context.ts",
+        "packages/lit-query/src/QueryClientProvider.ts",
+        "packages/lit-query/src/controllers/BaseController.ts",
+        "packages/lit-query/src/types.ts",
+        "packages/lit-query/src/queryOptions.ts",
+        "packages/lit-query/src/mutationOptions.ts",
+        "packages/lit-query/src/infiniteQueryOptions.ts",
+        "packages/lit-query/src/createQueryController.ts",
+        "packages/lit-query/src/createInfiniteQueryController.ts",
+        "packages/lit-query/src/createMutationController.ts",
+        "packages/lit-query/src/createQueriesController.ts",
+        "packages/lit-query/src/useIsFetching.ts",
+        "packages/lit-query/src/useIsMutating.ts",
+        "packages/lit-query/src/useMutationState.ts",
+        "packages/lit-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "eslint-plugin-query",
+      "name": "eslint-plugin-query: ESLint rules for TanStack Query",
+      "shortDescription": "Six ESLint rules that statically enforce correct TanStack Query usage patterns.",
+      "longDescription": "eslint-plugin-query ships six rules that catch common TanStack Query mistakes at lint time. exhaustive-deps enforces that every reactive value used inside a queryFn is declared in the queryKey — the rule uses exhaustive-deps.utils.ts and ast-utils.ts to walk the AST and detect missing dependencies. no-rest-destructuring prevents rest-spreading query results, which breaks tree-shaking of the status fields. no-unstable-deps catches inline object/array literals in queryKey positions that would cause infinite refetch loops. no-void-query-fn forbids async query functions that return void, which silently discards errors. prefer-query-options suggests migrating inline options to the typed queryOptions factory. stable-query-client warns when QueryClient is constructed inside a component render, which creates a new client on every render. The shared utils — create-property-order-rule.ts, detect-react-query-imports.ts, get-docs-url.ts — handle AST traversal, import detection, and documentation links. rules.ts registers all six rules; index.ts is the plugin entry.",
+      "buildsOn": [],
+      "files": [
+        "packages/eslint-plugin-query/src/types.ts",
+        "packages/eslint-plugin-query/src/utils/get-docs-url.ts",
+        "packages/eslint-plugin-query/src/utils/detect-react-query-imports.ts",
+        "packages/eslint-plugin-query/src/utils/ast-utils.ts",
+        "packages/eslint-plugin-query/src/utils/create-property-order-rule.ts",
+        "packages/eslint-plugin-query/src/rules/exhaustive-deps/exhaustive-deps.utils.ts",
+        "packages/eslint-plugin-query/src/rules/exhaustive-deps/exhaustive-deps.rule.ts",
+        "packages/eslint-plugin-query/src/rules/no-rest-destructuring/no-rest-destructuring.rule.ts",
+        "packages/eslint-plugin-query/src/rules/no-unstable-deps/no-unstable-deps.rule.ts",
+        "packages/eslint-plugin-query/src/rules/no-void-query-fn/no-void-query-fn.rule.ts",
+        "packages/eslint-plugin-query/src/rules/prefer-query-options/prefer-query-options.rule.ts",
+        "packages/eslint-plugin-query/src/rules/stable-query-client/stable-query-client.rule.ts",
+        "packages/eslint-plugin-query/src/rules/infinite-query-property-order/constants.ts",
+        "packages/eslint-plugin-query/src/rules/infinite-query-property-order/infinite-query-property-order.rule.ts",
+        "packages/eslint-plugin-query/src/__tests__/infinite-query-property-order.rule.test.ts",
+        "packages/eslint-plugin-query/src/rules/mutation-property-order/constants.ts",
+        "packages/eslint-plugin-query/src/rules/mutation-property-order/mutation-property-order.rule.ts",
+        "packages/eslint-plugin-query/src/__tests__/mutation-property-order.rule.test.ts",
+        "packages/eslint-plugin-query/src/rules.ts",
+        "packages/eslint-plugin-query/src/index.ts"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,210 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "kingfisher",
+  "commit": "77173fa007500c701392d8376a5fa43a4aee9990",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-primitives",
+      "name": "Core primitives: wrapper type, callback queues & delegates",
+      "shortDescription": "Establish the foundational wrapper type, thread-dispatch utilities, and weak-delegate helpers that every other Kingfisher module depends on.",
+      "longDescription": "Kingfisher wraps platform images in its own generic `KingfisherWrapper` struct (Kingfisher.swift), giving every image view and processor a consistent `.kf` accessor without polluting the standard types. `CallbackQueue` then provides a lightweight enum that abstracts DispatchQueue/main-thread dispatch so callbacks fire on the right queue without scattered `DispatchQueue.main.async` calls. `Runtime.swift` adds a few Objective-C runtime helpers used by swizzled method hooks. `Delegate.swift` defines a type-safe weak-reference wrapper that prevents the classic delegate retain cycles. Typing these four files in order builds the mental model for how all higher-level Kingfisher APIs are structured before any networking or caching code appears.",
+      "buildsOn": [],
+      "files": [
+        "Sources/General/Kingfisher.swift",
+        "Sources/Utility/CallbackQueue.swift",
+        "Sources/Utility/Runtime.swift",
+        "Sources/Utility/Delegate.swift"
+      ]
+    },
+    {
+      "id": "image-source-resource",
+      "name": "Image source abstraction: Resource, Source & data providers",
+      "shortDescription": "Learn how Kingfisher models the origin of an image — remote URLs, local data, and platform-specific assets — through a clean protocol hierarchy.",
+      "longDescription": "`Storage.swift` defines the storage protocol contracts (StorageExpiration, StorageObject) shared by both cache backends. `Resource.swift` models a downloadable resource as a URL plus a cache key, the basic unit you pass to every Kingfisher API. `Source.swift` enumerates all possible image origins (network vs provider). `ImageDataProvider.swift` defines the `ImageDataProvider` protocol with concrete implementations for local file, base64, AVAsset, PHPicker, and PhotosPicker sources, covering every non-network use case. These types form the input layer of the Kingfisher pipeline.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "Sources/Cache/Storage.swift",
+        "Sources/General/ImageSource/Resource.swift",
+        "Sources/General/ImageSource/Source.swift",
+        "Sources/General/ImageSource/ImageDataProvider.swift",
+        "Tests/KingfisherTests/ImageDataProviderTests.swift"
+      ]
+    },
+    {
+      "id": "image-processing",
+      "name": "Image processing pipeline: formats, drawing & processor chain",
+      "shortDescription": "Walk through Kingfisher's composable image-processor protocol, built-in transformations (resize, crop, blur, round corners), and the drawing primitives they rely on.",
+      "longDescription": "`ImageFormat.swift` detects PNG, JPEG, GIF, and WebP from raw data headers, which drives both cache serialisation and processor selection. `SizeExtensions.swift` adds arithmetic helpers on CGSize used throughout the processor math. `ImageDrawing.swift` provides the low-level CoreGraphics rendering — rounded corners, border strokes, colour overlays, and downsampling — that the built-in processors delegate to. `ImageProcessor.swift` defines the `ImageProcessor` protocol and ships ~15 concrete implementations (DownsamplingImageProcessor, RoundCornerImageProcessor, BlurImageProcessor, etc.) that can be composed with the `|>` pipe operator. `Filter.swift` wraps CoreImage CIFilter instances into the processor protocol so CI filters slot into the same pipeline. Typing in this order shows how thin abstractions layer on top of raw CoreGraphics before becoming user-facing processors.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "Sources/Image/ImageFormat.swift",
+        "Sources/Utility/SizeExtensions.swift",
+        "Sources/Image/ImageDrawing.swift",
+        "Tests/KingfisherTests/ImageDrawingTests.swift",
+        "Sources/Image/ImageProcessor.swift",
+        "Tests/KingfisherTests/ImageProcessorTests.swift",
+        "Sources/Image/Filter.swift"
+      ]
+    },
+    {
+      "id": "cache-storage",
+      "name": "Two-tier cache: memory storage, disk storage & image cache facade",
+      "shortDescription": "Understand Kingfisher's hybrid memory/disk cache from its expiration model and backend stores up to the unified ImageCache facade.",
+      "longDescription": "`MemoryStorage.swift` implements an NSCache-backed store with per-item expiration and cost tracking. `DiskStorage.swift` handles on-disk persistence with configurable size limits, URL-based filenames (SHA-256 keys), and background expiration cleanup. `CacheSerializer.swift` defines how images are encoded to and decoded from raw `Data` on disk, with format-specific variants. `FormatIndicatedCacheSerializer.swift` extends this with explicit format hints. `ImageCache.swift` is the public facade that combines both stores, manages read/write coalescing, and exposes the full Kingfisher cache API including async probing to avoid blocking callers. `ImageCacheTests.swift` exercises the entire layered stack.",
+      "buildsOn": [
+        "core-primitives",
+        "image-source-resource",
+        "image-processing"
+      ],
+      "files": [
+        "Sources/Cache/MemoryStorage.swift",
+        "Tests/KingfisherTests/MemoryStorageTests.swift",
+        "Sources/Cache/DiskStorage.swift",
+        "Tests/KingfisherTests/DiskStorageTests.swift",
+        "Sources/Cache/CacheSerializer.swift",
+        "Sources/Cache/FormatIndicatedCacheSerializer.swift",
+        "Sources/Cache/ImageCache.swift",
+        "Tests/KingfisherTests/ImageCacheTests.swift"
+      ]
+    },
+    {
+      "id": "networking-core",
+      "name": "Networking core: URLSession task lifecycle & download orchestration",
+      "shortDescription": "Trace a download request from URLSession task creation through data accumulation, response validation, and image decoding.",
+      "longDescription": "`SessionDataTask.swift` wraps a URLSessionDataTask with Kingfisher's token-based callback system so multiple callers can share one in-flight request. `SessionDelegate.swift` is the URLSession delegate that routes raw `Data` chunks and completion events back to the right `SessionDataTask`. `NetworkMetrics.swift` captures URLSessionTaskMetrics for diagnostics. `ImageDataProcessor.swift` converts finished `Data` into a processed `KFCrossPlatformImage` by running it through the selected `ImageProcessor`. `ImageDownloader.swift` ties everything together: it de-duplicates concurrent requests, manages the shared URLSession, handles authentication challenges, fires progress callbacks, and delivers the final image or error. The test file exercises both happy-path downloads and edge cases like task cancellation and redirects.",
+      "buildsOn": [
+        "core-primitives",
+        "image-source-resource",
+        "image-processing"
+      ],
+      "files": [
+        "Sources/Networking/SessionDataTask.swift",
+        "Sources/Networking/SessionDelegate.swift",
+        "Sources/Networking/NetworkMetrics.swift",
+        "Sources/Networking/ImageDataProcessor.swift",
+        "Sources/Networking/ImageDownloader.swift",
+        "Tests/KingfisherTests/ImageDownloaderTests.swift"
+      ]
+    },
+    {
+      "id": "manager-and-options",
+      "name": "KingfisherManager & options: coordinating download, cache & processing",
+      "shortDescription": "See how KingfisherOptionsInfo encodes per-request configuration and how KingfisherManager orchestrates the full download-cache-process pipeline.",
+      "longDescription": "`KingfisherError.swift` defines the structured error taxonomy (network, cache, processor, image errors) that propagates up through the entire stack. `KingfisherOptionsInfo.swift` enumerates every per-request option (processor, transition, cacheSerializer, callbackQueue, etc.) and how they are merged and parsed into a `KingfisherParsedOptionsInfo` struct. `KingfisherManager.swift` is the central coordinator: given a source it checks the cache, kicks off a download if needed, applies processors, writes results back to cache, and invokes completion blocks — all cancellable. The test suite covers cache hits, cache misses, cancellation, sequential and concurrent requests, and error propagation paths.",
+      "buildsOn": ["cache-storage", "networking-core"],
+      "files": [
+        "Sources/General/KingfisherError.swift",
+        "Sources/General/KingfisherOptionsInfo.swift",
+        "Tests/KingfisherTests/KingfisherOptionsInfoTests.swift",
+        "Sources/General/KingfisherManager.swift",
+        "Tests/KingfisherTests/KingfisherManagerTests.swift"
+      ]
+    },
+    {
+      "id": "retry-and-prefetch",
+      "name": "Retry strategy & image prefetcher",
+      "shortDescription": "Learn how Kingfisher implements exponential-backoff retries and bulk prefetching of image URLs into the cache before they are needed.",
+      "longDescription": "`NetworkMonitor.swift` uses NWPathMonitor to observe connectivity changes, allowing the retry system to re-arm when a network path becomes available. `RetryStrategy.swift` defines the `RetryStrategy` protocol with a built-in `DelayRetryStrategy` that implements configurable max-retries and inter-attempt delay, plugging cleanly into `KingfisherManager`'s error handler. `ImagePrefetcher.swift` accepts an array of URLs or resources and drives concurrent `KingfisherManager` requests up to a configurable `maxConcurrentDownloads`, tracking progress and completion. Typing `RetryStrategyTests.swift` and `ImagePrefetcherTests.swift` right after their sources reinforces how exponential backoff and concurrency limits interact.",
+      "buildsOn": ["manager-and-options"],
+      "files": [
+        "Sources/Networking/NetworkMonitor.swift",
+        "Sources/Networking/RetryStrategy.swift",
+        "Tests/KingfisherTests/RetryStrategyTests.swift",
+        "Sources/Networking/ImagePrefetcher.swift",
+        "Tests/KingfisherTests/ImagePrefetcherTests.swift"
+      ]
+    },
+    {
+      "id": "networking-modifiers",
+      "name": "Request & response customisation: modifiers, authentication & redirects",
+      "shortDescription": "Explore the extension points that let callers modify outgoing URLRequests, handle authentication challenges, and intercept HTTP redirects.",
+      "longDescription": "`RequestModifier.swift` defines the `ImageDownloadRequestModifier` protocol and an `AnyModifier` closure adapter, letting callers inject custom headers or sign requests without subclassing. `ImageDownloaderDelegate.swift` exposes a full delegate protocol with hooks for request interception, response validation, and download-complete events. `AuthenticationChallengeResponsable.swift` provides a default URLAuthenticationChallenge handler protocol that callers can replace for certificate pinning or custom credential handling. `RedirectHandler.swift` adds a composable redirect-handling protocol and `AnyRedirectHandler` closure adapter, completing the full set of networking customisation points. `ImageModifier.swift` covers post-download image mutation before display, and its test confirms the chain fires correctly.",
+      "buildsOn": ["networking-core"],
+      "files": [
+        "Sources/Networking/RequestModifier.swift",
+        "Sources/Networking/ImageDownloaderDelegate.swift",
+        "Sources/Networking/AuthenticationChallengeResponsable.swift",
+        "Sources/Networking/RedirectHandler.swift",
+        "Sources/Networking/ImageModifier.swift",
+        "Tests/KingfisherTests/ImageModifierTests.swift"
+      ]
+    },
+    {
+      "id": "progressive-and-animated",
+      "name": "Progressive JPEG & animated GIF rendering",
+      "shortDescription": "Discover how Kingfisher streams partial JPEG data for progressive display and drives frame-by-frame GIF playback in a custom image view.",
+      "longDescription": "`ImageProgressive.swift` defines the `ImageProgressive` option and the scan-decoder that reconstructs displayable images from partial JPEG data chunks, feeding partial results to the UI while the download continues. `GIFAnimatedImage.swift` decodes multi-frame GIF data into an array of frames with per-frame durations. `DisplayLink.swift` is a thin CADisplayLink wrapper that drives the animation loop. `AnimatedImageView.swift` is Kingfisher's custom UIImageView subclass that feeds frames from a `GIFAnimatedImage` at the correct cadence, managing layer invalidation and background pre-decoding. Typing these in order shows the full animated-image path from raw bytes to visible frames.",
+      "buildsOn": ["core-primitives", "image-processing"],
+      "files": [
+        "Sources/Image/ImageProgressive.swift",
+        "Sources/Image/GIFAnimatedImage.swift",
+        "Sources/Utility/DisplayLink.swift",
+        "Sources/Views/AnimatedImageView.swift"
+      ]
+    },
+    {
+      "id": "uikit-extensions",
+      "name": "UIKit & AppKit extensions: setting images on views and buttons",
+      "shortDescription": "Study how Kingfisher attaches its download-cache pipeline to UIImageView, UIButton, NSButton, NSTextAttachment, and CPListItem through a shared HasImageComponent protocol.",
+      "longDescription": "`Placeholder.swift` models the loading-state placeholder (static image or custom view). `ImageTransition.swift` defines the fade, flip, and custom transition animations applied when an image finishes loading. `Indicator.swift` defines the `Indicator` protocol and built-in activity-indicator and progress-bar implementations shown while downloading. `HasImageComponent+Kingfisher.swift` is the core mixin that all view extensions delegate to: it cancels the previous task, shows the placeholder/indicator, kicks off a `KingfisherManager` request, and applies the transition on completion — all in one reusable `setImage` implementation. `ImageView+Kingfisher.swift` adapts UIImageView/NSImageView, `UIButton+Kingfisher.swift` and `NSButton+Kingfisher.swift` handle button states, and `NSTextAttachment+Kingfisher.swift` covers inline images in attributed strings. `CPListItem+Kingfisher.swift` rounds out the family for CarPlay list cells.",
+      "buildsOn": ["manager-and-options"],
+      "files": [
+        "Sources/Image/Placeholder.swift",
+        "Sources/Image/ImageTransition.swift",
+        "Sources/Views/Indicator.swift",
+        "Sources/Extensions/HasImageComponent+Kingfisher.swift",
+        "Sources/Extensions/ImageView+Kingfisher.swift",
+        "Tests/KingfisherTests/ImageViewExtensionTests.swift",
+        "Sources/Extensions/UIButton+Kingfisher.swift",
+        "Tests/KingfisherTests/UIButtonExtensionTests.swift",
+        "Sources/Extensions/NSButton+Kingfisher.swift",
+        "Tests/KingfisherTests/NSButtonExtensionTests.swift",
+        "Sources/Extensions/NSTextAttachment+Kingfisher.swift",
+        "Sources/Extensions/CPListItem+Kingfisher.swift"
+      ]
+    },
+    {
+      "id": "kf-builder-api",
+      "name": "KF builder API & options setter: fluent image-loading DSL",
+      "shortDescription": "Explore the chainable `KF` builder and `KFOptionsSetter` protocol that expose the full Kingfisher feature set through a fluent Swift API.",
+      "longDescription": "`KFOptionsSetter.swift` defines the `KFOptionsSetter` protocol with dozens of chainable setter methods — `.processor()`, `.transition()`, `.cacheSerializer()`, `.retryStrategy()`, and more — so every view extension and the SwiftUI `KFImage` can share identical configuration logic. `KF.swift` is the top-level entry point: its static factory methods (`KF.url(...)`, `KF.dataProvider(...)`) return a `KF.Builder` that conforms to `KFOptionsSetter` and dispatches to the right extension on `.set(to:)`. This file is where the user-facing API surface crystallises. Typing both files back-to-back shows exactly how 30+ configuration options funnel through two types into the `KingfisherManager` call.",
+      "buildsOn": ["uikit-extensions"],
+      "files": [
+        "Sources/General/KFOptionsSetter.swift",
+        "Sources/General/KF.swift"
+      ]
+    },
+    {
+      "id": "swiftui-integration",
+      "name": "SwiftUI integration: KFImage, KFAnimatedImage & image binding",
+      "shortDescription": "Learn how Kingfisher bridges its UIKit-based pipeline into SwiftUI via an ObservableObject binder and a composable view protocol.",
+      "longDescription": "`ImageBinder.swift` is the `ObservableObject` that owns the download task, publishes loading state (`isLoading`, `image`, `error`), and re-triggers the download when the URL changes — it is the reactive bridge between SwiftUI's state model and `KingfisherManager`. `KFImageProtocol.swift` defines the shared view protocol that both `KFImage` and `KFAnimatedImage` conform to, providing the common modifiers (placeholder, retry, fade). `ImageContext.swift` stores per-view configuration options as an `@State` object shared between the protocol and its implementors. `KFImage.swift` is the primary SwiftUI view — a `View` that embeds an `ImageBinder` and renders through the protocol modifiers. `KFAnimatedImage.swift` extends the same protocol for GIF/animated sources. `KFImageOptions.swift` adds the SwiftUI environment-based options that propagate implicitly down the view hierarchy. `KFImageRenderer.swift` provides the rendering backend used by both views for cross-platform display.",
+      "buildsOn": ["manager-and-options", "progressive-and-animated"],
+      "files": [
+        "Sources/SwiftUI/ImageBinder.swift",
+        "Sources/SwiftUI/KFImageProtocol.swift",
+        "Sources/SwiftUI/ImageContext.swift",
+        "Sources/SwiftUI/KFImage.swift",
+        "Sources/SwiftUI/KFAnimatedImage.swift",
+        "Sources/SwiftUI/KFImageOptions.swift",
+        "Sources/SwiftUI/KFImageRenderer.swift"
+      ]
+    },
+    {
+      "id": "live-photo-support",
+      "name": "Live Photo support: downloading & caching multi-component images",
+      "shortDescription": "Follow the specialised download and cache path Kingfisher added for Live Photos, which require both a HEIC still and a MOV component.",
+      "longDescription": "`LivePhotoSource.swift` defines the `LivePhotoSource` type that bundles a HEIC URL and a MOV URL into a single cacheable unit with a composite cache key. `ImageDownloader+LivePhoto.swift` extends `ImageDownloader` to fire two concurrent downloads for the still and motion components and zip their results. `KingfisherManager+LivePhoto.swift` adds a parallel `retrieveImage` overload that drives the Live Photo path through the same cache-check and download machinery as regular images. `PHLivePhotoView+Kingfisher.swift` is the view extension that binds the Live Photo pipeline to `PHLivePhotoView`, giving it the same fluent `kf.setImage(with:)` API as all other views. The test file validates round-trip source encoding/decoding.",
+      "buildsOn": ["manager-and-options"],
+      "files": [
+        "Sources/General/ImageSource/LivePhotoSource.swift",
+        "Tests/KingfisherTests/LivePhotoSourceTests.swift",
+        "Sources/Networking/ImageDownloader+LivePhoto.swift",
+        "Sources/General/KingfisherManager+LivePhoto.swift",
+        "Sources/Extensions/PHLivePhotoView+Kingfisher.swift"
+      ]
+    }
+  ]
+}

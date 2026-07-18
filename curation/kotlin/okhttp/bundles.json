@@ -1,0 +1,364 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "okhttp",
+  "commit": "7a350986e3231a7b81cbfcc6e3c185327033422b",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "public-api",
+      "name": "Public API: Request, Response, Call, Interceptor & OkHttpClient",
+      "shortDescription": "OkHttp's fluent public surface — the five types every user touches first.",
+      "longDescription": "Every OkHttp program starts with these five types. `Call.kt` defines the unit of work (enqueue / execute). `Callback.kt` is the async result receiver. `Protocol.kt` enumerates the HTTP dialects (HTTP/1.1, HTTP/2, H2 Prior Knowledge). `Request.kt` is the immutable, builder-constructed outgoing message. `Response.kt` is the immutable reply — body, headers, caching metadata. `Interceptor.kt` declares the chain-of-responsibility API that lets application and network interceptors decorate every call. `OkHttpClient.kt` is the heavyweight singleton that wires everything together: thread pools, connection pool, interceptor lists, TLS config, DNS, and timeouts. Reading these files teaches OkHttp's API design philosophy: fluent builders, immutability, and separation of configuration from execution.",
+      "buildsOn": [],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Call.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Callback.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Protocol.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/ProtocolTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Request.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/RequestTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Response.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Interceptor.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/InterceptorTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/OkHttpClient.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/OkHttpClientTest.kt"
+      ]
+    },
+    {
+      "id": "call-execution",
+      "name": "Call execution: RealCall, interceptor chain & Exchange",
+      "shortDescription": "How OkHttp turns a Call into bytes on the wire through the interceptor chain.",
+      "longDescription": "When `Call.execute()` or `Call.enqueue()` is invoked, control flows into `RealCall.kt` — OkHttp's concrete Call implementation. It submits work to the `Dispatcher`, builds a `RealInterceptorChain`, and runs the interceptor list. `RealInterceptorChain.kt` advances the chain by calling each interceptor in turn, carrying the request forward and the response back. `ExchangeCodec.kt` is the protocol-neutral I/O interface that both the HTTP/1.1 and HTTP/2 codecs implement, representing one request-response pair on a connection. `Exchange.kt` wraps an `ExchangeCodec` with event-listener hooks and body-counting logic. Understanding this flow — from `newCall()` through the chain to `Exchange` and back — is essential to understanding every higher-level feature: caching, retries, redirects, and connection reuse.",
+      "buildsOn": ["public-api"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/ExchangeCodec.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/Exchange.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RealInterceptorChain.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealCall.kt"
+      ]
+    },
+    {
+      "id": "http-interceptors",
+      "name": "Built-in HTTP interceptors: headers, retry, cache & connect",
+      "shortDescription": "The five interceptors built into every OkHttp call: bridge, retry, cache, connect, and call-server.",
+      "longDescription": "OkHttp ships five built-in interceptors that run on every call, in order. `BridgeInterceptor.kt` translates the application's `Request` into a network request by adding `Content-Type`, `Transfer-Encoding`, `Cookie`, and `Accept-Encoding` headers, then strips those from the response. `RetryAndFollowUpInterceptor.kt` handles redirects, auth challenges, and retries on connection failures. `CacheInterceptor.kt` checks the disk cache before connecting and stores responses afterward per RFC 9111. `ConnectInterceptor.kt` opens or retrieves a pooled connection from `RealConnectionPool`. Finally `CallServerInterceptor.kt` writes the request headers and body then reads the response. `HttpHeaders.kt` and `RequestLine.kt` provide the utilities these interceptors use to format HTTP/1.x on the wire. Reading these files reveals the complete HTTP lifecycle inside OkHttp's chain.",
+      "buildsOn": ["call-execution"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/HttpHeaders.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RequestLine.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/RetryAndFollowUpInterceptor.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/cache/CacheInterceptor.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectInterceptor.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/CallServerInterceptor.kt"
+      ]
+    },
+    {
+      "id": "connection-management",
+      "name": "Connection management: pool, routing & address resolution",
+      "shortDescription": "How OkHttp selects, opens, and reuses TCP connections through its address and route model.",
+      "longDescription": "`Address.kt` combines a hostname, port, and all TLS/proxy configuration into the key used to look up pooled connections. `Route.kt` is a concrete resolved target (an `InetSocketAddress` plus proxy). `Dns.kt` provides the hostname-to-IP-address resolver interface. `RouteDatabase.kt` tracks which routes have recently failed to avoid them. `RouteSelector.kt` and `RoutePlanner.kt` / `RealRoutePlanner.kt` implement the two-pass route selection strategy (try all IPs in one proxy before the next). `ConnectPlan.kt` executes a single connection attempt. `RealConnection.kt` represents a live socket and handles TLS handshake, protocol negotiation, and HTTP tunnelling. `RealConnectionPool.kt` manages the keep-alive pool with background cleanup via `TaskRunner`. `Authenticator.kt` and `JavaNetAuthenticator.kt` handle HTTP 401/407 challenges. Together these files explain why OkHttp survives flaky networks.",
+      "buildsOn": ["call-execution"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Address.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dns.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Route.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteDatabase.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RoutePlanner.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealRoutePlanner.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/ConnectPlan.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnection.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RouteSelector.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/connection/RealConnectionPool.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Authenticator.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/authenticator/JavaNetAuthenticator.kt"
+      ]
+    },
+    {
+      "id": "http1-codec",
+      "name": "HTTP/1.1 codec: framing, headers & chunked transfer",
+      "shortDescription": "OkHttp's HTTP/1.1 wire codec: writing requests and reading responses over a single socket.",
+      "longDescription": "`Headers.kt` is the immutable multimap of HTTP header name-value pairs used by both request and response; it provides RFC-compliant case-insensitive lookup, multiple values per name, and efficient builders. `Http1ExchangeCodec.kt` implements the `ExchangeCodec` interface for HTTP/1.1. It writes request lines and headers as ASCII text, switches to chunked or fixed-length body framing, reads the status line and response headers, and manages connection keep-alive semantics. Together these two files are a self-contained study of the HTTP/1.1 framing format (RFC 9112): how a request becomes a stream of bytes, how the response stream is parsed back into structured data, and how OkHttp decides whether a connection can be reused after the exchange completes.",
+      "buildsOn": ["http-interceptors", "connection-management"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Headers.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/HeadersTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http1/Http1ExchangeCodec.kt"
+      ]
+    },
+    {
+      "id": "http2-protocol",
+      "name": "HTTP/2 protocol: frames, HPACK compression & streams",
+      "shortDescription": "OkHttp's full HTTP/2 implementation: frame codec, HPACK header compression, and stream multiplexing.",
+      "longDescription": "HTTP/2 multiplexes many logical streams over one TCP connection using binary framing. `Http2.kt` defines frame types and flags. `Http2Reader.kt` and `Http2Writer.kt` read and write the binary frame format. `Hpack.kt` implements HPACK (RFC 7541) — the header compression scheme that eliminates redundant HTTP headers across requests. `Huffman.kt` provides Huffman coding used by HPACK. `Settings.kt` tracks the HTTP/2 SETTINGS frames exchanged during handshake. `Header.kt` is the mutable name-value type used inside HPACK. `Http2Stream.kt` models a single logical stream: flow-control windows, data buffering, and reset/push semantics. `Http2Connection.kt` is the top-level multiplexer managing all active streams, pings, and GOAWAY. `Http2ExchangeCodec.kt` adapts the multiplexer to OkHttp's `ExchangeCodec` interface. `FlowControlListener.kt` exposes flow-control events for testing. Support types: `BaseTestHandler.kt`, `MockHttp2Peer.kt`, and error types `ConnectionShutdownException.kt`, `ErrorCode.kt`, `StreamResetException.kt`, `PushObserver.kt`.",
+      "buildsOn": ["http1-codec"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/ErrorCode.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Header.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Huffman.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Hpack.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Settings.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/PushObserver.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2Reader.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2Writer.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/StreamResetException.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/ConnectionShutdownException.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2Stream.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/FlowControlListener.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2Connection.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http2/Http2ExchangeCodec.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/BaseTestHandler.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/http2/MockHttp2Peer.kt"
+      ]
+    },
+    {
+      "id": "tls-certificates",
+      "name": "TLS & certificates: pinning, chain cleaning & hostname verification",
+      "shortDescription": "OkHttp's TLS security layer: certificate pinning, chain cleaning, and hostname verification.",
+      "longDescription": "`CertificateChainCleaner.kt` trims and orders the raw certificate chain provided by the server so that path validation works correctly. `OkHostnameVerifier.kt` implements RFC 2818 hostname verification against Subject Alternative Names with wildcard support. `CertificatePinner.kt` lets callers pin specific public keys or certificate hashes, defending against rogue CAs. On the okhttp-tls side, `HeldCertificate.kt` generates or imports self-signed certificates for testing. `HandshakeCertificates.kt` assembles a `SSLContext` from held certificates and pinners. `TlsUtil.kt` bridges the two by building the `KeyManager` and `TrustManager` objects from `HandshakeCertificates`. Together these files expose OkHttp's entire TLS security model including test certificate generation.",
+      "buildsOn": ["connection-management"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/tls/CertificateChainCleaner.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/CertificateChainCleanerTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/tls/OkHostnameVerifier.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/CertificatePinner.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/CertificatePinnerTest.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/HeldCertificate.kt",
+        "okhttp-tls/src/test/java/okhttp3/tls/HeldCertificateTest.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/HandshakeCertificates.kt",
+        "okhttp-tls/src/test/java/okhttp3/tls/HandshakeCertificatesTest.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/TlsUtil.kt"
+      ]
+    },
+    {
+      "id": "response-cache",
+      "name": "Response caching: DiskLruCache, Cache & CacheStrategy",
+      "shortDescription": "OkHttp's HTTP cache: LRU disk eviction, RFC 9111 freshness decisions, and cache strategy.",
+      "longDescription": "`DiskLruCache.kt` is a general-purpose bounded key-value store backed by files, with an atomic journal for crash recovery. `Cache.kt` sits on top and implements the HTTP caching layer: it converts `Request`/`Response` pairs into cache entries, manages conditional GET revalidation, and tracks hit/miss statistics. `CacheStrategy.kt` implements the RFC 9111 freshness algorithm — examining `Cache-Control`, `Expires`, `ETag`, `Last-Modified`, and `Age` headers to decide whether to serve from cache, skip the cache, or issue a conditional request. `TaskRunner.kt` and `Lockable.kt` support the background cleanup thread. `AndroidLog.kt` bridges the logging layer on Android. Reading these files teaches HTTP caching semantics and the LRU eviction data structure simultaneously.",
+      "buildsOn": ["http-interceptors"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/concurrent/Lockable.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/concurrent/TaskRunner.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/AndroidLog.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/cache/DiskLruCache.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/cache/CacheStrategy.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cache.kt"
+      ]
+    },
+    {
+      "id": "cookies",
+      "name": "Cookie handling: Cookie, CookieJar & JavaNetCookieJar",
+      "shortDescription": "OkHttp's cookie model: RFC 6265 parsing, the CookieJar policy hook, and the JDK bridge.",
+      "longDescription": "`Cookie.kt` implements RFC 6265 cookie parsing and serialisation — it is a rich data class with full attribute support (domain, path, secure, httpOnly, sameSite, Max-Age). `CookieJar.kt` is the policy interface that applications implement to accept, store, and load cookies for requests. `JavaNetCookieJar.kt` bridges OkHttp's `CookieJar` to the standard `java.net.CookieHandler` API so that existing `CookieManager` instances work unchanged. `BridgeInterceptor.kt` is the call site that consults the jar before every request and saves cookies from every response, closing the loop between the jar abstraction and the HTTP lifecycle.",
+      "buildsOn": ["http-interceptors"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Cookie.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/CookieTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/CookieJar.kt",
+        "okhttp-java-net-cookiejar/src/main/kotlin/okhttp3/java/net/cookiejar/JavaNetCookieJar.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/http/BridgeInterceptor.kt"
+      ]
+    },
+    {
+      "id": "dispatcher-async",
+      "name": "Async dispatch: Dispatcher, MediaType & Kotlin coroutines bridge",
+      "shortDescription": "OkHttp's async execution engine: the thread-pool dispatcher, media type parsing, and coroutine support.",
+      "longDescription": "`Dispatcher.kt` manages the thread pool and the queues of ready/running async calls. It enforces the per-host and total concurrency limits, releasing threads and running the idle callback. `MediaType.kt` parses `Content-Type` header values into structured type/subtype/parameter objects. `-UtilJvm.kt` provides internal platform utility helpers used across the library. `ExecuteAsync.kt` (okhttp-coroutines) is a thin Kotlin coroutine bridge: it wraps an OkHttp `Call` in a suspending function so that coroutine callers can `await` the response without blocking a thread. Its concise implementation demonstrates how to convert OkHttp's callback-based API into coroutine-friendly suspension.",
+      "buildsOn": ["call-execution"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/MediaType.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/-UtilJvm.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Dispatcher.kt",
+        "okhttp-coroutines/src/main/kotlin/okhttp3/coroutines/ExecuteAsync.kt",
+        "okhttp-coroutines/src/test/kotlin/okhttp3/coroutines/ExecuteAsyncTest.kt"
+      ]
+    },
+    {
+      "id": "event-listener",
+      "name": "Event observation: EventListener, LoggingEventListener & logging interceptor",
+      "shortDescription": "OkHttp's structured telemetry hooks: lifecycle events, timing, and the HTTP logging interceptor.",
+      "longDescription": "`EventListener.kt` is OkHttp's rich telemetry hook — every significant moment in a call's lifecycle has a corresponding callback: DNS resolution start/end, connection acquisition, TLS handshake, request/response headers/body, and more. Applications and monitoring agents implement this interface to record latency breakdowns. `LoggingEventListener.kt` (okhttp-logging-interceptor) is the ready-made implementation that prints every event with timing; it serves as both a useful debugging tool and a worked example of the EventListener API. `HttpLoggingInterceptor.kt` complements it by logging request and response headers/bodies at the interceptor layer. Together these three files demonstrate two complementary observability approaches: event-based timing vs. interceptor-based payload logging.",
+      "buildsOn": ["call-execution"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/EventListener.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/EventListenerTest.kt",
+        "okhttp-logging-interceptor/src/main/kotlin/okhttp3/logging/HttpLoggingInterceptor.kt",
+        "okhttp-logging-interceptor/src/main/kotlin/okhttp3/logging/LoggingEventListener.kt",
+        "okhttp-logging-interceptor/src/test/java/okhttp3/logging/LoggingEventListenerTest.kt"
+      ]
+    },
+    {
+      "id": "mockwebserver",
+      "name": "MockWebServer: scripted test server for OkHttp integration tests",
+      "shortDescription": "MockWebServer — an in-process HTTP server for writing hermetic integration tests.",
+      "longDescription": "MockWebServer lets tests script exactly what the server will do: enqueue canned responses, record what the client sent, simulate slow responses, and trigger disconnects. `MockResponse.kt` is a builder for a scripted response (status, headers, body, delays, socket effects). `PushPromise.kt` models an HTTP/2 server push promise. `RecordedRequest.kt` captures everything the client sent in a single exchange. `RecordedRequestFactory.kt` builds recorded requests from raw socket data. `MockWebServer.kt` is the server itself: it opens a server socket, accepts connections, dispatches them to the handler, and fulfils the JUnit lifecycle interfaces. `MockWebServerSocket.kt` manages the per-connection lifecycle. `QueueDispatcher.kt` and `Dispatcher.kt` (mockwebserver) implement the scripted dispatch policy. `ThrottledSink.kt`, `TriggerSink.kt`, `BufferMockResponseBody.kt`, `MockResponseBody.kt`, and `SocketEffect.kt` / `SocketHandler.kt` provide the response body streaming and socket manipulation primitives. JUnit 4 and JUnit 5 extensions (`MockWebServerRule.kt`, `StartStop.kt`, `StartStopExtension.kt`) round out the API.",
+      "buildsOn": ["http-interceptors"],
+      "files": [
+        "mockwebserver/src/main/kotlin/mockwebserver3/MockResponseBody.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/SocketEffect.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/SocketHandler.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/internal/BufferMockResponseBody.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/internal/ThrottledSink.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/internal/TriggerSink.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/PushPromise.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/MockResponse.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/RecordedRequest.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/internal/RecordedRequestFactory.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/Dispatcher.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/QueueDispatcher.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/internal/MockWebServerSocket.kt",
+        "mockwebserver/src/main/kotlin/mockwebserver3/MockWebServer.kt",
+        "mockwebserver-junit4/src/main/kotlin/mockwebserver3/junit4/MockWebServerRule.kt",
+        "mockwebserver-junit5/src/main/kotlin/mockwebserver3/junit5/StartStop.kt",
+        "mockwebserver-junit5/src/main/kotlin/mockwebserver3/junit5/internal/StartStopExtension.kt"
+      ]
+    },
+    {
+      "id": "http-url",
+      "name": "HttpUrl: RFC 3986 URL parsing and percent-encoding",
+      "shortDescription": "OkHttp's URL type: strict RFC 3986 parsing, percent-encoding, and query/path manipulation.",
+      "longDescription": "`-Url.kt` contains the internal URL-parsing primitives that underpin the whole URL layer: percent-encoding and decoding helpers, the `canonicalize` function that normalises individual URL components, and the `indexOf`/`skipTo` utilities that scan URL strings character by character. `HttpUrl.kt` builds directly on these helpers to implement OkHttp's URL model — a replacement for `java.net.URL` and `java.net.URI`. It parses URLs strictly per RFC 3986, normalises percent-encoding, resolves relative references, and exposes typed accessors for scheme, host, port, path segments, query parameters, and fragment. The builder supports fluent construction and manipulation. Its high in-degree (imported by almost every test) makes it central to the codebase. The `ConnectInterceptor` uses `HttpUrl` to determine the target host, and `RealRoutePlanner` derives the proxy target from it. Reading `-Url.kt` first and then `HttpUrl.kt` shows how OkHttp splits low-level RFC 3986 mechanics from the high-level typed API, and reveals how the library handles international domain names, IPv6 literals, opaque URIs, and the subtle differences between URL normalisation strategies.",
+      "buildsOn": ["public-api"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/url/-Url.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/HttpUrl.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/HttpUrlTest.kt"
+      ]
+    },
+    {
+      "id": "websocket",
+      "name": "WebSocket: full-duplex messaging over HTTP upgrade",
+      "shortDescription": "OkHttp's WebSocket implementation: RFC 6455 framing, ping/pong, and close handshake.",
+      "longDescription": "`RealWebSocket.kt` is OkHttp's WebSocket implementation (RFC 6455). After an HTTP upgrade handshake negotiated by the interceptor chain, it switches the connection to WebSocket framing: each message is preceded by a frame header encoding opcode (text/binary/ping/pong/close), masking key, and payload length. The implementation manages the full-duplex send/receive queues, back-pressure from the write buffer, ping/pong keepalive, and the two-phase close handshake. It is backed by the same `TaskRunner` infrastructure used by the connection pool. The companion test `RealWebSocketTest.kt` is a rich specification of the framing and state-machine behaviour.",
+      "buildsOn": ["dispatcher-async"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/WebSocket.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/WebSocketListener.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/ws/RealWebSocket.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/ws/RealWebSocketTest.kt"
+      ]
+    },
+    {
+      "id": "server-sent-events",
+      "name": "Server-Sent Events: EventSource & real-time streaming",
+      "shortDescription": "OkHttp's SSE client: EventSource per the W3C spec, powered by a long-lived response body.",
+      "longDescription": "`EventSource.kt` and `EventSourceListener.kt` define the SSE API: connect to a URL and receive a stream of named events with string data. `RealEventSource.kt` implements the spec: it issues a GET request, follows HTTP redirects, buffers the response body line by line, parses the `event:`, `data:`, `id:`, and `retry:` fields, and handles reconnection with the last-event-id. `EventSources.kt` is a factory companion. `NativeImageTestsAccessors.kt` provides GraalVM native-image test support. The combination is a compact, real-world example of using OkHttp's streaming body API to build a long-lived protocol on top of a plain HTTP/1.1 or HTTP/2 response.",
+      "buildsOn": ["dispatcher-async"],
+      "files": [
+        "okhttp-sse/src/main/kotlin/okhttp3/sse/EventSource.kt",
+        "okhttp-sse/src/main/kotlin/okhttp3/sse/EventSourceListener.kt",
+        "okhttp-sse/src/main/kotlin/okhttp3/sse/EventSources.kt",
+        "okhttp-sse/src/main/kotlin/okhttp3/sse/internal/RealEventSource.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/NativeImageTestsAccessors.kt"
+      ]
+    },
+    {
+      "id": "android-platform",
+      "name": "Android platform layer: socket adapters & certificate chain cleaner",
+      "shortDescription": "OkHttp's Android-specific integrations: platform detection, socket adapters, and certificate support.",
+      "longDescription": "`Platform.kt` is the JVM/Android platform abstraction; it detects the runtime and returns the appropriate singleton. `AndroidPlatform.kt` extends it for Android: it uses reflection to call internal APIs unavailable in the public SDK for TLS configuration. The socket adapter chain — `AndroidSocketAdapter.kt`, `StandardAndroidSocketAdapter.kt`, `Android10SocketAdapter.kt`, `BouncyCastleSocketAdapter.kt`, `ConscryptSocketAdapter.kt`, `DeferredSocketAdapter.kt` — implements `SocketAdapter.kt`'s interface for configuring ALPN and TLS on various Android API levels and security providers. `AndroidCertificateChainCleaner.kt` uses the Android `TrustManager` to clean certificate chains. `Jdk9Platform.kt` provides the JDK 9+ variant using the standard `ALPN` API. `Android10Platform.kt` targets API 29+ where the ALPN API is public. `SuppressSignatureCheck.kt` suppresses Android lint checks for internal API access.",
+      "buildsOn": ["tls-certificates"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Platform.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/platform/PlatformTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/platform/Jdk9Platform.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/SuppressSignatureCheck.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/AndroidPlatform.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/AndroidSocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/StandardAndroidSocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/Android10SocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/Android10Platform.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/SocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/AndroidCertificateChainCleaner.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/BouncyCastleSocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/ConscryptSocketAdapter.kt",
+        "okhttp/src/androidMain/kotlin/okhttp3/internal/platform/android/DeferredSocketAdapter.kt",
+        "android-test/src/test/kotlin/okhttp/android/test/AndroidSocketAdapterTest.kt"
+      ]
+    },
+    {
+      "id": "tls-der-encoding",
+      "name": "TLS DER encoding: ASN.1 codec for X.509 certificate generation",
+      "shortDescription": "OkHttp's hand-rolled ASN.1/DER codec used to generate and parse X.509 certificates in okhttp-tls.",
+      "longDescription": "Rather than depending on Bouncy Castle or other ASN.1 libraries, okhttp-tls ships its own compact DER codec. `DerHeader.kt` models a single TLV (tag-length-value) header. `DerReader.kt` and `DerWriter.kt` handle incremental binary decoding and encoding of DER streams. `DerAdapter.kt` is the codec interface; `BasicDerAdapter.kt` provides reusable scalar adapters. `AnyValue.kt` represents an un-typed opaque DER value. `Adapters.kt` composes the scalar adapters into full ASN.1 module adapters for SEQUENCE, SET, and CHOICE. `CertificateAdapters.kt` uses those to encode the structures from RFC 5280 (TBSCertificate, Extension, AlgorithmIdentifier, SubjectPublicKeyInfo). `Certificate.kt` (internal) is the Kotlin data class mirror of the DER certificate structure. `ObjectIdentifiers.kt` defines the OIDs used in X.509. Studying this module reveals ASN.1 DER encoding rules and how a typed codec is layered on top of raw byte I/O.",
+      "buildsOn": ["tls-certificates"],
+      "files": [
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/AnyValue.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/DerHeader.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/DerAdapter.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/BasicDerAdapter.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/BitString.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/ObjectIdentifiers.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/DerReader.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/DerWriter.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/Certificate.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/CertificateAdapters.kt",
+        "okhttp-tls/src/main/kotlin/okhttp3/tls/internal/der/Adapters.kt"
+      ]
+    },
+    {
+      "id": "dns-over-https",
+      "name": "DNS over HTTPS: encrypted resolver built on OkHttpClient",
+      "shortDescription": "OkHttp's DNS-over-HTTPS extension: resolves hostnames via HTTPS using OkHttp itself.",
+      "longDescription": "`BootstrapDns.kt` provides a simple DNS fallback using the JVM's built-in resolver for initial bootstrapping. `DnsOverHttps.kt` implements the `Dns` interface so that OkHttp can resolve hostnames via HTTPS (RFC 8484) instead of the system resolver. It uses an `OkHttpClient` internally to make DNS queries encoded as DNS wire-format messages inside HTTP GET or POST requests. The implementation handles both the `application/dns-message` content-type and the legacy JSON variant, parallel queries across multiple bootstrap servers, and caching of DNS answers according to the TTL embedded in the DNS response. Its test class `DnsOverHttpsTest.kt` uses MockWebServer to verify DNS wire encoding without making real network calls. This module is an elegant example of composing OkHttp features to implement a network protocol on top of itself.",
+      "buildsOn": ["connection-management", "mockwebserver"],
+      "files": [
+        "okhttp-dnsoverhttps/src/main/kotlin/okhttp3/dnsoverhttps/BootstrapDns.kt",
+        "okhttp-dnsoverhttps/src/main/kotlin/okhttp3/dnsoverhttps/DnsOverHttps.kt",
+        "okhttp-dnsoverhttps/src/test/java/okhttp3/dnsoverhttps/DnsOverHttpsTest.kt"
+      ]
+    },
+    {
+      "id": "compression",
+      "name": "Compression: Gzip, Brotli, Zstd & CompressionInterceptor",
+      "shortDescription": "OkHttp's pluggable compression layer: the generic interceptor and Gzip, Brotli, Zstd providers.",
+      "longDescription": "`CompressionInterceptor.kt` is a generic transparent-decompression interceptor: it negotiates `Accept-Encoding` with the server, then decompresses the response body using whichever decompressor is registered. `Gzip.kt` registers the built-in GZIP decompressor. `Brotli.kt` and `BrotliInterceptor.kt` (okhttp-brotli) add Brotli support via the Google Brotli library; `BrotliInterceptor.kt` is the backward-compatible single-algorithm variant that was the precursor to the generic `CompressionInterceptor`. `Zstd.kt` (okhttp-zstd) registers Facebook's Zstandard. `BrotliInterceptorTest.kt` and `CompressionInterceptorTest.kt` verify that the interceptors correctly decompress server responses and strip the `Content-Encoding` header. This cluster shows how OkHttp's interceptor model makes adding new wire-level features trivial.",
+      "buildsOn": ["http-interceptors"],
+      "files": [
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/Gzip.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/CompressionInterceptor.kt",
+        "okhttp/src/commonTest/kotlin/okhttp3/CompressionInterceptorTest.kt",
+        "okhttp-brotli/src/main/kotlin/okhttp3/brotli/Brotli.kt",
+        "okhttp-brotli/src/main/kotlin/okhttp3/brotli/BrotliInterceptor.kt",
+        "okhttp-brotli/src/test/java/okhttp3/brotli/BrotliInterceptorTest.kt",
+        "okhttp-zstd/src/main/kotlin/okhttp3/zstd/Zstd.kt"
+      ]
+    },
+    {
+      "id": "idna-punycode",
+      "name": "IDNA & Punycode: internationalised domain name normalisation",
+      "shortDescription": "OkHttp's IDNA/Punycode implementation for converting Unicode hostnames to ASCII-compatible encoding.",
+      "longDescription": "`Punycode.kt` implements the Punycode algorithm (RFC 3492) — the encoding that converts Unicode labels in domain names to the ASCII-compatible `xn--` form required by DNS. `-HostnamesCommon.kt` drives IDNA processing: it calls the IDNA mapping table to canonicalise code points, splits on dots, Punycode-encodes non-ASCII labels, and validates the resulting name. `IdnaMappingTable.kt` is the driver that queries the IDNA 2008 mapping table. The `okhttp-idna-mapping-table` module provides the actual table data: `IdnaMappingTableData.kt` stores the compressed binary data, `MappedRange.kt` models one table range, `MappingTables.kt` decodes the compressed data, and `SimpleIdnaMappingTable.kt` wraps it with a lookup API. Tests in `PunycodeTest.kt`, `IdnaMappingTableTest.kt`, and `MappingTablesTest.kt` verify edge cases with Unicode test vectors.",
+      "buildsOn": ["http-url"],
+      "files": [
+        "okhttp-idna-mapping-table/src/main/kotlin/okhttp3/internal/idn/MappedRange.kt",
+        "okhttp-idna-mapping-table/src/main/kotlin/okhttp3/internal/idn/IdnaMappingTableData.kt",
+        "okhttp-idna-mapping-table/src/main/kotlin/okhttp3/internal/idn/MappingTables.kt",
+        "okhttp-idna-mapping-table/src/test/kotlin/okhttp3/internal/idn/MappingTablesTest.kt",
+        "okhttp-idna-mapping-table/src/main/kotlin/okhttp3/internal/idn/SimpleIdnaMappingTable.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/idn/IdnaMappingTable.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/idn/IdnaMappingTableTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/idn/Punycode.kt",
+        "okhttp/src/jvmTest/kotlin/okhttp3/internal/idn/PunycodeTest.kt",
+        "okhttp/src/commonJvmAndroid/kotlin/okhttp3/internal/-HostnamesCommon.kt"
+      ]
+    },
+    {
+      "id": "okcurl",
+      "name": "okcurl: a curl-style HTTP CLI tool built on OkHttp",
+      "shortDescription": "okcurl — a command-line HTTP client that demonstrates real OkHttp usage end to end.",
+      "longDescription": "`Main.kt` is the okcurl entry point: it parses curl-compatible command-line arguments, constructs an `OkHttpClient` and `Request`, executes the call, and prints the response. It exercises the full OkHttp public API in a compact, standalone program: custom headers, request body, HTTP method selection, follow-redirects flag, and optional TLS certificate trust. The accompanying log formatters `MessageFormatter.kt`, `OneLineLogFormat.kt`, and `LoggingUtil.kt` implement a structured log pipeline for printing request/response details in okcurl's output format. `-MainCommon.kt` provides shared CLI initialisation helpers. `MainTest.kt` verifies argument parsing. Reading this module gives a complete worked example of how to use OkHttp from scratch.",
+      "buildsOn": ["event-listener", "tls-certificates"],
+      "files": [
+        "okcurl/src/main/kotlin/okhttp3/curl/logging/MessageFormatter.kt",
+        "okcurl/src/main/kotlin/okhttp3/curl/logging/OneLineLogFormat.kt",
+        "okcurl/src/main/kotlin/okhttp3/curl/logging/LoggingUtil.kt",
+        "okcurl/src/main/kotlin/okhttp3/curl/internal/-MainCommon.kt",
+        "okcurl/src/main/kotlin/okhttp3/curl/Main.kt",
+        "okcurl/src/test/kotlin/okhttp3/curl/MainTest.kt"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "vite",
+  "commit": "4551a4bbc26e3434048f87035dd5c2f8be411c3e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "vite-foundation",
+      "name": "Shared utilities, constants & logger",
+      "shortDescription": "The foundation layer: shared runtime utilities, build-time constants, and the structured logger every other module imports.",
+      "longDescription": "Vite's foundation starts with two tiny shared modules. `shared/utils.ts` provides cross-environment helpers (URL normalisation, timing, simple predicates) used by both the node server and the browser-side module runner. `node/constants.ts` centralises every magic string and numeric constant (VITE_PACKAGE_DIR, FS_PREFIX, CLIENT_ENTRY, etc.) that the rest of the codebase keys on; its spec verifies the values haven't drifted. `node/logger.ts` wraps those constants into a colour-coded, clearable, filterable logger that all high-level modules call for progress, warnings, and errors. Together these three files give you the shared vocabulary you'll see imported everywhere else in the codebase.",
+      "buildsOn": [],
+      "files": [
+        "packages/vite/src/shared/utils.ts",
+        "packages/vite/src/node/constants.ts",
+        "packages/vite/src/node/__tests__/constants.spec.ts",
+        "packages/vite/src/node/logger.ts"
+      ]
+    },
+    {
+      "id": "vite-plugin-api",
+      "name": "Plugin API & type definitions",
+      "shortDescription": "The typed Plugin interface and Environment base class that every plugin and environment implementation builds on.",
+      "longDescription": "Before any server or build logic runs, Vite defines its extension surface. `node/environment.ts` is a thin abstract base that assigns a name and config reference to every named build environment (client, ssr, etc.). `node/baseEnvironment.ts` extends it with the shared options, scanner, and module graph hooks common to both dev and build environments. `node/plugin.ts` defines the Plugin interface itself — the full Rolldown/Rollup-compatible hook set plus Vite-specific hooks like `configureServer`, `transformIndexHtml`, and `handleHotUpdate`. Typing these before everything else makes the rest of the system legible; the spec for environment exercises the inheritance chain. Builds on the foundation layer for constants and logger references.",
+      "buildsOn": ["vite-foundation"],
+      "files": [
+        "packages/vite/src/node/environment.ts",
+        "packages/vite/src/node/__tests__/environment.spec.ts",
+        "packages/vite/src/node/baseEnvironment.ts",
+        "packages/vite/src/node/plugin.ts"
+      ]
+    },
+    {
+      "id": "vite-config",
+      "name": "Config loading & resolution pipeline",
+      "shortDescription": "How Vite discovers, merges, and resolves the user config file into a normalised ResolvedConfig consumed by every subsystem.",
+      "longDescription": "Config loading is Vite's most-imported module. `node/utils.ts` provides the large collection of node-side helpers (path normalisation, glob expansion, dynamic import helpers, arraify, etc.) that config.ts calls heavily. `node/packages.ts` resolves package.json fields and workspace roots so config can locate monorepo peers. `node/config.ts` is the centrepiece: it finds the user config file (possibly an ES module or TypeScript file), bundles it on the fly with Rolldown, deep-merges user options with defaults, resolves aliases, and produces the final `ResolvedConfig` object. The companion spec exercises dozens of edge cases — overrides, env-file loading, root detection. Typing through these files reveals the shape of every downstream system.",
+      "buildsOn": ["vite-foundation", "vite-plugin-api"],
+      "files": [
+        "packages/vite/src/node/utils.ts",
+        "packages/vite/src/node/__tests__/utils.spec.ts",
+        "packages/vite/src/node/packages.ts",
+        "packages/vite/src/node/config.ts",
+        "packages/vite/src/node/__tests__/config.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-module-resolution",
+      "name": "Module resolution, externals & ID resolver",
+      "shortDescription": "The resolve plugin, external-package detection, and the id-resolver shim that bridge Rolldown module IDs to Vite's virtual-module conventions.",
+      "longDescription": "Module resolution in Vite layers several concerns. `node/external.ts` decides whether a bare specifier should be externalised (left as-is for the runtime) or bundled, using heuristics over package.json type fields and explicit user config. `node/plugins/resolve.ts` is Vite's main resolve plugin — it handles bare specifiers, relative paths, virtual modules, URL imports, and `?url`/`?raw`/`?worker` suffixes, delegating to the optimizer when a dependency needs pre-bundling. `node/idResolver.ts` provides a lightweight wrapper that runs the resolve plugin outside of a full plugin container, used by the optimizer and asset importer for pre-bundle ID look-ups. The resolve spec validates the many edge cases (exports fields, conditions, symlinks). Together these three files define how every module reference in user code becomes a final path.",
+      "buildsOn": ["vite-foundation", "vite-plugin-api", "vite-config"],
+      "files": [
+        "packages/vite/src/node/external.ts",
+        "packages/vite/src/node/__tests__/external.spec.ts",
+        "packages/vite/src/node/plugins/resolve.ts",
+        "packages/vite/src/node/__tests__/resolve.spec.ts",
+        "packages/vite/src/node/idResolver.ts"
+      ]
+    },
+    {
+      "id": "vite-dep-optimizer",
+      "name": "Dependency pre-bundling & optimizer",
+      "shortDescription": "How Vite pre-bundles bare npm dependencies with Rolldown to produce optimised ESM chunks served from the cache.",
+      "longDescription": "Vite's 'instant server start' secret is pre-bundling. `node/optimizer/rolldownDepPlugin.ts` is the Rolldown plugin that runs during pre-bundling: it rewrites bare imports, skips already-bundled chunks, handles CJS interop, and marks non-bundleable externals. Its spec covers the rewrite rules. `node/optimizer/index.ts` is the orchestrator — it scans for dependency imports (or receives hints), decides which deps are stale, invokes Rolldown with the dep plugin, writes the metadata file, and manages the cache invalidation handshake with the running dev server. Reading through this flow explains why the first request after a cold start is fast and why subsequent starts are near-instant.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-module-resolution"
+      ],
+      "files": [
+        "packages/vite/src/node/optimizer/rolldownDepPlugin.ts",
+        "packages/vite/src/node/__tests__/optimizer/rolldownDepPlugin.spec.ts",
+        "packages/vite/src/node/optimizer/index.ts"
+      ]
+    },
+    {
+      "id": "vite-plugin-container",
+      "name": "Plugin container, hook orchestration & transform request",
+      "shortDescription": "The plugin container that sequences every Rolldown/Rollup-compatible hook across all plugins, and the transform-request pipeline that drives it per module.",
+      "longDescription": "Both the dev server and the build pipeline run modules through the same hook sequence. `node/server/pluginContainer.ts` implements the PluginContainer: it holds the ordered plugin list, dispatches `resolveId`, `load`, and `transform` hooks in sequence (with short-circuit on first result), manages per-module context objects, handles async hooks with concurrency guards, and propagates source maps. The container also handles `watchChange`, `buildStart`, and `buildEnd` lifecycle hooks. Its test suite is the most thorough in the repo, simulating multi-plugin pipelines and hook ordering. `node/server/transformRequest.ts` is the layer directly above the container: it receives a URL from the dev server middleware, calls the container's `resolveId`, `load`, and `transform` hooks in order, merges source maps from each transform step, caches the result in the module graph, and handles concurrent duplicate requests for the same module. Reading these two files together shows exactly how a browser request for a TypeScript file becomes a transformed JavaScript response.",
+      "buildsOn": ["vite-foundation", "vite-plugin-api", "vite-config"],
+      "files": [
+        "packages/vite/src/node/server/pluginContainer.ts",
+        "packages/vite/src/node/server/__tests__/pluginContainer.spec.ts",
+        "packages/vite/src/node/server/transformRequest.ts",
+        "packages/vite/src/node/server/__tests__/transformRequest.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-dev-server",
+      "name": "Dev server startup & server environment",
+      "shortDescription": "How Vite spins up the connect middleware stack, the WebSocket server, and the per-environment dev server environment.",
+      "longDescription": "The dev server is Vite's most visible mode. `node/server/ws.ts` wraps the `ws` library into a typed WebSocket server that speaks the Vite HMR protocol — it manages client connections, heartbeats, and message broadcasting. `node/server/environment.ts` is the per-environment dev context: it owns the module graph, the file watcher binding, the plugin container instance, and the `transformRequest` path for on-demand module compilation. `node/server/index.ts` wires it all together: it creates the connect app, registers every middleware (static serving, transform, proxy, CORS), instantiates each configured environment, starts the HTTP/HTTPS listener, and exposes the `ViteDevServer` object. Tracing through these three files gives a complete picture of how a browser request becomes a transformed module response.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-dep-optimizer",
+        "vite-plugin-container"
+      ],
+      "files": [
+        "packages/vite/src/node/server/ws.ts",
+        "packages/vite/src/node/server/environment.ts",
+        "packages/vite/src/node/server/index.ts"
+      ]
+    },
+    {
+      "id": "vite-hmr",
+      "name": "Hot Module Replacement — server & client sides",
+      "shortDescription": "The full HMR flow: shared protocol types, client-side update handler, and the server-side HMR propagation logic.",
+      "longDescription": "HMR is Vite's headline feature. `shared/hmr.ts` defines the HMR message types and the client-side `HotModule` record that travel over the WebSocket — it's shared between the node server and the browser runtime. `shared/moduleRunnerTransport.ts` provides the abstract transport layer (postMessage, WebSocket, in-process) that both the legacy client and the modern module runner use to receive HMR payloads. `node/server/hmr.ts` is the server-side brain: when a file changes it walks the module graph, computes the minimal update boundary, decides between full-page reload and module-level hot update, serialises the update payload, and sends it over the WebSocket. Reading these files together gives you the complete change → detect → propagate → apply lifecycle.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-dev-server"
+      ],
+      "files": [
+        "packages/vite/src/shared/hmr.ts",
+        "packages/vite/src/shared/moduleRunnerTransport.ts",
+        "packages/vite/src/node/server/hmr.ts"
+      ]
+    },
+    {
+      "id": "vite-transform-plugins",
+      "name": "Core transform plugins — esbuild, oxc, assets & import analysis",
+      "shortDescription": "The built-in transform plugins that handle TypeScript/JSX transpilation, import rewriting, and asset URL resolution.",
+      "longDescription": "Vite's per-request transform chain is assembled from several built-in plugins. `node/plugins/esbuild.ts` wraps esbuild to transpile TypeScript and JSX to JavaScript; it also handles `.ts` declaration emit and source-map merging. `node/plugins/oxc.ts` is the newer Oxc-based alternative for the same transformation, providing faster TS/JSX transpilation with different trade-offs. `node/plugins/importAnalysis.ts` is the keystone: it parses every transformed module's import statements, rewrites bare specifiers to pre-bundled paths, injects HMR accept calls, and handles `import.meta.env` / `import.meta.hot` substitution. `node/plugins/assetImportMetaUrl.ts` handles `new URL('./asset', import.meta.url)` patterns, resolving them to the correct served path. `node/plugins/index.ts` composes all built-in plugins into the ordered array that config.ts installs. The esbuild and oxc specs exercise the transpiler edge cases.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-module-resolution",
+        "vite-dep-optimizer",
+        "vite-plugin-container"
+      ],
+      "files": [
+        "packages/vite/src/node/plugins/esbuild.ts",
+        "packages/vite/src/node/__tests__/plugins/esbuild.spec.ts",
+        "packages/vite/src/node/plugins/oxc.ts",
+        "packages/vite/src/node/__tests__/plugins/oxc.spec.ts",
+        "packages/vite/src/node/plugins/assetImportMetaUrl.ts",
+        "packages/vite/src/node/__tests__/plugins/assetImportMetaUrl.spec.ts",
+        "packages/vite/src/node/plugins/importAnalysis.ts",
+        "packages/vite/src/node/plugins/index.ts",
+        "packages/vite/src/node/__tests__/plugins/index.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-html-plugin",
+      "name": "HTML transform plugin & index-HTML middleware",
+      "shortDescription": "The plugin that parses and transforms HTML entry points for both dev and build, plus the dev-server middleware that serves the transformed index.html on every navigation.",
+      "longDescription": "HTML is a first-class entry point in Vite. `node/plugins/html.ts` implements a two-pass transform: in dev mode it rewrites `<script type='module' src>` and `<link rel='stylesheet' href>` attributes to Vite-served paths and injects the HMR client snippet; in build mode it collects all referenced assets, runs them through the bundler, fingerprints outputs, and serialises the final HTML with updated paths. It handles inline scripts (transpiled through esbuild), `<base>` tag injection, nonce attributes, and CSP-compatible script rewriting. The companion spec covers the many HTML edge cases. `node/server/middlewares/indexHtml.ts` is the connect middleware that sits at the front of the dev server pipeline: it intercepts every navigation request, runs the HTML through the plugin's `transformIndexHtml` hook chain (letting plugins inject scripts or rewrite tags), and sends the result to the browser. Its spec exercises the hook invocation order and the script/link injection cases. Reading both files shows the full lifecycle of an HTML entry from disk to browser.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-transform-plugins"
+      ],
+      "files": [
+        "packages/vite/src/node/plugins/html.ts",
+        "packages/vite/src/node/__tests__/html.spec.ts",
+        "packages/vite/src/node/server/middlewares/indexHtml.ts",
+        "packages/vite/src/node/server/middlewares/__tests__/indexHtml.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-build-pipeline",
+      "name": "Production build pipeline",
+      "shortDescription": "The `build` command: configuring Rolldown, running the multi-environment build, and emitting optimised static assets.",
+      "longDescription": "Production builds are where Vite switches from its dev-server mode to a Rolldown bundling pipeline. `node/plugins/importAnalysisBuild.ts` is the build-specific import-analysis plugin: during the Rolldown build it rewrites bare specifiers to their pre-bundled paths, handles `import.meta.glob` expansion for static builds, and strips HMR-only imports — complementing the dev-time `importAnalysis.ts` but optimised for tree-shaking and chunk splitting. `node/build.ts` is the build orchestrator: it takes the resolved config, constructs per-environment Rolldown input options (entry points, external lists, chunk strategy), installs `importAnalysisBuild` and all other build plugins, invokes Rolldown, processes the chunk graph for dynamic-import splitting, and writes the output manifest. It also drives the SSR build when `ssr: true` is set. The spec (`__tests__/build.spec.ts`) is comprehensive — it covers library mode, multiple entry points, CSS code splitting, and asset inlining thresholds. After this bundle, the entire server-to-browser flow of a Vite project is clear.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-module-resolution",
+        "vite-dep-optimizer",
+        "vite-plugin-container",
+        "vite-transform-plugins",
+        "vite-html-plugin"
+      ],
+      "files": [
+        "packages/vite/src/node/plugins/importAnalysisBuild.ts",
+        "packages/vite/src/node/build.ts",
+        "packages/vite/src/node/__tests__/build.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-module-runner",
+      "name": "Module runner — in-process ESM execution & sourcemap interception",
+      "shortDescription": "The module runner that executes server-side ES modules in-process, with sourcemap-remapped stack traces for SSR and server components.",
+      "longDescription": "The module runner is Vite's mechanism for executing transformed ES modules server-side without a separate Node.js child process. `module-runner/constants.ts` defines the runner-specific constants (ssrModuleExportsKey, etc.). `module-runner/utils.ts` provides URL→ID helpers used throughout the runner. `module-runner/types.ts` types the runner options, fetcher interface, and evaluated-module cache shape. `module-runner/sourcemap/decoder.ts` decodes base64-encoded inline source maps. `module-runner/evaluatedModules.ts` maintains the in-memory module cache — mapping IDs to evaluated module records with their exports and HMR metadata. `module-runner/createImportMeta.ts` constructs the `import.meta` proxy (hot, env, url, resolve) injected into each evaluated module. `module-runner/esmEvaluator.ts` implements the default evaluator using `new AsyncFunction` to run the transformed source with the correct context. `module-runner/sourcemap/interceptor.ts` monkey-patches Node's stack-trace preparation to remap runner-generated frames back to original source positions. `module-runner/hmrHandler.ts` handles incoming HMR messages inside the runner — invalidating the module cache and re-executing updated modules. `module-runner/runner.ts` is the main `ModuleRunner` class tying it all together. `module-runner/sourcemap/index.ts` and `module-runner/index.ts` are the public entry points.",
+      "buildsOn": ["vite-foundation", "vite-hmr"],
+      "files": [
+        "packages/vite/src/module-runner/constants.ts",
+        "packages/vite/src/module-runner/utils.ts",
+        "packages/vite/src/module-runner/types.ts",
+        "packages/vite/src/module-runner/sourcemap/decoder.ts",
+        "packages/vite/src/module-runner/evaluatedModules.ts",
+        "packages/vite/src/module-runner/createImportMeta.ts",
+        "packages/vite/src/module-runner/esmEvaluator.ts",
+        "packages/vite/src/module-runner/sourcemap/interceptor.ts",
+        "packages/vite/src/module-runner/hmrHandler.ts",
+        "packages/vite/src/module-runner/runner.ts",
+        "packages/vite/src/module-runner/sourcemap/index.ts",
+        "packages/vite/src/module-runner/index.ts"
+      ]
+    },
+    {
+      "id": "vite-ssr-runtime",
+      "name": "SSR module loader & server module runner",
+      "shortDescription": "The SSR-side module loading bridge: the legacy ssrModuleLoader and the modern serverModuleRunner that wraps the module runner for server environments.",
+      "longDescription": "SSR in Vite has two layers. `node/ssr/ssrModuleLoader.ts` is the legacy SSR executor: it requests each module from the dev server's transform pipeline, wraps the result in a CJS-style module scope, and caches the evaluated exports. `node/ssr/runtime/serverModuleRunner.ts` is the modern replacement: it implements the `ModuleRunnerTransport` interface using the dev server's in-process channel, so the `ModuleRunner` can fetch and transform modules without a network round-trip. It also exposes the `createServerModuleRunner` factory that application frameworks like Nuxt and SvelteKit use to run components server-side with HMR support.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-dev-server",
+        "vite-module-runner"
+      ],
+      "files": [
+        "packages/vite/src/node/ssr/ssrModuleLoader.ts",
+        "packages/vite/src/node/ssr/runtime/serverModuleRunner.ts"
+      ]
+    },
+    {
+      "id": "vite-cli-preview",
+      "name": "CLI entry point, keyboard shortcuts, preview server & public API",
+      "shortDescription": "The `vite` CLI (dev/build/preview commands), interactive keyboard shortcuts, the static-file preview server, and the public JavaScript API barrel.",
+      "longDescription": "The CLI is where users first touch Vite. `node/shortcuts.ts` defines the interactive keyboard shortcuts (press `r` to restart, `u` to print the server URL, `q` to quit) and the mechanism for plugins to register custom shortcuts; its spec covers the key-dispatch logic. `node/preview.ts` implements `vite preview` — it spins up a connect server that serves the `dist/` directory with the same SPA-fallback and proxy config as the dev server, so production builds can be verified locally. `node/cli.ts` is the CLI entry point built on `cac`: it wires `dev`, `build`, `preview`, and `optimize` subcommands, parses options, calls the relevant API functions, and surfaces errors. `create-vite/__tests__/cli.spec.ts` tests the scaffold CLI of the companion create-vite package. `node/index.ts` is the package entry point that re-exports `createServer`, `build`, `preview`, `createLogger`, `defineConfig`, `loadEnv`, all environment constructors, all plugin helpers, and every public type — the surface framework integrators like Nuxt, Remix, and SvelteKit import from. Together these files complete the full user-facing command and API surface of Vite.",
+      "buildsOn": [
+        "vite-foundation",
+        "vite-plugin-api",
+        "vite-config",
+        "vite-dev-server",
+        "vite-build-pipeline",
+        "vite-ssr-runtime"
+      ],
+      "files": [
+        "packages/vite/src/node/shortcuts.ts",
+        "packages/vite/src/node/__tests__/shortcuts.spec.ts",
+        "packages/vite/src/node/preview.ts",
+        "packages/vite/src/node/cli.ts",
+        "packages/vite/src/node/index.ts"
+      ]
+    },
+    {
+      "id": "vite-plugin-legacy",
+      "name": "Legacy browser plugin (@vitejs/plugin-legacy)",
+      "shortDescription": "The plugin-legacy package that transpiles and polyfills modern JS/CSS for older browsers that lack native ESM support.",
+      "longDescription": "`@vitejs/plugin-legacy` is the official package for supporting older browsers. `plugin-legacy/src/types.ts` defines the plugin options (targets, polyfills, modernPolyfills, renderLegacyChunks). `plugin-legacy/src/snippets.ts` contains the small runtime JS snippets injected into HTML: the SystemJS loader bootstrap, the feature-detection inline script that decides whether to load legacy or modern chunks, and the polyfill loader. `plugin-legacy/src/index.ts` implements the plugin itself: it hooks into `renderChunk` to re-transpile each chunk with Babel/esbuild to ES5, generates parallel legacy entry chunks with SystemJS wrapping, and rewrites `index.html` to include both the modern `<script type='module'>` and the legacy `<script nomodule>` fallback. The spec exercises the option parsing and HTML injection.",
+      "buildsOn": ["vite-foundation", "vite-build-pipeline"],
+      "files": [
+        "packages/plugin-legacy/src/types.ts",
+        "packages/plugin-legacy/src/snippets.ts",
+        "packages/plugin-legacy/src/__tests__/snippets.spec.ts",
+        "packages/plugin-legacy/src/index.ts",
+        "packages/plugin-legacy/src/__tests__/index.spec.ts"
+      ]
+    },
+    {
+      "id": "vite-build-tooling",
+      "name": "Vite's own build config (rolldown.config & license plugin)",
+      "shortDescription": "The meta-level build tooling that bundles the vite and create-vite packages themselves using Rolldown.",
+      "longDescription": "`packages/vite/rollupLicensePlugin.ts` is a Rollup/Rolldown plugin that crawls the dependency tree at build time and emits a `LICENSE.md` bundling all third-party license texts — it's used by both vite and create-vite. `packages/vite/rolldown.config.ts` configures the Rolldown build for the `vite` package itself: it defines the multiple output entries (node CJS, node ESM, browser client), externals list, banner injection, and TypeScript declaration emit. `packages/create-vite/tsdown.config.ts` does the same for the scaffolding CLI using tsdown. Reading these files shows how Vite dogfoods its own bundling pipeline and how a complex multi-entry package build is configured.",
+      "buildsOn": ["vite-foundation"],
+      "files": [
+        "packages/vite/rollupLicensePlugin.ts",
+        "packages/vite/rolldown.config.ts",
+        "packages/create-vite/tsdown.config.ts"
+      ]
+    }
+  ]
+}

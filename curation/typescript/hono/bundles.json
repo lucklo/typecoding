@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "hono",
+  "commit": "c78932d745cdf6284ae131a156479ac930da0262",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-types-and-router",
+      "name": "Core types, HTTP status & router interface",
+      "shortDescription": "The foundational type definitions and abstract router contract that every part of Hono depends on.",
+      "longDescription": "Everything in Hono is typed through src/types.ts, which defines handler signatures, middleware shapes, env generics, and the full type-level API surface. Before that can compile, src/utils/http-status.ts must exist — it enumerates every standard HTTP status code as a branded type. The abstract router interface in src/router.ts then declares the contract (add, match) that all concrete routers fulfill. Typing this bundle first gives you the mental map of how the framework's type system is organized, from primitive status literals up through the Env and Schema generics that power Hono's end-to-end type safety.",
+      "buildsOn": [],
+      "files": [
+        "src/utils/http-status.ts",
+        "src/utils/types.ts",
+        "src/utils/types.test.ts",
+        "src/router.ts",
+        "src/types.ts"
+      ]
+    },
+    {
+      "id": "regexp-router",
+      "name": "RegExpRouter — high-performance pattern matching",
+      "shortDescription": "Hono's flagship router that compiles URL patterns into a single composite regexp for O(1) dispatch.",
+      "longDescription": "The RegExpRouter is the default engine behind Hono's speed claim. src/router/reg-exp-router/matcher.ts defines the low-level node/pattern structures that route segments compile into. src/router/reg-exp-router/prepared-router.ts pre-processes route registrations at startup, grouping patterns by method and building the combined regexp; its test exercises parameterized paths and wildcards. src/router/reg-exp-router/router.ts is the top-level implementation of the Router interface — it wires matcher and prepared-router together and implements add() and match(). The index barrel re-exports everything. Typing this bundle shows exactly how raw pattern strings become a blazing-fast dispatch table.",
+      "buildsOn": ["core-types-and-router"],
+      "files": [
+        "src/router/reg-exp-router/matcher.ts",
+        "src/router/reg-exp-router/prepared-router.ts",
+        "src/router/reg-exp-router/prepared-router.test.ts",
+        "src/router/reg-exp-router/router.ts",
+        "src/router/reg-exp-router/router.test.ts",
+        "src/router/reg-exp-router/index.ts"
+      ]
+    },
+    {
+      "id": "alternative-routers",
+      "name": "Linear, Pattern, Trie & SmartRouter alternatives",
+      "shortDescription": "Four alternative router implementations — from linear scan to trie to the smart auto-selecting facade.",
+      "longDescription": "Hono ships multiple router strategies to handle different workloads. src/router/linear-router/router.ts is the simplest: it scans all routes linearly and is fastest for very small route tables. src/router/pattern-router/router.ts matches routes using the URL utility functions. src/router/trie-router/node.ts builds a radix-trie data structure, with router.ts sitting on top; node.ts has the richest test suite of the group. Finally src/router/smart-router/router.ts plus its index barrel implement the SmartRouter — a meta-router that measures the incoming traffic pattern and delegates to whichever underlying router performs best. Hono's default export uses SmartRouter, so understanding it ties directly to how src/hono.ts picks its engine.",
+      "buildsOn": ["core-types-and-router", "regexp-router"],
+      "files": [
+        "src/utils/url.ts",
+        "src/utils/url.test.ts",
+        "src/router/linear-router/router.ts",
+        "src/router/linear-router/router.test.ts",
+        "src/router/pattern-router/router.ts",
+        "src/router/pattern-router/router.test.ts",
+        "src/router/trie-router/node.ts",
+        "src/router/trie-router/node.test.ts",
+        "src/router/trie-router/router.test.ts",
+        "src/router/smart-router/router.ts",
+        "src/router/smart-router/router.test.ts",
+        "src/router/smart-router/index.ts"
+      ]
+    },
+    {
+      "id": "context-and-request",
+      "name": "Request parsing & Context object",
+      "shortDescription": "The HonoRequest wrapper and the Context object that every handler receives as its single argument.",
+      "longDescription": "src/utils/headers.ts provides header-name constants and manipulation helpers that both Request and Context rely on. src/request.ts wraps the Web Standard Request to add Hono-specific helpers: param(), query(), header(), parseBody(), and the strongly-typed body parsers — each backed by the URL utilities. src/http-exception.ts models thrown HTTP errors with a status code and optional Response, sitting between the router layer and user handlers. src/context.ts is the centrepiece: it holds the matched route parameters, provides response-building helpers (c.json, c.html, c.text, c.redirect, c.status), manages the response object, and exposes c.var for typed per-request variables. Together these files define the entire API surface a handler author uses.",
+      "buildsOn": ["core-types-and-router"],
+      "files": [
+        "src/utils/headers.ts",
+        "src/request.ts",
+        "src/request.test.ts",
+        "src/http-exception.ts",
+        "src/http-exception.test.ts",
+        "src/context.ts",
+        "src/context.test.ts"
+      ]
+    },
+    {
+      "id": "hono-app-core",
+      "name": "HonoBase, Hono app & middleware composition",
+      "shortDescription": "The Hono application class and the compose() engine that chains middleware into a single async function.",
+      "longDescription": "src/compose.ts is Hono's middleware execution engine: it takes an array of handler/middleware tuples and produces a single callable that propagates a context through each layer, supporting async and synchronous handlers, and is tested exhaustively for error propagation and next() semantics. src/hono-base.ts is the abstract application base that wires route registration (get, post, use, route, ...) to a router instance and composes matched handlers with compose(). src/hono.ts is the concrete public export — it instantiates HonoBase with SmartRouter and re-exports the types needed at call-sites. src/index.ts is the package entry barrel. After typing this bundle you can write a working Hono application from scratch.",
+      "buildsOn": [
+        "core-types-and-router",
+        "regexp-router",
+        "context-and-request"
+      ],
+      "files": [
+        "src/compose.ts",
+        "src/compose.test.ts",
+        "src/hono-base.ts",
+        "src/hono.ts",
+        "src/index.ts"
+      ]
+    },
+    {
+      "id": "validator",
+      "name": "Request validation middleware",
+      "shortDescription": "The built-in validator() middleware that integrates third-party schema validators into the handler chain.",
+      "longDescription": "src/validator/utils.ts contains the low-level validation result helpers that turn a raw validation report into a typed Hono error or a pass-through value. src/validator/validator.ts implements the validator() middleware factory: it accepts a target (json, form, query, header, param, cookie) and a validation function, parses the appropriate part of the incoming request, and either populates c.req.valid() with the typed result or calls next() with an error. src/validator/index.ts is the public barrel. The companion test file exercises every target and validates that type narrowing works end-to-end. Typing this bundle teaches the generic pattern used by the community zod-validator, valibot-validator, and other adapters.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/validator/utils.ts",
+        "src/validator/utils.test.ts",
+        "src/validator/validator.ts",
+        "src/validator/validator.test.ts",
+        "src/validator/index.ts"
+      ]
+    },
+    {
+      "id": "builtin-middleware-security",
+      "name": "Security middleware: CORS, CSRF, basic-auth, bearer-auth, secure-headers",
+      "shortDescription": "The five built-in security middleware that cover the most common HTTP security concerns.",
+      "longDescription": "Hono ships production-grade security middleware out of the box. src/middleware/cors/index.ts implements the CORS preflight and header-injection logic with fine-grained origin, method, and header allow-lists. src/middleware/csrf/index.ts validates the Origin/Referer headers on mutating requests to block cross-site form submissions. src/middleware/basic-auth/index.ts checks credentials against a static list or a custom async verifier and issues a WWW-Authenticate challenge on failure. src/middleware/bearer-auth/index.ts does the same for Bearer tokens. src/middleware/secure-headers/secure-headers.ts plus its index set the full suite of modern security headers (CSP, HSTS, X-Frame-Options, etc.) with configurable policies. Each middleware is self-contained with its own test file.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/middleware/cors/index.ts",
+        "src/middleware/cors/index.test.ts",
+        "src/middleware/csrf/index.ts",
+        "src/middleware/csrf/index.test.ts",
+        "src/middleware/basic-auth/index.ts",
+        "src/middleware/basic-auth/index.test.ts",
+        "src/middleware/bearer-auth/index.ts",
+        "src/middleware/bearer-auth/index.test.ts",
+        "src/middleware/secure-headers/secure-headers.ts",
+        "src/middleware/secure-headers/index.ts",
+        "src/middleware/secure-headers/index.test.ts"
+      ]
+    },
+    {
+      "id": "jwt-auth",
+      "name": "JWT utilities & JWT/JWK middleware",
+      "shortDescription": "The full JWT stack from low-level JWA/JWS crypto primitives up through the jwt() and jwk() middleware.",
+      "longDescription": "Hono implements JWT purely using the Web Crypto API, with no external dependencies. src/utils/jwt/types.ts declares the algorithm union and claim types. src/utils/jwt/jwa.ts maps algorithm names to Web Crypto AlgorithmIdentifier objects. src/utils/jwt/jws.ts implements JWS signing and verification (RS256, HS256, ES256, etc.) on top of jwa. src/utils/jwt/jwt.ts builds on those to provide the full sign/verify/decode API. src/middleware/jwt/jwt.ts and its index implement the jwt() route-level middleware that validates a Bearer or cookie token and populates c.get('jwtPayload'). src/middleware/jwk/jwk.ts extends this to fetch and cache the JWKS endpoint from the Authorization server.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/utils/jwt/types.ts",
+        "src/utils/jwt/jwa.ts",
+        "src/utils/jwt/jwa.test.ts",
+        "src/utils/jwt/jws.ts",
+        "src/utils/jwt/jwt.ts",
+        "src/utils/jwt/jwt.test.ts",
+        "src/middleware/jwt/jwt.ts",
+        "src/middleware/jwt/index.ts",
+        "src/middleware/jwt/index.test.ts",
+        "src/middleware/jwk/jwk.ts"
+      ]
+    },
+    {
+      "id": "cookie-helper",
+      "name": "Cookie parsing, serialisation & helper",
+      "shortDescription": "Low-level cookie utilities and the high-level getCookie/setCookie/deleteCookie helper layer.",
+      "longDescription": "src/utils/cookie.ts is the foundational cookie library: it parses Cookie request headers into a key-value map and serialises Set-Cookie values with all RFC 6265 attributes (Path, Domain, Secure, HttpOnly, SameSite, Partitioned, etc.), tested exhaustively. src/helper/cookie/index.ts wraps those primitives in handler-friendly functions that read directly from the Hono Context and mutate the pending response headers, including helpers for signed cookies and prefixed cookie names. The combined test suite covers edge cases such as chunked cookies, prefix validation, and streaming-safe usage.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/utils/cookie.ts",
+        "src/utils/cookie.test.ts",
+        "src/helper/cookie/index.ts",
+        "src/helper/cookie/index.test.ts"
+      ]
+    },
+    {
+      "id": "utility-middleware",
+      "name": "Utility middleware: body-limit, timeout, request-id & method-override",
+      "shortDescription": "Five small but important utility middleware that handle common cross-cutting concerns.",
+      "longDescription": "src/middleware/body-limit/index.ts enforces a maximum request body size before the body is read, responding with 413 via HttpException if exceeded. src/middleware/timeout/index.ts wraps the downstream handler chain in a race with a configurable timer and calls a custom or default timeout handler. src/middleware/request-id/request-id.ts plus its index generate or propagate an X-Request-Id header, storing it in c.var for downstream use. src/middleware/method-override/index.ts reads an override header or query/body field and rewrites c.req.method so that HTML form browsers can issue PUT/PATCH/DELETE. src/middleware/context-storage/index.ts stores the live Context in an AsyncLocalStorage, enabling access to the current request context from outside the handler chain.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/middleware/body-limit/index.ts",
+        "src/middleware/body-limit/index.test.ts",
+        "src/middleware/timeout/index.ts",
+        "src/middleware/timeout/index.test.ts",
+        "src/middleware/request-id/request-id.ts",
+        "src/middleware/request-id/index.ts",
+        "src/middleware/request-id/index.test.ts",
+        "src/middleware/method-override/index.ts",
+        "src/middleware/method-override/index.test.ts",
+        "src/middleware/context-storage/index.ts",
+        "src/middleware/context-storage/index.test.ts"
+      ]
+    },
+    {
+      "id": "cache-and-timing",
+      "name": "Cache middleware & Server-Timing helper",
+      "shortDescription": "HTTP caching via the Cache API and a Server-Timing header builder for profiling middleware chains.",
+      "longDescription": "src/middleware/cache/index.ts implements RFC 7234 HTTP caching: it checks the Cache API (available in Cloudflare Workers, Deno, browsers) for a matching response and stores cache-eligible responses after a cache miss. Options control the cache name, key function, and wait behaviour. src/middleware/timing/timing.ts implements the Server-Timing middleware: it wraps each subsequent middleware in a high-resolution timer and appends the collected timings as a Server-Timing response header, which browsers display in their Network panel. Together these two files cover the observability and caching layers that production Hono deployments often enable.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/middleware/cache/index.ts",
+        "src/middleware/cache/index.test.ts",
+        "src/middleware/timing/timing.ts"
+      ]
+    },
+    {
+      "id": "combine-and-language-middleware",
+      "name": "Middleware combinators & language negotiation",
+      "shortDescription": "Higher-order middleware combinators (some, every, except) and Accept-Language content negotiation.",
+      "longDescription": "src/middleware/combine/index.ts provides three meta-middleware factories. some() runs a list of middleware and succeeds as soon as one succeeds (useful for OR-auth chains). every() requires all to succeed. except() skips the wrapped middleware for matching paths. All three compose cleanly with existing middleware without modifying them. src/middleware/language/language.ts implements Accept-Language negotiation: it parses the Accept-Language header according to RFC 7231 quality values, matches against the app's supported locales, and sets the preferred locale on the context for i18n downstream. src/helper/accepts/accepts.ts extends this idea to Accept and Accept-Encoding headers for content negotiation.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/middleware/combine/index.ts",
+        "src/middleware/combine/index.test.ts",
+        "src/middleware/language/language.ts",
+        "src/helper/accepts/accepts.ts",
+        "src/helper/accepts/accepts.test.ts"
+      ]
+    },
+    {
+      "id": "ip-restriction",
+      "name": "IP address utilities & IP restriction middleware",
+      "shortDescription": "IPv4/IPv6 parsing and CIDR matching, and the middleware that allow/deny requests by source IP.",
+      "longDescription": "src/helper/conninfo/index.ts exports the getConnInfo() helper that extracts the remote address from a request in a platform-agnostic way; its types.ts sibling defines the ConnInfo interface. src/utils/ipaddr.ts is a zero-dependency IPv4 and IPv6 parser and comparator: it normalises addresses, handles :: expansion, and implements CIDR containment checks. src/middleware/ip-restriction/index.ts builds on both to implement allow-list / deny-list IP restriction: it calls getConnInfo(), parses the returned address, and checks it against a list of CIDR ranges or exact addresses, throwing an HttpException(403) on a match. src/helper/proxy/index.ts demonstrates reading the X-Forwarded-For chain to recover the real client IP behind a reverse proxy.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/helper/conninfo/types.ts",
+        "src/helper/conninfo/index.ts",
+        "src/utils/ipaddr.ts",
+        "src/utils/ipaddr.test.ts",
+        "src/middleware/ip-restriction/index.ts",
+        "src/middleware/ip-restriction/index.test.ts",
+        "src/helper/proxy/index.ts",
+        "src/helper/proxy/index.test.ts"
+      ]
+    },
+    {
+      "id": "websocket-support",
+      "name": "WebSocket upgrade & per-runtime adapters",
+      "shortDescription": "The abstract WebSocket helper and its concrete upgrade implementations for Bun, Cloudflare, and Deno.",
+      "longDescription": "src/helper/websocket/index.ts defines the platform-agnostic createWebSocket() factory and the WSContext interface (onMessage, onClose, onError, send, close). It also exports upgradeWebSocket(), a middleware that negotiates the upgrade handshake and calls the user-supplied event handlers. Runtime-specific adapters then implement the actual socket plumbing: src/adapter/bun/websocket.ts integrates with Bun.serve's websocket option (plus bun/server.ts and bun/conninfo.ts for the broader Bun adapter context); src/adapter/cloudflare-workers/websocket.ts uses Cloudflare's Durable Objects WebSocket API; src/adapter/deno/websocket.ts uses Deno.upgradeWebSocket. Each has a companion test that verifies the upgrade flow.",
+      "buildsOn": ["hono-app-core", "ip-restriction"],
+      "files": [
+        "src/helper/websocket/index.ts",
+        "src/helper/websocket/index.test.ts",
+        "src/adapter/bun/server.ts",
+        "src/adapter/bun/server.test.ts",
+        "src/adapter/bun/conninfo.ts",
+        "src/adapter/bun/conninfo.test.ts",
+        "src/adapter/bun/websocket.ts",
+        "src/adapter/bun/websocket.test.ts",
+        "src/adapter/cloudflare-workers/websocket.ts",
+        "src/adapter/cloudflare-workers/websocket.test.ts",
+        "src/adapter/deno/websocket.ts",
+        "src/adapter/deno/websocket.test.ts"
+      ]
+    },
+    {
+      "id": "streaming-helpers",
+      "name": "Streaming responses: stream(), streamText() & streamSSE()",
+      "shortDescription": "The streaming primitives and SSE helper that let handlers send chunked and event-stream responses.",
+      "longDescription": "src/utils/stream.ts is the low-level building block: it wraps a TransformStream in a class that queues writes and manages back-pressure. src/helper/streaming/stream.ts adds the stream() helper that hands a StreamingApi instance to a callback; any thrown error closes the stream with an abort signal. src/helper/streaming/text.ts implements streamText(), a convenience wrapper that pipes text chunks through the same stream. src/helper/streaming/sse.ts implements streamSSE(): it formats data/event/id/retry fields per the SSE spec and supports abort on client disconnect. src/helper/streaming/index.ts is the public barrel. Each file has a focused test. Typing this bundle gives a complete picture of Hono's streaming model from raw bytes to protocol-level SSE.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/utils/stream.ts",
+        "src/utils/stream.test.ts",
+        "src/helper/streaming/stream.ts",
+        "src/helper/streaming/stream.test.ts",
+        "src/helper/streaming/text.ts",
+        "src/helper/streaming/text.test.ts",
+        "src/helper/streaming/sse.ts",
+        "src/helper/streaming/sse.test.tsx",
+        "src/helper/streaming/index.ts"
+      ]
+    },
+    {
+      "id": "serve-static",
+      "name": "Static file serving middleware & runtime adapters",
+      "shortDescription": "The abstract serve-static middleware and its Bun, Cloudflare Workers, and Deno implementations.",
+      "longDescription": "src/middleware/serve-static/index.ts defines the serveStatic() middleware factory: it resolves request paths against a root directory, reads file contents via a platform-supplied getContent function, and sets appropriate Content-Type and cache headers. The interface is intentionally abstract so each runtime can provide its own file-reading backend. src/adapter/bun/serve-static.ts implements getContent using Bun.file(). src/adapter/cloudflare-workers/serve-static.ts fetches assets from the Workers ASSET binding; serve-static-module.ts handles the newer module-format binding. src/adapter/deno/serve-static.ts reads files using Deno.readFile. This bundle teaches the adapter pattern used throughout Hono's multi-runtime architecture.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/middleware/serve-static/index.ts",
+        "src/middleware/serve-static/index.test.ts",
+        "src/adapter/bun/serve-static.ts",
+        "src/adapter/cloudflare-workers/serve-static.ts",
+        "src/adapter/cloudflare-workers/serve-static.test.ts",
+        "src/adapter/cloudflare-workers/serve-static-module.ts",
+        "src/adapter/deno/serve-static.ts"
+      ]
+    },
+    {
+      "id": "aws-lambda-adapter",
+      "name": "AWS Lambda & Lambda@Edge adapters",
+      "shortDescription": "The event-to-Request bridge that runs a Hono app inside AWS Lambda and Lambda@Edge.",
+      "longDescription": "src/adapter/aws-lambda/types.ts declares the APIGatewayProxyEvent, APIGatewayProxyEventV2, and ALBProxyEvent interfaces alongside the Lambda response shapes. src/adapter/aws-lambda/handler.ts is the substantial bridge: it converts every flavour of Lambda event into a Web Standard Request, invokes the Hono app, and serialises the Response back to the expected JSON shape, including binary body encoding and multi-value header handling. src/adapter/aws-lambda/conninfo.ts extracts the source IP from the event's requestContext. src/adapter/aws-lambda/index.ts is the public barrel. src/adapter/lambda-edge/handler.ts covers Lambda@Edge (CloudFront) events, which have a different envelope; its conninfo.ts and index.ts complete the package.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/adapter/aws-lambda/types.ts",
+        "src/adapter/aws-lambda/handler.ts",
+        "src/adapter/aws-lambda/handler.test.ts",
+        "src/adapter/aws-lambda/conninfo.ts",
+        "src/adapter/aws-lambda/conninfo.test.ts",
+        "src/adapter/aws-lambda/index.ts",
+        "src/adapter/lambda-edge/handler.ts",
+        "src/adapter/lambda-edge/conninfo.ts",
+        "src/adapter/lambda-edge/conninfo.test.ts",
+        "src/adapter/lambda-edge/index.ts"
+      ]
+    },
+    {
+      "id": "cloudflare-and-other-adapters",
+      "name": "Cloudflare Pages, Vercel, Netlify & Deno adapters",
+      "shortDescription": "The thin glue adapters that deploy a Hono app on Cloudflare Pages, Vercel Edge, Netlify Edge, and Deno.",
+      "longDescription": "src/adapter/cloudflare-pages/handler.ts wraps the Hono app for Cloudflare Pages Functions, forwarding the EventContext and attaching Cloudflare Bindings to the Hono env. Its conninfo.ts reads the CF-Connecting-IP header; its index barrel re-exports both. src/adapter/vercel/handler.ts and conninfo.ts do the same for Vercel Edge Functions, reading the x-forwarded-for header. src/adapter/netlify/handler.ts and mod.ts cover Netlify Edge Functions; netlify/conninfo.ts reads x-forwarded-for there too. src/adapter/deno/conninfo.ts implements getConnInfo for Deno.serve. src/adapter/deno/index.ts is the Deno barrel. src/helper/adapter/index.ts provides the runtime-agnostic getRuntime() and env() helpers that code can use without hard-coding a platform.",
+      "buildsOn": ["hono-app-core", "ip-restriction"],
+      "files": [
+        "src/adapter/cloudflare-pages/handler.ts",
+        "src/adapter/cloudflare-pages/handler.test.ts",
+        "src/adapter/cloudflare-pages/conninfo.ts",
+        "src/adapter/cloudflare-pages/conninfo.test.ts",
+        "src/adapter/cloudflare-pages/index.ts",
+        "src/adapter/cloudflare-workers/conninfo.ts",
+        "src/adapter/cloudflare-workers/conninfo.test.ts",
+        "src/adapter/cloudflare-workers/index.ts",
+        "src/adapter/vercel/handler.ts",
+        "src/adapter/vercel/conninfo.ts",
+        "src/adapter/vercel/conninfo.test.ts",
+        "src/adapter/vercel/index.ts",
+        "src/adapter/netlify/handler.ts",
+        "src/adapter/netlify/conninfo.ts",
+        "src/adapter/netlify/conninfo.test.ts",
+        "src/adapter/netlify/mod.ts",
+        "src/adapter/netlify/index.ts",
+        "src/adapter/deno/conninfo.ts",
+        "src/adapter/deno/conninfo.test.ts",
+        "src/adapter/deno/index.ts",
+        "src/helper/adapter/index.ts",
+        "src/helper/adapter/index.test.ts"
+      ]
+    },
+    {
+      "id": "service-worker-adapter",
+      "name": "Service Worker adapter & Bun adapter index",
+      "shortDescription": "The Service Worker fetch-event handler and the Bun adapter's SSG integration.",
+      "longDescription": "src/adapter/service-worker/handler.ts listens to fetch events in a browser Service Worker context, forwarding them to the Hono app and responding via event.respondWith. The handler maps a FetchEvent into a Request, invokes the app, and returns the Response. src/adapter/service-worker/index.ts re-exports the handler alongside a typed serve() helper. src/adapter/bun/index.ts is the Bun adapter barrel that also re-exports SSG utilities: src/adapter/bun/ssg.ts and src/adapter/deno/ssg.ts each implement platform-specific write functions used by the SSG pipeline's toSSG() call.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/adapter/service-worker/handler.ts",
+        "src/adapter/service-worker/handler.test.ts",
+        "src/adapter/service-worker/index.ts",
+        "src/adapter/bun/ssg.ts",
+        "src/adapter/deno/ssg.ts",
+        "src/adapter/bun/index.ts"
+      ]
+    },
+    {
+      "id": "typed-client",
+      "name": "Type-safe RPC client",
+      "shortDescription": "The hc() client factory that infers request/response types from the Hono app definition at compile time.",
+      "longDescription": "src/utils/types.ts (already typed in bundle 1) provides the DeepPartial, Prettify and other utility types the client relies on. src/client/utils.ts implements the URL builder that takes a path pattern and a params object and produces the final URL, respecting both path parameters and query strings. src/client/types.ts is the type-level machinery: it infers the union of all registered routes' input and output schemas from the Hono app type, producing a fully-typed client shape. src/client/client.ts implements the hc() factory using a Proxy: property accesses navigate the client tree and .$get(), .$post(), etc. emit the fetch call with the inferred types. src/client/index.ts is the public barrel. The test suites cover parameterised paths, query coercion, and advanced type inference scenarios.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/client/utils.ts",
+        "src/client/utils.test.ts",
+        "src/client/types.ts",
+        "src/client/types.test.ts",
+        "src/client/client.ts",
+        "src/client/client.test.ts",
+        "src/client/index.ts"
+      ]
+    },
+    {
+      "id": "factory-and-helpers",
+      "name": "Factory helper, route helper, dev & testing utilities",
+      "shortDescription": "The createFactory() pattern, route() helper, showRoutes() dev tool, and the testClient() test helper.",
+      "longDescription": "src/helper/factory/index.ts implements createFactory(), which is used to build reusable middleware factories with access to the app's Env and Schema generics — the idiomatic way to write typed middleware in Hono. src/helper/route/index.ts provides the route() helper that gives named, composable sub-routers a cleaner API than manual app.route() calls. src/helper/dev/index.ts implements showRoutes(), which introspects the registered route table and prints it to the console in a human-readable format — invaluable during development. src/helper/testing/index.ts exports testClient(), a thin wrapper around hc() that directs requests in-process without a real HTTP server, making unit tests fast and type-safe. src/preset/quick.ts and src/preset/tiny.ts expose the two official presets that bundle a curated set of middleware.",
+      "buildsOn": ["hono-app-core", "typed-client"],
+      "files": [
+        "src/helper/factory/index.ts",
+        "src/helper/factory/index.test.ts",
+        "src/helper/route/index.ts",
+        "src/helper/route/index.test.ts",
+        "src/helper/dev/index.ts",
+        "src/helper/dev/index.test.ts",
+        "src/helper/testing/index.ts",
+        "src/helper/testing/index.test.ts",
+        "src/preset/quick.ts",
+        "src/preset/quick.test.ts",
+        "src/preset/tiny.ts",
+        "src/preset/tiny.test.ts"
+      ]
+    },
+    {
+      "id": "jsx-server-rendering",
+      "name": "JSX server-side rendering & streaming",
+      "shortDescription": "Hono's built-in JSX engine that renders components to HTML strings on the server, including async streaming.",
+      "longDescription": "src/utils/html.ts provides the html template literal tag and the raw() escape hatch — foundational to XSS-safe string output. src/helper/html/index.ts builds on that with the higher-level html tag and HtmlEscapedString type. src/jsx/constants.ts holds the internal vnode type symbols. src/jsx/types.ts and src/jsx/context.ts define the JSX element type, Fragment, and the createContext/useContext API used for dependency injection in JSX trees. src/jsx/base.ts is the core createElement implementation: it handles function components, class components, async components, and Suspense boundaries. src/jsx/children.ts implements the Children.map/toArray API. src/jsx/components.ts provides Suspense and ErrorBoundary. src/jsx/jsx-dev-runtime.ts and jsx-runtime.ts are the TypeScript JSX transform entry points. src/jsx/streaming.ts enables async SSR: it streams a partial HTML shell and then sends Suspense boundary data as inline scripts. src/jsx/index.ts is the main export barrel.",
+      "buildsOn": ["hono-app-core"],
+      "files": [
+        "src/utils/html.ts",
+        "src/utils/html.test.ts",
+        "src/helper/html/index.ts",
+        "src/helper/html/index.test.ts",
+        "src/jsx/constants.ts",
+        "src/jsx/types.ts",
+        "src/jsx/context.ts",
+        "src/jsx/base.ts",
+        "src/jsx/base.test.tsx",
+        "src/jsx/children.ts",
+        "src/jsx/children.test.ts",
+        "src/jsx/components.ts",
+        "src/jsx/components.test.tsx",
+        "src/jsx/jsx-dev-runtime.ts",
+        "src/jsx/jsx-runtime.ts",
+        "src/jsx/jsx-runtime.test.tsx",
+        "src/jsx/streaming.ts",
+        "src/jsx/streaming.test.tsx",
+        "src/jsx/index.ts",
+        "src/jsx/index.test.tsx"
+      ]
+    },
+    {
+      "id": "jsx-dom-rendering",
+      "name": "JSX client-side DOM rendering & hooks",
+      "shortDescription": "Hono's VDOM-based client-side rendering engine with hooks, diffing, and intrinsic element support.",
+      "longDescription": "src/jsx/dom/render.ts is the engine: it maintains a virtual DOM tree, performs diffing, and applies patches to the real DOM. It integrates with the hooks system for re-renders. src/jsx/hooks/index.ts implements useState, useEffect, useRef, useCallback, useMemo, useReducer, and more — each wired to the render.ts scheduler. src/jsx/dom/hooks/index.ts re-exports them for the DOM build. src/jsx/dom/context.ts adapts the server-side context API for DOM re-render propagation. src/jsx/dom/components.ts provides DOM-aware Suspense and ErrorBoundary components. src/jsx/intrinsic-element/components.ts and its DOM counterpart define the typed intrinsic element props. src/jsx/dom/css.ts implements scoped CSS-in-JS for the DOM environment. src/jsx/dom/client.ts exposes the render() and hydrateRoot() entry points. src/jsx/dom/jsx-dev-runtime.ts and jsx-runtime.ts are the DOM-specific JSX transform entry points. src/jsx/dom/index.ts is the barrel.",
+      "buildsOn": ["jsx-server-rendering"],
+      "files": [
+        "src/jsx/dom/render.ts",
+        "src/jsx/hooks/index.ts",
+        "src/jsx/dom/hooks/index.ts",
+        "src/jsx/dom/hooks/index.test.tsx",
+        "src/jsx/dom/context.ts",
+        "src/jsx/dom/context.test.tsx",
+        "src/jsx/dom/components.ts",
+        "src/jsx/dom/components.test.tsx",
+        "src/jsx/intrinsic-element/common.ts",
+        "src/jsx/intrinsic-elements.ts",
+        "src/jsx/intrinsic-element/components.ts",
+        "src/jsx/intrinsic-element/components.test.tsx",
+        "src/jsx/dom/intrinsic-element/components.ts",
+        "src/jsx/dom/intrinsic-element/components.test.tsx",
+        "src/jsx/dom/css.ts",
+        "src/jsx/dom/css.test.tsx",
+        "src/jsx/dom/client.ts",
+        "src/jsx/dom/client.test.tsx",
+        "src/jsx/dom/jsx-dev-runtime.ts",
+        "src/jsx/dom/jsx-runtime.ts",
+        "src/jsx/dom/index.ts",
+        "src/jsx/dom/index.test.tsx"
+      ]
+    },
+    {
+      "id": "jsx-renderer-middleware",
+      "name": "JSX renderer middleware & CSS-in-JS helper",
+      "shortDescription": "The jsxRenderer() middleware that sets up a JSX layout, and the css() helper for zero-runtime CSS-in-JS.",
+      "longDescription": "src/middleware/jsx-renderer/index.ts is the jsxRenderer() middleware: it accepts a layout component and injects it as a wrapper around each response rendered with c.render(). This is the recommended way to share HTML shells, meta tags, and navigation across routes. src/helper/css/common.ts implements the CSS-in-JS runtime: it hashes class names, deduplicates rules, and injects a <style> tag. src/helper/css/index.ts exports the css template literal, keyframes, viewTransition, and the Style component that flushes collected rules into the document head. src/jsx/dom/server.ts implements server-side rendering for the DOM module — a lightweight SSR shim for pre-rendering DOM components. src/jsx/utils.ts provides internal utilities (escape, toArray) used by the intrinsic element layer.",
+      "buildsOn": ["jsx-server-rendering", "jsx-dom-rendering"],
+      "files": [
+        "src/middleware/jsx-renderer/index.ts",
+        "src/middleware/jsx-renderer/index.test.tsx",
+        "src/helper/css/common.ts",
+        "src/helper/css/index.ts",
+        "src/helper/css/index.test.tsx",
+        "src/jsx/dom/server.ts",
+        "src/jsx/dom/server.test.tsx",
+        "src/jsx/utils.ts"
+      ]
+    },
+    {
+      "id": "ssg",
+      "name": "Static Site Generation (SSG) pipeline",
+      "shortDescription": "The toSSG() API that crawls a Hono app's routes at build time and writes the output as static HTML files.",
+      "longDescription": "src/helper/ssg/utils.ts provides the internal utilities: it extracts all registered route paths from the app's router, filters to GET-only routes, and constructs test Request objects. src/helper/ssg/middleware.ts implements the disableSSG() and onlySSG() middleware that let individual routes opt out of or opt into static generation. src/helper/ssg/ssg.ts is the main toSSG() implementation: it crawls every eligible route, invokes the Hono app for each, serialises the Response to HTML or the appropriate content type, and returns a file map. src/helper/ssg/index.ts is the public barrel. Platform-specific write functions (src/adapter/bun/ssg.ts, src/adapter/deno/ssg.ts) are responsible for persisting the generated files to disk.",
+      "buildsOn": ["hono-app-core", "jsx-server-rendering"],
+      "files": [
+        "src/helper/ssg/utils.ts",
+        "src/helper/ssg/utils.test.ts",
+        "src/helper/ssg/middleware.ts",
+        "src/helper/ssg/ssg.ts",
+        "src/helper/ssg/ssg.test.tsx",
+        "src/helper/ssg/index.ts"
+      ]
+    }
+  ]
+}

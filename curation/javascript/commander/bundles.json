@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "commander",
+  "commit": "ba6d13ddb4243e5913367734f8c159089ffe7834",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "errors-and-arguments",
+      "name": "Error types & Argument definitions",
+      "shortDescription": "Lays the foundation: typed errors that propagate through the library and the Argument class that models positional parameters.",
+      "longDescription": "lib/error.js introduces the two error classes Commander uses throughout: CommanderError (with a numeric exit code and string error-code for programmatic handling) and InvalidArgumentError (the subclass thrown inside custom argument-processing functions). lib/argument.js builds on that by defining the Argument class, which parses an angle-bracket or square-bracket declaration string into a structured object carrying the name, required/optional flag, variadic flag, allowed choices, and a default value. Together these two files establish the data contract that every higher layer depends on.",
+      "buildsOn": [],
+      "files": ["lib/error.js", "lib/argument.js"]
+    },
+    {
+      "id": "options-and-help",
+      "name": "Option definitions & Help formatting",
+      "shortDescription": "The Option class that models every declared flag and the Help class that renders usage output to the terminal.",
+      "longDescription": "lib/option.js defines the Option class, which parses a flags string like '-s, --separator <char>' into short/long names, determines whether the option is boolean, optional-value, required-value, or variadic, and stores the full configuration surface including default value, env-var name, preset, conflicts list, implies map, and the hidden flag. lib/help.js contains the Help class, the dedicated formatter Commander uses when printing --help or reporting errors. It queries a Command for its visible options, arguments, and subcommands, computes column-padding widths, wraps description text to fit the terminal width, and assembles the final multi-section help string. The formatter is fully customisable via configureHelp() on the parent Command.",
+      "buildsOn": ["errors-and-arguments"],
+      "files": ["lib/option.js", "lib/help.js"]
+    },
+    {
+      "id": "command-and-public-api",
+      "name": "Command class & public API",
+      "shortDescription": "The central Command class that wires declarations to a parse pipeline, action handlers, subcommands, and hooks, plus the public API exports.",
+      "longDescription": "lib/command.js is the heart of Commander. Its fluent methods (.option, .argument, .command, .action, .hook) accumulate configuration, while .parse() and .parseAsync() drive the tokenisation-and-dispatch pipeline: resolving option values from argv tokens, falling back to env-var or default values, validating required options and argument choices, and either invoking the matched action handler or delegating to a nested subcommand. Subcommands can be inline Command instances added via .addCommand() or stand-alone executables launched as child processes. The hook system (preAction, postAction, preSubcommand) instruments every dispatch stage, and exitOverride() lets tests intercept CommanderError without hitting process.exit. index.js re-exports the Command class together with Argument, Option, Help, and the CommanderError types, providing the clean public surface that library consumers import from 'commander'.",
+      "buildsOn": ["options-and-help"],
+      "files": ["lib/command.js", "index.js"]
+    }
+  ]
+}

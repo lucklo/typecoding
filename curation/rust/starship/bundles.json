@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "starship",
+  "commit": "da264890e368c2e00c48b556cf914d4d38b86d1d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-types-and-context",
+      "name": "Core types, context & prompt rendering",
+      "shortDescription": "The foundational types and rendering pipeline that every Starship module builds on.",
+      "longDescription": "Starship starts with a small set of load-bearing types. `src/lib.rs` declares the crate root and re-exports. `src/module.rs` introduces the `Module` struct — the unit of output that every module produces — along with its segments and style handling. `src/segment.rs` defines `Segment`, the atomic coloured text unit. `src/utils/mod.rs` supplies cross-cutting helpers: command execution, file reading, and OS detection. `src/config.rs` implements the TOML-backed `StarshipConfig` loader and its deserialisation logic. `src/configs/mod.rs` stitches together per-module config structs under a single root config umbrella. `src/context.rs` builds the `Context` that is threaded through every module call — it carries the CWD, config, VCS root detection, and cached metadata. Finally `src/print.rs` drives the top-level rendering loop: it iterates over the enabled modules, calls each one, collects their output, and formats the final prompt string.",
+      "buildsOn": [],
+      "files": [
+        "src/lib.rs",
+        "src/module.rs",
+        "src/segment.rs",
+        "src/utils/mod.rs",
+        "src/config.rs",
+        "src/configs/mod.rs",
+        "src/context.rs",
+        "src/print.rs"
+      ]
+    },
+    {
+      "id": "formatter-pipeline",
+      "name": "Format string parser & string formatter",
+      "shortDescription": "The mini-language that turns format strings like `[$symbol$version]($style)` into coloured prompt segments.",
+      "longDescription": "Starship's flexible format strings are handled by a dedicated sub-crate inside `src/formatter/`. `src/formatter/mod.rs` exposes the public API. `src/formatter/model.rs` defines the AST nodes (`TextGroup`, `Variable`, `StyleGroup`) that the parser produces. `src/formatter/parser.rs` implements the PEG-style recursive-descent parser that converts a raw format string into that AST. `src/formatter/string_formatter.rs` is the core engine: it walks the AST, resolves variable bindings by calling back into the owning module, applies style inheritance, and emits a `Vec<Segment>` ready for terminal rendering. `src/formatter/version.rs` adds the version-string helper used by language modules to normalise version output before it enters the formatter.",
+      "buildsOn": ["core-types-and-context"],
+      "files": [
+        "src/formatter/mod.rs",
+        "src/formatter/model.rs",
+        "src/formatter/parser.rs",
+        "src/formatter/string_formatter.rs",
+        "src/formatter/version.rs"
+      ]
+    },
+    {
+      "id": "module-dispatch",
+      "name": "Module registry, dispatch & a simple module end-to-end",
+      "shortDescription": "How Starship routes a module name to its implementation, illustrated with the battery module.",
+      "longDescription": "`src/modules/mod.rs` is the module registry: it contains a large `match` on the module name string and calls the appropriate `module_*` function, making it the single place where a new module must be registered. `src/modules/battery.rs` is the canonical simple module — it reads battery status from the OS, applies threshold-based styling, and feeds the result through the string formatter. Reading this pair teaches the complete lifecycle: registration → context access → config lookup → formatter call → `Module` output.",
+      "buildsOn": ["core-types-and-context", "formatter-pipeline"],
+      "files": ["src/modules/mod.rs", "src/modules/battery.rs"]
+    },
+    {
+      "id": "directory-module",
+      "name": "Directory path rendering & truncation",
+      "shortDescription": "How the directory module computes, truncates, and styles the current working-directory segment.",
+      "longDescription": "The directory module is one of the most complex in Starship. `src/modules/utils/mod.rs` re-exports the path utilities sub-module. `src/modules/utils/truncate.rs` implements the path truncation strategy: it shortens a path to a configurable depth, handling fish-style truncation and repo-root anchoring. `src/modules/utils/path.rs` provides path normalisation helpers used across modules, with tests that cover Windows/Unix edge cases. `src/modules/utils/directory.rs` abstracts directory metadata (symlinks, read-only flag). `src/modules/utils/directory_nix.rs` provides the Unix-specific implementation. `src/modules/directory.rs` then ties everything together: it reads the CWD from the context, applies repo-root shortening via the git/hg root, runs the truncation logic, handles `~` substitution, and passes the result through the formatter to produce the final coloured directory segment.",
+      "buildsOn": ["module-dispatch"],
+      "files": [
+        "src/modules/utils/mod.rs",
+        "src/modules/utils/truncate.rs",
+        "src/modules/utils/path.rs",
+        "src/modules/utils/directory.rs",
+        "src/modules/utils/directory_nix.rs",
+        "src/modules/directory.rs"
+      ]
+    },
+    {
+      "id": "git-status-module",
+      "name": "Git status module & VCS detection",
+      "shortDescription": "The comprehensive git status module and the container module showing multi-source environment detection.",
+      "longDescription": "`src/modules/git_status.rs` is the largest single module in the codebase and a masterclass in tying together context, config, external-command output, and the string formatter. It reads the git repository state from the context, runs targeted `git` subcommands (or uses the libgit2-backed context cache), parses the porcelain v2 output, computes counts for each status kind (staged additions, modifications, deletions, renames, untracked, stashed, and ahead/behind), and maps them to format-string variables. It also demonstrates how to write extensive integration-style `#[cfg(test)]` blocks that set up real git repos in temp directories. `src/modules/container.rs` complements this by showing multi-source OS-level detection: it probes well-known marker files to decide whether the prompt is running inside a Docker, Podman, or LXC container, illustrating a different kind of environment introspection that doesn't invoke any subprocess.",
+      "buildsOn": ["module-dispatch"],
+      "files": ["src/modules/git_status.rs", "src/modules/container.rs"]
+    },
+    {
+      "id": "vcs-non-git-modules",
+      "name": "Non-git VCS modules (Fossil, Mercurial, Conda)",
+      "shortDescription": "Branch modules for Fossil and Mercurial plus the Conda environment module, showing the config+module pair pattern.",
+      "longDescription": "With the module pattern established, these modules show how to generalise it to different VCS backends and environment managers. `src/configs/fossil_branch.rs` and `src/modules/fossil_branch.rs` implement Fossil VCS branch detection: the module runs `fossil branch current` and feeds the result through the truncate utility before formatting. `src/modules/hg_branch.rs` does the same for Mercurial, additionally reading `.hg/branch` directly to avoid a subprocess when possible. `src/configs/conda.rs` and `src/modules/conda.rs` detect an active Conda environment by inspecting the `CONDA_DEFAULT_ENV` variable and using the directory utility to shorten long environment paths. Typing these config+module pairs reinforces the two-file structure used by every Starship module.",
+      "buildsOn": ["directory-module"],
+      "files": [
+        "src/configs/fossil_branch.rs",
+        "src/modules/fossil_branch.rs",
+        "src/modules/hg_branch.rs",
+        "src/configs/conda.rs",
+        "src/modules/conda.rs"
+      ]
+    },
+    {
+      "id": "language-version-modules",
+      "name": "Language version detection modules (Dart, .NET)",
+      "shortDescription": "Two representative language-version modules showing how version strings are extracted and normalised.",
+      "longDescription": "`src/modules/dart.rs` detects the Dart SDK by scanning for `pubspec.yaml` in the project tree and running `dart --version`, then passes the output through `formatter/version.rs` to normalise the version string before display. `src/modules/dotnet.rs` is a more complex language module: it checks for `.csproj`, `global.json`, and several other marker files, tries multiple commands (`dotnet --version`, MSBuild targets), and coalesces the results. Together these two modules represent the standard two-tier pattern used by all ~60 language modules: a config struct in `src/configs/` and the detection logic in `src/modules/`.",
+      "buildsOn": ["module-dispatch", "formatter-pipeline"],
+      "files": ["src/modules/dart.rs", "src/modules/dotnet.rs"]
+    },
+    {
+      "id": "c-cpp-modules",
+      "name": "C/C++ compiler detection modules",
+      "shortDescription": "The shared C-compiler base and the C and C++ modules that extend it.",
+      "longDescription": "`src/configs/cc.rs` defines `CcConfig`, the shared configuration struct that both the C and C++ modules inherit from. `src/configs/c.rs` and `src/configs/cpp.rs` extend it with language-specific defaults. `src/modules/cc.rs` implements the common compiler-detection logic: it searches for GCC, Clang, or MSVC on PATH and parses their `--version` output. `src/modules/c.rs` and `src/modules/cpp.rs` are thin wrappers that delegate to `cc.rs` and apply their respective file-extension triggers. This cluster is the primary example of the config inheritance pattern in Starship.",
+      "buildsOn": ["language-version-modules"],
+      "files": [
+        "src/configs/cc.rs",
+        "src/configs/c.rs",
+        "src/configs/cpp.rs",
+        "src/modules/cc.rs",
+        "src/modules/c.rs",
+        "src/modules/cpp.rs"
+      ]
+    },
+    {
+      "id": "custom-module",
+      "name": "Custom command module & runtime configuration",
+      "shortDescription": "The fully user-configurable module that runs arbitrary shell commands and the configure subcommand.",
+      "longDescription": "`src/modules/custom.rs` implements Starship's most flexible module: it reads an arbitrary shell command from config, executes it with a configurable timeout, and formats the output. It handles shell detection, command sandboxing, and OS-specific invocation differences. `src/configure.rs` implements the `starship config` subcommand which lets users interactively read and write their `starship.toml` via the CLI; it traverses the config schema reflectively to resolve nested keys and applies edits atomically. These two files together show how Starship bridges the gap between static compiled behaviour and user-controlled runtime extension.",
+      "buildsOn": ["core-types-and-context"],
+      "files": ["src/modules/custom.rs", "src/configure.rs"]
+    },
+    {
+      "id": "claude-modules",
+      "name": "Claude AI context & cost modules",
+      "shortDescription": "Custom modules that surface Claude API context-window usage and cost in the prompt.",
+      "longDescription": "`src/configs/claude_context.rs` defines configuration for the Claude context-window indicator — thresholds, icons, and style. `src/configs/claude_cost.rs` extends it with cost-tracking configuration. `src/modules/claude_context.rs` reads a sidecar JSON file written by the Claude CLI, extracts the current context-window fill percentage, maps it to a threshold tier, and formats a coloured progress indicator. `src/modules/claude_cost.rs` similarly reads accumulated token costs and formats a currency display. This cluster demonstrates how a module can consume external data files rather than running subprocesses, and how two tightly related modules share config-level types.",
+      "buildsOn": ["language-version-modules"],
+      "files": [
+        "src/configs/claude_context.rs",
+        "src/configs/claude_cost.rs",
+        "src/modules/claude_context.rs",
+        "src/modules/claude_cost.rs"
+      ]
+    }
+  ]
+}

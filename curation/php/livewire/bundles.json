@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "livewire",
+  "commit": "0c3fa684fddb74d52946469ee540aab980fd1ae9",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "component-core",
+      "name": "Component base class & property access",
+      "shortDescription": "The Component base class, InteractsWithProperties trait, and shared Utils that every Livewire component inherits.",
+      "longDescription": "Start here to understand what a Livewire component actually is. Utils.php provides the low-level helpers (class inspection, property hydration utilities) that almost every other file depends on. Mechanism.php defines the thin base type all mechanisms extend. Component.php is the root class every user-defined component extends — it pulls in InteractsWithProperties (get/set property helpers) and references the hook system. Reading these three together gives you the mental model before any feature code is layered on.",
+      "buildsOn": [],
+      "files": [
+        "src/Drawer/Utils.php",
+        "src/Mechanisms/Mechanism.php",
+        "src/Concerns/InteractsWithProperties.php",
+        "src/Component.php"
+      ]
+    },
+    {
+      "id": "service-provider-bootstrap",
+      "name": "Service provider & framework bootstrap",
+      "shortDescription": "LivewireServiceProvider wires Livewire into Laravel by registering the manager, factory, finder, and compiler at boot time.",
+      "longDescription": "LivewireServiceProvider.php is the entry point — it binds every core contract into the Laravel service container and registers all mechanisms and features. Factory.php instantiates component objects from class names, using Finder.php to locate component classes across configured paths. Compiler.php orchestrates the single- and multi-file component parsers: SingleFileParser.php extracts PHP + template sections from .php single-file components, while MultiFileParser.php handles the split class/view layout. The artisan make and convert commands live in this cluster too, giving you the full developer-facing scaffold flow.",
+      "buildsOn": ["component-core"],
+      "files": [
+        "src/Finder/Finder.php",
+        "src/Compiler/Compiler.php",
+        "src/Compiler/Parser/SingleFileParser.php",
+        "src/Compiler/Parser/MultiFileParser.php",
+        "src/Factory/Factory.php",
+        "src/Features/SupportConsoleCommands/Commands/MakeCommand.php",
+        "src/Features/SupportConsoleCommands/Commands/ConvertCommand.php",
+        "src/LivewireServiceProvider.php"
+      ]
+    },
+    {
+      "id": "livewire-manager-mechanisms",
+      "name": "LivewireManager & core mechanisms",
+      "shortDescription": "LivewireManager is the public API facade; HandleComponents and HandleRequests are the mechanisms that drive the full request/render lifecycle.",
+      "longDescription": "LivewireManager.php is what users call as `Livewire::` — it delegates to the registered mechanisms and features. HandleComponents.php is the largest single file in the codebase: it orchestrates mounting, hydrating, rendering, and dehydrating components for both initial page loads and subsequent AJAX updates. HandleRequests.php wraps the HTTP layer — it receives incoming update requests, validates component count and payload size, dispatches to HandleComponents, and writes the response. EndpointResolver.php maps component class names to signed URL endpoints for AJAX. PersistentMiddleware.php re-runs the original request middleware on each update so that auth guards and other middleware remain effective.",
+      "buildsOn": ["component-core", "service-provider-bootstrap"],
+      "files": [
+        "src/Mechanisms/HandleComponents/ComponentContext.php",
+        "src/Mechanisms/HandleComponents/HandleComponents.php",
+        "src/Mechanisms/HandleRequests/EndpointResolver.php",
+        "src/Mechanisms/HandleRequests/HandleRequests.php",
+        "src/Mechanisms/PersistentMiddleware/PersistentMiddleware.php",
+        "src/LivewireManager.php"
+      ]
+    },
+    {
+      "id": "frontend-assets-blade",
+      "name": "Frontend assets, Blade extension & tag precompiler",
+      "shortDescription": "How Livewire injects its JS, extends Blade with wire: directives, and pre-compiles <livewire:> tags.",
+      "longDescription": "FrontendAssets.php manages serving the livewire.js bundle — it handles route registration, version hashing, and nonce support for CSP. SupportAutoInjectedAssets.php hooks into the response pipeline to inject @livewireScripts automatically before </body>. ExtendBlade.php registers all custom Blade directives (@livewire, @this, @entangle, etc.) and compiler extensions Livewire needs. LivewireTagPrecompiler.php runs as a Blade pre-compiler pass and converts <livewire:counter /> syntax into @livewire('counter') calls; Regexes.php holds the compiled regex patterns it relies on.",
+      "buildsOn": ["component-core", "livewire-manager-mechanisms"],
+      "files": [
+        "src/Mechanisms/FrontendAssets/FrontendAssets.php",
+        "src/Features/SupportAutoInjectedAssets/SupportAutoInjectedAssets.php",
+        "src/Mechanisms/ExtendBlade/ExtendBlade.php",
+        "src/Drawer/Regexes.php",
+        "src/Mechanisms/CompileLivewireTags/LivewireTagPrecompiler.php"
+      ]
+    },
+    {
+      "id": "component-hook-system",
+      "name": "Component hook & hook registry system",
+      "shortDescription": "ComponentHook and ComponentHookRegistry form the extensibility backbone that all Support* features plug into.",
+      "longDescription": "ComponentHook.php is the abstract base all feature hooks extend. It exposes lifecycle callback stubs (mount, hydrate, dehydrate, render, update, call, exception, destroy) that mechanisms and features override to intercept every stage of the component lifecycle. ComponentHookRegistry.php maintains the ordered list of registered hooks and dispatches lifecycle events to them in registration order. Understanding these two files is the prerequisite for reading any of the ~20 Support* feature files that follow.",
+      "buildsOn": ["component-core", "livewire-manager-mechanisms"],
+      "files": ["src/ComponentHookRegistry.php", "src/ComponentHook.php"]
+    },
+    {
+      "id": "attribute-system",
+      "name": "PHP attribute system & attribute base classes",
+      "shortDescription": "Livewire's PHP 8 attribute pipeline: the Attribute base, AttributeCollection, AttributeLevel enum, HandlesAttributes trait, and SupportAttributes feature.",
+      "longDescription": "Livewire uses PHP 8 native attributes (like #[Computed], #[On], #[Locked]) to annotate component methods and properties. Attribute.php is the abstract base all livewire attributes extend; it stores the reflector and provides helpers to read sibling attributes. AttributeLevel.php is a small enum distinguishing method- vs property-level attributes. AttributeCollection.php is an iterable wrapper around a set of Attribute instances. HandlesAttributes.php is the trait mixed into Component that walks reflection to collect attributes. SupportAttributes.php is the feature hook that drives the whole pipeline during hydrate/dehydrate, calling each attribute's boot/update methods.",
+      "buildsOn": ["component-core", "component-hook-system"],
+      "files": [
+        "src/Features/SupportAttributes/AttributeLevel.php",
+        "src/Features/SupportAttributes/AttributeCollection.php",
+        "src/Features/SupportAttributes/Attribute.php",
+        "src/Features/SupportAttributes/HandlesAttributes.php",
+        "src/Features/SupportAttributes/SupportAttributes.php"
+      ]
+    },
+    {
+      "id": "validation-forms",
+      "name": "Validation & Form objects",
+      "shortDescription": "HandlesValidation powers wire:model-driven validation; Form and FormObjectSynth extend it to scoped form objects.",
+      "longDescription": "HandlesValidation.php is the trait mixed into Component that provides validate(), validateOnly(), resetValidation(), and the $rules/$messages/$validationAttributes property resolution. It integrates with Laravel's validator and maps field paths back to wire:model bindings. MissingRulesException.php is raised when validate() is called without any rules defined. Form.php (the feature class) is the base all user form objects extend — it inherits HandlesValidation so each form has its own validation scope. src/Form.php is the thin public alias. FormObjectSynth.php teaches the synthesizer system how to serialize/deserialize Form objects across requests so they survive round-trips like any other property.",
+      "buildsOn": ["component-core", "attribute-system"],
+      "files": [
+        "src/Exceptions/MissingRulesException.php",
+        "src/Wireable.php",
+        "src/Features/SupportValidation/HandlesValidation.php",
+        "src/Form.php",
+        "src/Features/SupportFormObjects/Form.php",
+        "src/Mechanisms/HandleComponents/Synthesizers/Synth.php",
+        "src/Features/SupportFormObjects/FormObjectSynth.php",
+        "src/Features/SupportFormObjects/SupportFormObjects.php",
+        "src/Features/SupportValidation/SupportValidation.php"
+      ]
+    },
+    {
+      "id": "events-system",
+      "name": "Component events: dispatch, listeners & #[On] attribute",
+      "shortDescription": "How components fire and listen to events: HandlesEvents trait, BaseOn attribute, SupportEvents feature hook, and the TestsEvents testing helper.",
+      "longDescription": "HandlesEvents.php is the trait mixed into Component that exposes dispatch() and dispatchTo() helpers. BaseOn.php is the base class the #[On] PHP attribute extends — it declares which event name(s) a method should respond to and at what scope (self, component, global). Attributes/On.php is the thin public #[On] attribute that users annotate their methods with. SupportEvents.php is the feature hook that wires it all together: on hydrate it registers the declared listeners, on a dispatched event it resolves and calls the handler methods. EventHandlerDoesNotExist.php is thrown when a listener method is missing. TestsEvents.php provides the assertDispatched/assertNotDispatched assertion helpers available in component tests.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportEvents/HandlesEvents.php",
+        "src/Features/SupportEvents/BaseOn.php",
+        "src/Attributes/On.php",
+        "src/Exceptions/EventHandlerDoesNotExist.php",
+        "src/Features/SupportEvents/TestsEvents.php",
+        "src/Features/SupportEvents/SupportEvents.php"
+      ]
+    },
+    {
+      "id": "computed-properties",
+      "name": "Computed properties & legacy computed syntax",
+      "shortDescription": "The #[Computed] attribute and BaseComputed cache computed method results; SupportLegacyComputedPropertySyntax handles the old getXProperty() convention.",
+      "longDescription": "BaseComputed.php implements the memoization logic for methods marked #[Computed]: on first access it calls the method, stores the result in a per-request cache keyed by method name, and returns it on subsequent accesses. Attributes/Computed.php is the public #[Computed] attribute. SupportLegacyComputedPropertySyntax.php is a ComponentHook that detects old-style getXProperty() methods and proxies them through the same computed cache so Livewire 2 components continue working.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportComputed/BaseComputed.php",
+        "src/Attributes/Computed.php",
+        "src/Features/SupportComputed/SupportLegacyComputedPropertySyntax.php"
+      ]
+    },
+    {
+      "id": "authorization-isolation",
+      "name": "Authorization, renderless & component isolation",
+      "shortDescription": "The #[Authorize], #[Renderless], and #[Isolate] attributes and their base implementations.",
+      "longDescription": "BaseAuthorize.php implements the gate-check logic run before any action on components annotated with #[Authorize]. Attributes/Authorize.php is the public attribute. BaseRenderless.php marks an action as not needing a re-render — the component state updates but the view is skipped. Attributes/Renderless.php is the public #[Renderless] attribute. BaseIsolate.php marks a component as isolated so its update requests don't batch with siblings. Attributes/Isolate.php is the matching public attribute. SupportIsolating.php registers the hook that enforces isolation at request time.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportAuthorization/BaseAuthorize.php",
+        "src/Attributes/Authorize.php",
+        "src/Mechanisms/HandleComponents/BaseRenderless.php",
+        "src/Attributes/Renderless.php",
+        "src/Features/SupportIsolating/BaseIsolate.php",
+        "src/Attributes/Isolate.php",
+        "src/Features/SupportIsolating/SupportIsolating.php"
+      ]
+    },
+    {
+      "id": "lazy-loading-async",
+      "name": "Lazy & async component loading",
+      "shortDescription": "SupportLazyLoading defers the initial render; BaseDefer/#[Defer] flags a component or action; BaseAsync/#[Async] fires actions as background requests.",
+      "longDescription": "SupportLazyLoading.php is the feature hook that detects lazy:true on the <livewire:> tag and emits a placeholder on the first render, then triggers a follow-up AJAX request to perform the real mount and render. BaseDefer.php is the base the #[Defer] attribute extends, which works at the action level. Attributes/Defer.php is the public attribute. BaseAsync.php and Attributes/Async.php follow the same pattern for the newer async action model where an action executes in a separate non-blocking request.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportLazyLoading/SupportLazyLoading.php",
+        "src/Features/SupportLazyLoading/BaseDefer.php",
+        "src/Attributes/Defer.php",
+        "src/Features/SupportAsync/BaseAsync.php",
+        "src/Attributes/Async.php"
+      ]
+    },
+    {
+      "id": "model-synthesizers",
+      "name": "Property synthesizers: Eloquent models & wireables",
+      "shortDescription": "Synth.php defines the synthesizer contract; ModelSynth, EloquentCollectionSynth, WireableSynth, and legacy variants teach Livewire to serialize Eloquent models and custom Wireable objects.",
+      "longDescription": "Synth.php is the abstract base for all synthesizers — objects that know how to dehydrate a PHP value to JSON-safe wire data and rehydrate it back. ModelSynth.php handles Eloquent models: it serializes the model's key and class, and on rehydration re-queries the database. EloquentCollectionSynth.php does the same for Eloquent collections. WireableSynth.php handles objects implementing the Wireable interface (toLivewire / fromLivewire). The legacy equivalents in SupportLegacyModels replicate this for Livewire 2 model handling. PersistentMiddleware.php appears here because ModelSynth reads it to detect whether the current middleware stack matches the original stack, used for security checks on model binding.",
+      "buildsOn": [
+        "component-core",
+        "livewire-manager-mechanisms",
+        "validation-forms"
+      ],
+      "files": [
+        "src/Mechanisms/HandleComponents/Synthesizers/Synth.php",
+        "src/Mechanisms/HandleComponents/ComponentContext.php",
+        "src/Features/SupportModels/ModelSynth.php",
+        "src/Features/SupportModels/EloquentCollectionSynth.php",
+        "src/Features/SupportModels/SupportModels.php",
+        "src/Features/SupportLegacyModels/EloquentModelSynth.php",
+        "src/Features/SupportLegacyModels/EloquentCollectionSynth.php",
+        "src/Features/SupportWireables/WireableSynth.php",
+        "src/Features/SupportWireables/SupportWireables.php"
+      ]
+    },
+    {
+      "id": "query-string",
+      "name": "URL query-string binding",
+      "shortDescription": "BaseUrl and SupportQueryString sync component properties to the browser URL's query string using the #[Url] attribute.",
+      "longDescription": "BaseUrl.php is the base class for the #[Url] attribute — it reads the current query string on mount to populate the property and encodes the property value back into the URL on each render. It handles aliasing (mapping a different URL key to a PHP property name), array values, and nullable types. SupportQueryString.php is the ComponentHook that calls BaseUrl's lifecycle methods at the right moments. SupportPagination.php is included because pagination integrates with the query string to store the current page.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportQueryString/BaseUrl.php",
+        "src/Features/SupportQueryString/SupportQueryString.php",
+        "src/Features/SupportPagination/SupportPagination.php"
+      ]
+    },
+    {
+      "id": "nesting-wire-model",
+      "name": "Nested components, wire:model bridging & reactive props",
+      "shortDescription": "How parent components pass data to children, how wire:model binds across component boundaries, and reactive prop propagation.",
+      "longDescription": "SupportNestingComponents.php handles rendering child components inside a parent's view — it captures the child's output and embeds a marker the JS runtime uses for morphing. SupportNestedComponentListeners.php propagates events across the parent-child boundary so children can listen to parent dispatches without a global bus. SupportWireModelingNestedComponents.php teaches wire:model to work across the component boundary: when a parent does <livewire:child wire:model=\"value\" />, this feature wires the binding so changes in the child propagate back to the parent. SupportReactiveProps.php implements the #[Reactive] attribute that keeps a prop in sync whenever the parent re-renders.",
+      "buildsOn": [
+        "component-core",
+        "attribute-system",
+        "component-hook-system",
+        "events-system"
+      ],
+      "files": [
+        "src/Features/SupportNestingComponents/SupportNestingComponents.php",
+        "src/Features/SupportNestedComponentListeners/SupportNestedComponentListeners.php",
+        "src/Features/SupportWireModelingNestedComponents/SupportWireModelingNestedComponents.php",
+        "src/Features/SupportReactiveProps/SupportReactiveProps.php"
+      ]
+    },
+    {
+      "id": "lifecycle-hooks",
+      "name": "Component lifecycle hooks",
+      "shortDescription": "SupportLifecycleHooks wires mount/hydrate/update/dehydrate/render/destroy PHP method names to the ComponentHook dispatch cycle.",
+      "longDescription": "SupportLifecycleHooks.php is the feature hook that bridges user-defined method names to the internal hook system. When you define mount(), hydrate(), updated(), dehydrate(), or rendering() on your component, this class discovers them via reflection and calls them at the correct stage. DirectlyCallingLifecycleHooksNotAllowedException.php guards against calling these methods manually from outside the lifecycle. SupportWithMethod.php is included here because with() is called just before the view renders and is functionally a render-lifecycle hook.",
+      "buildsOn": ["component-core", "component-hook-system"],
+      "files": [
+        "src/Features/SupportLifecycleHooks/DirectlyCallingLifecycleHooksNotAllowedException.php",
+        "src/Features/SupportLifecycleHooks/SupportLifecycleHooks.php",
+        "src/Features/SupportWithMethod/SupportWithMethod.php"
+      ]
+    },
+    {
+      "id": "file-uploads",
+      "name": "File uploads: trait, synthesizer & signed URLs",
+      "shortDescription": "WithFileUploads, FileUploadSynth, SupportFileUploads, and the GenerateSignedUploadUrl facade enable direct S3/disk file uploads from Livewire components.",
+      "longDescription": "WithFileUploads.php is the trait users add to components to enable file upload handling — it exposes the upload() action the JS runtime calls and stores temporary TemporaryUploadedFile instances. FileUploadSynth.php extends Synth so TemporaryUploadedFile objects survive hydration/dehydration like any other property. SupportFileUploads.php registers the endpoint for server-side chunk processing and signs URLs for direct browser-to-storage uploads. GenerateSignedUploadUrlFacade.php exposes the URL signer as a facade. The exception classes document the failure modes (missing trait, non-previewable file, S3 multiple-file restriction).",
+      "buildsOn": [
+        "component-core",
+        "component-hook-system",
+        "validation-forms"
+      ],
+      "files": [
+        "src/Exceptions/BypassViewHandler.php",
+        "src/Features/SupportFileUploads/FileNotPreviewableException.php",
+        "src/Features/SupportFileUploads/MissingFileUploadsTraitException.php",
+        "src/Features/SupportFileUploads/S3DoesntSupportMultipleFileUploads.php",
+        "src/Facades/GenerateSignedUploadUrlFacade.php",
+        "src/Features/SupportFileUploads/FileUploadSynth.php",
+        "src/Features/SupportFileUploads/WithFileUploads.php",
+        "src/Features/SupportFileUploads/SupportFileUploads.php"
+      ]
+    },
+    {
+      "id": "blade-morph-compilation",
+      "name": "Blade morph-aware compilation & wire:key",
+      "shortDescription": "SupportMorphAwareBladeCompilation injects wire:key markers into Blade loops; SupportCompiledWireKeys caches the compiled key map.",
+      "longDescription": "Livewire uses Alpine's morph algorithm to apply DOM diffs — morph requires stable keys on loop items. SupportMorphAwareBladeCompilation.php runs as a Blade compiler extension and rewrites @foreach/@forelse blocks to inject wire:key=\"{{ $key }}\" automatically, so users don't have to add them manually. SupportCompiledWireKeys.php caches the compiled key expressions keyed by view hash so the rewrite pass only runs once per template. This bundle shows how Livewire's Blade compiler extensions work.",
+      "buildsOn": ["frontend-assets-blade", "component-hook-system"],
+      "files": [
+        "src/Features/SupportMorphAwareBladeCompilation/SupportMorphAwareBladeCompilation.php",
+        "src/Features/SupportCompiledWireKeys/SupportCompiledWireKeys.php"
+      ]
+    },
+    {
+      "id": "islands",
+      "name": "Livewire Islands: partial hydration architecture",
+      "shortDescription": "Islands allow parts of a server-rendered page to be selectively hydrated; IslandCompiler, HandlesIslands, and SupportIslands implement the full flow.",
+      "longDescription": "Livewire Islands is the partial-hydration feature that lets you embed reactive components into otherwise static Blade pages without full Livewire overhead. HandlesIslands.php is the trait mixed into Component that provides the island rendering API. IslandCompiler.php is the Blade compiler pass that rewrites @island directives into the correct placeholder markup the JS runtime hydrates. SupportIslands.php is the ComponentHook that hooks into the hydration pipeline to detect island boundaries and short-circuit full-component hydration for non-island regions.",
+      "buildsOn": [
+        "component-core",
+        "frontend-assets-blade",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportIslands/Compiler/IslandCompiler.php",
+        "src/Features/SupportIslands/HandlesIslands.php",
+        "src/Features/SupportIslands/SupportIslands.php"
+      ]
+    },
+    {
+      "id": "streaming-js-eval",
+      "name": "Streaming responses & JS evaluation",
+      "shortDescription": "HandlesStreaming/SupportStreaming push partial HTML to the browser mid-render; SupportJsEvaluation runs arbitrary JS from PHP.",
+      "longDescription": "HandlesStreaming.php is the trait mixed into Component that exposes stream() — it immediately flushes a chunk of HTML to the browser without waiting for the full render to complete, useful for AI-style streaming text. SupportStreaming.php is the ComponentHook that sets up the streaming response pipeline. SupportJsEvaluation.php enables the $this->js() and $this->dispatch() methods that queue JavaScript to run in the browser after the component update is applied; TestsJsEvaluation.php provides the assertJsExecuted assertions.",
+      "buildsOn": ["component-core", "component-hook-system"],
+      "files": [
+        "src/Features/SupportStreaming/HandlesStreaming.php",
+        "src/Features/SupportStreaming/SupportStreaming.php",
+        "src/Features/SupportJsEvaluation/TestsJsEvaluation.php",
+        "src/Features/SupportJsEvaluation/SupportJsEvaluation.php"
+      ]
+    },
+    {
+      "id": "redirects-downloads",
+      "name": "Redirects & file downloads from components",
+      "shortDescription": "SupportRedirects and SupportFileDownloads let components redirect the browser or trigger file downloads as part of an AJAX response.",
+      "longDescription": "SupportRedirects.php is the ComponentHook that detects when a component called redirect() and converts the Laravel redirect response into the special wire:redirect directive the JS runtime handles. TestsRedirects.php provides assertRedirect assertions for component tests. SupportFileDownloads.php works similarly for streamed file downloads — it captures a StreamedResponse and converts it into a download-triggering signal. TestsFileDownloads.php provides assertFileDownloaded assertions.",
+      "buildsOn": ["component-core", "component-hook-system"],
+      "files": [
+        "src/Features/SupportRedirects/TestsRedirects.php",
+        "src/Features/SupportRedirects/SupportRedirects.php",
+        "src/Features/SupportFileDownloads/TestsFileDownloads.php",
+        "src/Features/SupportFileDownloads/SupportFileDownloads.php"
+      ]
+    },
+    {
+      "id": "testing-infrastructure",
+      "name": "Component testing infrastructure",
+      "shortDescription": "Testable.php wraps a component in a test harness; SupportTesting registers the Livewire::test() entry point.",
+      "longDescription": "Testable.php is the rich test wrapper returned by Livewire::test() — it exposes call(), set(), assertSee(), assertDispatched(), assertHasErrors(), and many more fluent assertions. It uses the internal HandleComponents mechanism to mount and update the component in-memory without a real HTTP request. SupportTesting.php is the feature that registers the Livewire::test() macro and extends the Laravel test response with assertSeeLivewire(). Together these are how every Livewire unit test works.",
+      "buildsOn": [
+        "component-core",
+        "livewire-manager-mechanisms",
+        "component-hook-system"
+      ],
+      "files": [
+        "src/Features/SupportTesting/Testable.php",
+        "src/Features/SupportTesting/SupportTesting.php"
+      ]
+    },
+    {
+      "id": "js-css-modules",
+      "name": "JS modules, CSS modules & script/asset injection",
+      "shortDescription": "SupportJsModules, SupportCssModules, and SupportScriptsAndAssets manage per-component JS modules, scoped CSS, and inline script/style injection.",
+      "longDescription": "SupportJsModules.php handles the <script> section of single-file components — it extracts inline JS, registers a versioned endpoint, and injects an ES module import. SupportCssModules.php does the same for <style> sections: it scopes CSS to the component root element and serves it on a signed endpoint. SupportScriptsAndAssets.php is the older inline-script mechanism (used by @script / @assets directives) that queues arbitrary JS and CSS to be injected into the page on the next render cycle. SupportBladeAttributes.php extends Blade to recognize wire: HTML attributes during template compilation.",
+      "buildsOn": [
+        "frontend-assets-blade",
+        "component-hook-system",
+        "livewire-manager-mechanisms"
+      ],
+      "files": [
+        "src/Features/SupportBladeAttributes/SupportBladeAttributes.php",
+        "src/Features/SupportScriptsAndAssets/SupportScriptsAndAssets.php",
+        "src/Features/SupportJsModules/SupportJsModules.php",
+        "src/Features/SupportCssModules/SupportCssModules.php"
+      ]
+    },
+    {
+      "id": "page-components-navigation",
+      "name": "Full-page components, SPA navigation & slots",
+      "shortDescription": "SupportPageComponents enables using a Livewire component as a full Laravel route; SupportNavigate adds wire:navigate SPA-style routing; SupportSlots handles named slots.",
+      "longDescription": "SupportPageComponents.php registers the route macro and view composers that allow a Livewire component to serve as the full page view returned by a Laravel route controller — it wraps the component in an outer layout. SupportNavigate.php implements wire:navigate: it intercepts <a> clicks, fetches the next page via Fetch API, and swaps only the changed sections, giving SPA-like navigation without a JS framework. SupportSlots.php implements the Blade-side slot API for Livewire components so parents can inject named slot content into child component templates. SupportSingleAndMultiFileComponents.php registers the Blade component resolver that routes <livewire:name> to the correct file layout.",
+      "buildsOn": [
+        "component-core",
+        "frontend-assets-blade",
+        "livewire-manager-mechanisms"
+      ],
+      "files": [
+        "src/Features/SupportSingleAndMultiFileComponents/SupportSingleAndMultiFileComponents.php",
+        "src/Features/SupportSlots/SupportSlots.php",
+        "src/Features/SupportPageComponents/SupportPageComponents.php",
+        "src/Features/SupportNavigate/SupportNavigate.php"
+      ]
+    },
+    {
+      "id": "misc-features",
+      "name": "Miscellaneous features: entangle, wire:ref, teleport, transitions & more",
+      "shortDescription": "Smaller feature hooks: entangle (Alpine bridge), wire:ref, teleport, transitions, locales, magic actions, attribute forwarding, JSON, back-button cache, and release tokens.",
+      "longDescription": "SupportEntangle.php exposes the @entangle Blade directive that binds an Alpine.js data property to a Livewire component property. SupportWireRef.php implements wire:ref so PHP can get a reference to a DOM element. SupportTeleporting.php implements @teleport which moves rendered content to a different DOM location. SupportTransitions.php wires up the wire:transition directive for enter/leave CSS animations. SupportLocales.php ensures the app locale is restored on AJAX updates. SupportMagicActions.php provides the $parent, $refresh, $set, $toggle magic action shortcuts available in wire:click. SupportHtmlAttributeForwarding.php passes extra HTML attributes from <livewire:> tag usage through to the component root. SupportJson.php handles JSON wire values. SupportDisablingBackButtonCache.php adds headers to prevent back-button stale state. SupportReleaseTokens.php and ReleaseToken.php implement a per-session token that prevents replaying old component update requests.",
+      "buildsOn": [
+        "component-core",
+        "component-hook-system",
+        "livewire-manager-mechanisms"
+      ],
+      "files": [
+        "src/Features/SupportEntangle/SupportEntangle.php",
+        "src/Features/SupportWireRef/SupportWireRef.php",
+        "src/Features/SupportTeleporting/SupportTeleporting.php",
+        "src/Features/SupportTransitions/SupportTransitions.php",
+        "src/Features/SupportLocales/SupportLocales.php",
+        "src/Features/SupportMagicActions/SupportMagicActions.php",
+        "src/Features/SupportHtmlAttributeForwarding/SupportHtmlAttributeForwarding.php",
+        "src/Features/SupportJson/SupportJson.php",
+        "src/Features/SupportDisablingBackButtonCache/HandlesDisablingBackButtonCache.php",
+        "src/Features/SupportDisablingBackButtonCache/SupportDisablingBackButtonCache.php",
+        "src/Exceptions/LivewireReleaseTokenMismatchException.php",
+        "src/Features/SupportReleaseTokens/ReleaseToken.php",
+        "src/Features/SupportReleaseTokens/SupportReleaseTokens.php"
+      ]
+    },
+    {
+      "id": "exception-types",
+      "name": "Exception hierarchy",
+      "shortDescription": "All named exception classes across the codebase, from payload-too-large to corrupt component payloads.",
+      "longDescription": "Livewire uses named exception classes to give clear error messages at every failure boundary. PayloadTooLargeException and TooManyComponentsException guard the AJAX endpoint against abuse. CorruptComponentPayloadException fires when the checksum on a component payload fails. ComponentNotFoundException is thrown when a class can't be resolved. PropertyNotFoundException fires on bad wire:model paths. RootTagMissingFromViewException fires when a component's view has no single root element. The remaining exceptions belong to specific subsystems (file uploads, lifecycle hooks, legacy models, multiple root element detection) and are grouped here for reference.",
+      "buildsOn": ["component-core"],
+      "files": [
+        "src/Exceptions/BypassViewHandler.php",
+        "src/Exceptions/ComponentNotFoundException.php",
+        "src/Exceptions/ComponentAttributeMissingOnDynamicComponentException.php",
+        "src/Exceptions/EventHandlerDoesNotExist.php",
+        "src/Exceptions/LivewireReleaseTokenMismatchException.php",
+        "src/Exceptions/MissingRulesException.php",
+        "src/Exceptions/PayloadTooLargeException.php",
+        "src/Exceptions/PropertyNotFoundException.php",
+        "src/Exceptions/RootTagMissingFromViewException.php",
+        "src/Exceptions/TooManyComponentsException.php",
+        "src/Features/SupportFileUploads/FileNotPreviewableException.php",
+        "src/Features/SupportFileUploads/MissingFileUploadsTraitException.php",
+        "src/Features/SupportFileUploads/S3DoesntSupportMultipleFileUploads.php",
+        "src/Features/SupportLegacyModels/CannotBindToModelDataWithoutValidationRuleException.php",
+        "src/Features/SupportLifecycleHooks/DirectlyCallingLifecycleHooksNotAllowedException.php",
+        "src/Features/SupportMultipleRootElementDetection/MultipleRootElementsDetectedException.php",
+        "src/Mechanisms/HandleComponents/CorruptComponentPayloadException.php"
+      ]
+    },
+    {
+      "id": "public-api-facade",
+      "name": "Public API: Livewire facade, Attribute alias & Livewire.php",
+      "shortDescription": "The public entry points: Livewire.php static facade, src/Attribute.php alias, src/Form.php alias, and Livewire::class itself.",
+      "longDescription": "src/Livewire.php is the static facade class users call directly (Livewire::component(), Livewire::test(), etc.) — it delegates to LivewireManager. src/Attribute.php is the public alias for the internal Attribute base so user-defined attributes can extend it without referencing the internal namespace. src/Form.php is the public alias for Form objects. src/ComponentHook.php is re-exported here as the extension point for third-party packages that need to register their own hooks. Tests/ComponentWontConflictWithPredefinedClasses.php is a fixture that asserts none of Livewire's magic methods collide with PHP predefined class methods.",
+      "buildsOn": [
+        "component-core",
+        "livewire-manager-mechanisms",
+        "component-hook-system",
+        "attribute-system"
+      ],
+      "files": [
+        "src/Attribute.php",
+        "src/Livewire.php",
+        "src/Tests/ComponentWontConflictWithPredefinedClasses.php"
+      ]
+    }
+  ]
+}

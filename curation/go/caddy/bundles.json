@@ -1,0 +1,394 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "caddy",
+  "commit": "3b7bde8f25122a3a83ae0777e5bdce47f449e47d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "caddy-core-runtime",
+      "name": "Core runtime: module registry, config lifecycle & context",
+      "shortDescription": "The heart of Caddy — module registration, JSON config load/run/stop, and the provisioning context that wires everything together.",
+      "longDescription": "Caddy's extensibility rests on a small set of tightly-coupled root files. modules.go establishes the module registry that every plugin uses to register itself. caddy.go implements the top-level Run/Stop/Reload cycle: it validates a Config, provisions all apps through their Provision/Validate/Start sequence, and orchestrates graceful replacements. context.go provides the Context passed to every module during provisioning — it resolves other modules, manages their lifecycles, and carries the cancellation signal. replacer.go implements the variable-substitution engine that lets config values embed placeholders like {http.request.host}. storage.go and usagepool.go round out the runtime with shared TLS storage abstraction and a reference-counted resource pool. Finally filesystem.go and the filepath* files provide cross-platform filesystem utilities. Type through these files to internalize the module lifecycle before anything else.",
+      "buildsOn": [],
+      "files": [
+        "modules.go",
+        "modules_test.go",
+        "caddy.go",
+        "caddy_test.go",
+        "context.go",
+        "context_test.go",
+        "replacer.go",
+        "replacer_test.go",
+        "storage.go",
+        "usagepool.go",
+        "filesystem.go",
+        "filepath.go",
+        "filepath_windows.go"
+      ]
+    },
+    {
+      "id": "caddy-admin-api",
+      "name": "Admin API: HTTP config management endpoint",
+      "shortDescription": "Caddy's REST admin API that accepts live config changes, triggers reloads, and exposes module introspection endpoints.",
+      "longDescription": "admin.go exposes the /config/, /id/, /load, and /stop endpoints over a local (or remote) HTTP listener. It handles PUT/PATCH/DELETE mutations to the running config tree, marshals changes into a new Config, and calls caddy.Run to hot-swap it. The file also defines AdminRouter — the interface modules implement to bolt their own endpoints onto the admin server. logging.go configures structured Zap logging for the whole process, with sink routing, encoder selection, and per-logger level overrides. metrics.go registers Prometheus gauges and counters that track active config objects. sigtrap_posix.go and sigtrap.go intercept SIGHUP/SIGUSR1 for config reload and graceful shutdown on POSIX systems. listeners.go provides the shared network listener machinery — address parsing, SO_REUSEPORT, Unix socket handling — used by both the admin server and HTTP servers. listen_unix.go and friends contain the platform-specific socket helpers.",
+      "buildsOn": ["caddy-core-runtime"],
+      "files": [
+        "logging.go",
+        "logging_test.go",
+        "metrics.go",
+        "listeners.go",
+        "listeners_test.go",
+        "listen.go",
+        "listen_unix.go",
+        "listen_unix_setopt.go",
+        "listen_unix_setopt_freebsd.go",
+        "listen_reuseUnixSocket.go",
+        "listen_reuseUnixSocket_windows.go",
+        "sigtrap.go",
+        "sigtrap_posix.go",
+        "sigtrap_nonposix.go",
+        "admin.go",
+        "admin_test.go"
+      ]
+    },
+    {
+      "id": "http-app-server",
+      "name": "HTTP app, events bus & server: listener wiring and request dispatch",
+      "shortDescription": "The caddyhttp App and Server types that bind listeners, configure TLS, and route incoming HTTP requests, plus the events pub/sub bus that connects modules.",
+      "longDescription": "modules/caddyevents/app.go implements the events App — a lightweight in-process pub/sub bus. Modules register subscriptions during Provision; at runtime they emit events via App.Emit. The dispatcher calls each subscriber's Handle method in registration order, supporting cancellation. This bus is used by caddytls to broadcast certificate renewal events and by caddyhttp to fire connection lifecycle events. modules/caddyhttp/app.go defines the HTTP App — it iterates over configured Server blocks, calls server.Start, and manages graceful draining on config change. modules/caddyhttp/server.go is the central HTTP server: it wires net.Listener to http.Server, applies TLS connection policy, dispatches each request through the route-matching chain, handles error propagation back to error-handler routes, and emits connection events. The two HTTP files are co-dependent; app.go creates Server values and server.go relies on the App for shared TLS references. modules/caddyhttp/server_test.go validates trusted-proxy and X-Forwarded-* header resolution logic.",
+      "buildsOn": ["caddy-core-runtime", "caddy-admin-api"],
+      "files": [
+        "modules/caddyevents/app.go",
+        "modules/caddyhttp/app.go",
+        "modules/caddyhttp/server.go",
+        "modules/caddyhttp/server_test.go"
+      ]
+    },
+    {
+      "id": "http-routing-matchers",
+      "name": "HTTP routing: routes, matchers, vars & response handling",
+      "shortDescription": "The route compilation, request matcher suite, variable store, and buffered response-writer that form Caddy's HTTP middleware pipeline.",
+      "longDescription": "This bundle covers the full request-routing surface of caddyhttp. routes.go compiles JSON route definitions into a sorted list of MatcherSet+HandlerChain pairs and executes them in order for each request. matchers.go supplies all built-in request matchers (host, path, method, header, query, remote IP, protocol, and expression). celmatcher.go implements the CEL expression matcher for complex boolean predicates. ip_matchers.go and ip_range.go provide CIDR-aware remote-IP and forwarded-IP matching. vars.go stores and retrieves per-request variables (VarsCtxKey) and implements the VarMatcher and VarReplacer for {http.vars.*} substitution. replacer.go (caddyhttp layer) defines all {http.request.*} placeholders. responsewriter.go wraps http.ResponseWriter with recorder and middleware-buffer support. responsematchers.go matches on response headers and status codes. errors.go defines HandlerError with status/ID/cause. marshalers.go contains JSON marshal helpers. staticerror.go serves a static error response. subroute.go lets routes nest sub-route lists. invoke.go invokes named route groups.",
+      "buildsOn": ["http-app-server"],
+      "files": [
+        "modules/caddyhttp/errors.go",
+        "modules/caddyhttp/marshalers.go",
+        "modules/caddyhttp/responsewriter.go",
+        "modules/caddyhttp/responsewriter_test.go",
+        "modules/caddyhttp/responsematchers.go",
+        "modules/caddyhttp/responsematchers_test.go",
+        "modules/caddyhttp/vars.go",
+        "modules/caddyhttp/vars_test.go",
+        "modules/caddyhttp/replacer.go",
+        "modules/caddyhttp/replacer_test.go",
+        "modules/caddyhttp/ip_range.go",
+        "modules/caddyhttp/ip_matchers.go",
+        "modules/caddyhttp/matchers.go",
+        "modules/caddyhttp/matchers_test.go",
+        "modules/caddyhttp/celmatcher.go",
+        "modules/caddyhttp/celmatcher_test.go",
+        "modules/caddyhttp/routes.go",
+        "modules/caddyhttp/subroute.go",
+        "modules/caddyhttp/invoke.go",
+        "modules/caddyhttp/staticerror.go",
+        "modules/caddyhttp/logging.go",
+        "modules/caddyhttp/caddyhttp.go",
+        "modules/caddyhttp/caddyhttp_test.go"
+      ]
+    },
+    {
+      "id": "http-autohttps",
+      "name": "Auto HTTPS: automatic certificate provisioning for HTTP servers",
+      "shortDescription": "The autohttps subsystem that inspects server blocks, infers which domains need certificates, and wires TLS automation policies.",
+      "longDescription": "modules/caddyhttp/autohttps.go is the bridge between the HTTP app and the TLS module. During provisioning it walks every server's routes to collect hostnames, deduplicates them, and either finds an existing TLS automation policy or creates a new one. It also activates HTTP-to-HTTPS redirects by synthesising a redirect server block, and handles edge cases like wildcard certs, localhost, and explicitly disabled TLS. modules/caddyhttp/http2listener.go wraps the listener for HTTP/2 ALPN. modules/caddyhttp/httpredirectlistener.go intercepts plain-text HTTP connections so 80→443 redirects require no separate server block. The test files cover hostname-collection logic and the redirect-server generation.",
+      "buildsOn": ["http-routing-matchers"],
+      "files": [
+        "modules/caddyhttp/http2listener.go",
+        "modules/caddyhttp/httpredirectlistener.go",
+        "modules/caddyhttp/autohttps.go",
+        "modules/caddyhttp/autohttps_test.go"
+      ]
+    },
+    {
+      "id": "tls-app",
+      "name": "TLS app: certificate automation and connection policy engine",
+      "shortDescription": "The caddytls App and its automation, connection-policy, and certificate-selection subsystems that give Caddy automatic HTTPS.",
+      "longDescription": "modules/caddytls/tls.go is the TLS App — on Start it instantiates a CertMagic cache, applies all AutomationPolicies, triggers on-demand issuance, and rotates session tickets. modules/caddytls/automation.go defines AutomationConfig and AutomationPolicy: each policy binds a set of subjects to an issuer, key type, and renewal interval. modules/caddytls/connpolicy.go builds the per-connection TLS config — it merges ClientAuthentication, cipher suites, curves, ALPN, and SNI matchers into a tls.Config for each listener. modules/caddytls/certselection.go implements CustomCertificateSelector so operators can pin specific certs. modules/caddytls/certmanagers.go provides the TailscaleCertManager and the generic GetCertificate manager interface. modules/caddytls/ech.go implements the Encrypted Client Hello extension. modules/caddytls/ondemand.go manages on-demand TLS permission checks. modules/caddytls/matchers.go provides SNI and connection matchers used by connection policies. modules/caddytls/values.go holds shared constants.",
+      "buildsOn": ["http-app-server"],
+      "files": [
+        "modules/caddytls/values.go",
+        "modules/caddytls/matchers.go",
+        "modules/caddytls/matchers_test.go",
+        "modules/caddytls/certselection.go",
+        "modules/caddytls/certmanagers.go",
+        "modules/caddytls/ondemand.go",
+        "modules/caddytls/automation.go",
+        "modules/caddytls/automation_test.go",
+        "modules/caddytls/connpolicy.go",
+        "modules/caddytls/connpolicy_test.go",
+        "modules/caddytls/ech.go",
+        "modules/caddytls/tls.go"
+      ]
+    },
+    {
+      "id": "tls-issuers",
+      "name": "TLS certificate issuers: ACME, ZeroSSL, internal CA & cert loaders",
+      "shortDescription": "All certificate-issuance and certificate-loading backends — ACME, ZeroSSL, internal PKCS, plus file, folder, PEM, and storage loaders.",
+      "longDescription": "This bundle covers every mechanism by which Caddy obtains TLS certificates. modules/caddytls/acmeissuer.go wraps CertMagic's ACME client with Caddy config fields for CA URL, email, external account binding, DNS challenge providers, and trusted roots. modules/caddytls/zerosslissuer.go is a thin shim that pre-fetches a ZeroSSL EAB credential and delegates to the ACME issuer. modules/caddytls/internalissuer.go runs an embedded ACME CA (using the pki module) for internal networks. The remaining files implement certificate loaders: fileloader.go and folderloader.go load cert/key pairs from disk paths; pemloader.go loads PEM blocks inline; storageloader.go fetches certs from the configured storage backend; leafstorageloader.go, leaffileloader.go, leaffolderloader.go, and leafpemloader.go load leaf-only certificates for client-auth verification. sessiontickets.go manages automatic session-ticket key rotation backed by distributed storage. capools.go implements CertPool sources (file, PEM, system, TLS, lazy) for configuring trusted roots.",
+      "buildsOn": ["tls-app"],
+      "files": [
+        "modules/caddytls/fileloader.go",
+        "modules/caddytls/folderloader.go",
+        "modules/caddytls/pemloader.go",
+        "modules/caddytls/storageloader.go",
+        "modules/caddytls/leaffileloader.go",
+        "modules/caddytls/leaffileloader_test.go",
+        "modules/caddytls/leaffolderloader.go",
+        "modules/caddytls/leaffolderloader_test.go",
+        "modules/caddytls/leafpemloader.go",
+        "modules/caddytls/leafpemloader_test.go",
+        "modules/caddytls/leafstorageloader.go",
+        "modules/caddytls/sessiontickets.go",
+        "modules/caddytls/capools.go",
+        "modules/caddytls/capools_test.go",
+        "modules/caddytls/acmeissuer.go",
+        "modules/caddytls/acmeissuer_test.go",
+        "modules/caddytls/zerosslissuer.go",
+        "modules/caddytls/internalissuer.go",
+        "modules/caddytls/internalissuer_test.go"
+      ]
+    },
+    {
+      "id": "caddyfile-parser",
+      "name": "Caddyfile parser: lexer, AST, dispenser & formatter",
+      "shortDescription": "The self-contained Caddyfile parsing pipeline — tokenisation, block/directive parsing, import resolution, and canonical formatting.",
+      "longDescription": "caddyconfig/caddyfile/lexer.go tokenises a Caddyfile byte stream into a []Token stream, handling quoted strings, heredocs, line continuations, and comment stripping. caddyconfig/caddyfile/parse.go consumes the token stream into a []ServerBlock tree, resolving import directives by recursively parsing imported files through importargs.go. importgraph.go detects circular imports. caddyconfig/caddyfile/dispenser.go is the cursor-based token consumer given to directive parsers — it provides Next, Val, Args, NextBlock, and RemainingArgs methods. caddyconfig/caddyfile/formatter.go canonically re-formats a Caddyfile token stream with consistent indentation. caddyconfig/caddyfile/adapter.go wraps the parser into the ConfigAdapter interface so the loader can invoke it. Type through the tests to see exactly which token sequences each component handles.",
+      "buildsOn": ["caddy-core-runtime"],
+      "files": [
+        "caddyconfig/caddyfile/lexer.go",
+        "caddyconfig/caddyfile/lexer_test.go",
+        "caddyconfig/caddyfile/importgraph.go",
+        "caddyconfig/caddyfile/importargs.go",
+        "caddyconfig/caddyfile/parse.go",
+        "caddyconfig/caddyfile/parse_test.go",
+        "caddyconfig/caddyfile/dispenser.go",
+        "caddyconfig/caddyfile/dispenser_test.go",
+        "caddyconfig/caddyfile/formatter.go",
+        "caddyconfig/caddyfile/formatter_test.go",
+        "caddyconfig/caddyfile/adapter.go"
+      ]
+    },
+    {
+      "id": "config-loading",
+      "name": "Config loading: adapters, HTTP loader & config apply pipeline",
+      "shortDescription": "The caddyconfig package that adapts external config formats to JSON and applies them to the running server.",
+      "longDescription": "caddyconfig/configadapters.go defines the ConfigAdapter interface and the GetAdapter registry that maps format names (e.g. \"caddyfile\") to adapter implementations. caddyconfig/load.go exposes the Load function: it detects the config format, invokes the adapter, validates the resulting JSON, and calls caddy.Run. caddyconfig/httploader.go implements an HttpLoader background goroutine that periodically fetches config from a URL and feeds it to Load — enabling externally-managed config delivery. Together these three files are the wiring that lets the admin API, the CLI, and the HTTP loader all converge on one code path.",
+      "buildsOn": ["caddyfile-parser"],
+      "files": [
+        "caddyconfig/configadapters.go",
+        "caddyconfig/load.go",
+        "caddyconfig/httploader.go"
+      ]
+    },
+    {
+      "id": "httpcaddyfile-translator",
+      "name": "Caddyfile→JSON translator: addresses, directives, TLS & PKI options",
+      "shortDescription": "The httpcaddyfile package that translates a parsed Caddyfile into Caddy's native JSON config, covering address parsing, directives, global options, TLS, and PKI.",
+      "longDescription": "This is the largest single-flow bundle in Caddy. caddyconfig/httpcaddyfile/httptype.go is the adapter entry point: it groups server blocks by address, builds ServerRoute lists by invoking per-directive handler functions, synthesises TLS automation policies, and assembles the final App JSON. caddyconfig/httpcaddyfile/addresses.go parses Caddyfile site addresses into a normalised Host+Path+Port form. caddyconfig/httpcaddyfile/directives.go maintains the ordered registry of built-in directive parsers and the RegisterDirective hook used by plugin modules. caddyconfig/httpcaddyfile/builtins.go implements the core directives: root, redir, respond, route, handle, error, log, bind, tls, and encode. caddyconfig/httpcaddyfile/options.go parses the global options block (admin, storage, log, servers, grace_period, etc.). caddyconfig/httpcaddyfile/serveroptions.go maps per-server Caddyfile options to Server JSON fields. caddyconfig/httpcaddyfile/tlsapp.go constructs the caddytls.App JSON from tls directives and automation stanzas. caddyconfig/httpcaddyfile/pkiapp.go builds the PKI app config for internal CAs. caddyconfig/httpcaddyfile/shorthands.go expands Caddyfile shorthand notations. Additional caddyfile.go files in reverseproxy, rewrite, fastcgi, forwardauth, and eventsconfig add their own directive parsers that plug into the same registry.",
+      "buildsOn": ["config-loading", "tls-issuers", "http-autohttps"],
+      "files": [
+        "caddyconfig/httpcaddyfile/addresses.go",
+        "caddyconfig/httpcaddyfile/addresses_test.go",
+        "caddyconfig/httpcaddyfile/directives.go",
+        "caddyconfig/httpcaddyfile/directives_test.go",
+        "caddyconfig/httpcaddyfile/shorthands.go",
+        "caddyconfig/httpcaddyfile/options.go",
+        "caddyconfig/httpcaddyfile/options_test.go",
+        "caddyconfig/httpcaddyfile/serveroptions.go",
+        "caddyconfig/httpcaddyfile/builtins.go",
+        "caddyconfig/httpcaddyfile/builtins_test.go",
+        "caddyconfig/httpcaddyfile/pkiapp.go",
+        "caddyconfig/httpcaddyfile/pkiapp_test.go",
+        "caddyconfig/httpcaddyfile/tlsapp.go",
+        "caddyconfig/httpcaddyfile/tlsapp_test.go",
+        "caddyconfig/httpcaddyfile/httptype.go",
+        "caddyconfig/httpcaddyfile/httptype_test.go"
+      ]
+    },
+    {
+      "id": "http-static-response",
+      "name": "Static responses: respond handler & template middleware",
+      "shortDescription": "The StaticResponse handler that writes fixed-body HTTP responses and the template rendering middleware.",
+      "longDescription": "modules/caddyhttp/staticresp.go implements the StaticResponse handler — the simplest caddyhttp handler, used by autohttps redirect routes and by the respond directive. It writes a configured status code, headers, and body, and supports body templating via the Replacer. modules/caddyhttp/templates/caddyfile.go adds a Caddyfile directive parser for the templates middleware, which renders Go HTML templates within HTTP responses. These small handlers illustrate the pattern every caddyhttp handler follows: implement Provision, Validate, ServeHTTP, and optionally UnmarshalCaddyfile.",
+      "buildsOn": ["httpcaddyfile-translator"],
+      "files": [
+        "modules/caddyhttp/staticresp.go",
+        "modules/caddyhttp/staticresp_test.go",
+        "modules/caddyhttp/templates/caddyfile.go"
+      ]
+    },
+    {
+      "id": "http-headers-rewrite",
+      "name": "Header manipulation & URL rewrite middleware",
+      "shortDescription": "The headers middleware for modifying request/response headers and the rewrite middleware for transforming request URIs.",
+      "longDescription": "modules/caddyhttp/headers/headers.go implements the Handler that adds, sets, deletes, and replaces request and response headers using Replacer-expanded values and optional regular-expression substitutions. modules/caddyhttp/headers/caddyfile.go parses the request_header and header Caddyfile directives. modules/caddyhttp/rewrite/caddyfile.go parses the rewrite and uri Caddyfile directives and maps them to the Rewrite handler, which transforms the request URI (path, query, and strip prefix) before passing to the next handler. These modules are frequently referenced by the reverse-proxy and file-server Caddyfile parsers, making them an important foundation to understand before reading those.",
+      "buildsOn": ["httpcaddyfile-translator"],
+      "files": [
+        "modules/caddyhttp/headers/headers.go",
+        "modules/caddyhttp/headers/headers_test.go",
+        "modules/caddyhttp/headers/caddyfile.go",
+        "modules/caddyhttp/rewrite/caddyfile.go"
+      ]
+    },
+    {
+      "id": "file-server-encode",
+      "name": "File server & response encoding (gzip, zstd, brotli)",
+      "shortDescription": "Caddy's static file server with directory browsing, and the encode middleware that compresses responses with gzip, zstd, or brotli.",
+      "longDescription": "modules/caddyhttp/fileserver/staticfiles.go is the core file-serving handler: it negotiates content-type, handles If-Modified-Since/Range, follows symlinks, and serves precompressed .gz/.zst/.br sidecar files. modules/caddyhttp/fileserver/matcher.go provides the file_matchers that test whether a request path maps to an existing file or directory. modules/caddyhttp/fileserver/browse.go renders directory listings using an embedded template, and modules/caddyhttp/fileserver/browsetplcontext.go builds the rich template context with file metadata. modules/caddyhttp/fileserver/caddyfile.go parses the file_server and browse directives. modules/caddyhttp/fileserver/command.go registers the caddy file-server CLI convenience command. The encode bundle sits alongside it: modules/caddyhttp/encode/encode.go is the Accept-Encoding negotiating middleware, and the gzip/, zstd/, and brotli/ sub-packages provide the codec implementations and precompressed-file support. modules/caddyhttp/standard/imports.go blank-imports all standard HTTP module packages to pull them into the binary.",
+      "buildsOn": ["http-headers-rewrite"],
+      "files": [
+        "modules/caddyhttp/encode/encode.go",
+        "modules/caddyhttp/encode/encode_test.go",
+        "modules/caddyhttp/encode/caddyfile.go",
+        "modules/caddyhttp/encode/gzip/gzip.go",
+        "modules/caddyhttp/encode/gzip/gzip_precompressed.go",
+        "modules/caddyhttp/encode/zstd/zstd.go",
+        "modules/caddyhttp/encode/zstd/zstd_precompressed.go",
+        "modules/caddyhttp/encode/brotli/brotli_precompressed.go",
+        "modules/caddyhttp/fileserver/matcher.go",
+        "modules/caddyhttp/fileserver/matcher_test.go",
+        "modules/caddyhttp/fileserver/browsetplcontext.go",
+        "modules/caddyhttp/fileserver/browsetplcontext_test.go",
+        "modules/caddyhttp/fileserver/browse.go",
+        "modules/caddyhttp/fileserver/staticfiles.go",
+        "modules/caddyhttp/fileserver/staticfiles_test.go",
+        "modules/caddyhttp/fileserver/caddyfile.go",
+        "modules/caddyhttp/fileserver/command.go",
+        "modules/caddyhttp/standard/imports.go"
+      ]
+    },
+    {
+      "id": "reverse-proxy",
+      "name": "Reverse proxy: upstream selection, transport & load balancing",
+      "shortDescription": "Caddy's reverse proxy handler with pluggable load-balancing policies, configurable HTTP transport, and an active-health-check command.",
+      "longDescription": "modules/caddyhttp/reverseproxy/reverseproxy.go is the main Handler: it selects an upstream via the configured policy, copies request headers, dials the upstream using the transport, streams the response back, and handles retries and circuit-breaking. modules/caddyhttp/reverseproxy/selectionpolicies.go implements all built-in load-balancing algorithms: random, round-robin, least-connections, IP-hash, URI-hash, random-choose-two, cookie, and header. modules/caddyhttp/reverseproxy/httptransport.go wraps net/http.Transport with Caddy-configurable dial timeouts, TLS settings, keep-alive parameters, compression, and PROXY protocol support. modules/caddyhttp/reverseproxy/command.go registers the caddy reverse-proxy CLI command. modules/caddyhttp/reverseproxy/caddyfile.go parses the reverse_proxy Caddyfile directive into the full ReverseProxy JSON, delegating to sub-parsers for health checks, upstreams, and transport. modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go adds the forward_auth convenience directive. The push handler (push/handler.go and push/caddyfile.go) lives here because it imports the headers module.",
+      "buildsOn": ["http-headers-rewrite", "file-server-encode"],
+      "files": [
+        "modules/caddyhttp/reverseproxy/selectionpolicies.go",
+        "modules/caddyhttp/reverseproxy/selectionpolicies_test.go",
+        "modules/caddyhttp/reverseproxy/httptransport.go",
+        "modules/caddyhttp/reverseproxy/httptransport_test.go",
+        "modules/caddyhttp/reverseproxy/command.go",
+        "modules/caddyhttp/reverseproxy/reverseproxy.go",
+        "modules/caddyhttp/reverseproxy/caddyfile.go",
+        "modules/caddyhttp/reverseproxy/forwardauth/caddyfile.go",
+        "modules/caddyhttp/push/handler.go",
+        "modules/caddyhttp/push/caddyfile.go"
+      ]
+    },
+    {
+      "id": "fastcgi-transport",
+      "name": "FastCGI transport: PHP and CGI upstream support",
+      "shortDescription": "The FastCGI client and Caddy handler that proxies requests to PHP-FPM or any CGI application over the FastCGI protocol.",
+      "longDescription": "modules/caddyhttp/reverseproxy/fastcgi/fastcgi.go implements the FastCGI upstream transport: it encodes HTTP requests as FastCGI BEGIN_REQUEST + PARAMS + STDIN records, reads STDOUT/STDERR response records, and converts them back to http.Response. modules/caddyhttp/reverseproxy/fastcgi/client.go manages the persistent connection pool to the FastCGI process, implementing the low-level record framing (type/content-length/padding). modules/caddyhttp/reverseproxy/fastcgi/caddyfile.go parses the php_fastcgi directive, setting sensible defaults for PHP (SCRIPT_FILENAME, PATH_INFO splits, try_files, index.php). The tests exercise record serialisation and the full HTTP→FastCGI→HTTP round-trip.",
+      "buildsOn": ["reverse-proxy"],
+      "files": [
+        "modules/caddyhttp/reverseproxy/fastcgi/fastcgi.go",
+        "modules/caddyhttp/reverseproxy/fastcgi/fastcgi_test.go",
+        "modules/caddyhttp/reverseproxy/fastcgi/client.go",
+        "modules/caddyhttp/reverseproxy/fastcgi/client_test.go",
+        "modules/caddyhttp/reverseproxy/fastcgi/caddyfile.go"
+      ]
+    },
+    {
+      "id": "internal-utils",
+      "name": "Internal utilities: logging helpers, filesystem map & socket utils",
+      "shortDescription": "Low-level internal packages used across Caddy — log buffer, log marshalers, filesystem registry, and socket credential utilities.",
+      "longDescription": "internal/logbuffer.go provides a fixed-size ring buffer used by the admin API to keep recent log lines in memory for the /metrics endpoint. internal/logmarshalers.go contains custom Zap field marshalers for HTTP requests and IP addresses. internal/logs.go provides a helper to extract a named logger from context. internal/ranges.go is a tiny byte-range utility used by the file server. internal/sockets.go provides SO_PEERCRED-based socket credential extraction for securing the admin Unix socket. internal/filesystems/map.go implements the FilesystemMap — a registry of named fs.FS instances that modules share — and internal/filesystems/os.go wraps the host OS filesystem. internal/metrics/metrics.go defines the shared Prometheus registry and label helpers used by metrics.go and the HTTP metrics middleware. These small files underpin the rest of the codebase and reveal how Caddy avoids circular imports through the internal/ boundary.",
+      "buildsOn": ["caddy-core-runtime"],
+      "files": [
+        "internal/logbuffer.go",
+        "internal/logmarshalers.go",
+        "internal/logs.go",
+        "internal/ranges.go",
+        "internal/sockets.go",
+        "internal/filesystems/map.go",
+        "internal/filesystems/os.go",
+        "internal/metrics/metrics.go",
+        "internal/metrics/metrics_test.go"
+      ]
+    },
+    {
+      "id": "http-metrics",
+      "name": "HTTP metrics: Prometheus instrumentation for HTTP servers",
+      "shortDescription": "The caddyhttp metrics middleware and top-level metrics app that expose per-server request/response Prometheus counters and histograms.",
+      "longDescription": "metrics.go registers the top-level Caddy Prometheus registry and provides the Metrics app — a thin wrapper that exposes /metrics via the admin server. modules/caddyhttp/metrics.go implements the httpMetrics middleware handler that intercepts every request to record latency histograms (labelled by server name, handler, code, and method) and active-connections gauges. The handler wraps the ResponseRecorder to capture the final status code and bytes written. Together with the internal/metrics package these files show how Caddy integrates OpenMetrics-compatible observability without depending on external frameworks.",
+      "buildsOn": ["http-app-server", "internal-utils"],
+      "files": [
+        "metrics.go",
+        "modules/caddyhttp/metrics.go",
+        "modules/caddyhttp/metrics_test.go"
+      ]
+    },
+    {
+      "id": "notify-service",
+      "name": "Process notification: systemd/Windows service readiness signals",
+      "shortDescription": "Platform-specific notify packages that signal readiness to systemd, Windows Service Control Manager, or other process supervisors.",
+      "longDescription": "notify/notify_linux.go sends sd_notify(READY=1) to the socket named in NOTIFY_SOCKET once Caddy has finished starting all apps, enabling socket-activation and type=notify systemd units. notify/notify_other.go is a no-op stub for non-Linux non-Windows platforms. notify/notify_windows.go integrates with the Windows Service Control Manager — it transitions the service state through START_PENDING→RUNNING and handles STOP events via a goroutine. service_windows.go adds Windows-service entry-point registration, while caddy.go's Run calls notify.Notify after all apps are provisioned. These files are short but demonstrate a clean platform-abstraction pattern using build tags.",
+      "buildsOn": ["caddy-admin-api"],
+      "files": [
+        "notify/notify_linux.go",
+        "notify/notify_other.go",
+        "notify/notify_windows.go",
+        "service_windows.go"
+      ]
+    },
+    {
+      "id": "cmd-cli",
+      "name": "CLI: command registration, run/start/stop/adapt/upgrade commands",
+      "shortDescription": "Caddy's cobra-based CLI layer — the main entry point, all built-in commands, and the plugin-upgrade machinery.",
+      "longDescription": "cmd/caddy/main.go is the real binary entry point; it imports modules/standard to pull in all built-in modules and then calls cmd.Main. cmd/main.go sets up the cobra root command, registers global flags, and delegates to commandfuncs.go. cmd/commands.go registers all built-in subcommands: run, start, stop, reload, list-modules, environ, adapt, validate, upgrade, add-package, and remove-package. cmd/commandfuncs.go implements each command's action: run starts the server process with --config; reload POSTs to the admin /load endpoint; adapt invokes a config adapter and prints the JSON output; upgrade and add-package hit the Caddy download API and replace the binary. cmd/cobra.go contains the RegisterCommand hook that lets external packages add their own subcommands. cmd/commandfactory.go and cmd/packagesfuncs.go contain shared factory helpers and package-management logic. cmd/storagefuncs.go implements the storage export/import commands. Reading this flow is the ideal way to understand how Caddy boots from a Caddyfile argument.",
+      "buildsOn": ["config-loading", "httpcaddyfile-translator"],
+      "files": [
+        "cmd/commandfactory.go",
+        "cmd/cobra.go",
+        "cmd/commands.go",
+        "cmd/commands_test.go",
+        "cmd/packagesfuncs.go",
+        "cmd/removebinary.go",
+        "cmd/removebinary_windows.go",
+        "cmd/storagefuncs.go",
+        "cmd/x509rootsfallback.go",
+        "cmd/commandfuncs.go",
+        "cmd/main.go",
+        "cmd/main_test.go",
+        "cmd/caddy/main.go"
+      ]
+    },
+    {
+      "id": "caddytest-harness",
+      "name": "Integration test harness: in-process server lifecycle for tests",
+      "shortDescription": "The caddytest package that spins up a real Caddy instance in-process for black-box integration tests, paired with the intercept middleware used to inspect request/response flows in those tests.",
+      "longDescription": "caddytest/caddytest.go provides the Tester struct that launches a Caddy server inside the test process, applies a Caddyfile or JSON config via the admin API, and exposes an http.Client pre-configured to talk to that server. It wraps the full caddy.Run lifecycle and cleans up after each test. This file is the foundation for all integration tests in caddytest/integration/ and reveals how Caddy's admin API is used programmatically. modules/caddyhttp/intercept/intercept.go implements the intercept middleware: it captures request and response bodies (and trailers) into buffers so that downstream handlers or test assertions can read them multiple times. The intercept module is exercised directly by caddytest integration tests and showcases the ResponseRecorder pattern that many caddyhttp middlewares rely on. Reading both files together clarifies the adapter-apply-validate-run flow and the interception mechanism from an operator's perspective.",
+      "buildsOn": ["config-loading", "cmd-cli"],
+      "files": [
+        "modules/caddyhttp/intercept/intercept.go",
+        "caddytest/caddytest.go",
+        "caddytest/caddytest_test.go"
+      ]
+    },
+    {
+      "id": "caddyfs-eventsconfig",
+      "name": "CaddyFS & events Caddyfile directives",
+      "shortDescription": "The caddyfs filesystem module and the eventsconfig Caddyfile directive that plug into the httpcaddyfile translator.",
+      "longDescription": "modules/caddyfs/filesystem.go registers the fs module, which binds a named fs.FS into the FilesystemMap so that file_server and other handlers can reference it by name. modules/caddyevents/eventsconfig/caddyfile.go parses the on Caddyfile directive, translating event subscription blocks into the caddyevents.App JSON. modules/standard/imports.go blank-imports both these modules (and all other standard modules) so they self-register when the binary is built. These three files illustrate the full Caddyfile-directive plugin pattern: parse Caddyfile → emit JSON → self-register via init().",
+      "buildsOn": ["httpcaddyfile-translator", "http-app-server"],
+      "files": [
+        "modules/caddyfs/filesystem.go",
+        "modules/caddyevents/eventsconfig/caddyfile.go",
+        "modules/standard/imports.go"
+      ]
+    }
+  ]
+}

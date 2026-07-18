@@ -1,0 +1,216 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "validatorjs",
+  "commit": "7fdc788ebd1ad79ca6d9edabb884eaaa1c51e36c",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-utilities-and-entry-point",
+      "name": "Core utilities & library entry point",
+      "shortDescription": "Learn the foundational utilities every validator relies on, then see how the library wires them all into a single export.",
+      "longDescription": "validator.js is built on a handful of tiny utilities that every validator imports. You start with assertString — a one-liner that throws when a non-string reaches a validator — followed by the merge helper for default options, and three more focused helpers (nullUndefinedCheck, includesArray, includesString). With those building blocks in hand, src/index.js becomes readable: it imports every public validator and sanitizer and re-exports them as a flat namespace, completing the picture of how the library surfaces itself to callers.",
+      "buildsOn": [],
+      "files": [
+        "src/lib/util/assertString.js",
+        "src/lib/util/merge.js",
+        "src/lib/util/nullUndefinedCheck.js",
+        "src/lib/util/includesArray.js",
+        "src/lib/util/includesString.js",
+        "src/index.js"
+      ]
+    },
+    {
+      "id": "basic-string-validators",
+      "name": "Basic string validators: equality, alpha, length & emptiness",
+      "shortDescription": "Type the validators for fundamental string properties — equality, character class, ASCII range, and length constraints.",
+      "longDescription": "These validators form the first layer of the public API that users reach for. equals checks exact string equality. contains checks whether a substring exists, with optional case-folding and min-occurrence options powered by the merge utility. isAlpha and isAlphanumeric enforce character-class constraints with locale tables. isAscii checks the 7-bit ASCII range. isEmpty tests whether a string has no length, with a configurable ignore-whitespace option. Finally isLength validates that a string falls within a min/max character window; its test file immediately follows to show the edge cases around Unicode surrogate pairs and option defaults.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/equals.js",
+        "src/lib/contains.js",
+        "src/lib/isAlpha.js",
+        "src/lib/isAlphanumeric.js",
+        "src/lib/isAscii.js",
+        "src/lib/isEmpty.js",
+        "src/lib/isLength.js",
+        "test/validators/isLength.test.js"
+      ]
+    },
+    {
+      "id": "numeric-validators",
+      "name": "Numeric string validators: int, float, decimal & divisibility",
+      "shortDescription": "Learn how validator.js validates and converts numeric strings, from integers to decimals and divisibility checks.",
+      "longDescription": "This bundle covers the numeric side of the library. isInt validates integer strings with optional min/max/lt/gt bounds, guarded by the nullUndefinedCheck utility to gracefully handle undefined option fields. isFloat does the same for floating-point strings with locale-aware decimal separators. isDecimal is a stricter decimal check with configurable separator and digit requirements. toFloat converts a string to a JavaScript number, delegating the validation to isFloat. isDivisibleBy converts a string to float and checks remainder, forming a short dependency chain that illustrates how sanitizers and validators compose. isPort is a one-liner that delegates to isInt with a hard [0, 65535] range — a clean example of validator composition.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isInt.js",
+        "src/lib/isFloat.js",
+        "src/lib/isDecimal.js",
+        "src/lib/toFloat.js",
+        "src/lib/isDivisibleBy.js",
+        "src/lib/isPort.js"
+      ]
+    },
+    {
+      "id": "string-sanitizers",
+      "name": "String sanitizers: escape, trim & blacklist",
+      "shortDescription": "Type the sanitizer half of the library — functions that transform strings rather than just validate them.",
+      "longDescription": "Sanitizers mutate strings and form a distinct conceptual group from validators. escape HTML-encodes the five special HTML characters via a lookup-driven replace. blacklist removes any character found in a provided set, building on assertString. ltrim and rtrim strip leading/trailing characters (defaulting to whitespace) using regex; trim delegates to both, creating a clean three-file composition chain. stripLow removes or replaces ASCII control characters below 0x20, using blacklist internally to demonstrate how sanitizers layer on one another.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/escape.js",
+        "src/lib/blacklist.js",
+        "src/lib/ltrim.js",
+        "src/lib/rtrim.js",
+        "src/lib/trim.js",
+        "src/lib/stripLow.js"
+      ]
+    },
+    {
+      "id": "date-time-validators",
+      "name": "Date & time validators: parsing, range checks & ISO 8601",
+      "shortDescription": "Learn how the library validates date strings, converts them to Date objects, and checks relative ordering.",
+      "longDescription": "Date handling starts with toDate, a tiny converter that calls new Date() and returns null on failure. isDate builds on merge for options and validates a string as a date in a configurable format and strictMode. isAfter and isBefore each call toDate to compare two date strings, defaulting the comparison point to now; their test files follow each source to show how relative-time edge cases are handled. isISO8601 is an entirely different approach — a large regex-and-table validator for the ISO 8601 date/time standard, handling ordinal dates, week dates, and time-zone suffixes without touching Date objects.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/toDate.js",
+        "src/lib/isDate.js",
+        "src/lib/isAfter.js",
+        "test/validators/isAfter.test.js",
+        "src/lib/isBefore.js",
+        "test/validators/isBefore.test.js",
+        "src/lib/isISO8601.js"
+      ]
+    },
+    {
+      "id": "network-validators",
+      "name": "Network validators: IP, FQDN, email & URL",
+      "shortDescription": "Walk the most-used network-address validators, culminating in the URL validator that ties them all together.",
+      "longDescription": "Network validation is the densest dependency chain in the library. isIP handles IPv4 and IPv6 with CIDR notation, backed by a long regex; its test file exercises hundreds of valid and invalid cases. isFQDN validates fully-qualified domain names with configurable options for trailing dots, underscores, and TLD requirements; its test follows. isEmail is the most complex single validator: it delegates to isByteLength (introduced here), isFQDN, and isIP, then applies RFC 5321/5322 rules for local parts, quoted strings, and IP-literal hosts. isMailtoURI wraps isEmail to validate full mailto: URI syntax. isURL is the most option-rich validator, delegating to isFQDN, isIP, and several utility helpers to handle schemes, ports, credentials, and query strings.",
+      "buildsOn": ["core-utilities-and-entry-point", "basic-string-validators"],
+      "files": [
+        "src/lib/isByteLength.js",
+        "src/lib/isIP.js",
+        "test/validators/isIP.test.js",
+        "src/lib/isFQDN.js",
+        "test/validators/isFQDN.test.js",
+        "src/lib/util/checkHost.js",
+        "src/lib/isEmail.js",
+        "src/lib/isMailtoURI.js",
+        "src/lib/isIPRange.js",
+        "src/lib/isURL.js"
+      ]
+    },
+    {
+      "id": "encoding-and-crypto-validators",
+      "name": "Encoding & cryptographic format validators",
+      "shortDescription": "Type the validators for Base32/58/64, hexadecimal, hash digests, JWT, and derived formats like MongoId.",
+      "longDescription": "Encoding validators share a pattern: build a regex for the allowed alphabet or structure, assert input is a string, test. isHexadecimal is the simplest — a two-character class regex. isBase58, isBase32, and isBase64 add option handling (urlSafe, padding) via merge. isHash accepts a hash algorithm name and dispatches to one of a dozen length-specific hex regexes. isJWT splits on '.' and validates each segment as Base64url. isMongoId is a neat composition example: it delegates to isHexadecimal with a hard 24-character length check. The test file for isBase64 rounds out the bundle, showing how option flags affect the accepted character set.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isHexadecimal.js",
+        "src/lib/isBase58.js",
+        "src/lib/isBase32.js",
+        "src/lib/isBase64.js",
+        "test/validators/isBase64.test.js",
+        "src/lib/isHash.js",
+        "src/lib/isJWT.js",
+        "src/lib/isMongoId.js"
+      ]
+    },
+    {
+      "id": "financial-validators",
+      "name": "Financial validators: Luhn, credit card, IBAN, VAT & currency",
+      "shortDescription": "Learn the validators for payment and banking strings, from the Luhn algorithm to full IBAN country tables.",
+      "longDescription": "Financial validation requires the most domain knowledge in the library. The bundle opens with the algorithms utility, which implements Luhn, Verhoeff, and other checksum algorithms used by several validators. isLuhnNumber applies the Luhn checksum check directly. isCreditCard builds on it, mapping 22 card-brand patterns before falling back to the Luhn check. isIBAN is the biggest file in the codebase: it embeds country-specific IBAN format tables and a mod-97 validation routine. isVAT pairs with the algorithms utility to validate VAT numbers for dozens of EU member states. isAbaRouting validates US bank routing numbers via a weighted checksum. isCurrency validates currency-formatted strings with extensive options for symbol, separators, and sign placement.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/util/algorithms.js",
+        "src/lib/isLuhnNumber.js",
+        "src/lib/isCreditCard.js",
+        "src/lib/isIBAN.js",
+        "src/lib/isVAT.js",
+        "src/lib/isAbaRouting.js",
+        "src/lib/isCurrency.js"
+      ]
+    },
+    {
+      "id": "iso-locale-standards",
+      "name": "ISO locale & international standard validators",
+      "shortDescription": "Type the validators for ISO country, currency, language, and script codes that underpin internationalization.",
+      "longDescription": "These validators are each driven by a hard-coded lookup table derived from an ISO standard. isISO31661Alpha2 validates two-letter country codes (ISO 3166-1 alpha-2); its test file demonstrates the full pass/fail set. isISO31661Alpha3 does the same for three-letter country codes. isISO31661Numeric validates numeric country codes. isISO4217 covers the three-letter currency codes standard. isISO6391 validates ISO 639-1 language codes. isISO15924 covers ISO 15924 script codes. isBIC validates Bank Identifier Codes, which embed an ISO 3166-1 alpha-2 country code and therefore import isISO31661Alpha2 — making it the natural capstone for this bundle.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isISO31661Alpha2.js",
+        "test/validators/isISO31661Alpha2.test.js",
+        "src/lib/isISO31661Alpha3.js",
+        "test/validators/isISO31661Alpha3.test.js",
+        "src/lib/isISO31661Numeric.js",
+        "src/lib/isISO4217.js",
+        "src/lib/isISO6391.js",
+        "src/lib/isISO15924.js",
+        "src/lib/isBIC.js"
+      ]
+    },
+    {
+      "id": "misc-boolean-json-geo-validators",
+      "name": "Misc validators: boolean, in-set, JSON, geo-coordinates & colors",
+      "shortDescription": "A set of general-purpose validators covering boolean parsing, set membership, JSON detection, coordinates, and color formats.",
+      "longDescription": "This bundle covers the validators that do not fit neatly into financial, network, or standard-code categories. isBoolean accepts configurable loose/strict parsing of true/false string variants using the includesArray helper. isIn checks whether a string is a member of a provided array or object, covering both Array.includes and key-lookup paths. isJSON attempts JSON.parse and handles configuration for allow-primitives; it uses includesArray to gate primitive types. isLatLong validates latitude/longitude pairs in both decimal-degree and degree-minute-second formats via two regex branches. isHexColor validates #RGB, #RGBA, #RRGGBB, and #RRGGBBAA forms with a merge-configured flag. isHSL validates CSS hsl() and hsla() color strings with a 200-token regex.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isBoolean.js",
+        "src/lib/isIn.js",
+        "src/lib/isJSON.js",
+        "src/lib/isLatLong.js",
+        "src/lib/isHexColor.js",
+        "src/lib/isHSL.js"
+      ]
+    },
+    {
+      "id": "unicode-width-validators",
+      "name": "Unicode character-width validators",
+      "shortDescription": "Type the three validators that detect full-width, half-width, and mixed-width Unicode character ranges.",
+      "longDescription": "East-Asian typography distinguishes full-width characters (CJK, full-width ASCII) from half-width ones (standard ASCII, half-width Katakana). isFullWidth and isHalfWidth each hold a single Unicode range regex and test it against the input. isVariableWidth combines both — returning true when a string contains at least one character from each range — making it the natural capstone. All three follow the same assertString-then-test pattern, making this a concise bundle for understanding how validator.js handles Unicode range checks.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isFullWidth.js",
+        "src/lib/isHalfWidth.js",
+        "src/lib/isVariableWidth.js"
+      ]
+    },
+    {
+      "id": "industry-format-validators",
+      "name": "Industry & product identifier validators",
+      "shortDescription": "Type the validators for barcodes, phone hardware IDs, ISBN, ISIN, music codes, and software version strings.",
+      "longDescription": "These validators target specific industry identifier formats. isEAN validates EAN-8 and EAN-13 barcodes by recomputing the check digit. isIMEI validates mobile device IMEI numbers using the Luhn algorithm or a simpler check. isISBN validates ISBN-10 and ISBN-13 book identifiers with their respective check-digit algorithms; the test file follows with representative cases. isISIN validates International Securities Identification Numbers via a Luhn-like modulo-10 check. isISRC validates International Standard Recording Codes with a straightforward regex. isISSN validates periodical identifiers including the X check character. isSemVer validates semantic version strings. isBtcAddress validates Bitcoin address formats (P2PKH, P2SH, bech32). isEthereumAddress validates Ethereum addresses. isLicensePlate provides a locale-table-driven approach to license plate validation across many countries.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isEAN.js",
+        "src/lib/isIMEI.js",
+        "src/lib/isISBN.js",
+        "test/validators/isISBN.test.js",
+        "src/lib/isISIN.js",
+        "src/lib/isISRC.js",
+        "src/lib/isISSN.js",
+        "src/lib/isSemVer.js",
+        "src/lib/isBtcAddress.js",
+        "src/lib/isEthereumAddress.js",
+        "src/lib/isLicensePlate.js"
+      ]
+    },
+    {
+      "id": "data-format-validators",
+      "name": "Data & media format validators: DataURI, StrongPassword & ISO 6346",
+      "shortDescription": "Learn the validators for data URIs, strong-password requirements, and ISO container/shipping codes.",
+      "longDescription": "This bundle covers three validators that validate structured textual formats used in web and logistics contexts. isDataURI parses a data: URI into its media-type and data components, validating each part against the RFC 2397 grammar. isStrongPassword checks password entropy by counting characters in each class (uppercase, lowercase, digit, symbol) against configurable minimum thresholds; it also computes a simple score, making it both a validator and an analyser. isISO6346 validates intermodal shipping container identifiers using the ISO 6346 check-digit algorithm — a concise illustration of how domain-specific checksum logic is encapsulated.",
+      "buildsOn": ["core-utilities-and-entry-point"],
+      "files": [
+        "src/lib/isDataURI.js",
+        "src/lib/isStrongPassword.js",
+        "src/lib/isISO6346.js"
+      ]
+    }
+  ]
+}

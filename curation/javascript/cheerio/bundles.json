@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "cheerio",
+  "commit": "ead1763d1b8d1686a99def88c8181e9cae44d045",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "foundation-types-options-utils",
+      "name": "Foundation: types, options & shared utilities",
+      "shortDescription": "The shared primitives — TypeScript types, parser option definitions, and internal utility helpers — that every other module in cheerio depends on.",
+      "longDescription": "Before any HTML is loaded or any selector fires, cheerio establishes three foundational layers. `src/types.ts` defines the core TypeScript interfaces (CheerioAPI, CheerioOptions, Document) that flow through the entire codebase as generic parameters. `src/options.ts` maps those interfaces to concrete defaults and merges caller-supplied options into the canonical shape passed down to parsers and the load factory. `src/utils.ts` collects small but frequently-called helpers — isTag, camelCase, domEach, and friends — used everywhere from attribute manipulation to traversal. The accompanying spec `src/utils.spec.ts` shows the expected behaviour of each helper in isolation. Typing this trio first gives you a mental model of cheerio's data shapes before you encounter them throughout the rest of the library.",
+      "buildsOn": [],
+      "files": [
+        "src/types.ts",
+        "src/options.ts",
+        "src/utils.ts",
+        "src/utils.spec.ts"
+      ]
+    },
+    {
+      "id": "parsing-pipeline",
+      "name": "HTML/XML parsing pipeline & parse5 adapter",
+      "shortDescription": "How raw HTML strings enter cheerio: the parse entry-point, the parse5 adapter that converts parse5 trees to domhandler nodes, and the full parse spec.",
+      "longDescription": "Cheerio accepts HTML from the caller and must turn it into a domhandler node tree before any jQuery-style API can operate. `src/parsers/parse5-adapter.ts` wraps parse5's tree-adapter interface, translating parse5's internal tree model into the domhandler nodes that the rest of cheerio understands. `src/parse.ts` is the central dispatcher: given an input string and a resolved options object it picks the right parser (parse5 for HTML, htmlparser2 for XML) and returns the root document node. `src/parse.spec.ts` then exercises every path through that dispatcher — standard HTML, XML mode, fragment mode, and edge cases like BOM handling — making it the best single file for understanding the parsing contract.",
+      "buildsOn": ["foundation-types-options-utils"],
+      "files": [
+        "src/parsers/parse5-adapter.ts",
+        "src/parse.ts",
+        "src/parse.spec.ts"
+      ]
+    },
+    {
+      "id": "cheerio-object-and-loading",
+      "name": "CheerioAPI factory, load function & entry points",
+      "shortDescription": "The core CheerioAPI class, the `load()` factory that binds a document to a jQuery-like interface, the slim/browser entry points, and the main index.",
+      "longDescription": "With parsing in place, cheerio needs a runtime object that users interact with as `$`. `src/cheerio.ts` defines the Cheerio class — a jQuery-inspired wrapper holding a list of DOM nodes together with the root document and options, plus the mixin machinery that pulls in all API modules. `src/load.ts` implements the `load()` factory: it parses an HTML string, creates a bound `$` function, and attaches static helpers to it. `src/load-parse.ts` is a thin bridge that wires the parsed document into the load step. `src/load.spec.ts` verifies the factory contract. `src/static.ts` collects the static methods — `$.html()`, `$.text()`, `$.xml()`, `$.root()` — that operate on the full document rather than a selection. `src/static.spec.ts` tests those. `src/slim.ts` re-exports a reduced bundle that omits parse5, saving bundle size in environments where htmlparser2 suffices. `src/index-browser.mts` is the browser entry point (uses slim). `src/index.ts` is the full Node entry point that re-exports everything and is the canonical public API. `src/cheerio.spec.ts` and `src/index.spec.ts` validate the integrated object and public exports end-to-end.",
+      "buildsOn": ["parsing-pipeline"],
+      "files": [
+        "src/cheerio.ts",
+        "src/cheerio.spec.ts",
+        "src/load-parse.ts",
+        "src/load.ts",
+        "src/load.spec.ts",
+        "src/static.ts",
+        "src/static.spec.ts",
+        "src/slim.ts",
+        "src/index-browser.mts",
+        "src/index.ts",
+        "src/index.spec.ts"
+      ]
+    },
+    {
+      "id": "attributes-and-css-api",
+      "name": "Attributes & CSS class manipulation API",
+      "shortDescription": "Reading and writing element attributes, data properties, CSS classes, and inline styles — the most-used slice of the jQuery API surface.",
+      "longDescription": "The attributes module is cheerio's largest and most exercised API surface. `src/api/attributes.ts` implements every attribute-related jQuery method: `attr()` to read/write arbitrary attributes, `prop()` for DOM properties, `data()` for data-* attributes, `val()` for form field values, `removeAttr()`, `hasClass()`, `addClass()`, `removeClass()`, `toggleClass()`, and `is()`. The file handles both getter and setter overloads, reflects HTML boolean attributes correctly, and coerces types per the jQuery specification. `src/api/attributes.spec.ts` contains over 1 000 lines of tests covering every permutation — a comprehensive reference for the expected API behaviour. `src/api/css.ts` handles inline-style reads and writes via `css()`, parsing style strings into objects and serialising them back, and leans on the utilities from the foundation bundle. `src/api/css.spec.ts` covers the serialisation edge cases.",
+      "buildsOn": ["cheerio-object-and-loading"],
+      "files": [
+        "src/api/attributes.ts",
+        "src/api/attributes.spec.ts",
+        "src/api/css.ts",
+        "src/api/css.spec.ts"
+      ]
+    },
+    {
+      "id": "traversal-api",
+      "name": "jQuery-style DOM traversal API",
+      "shortDescription": "All of cheerio's traversal methods — find, filter, closest, parent, children, siblings, next, prev — plus the static serialisation helpers that traversal results feed into.",
+      "longDescription": "`src/static.ts` provides the document-level serialisation methods — `$.html()`, `$.text()`, `$.xml()`, `$.root()`, and `$.contains()` — that traversal results are routinely handed to. Because `src/api/traversing.ts` imports `static.ts` directly (to implement helpers such as `html()` on a selection), reading them together shows the full cycle: navigate the DOM tree, then render what you found. `src/static.spec.ts` validates the serialisation edge cases in isolation. `src/api/traversing.ts` itself is the heart of cheerio's jQuery compatibility: it implements every traversal method users rely on to navigate the parsed DOM tree. The file covers upward traversal (`parent`, `parents`, `parentsUntil`, `closest`), downward traversal (`find`, `children`, `contents`), sideways traversal (`siblings`, `next`, `nextAll`, `nextUntil`, `prev`, `prevAll`, `prevUntil`), and collection-shaping methods (`filter`, `not`, `has`, `first`, `last`, `eq`, `slice`, `each`, `map`, `add`, `addBack`, `end`). `src/api/traversing.spec.ts` exercises all these paths against a wide variety of fixture documents, giving immediate feedback on what each traversal variant returns.",
+      "buildsOn": ["attributes-and-css-api"],
+      "files": [
+        "src/static.ts",
+        "src/static.spec.ts",
+        "src/api/traversing.ts",
+        "src/api/traversing.spec.ts"
+      ]
+    },
+    {
+      "id": "manipulation-api",
+      "name": "DOM manipulation API",
+      "shortDescription": "Inserting, replacing, wrapping, cloning, and removing nodes — cheerio's full DOM mutation API — plus the parse entry-point it calls to convert HTML strings into fragment nodes.",
+      "longDescription": "`src/parse.ts` is the central dispatcher that `src/api/manipulation.ts` calls directly whenever a method receives an HTML string argument (e.g. `append('<li>item</li>')`): it picks the right parser and returns a root document node that manipulation can then graft into the tree. Reading `src/parse.ts` alongside the manipulation module makes the string-to-node pipeline concrete. `src/parse.spec.ts` exercises every path through that dispatcher — standard HTML, XML mode, fragment mode, and BOM handling — providing a fast feedback loop. `src/api/manipulation.ts` then implements the write-side of the jQuery API: `append`, `prepend`, `after`, `before`, `remove`, `replaceWith`, `empty`, `html` setter, `text` setter, `clone`, `wrap`, `wrapAll`, `wrapInner`, and `unwrap`. Each method co-ordinates parsing, the Cheerio class, static helpers, and utility functions in a single operation. `src/api/manipulation.spec.ts` is one of the largest test files in the project, with nearly 2 000 lines covering insertion ordering, nested wrapping, cross-document clones, and serialisation round-trips.",
+      "buildsOn": ["traversal-api"],
+      "files": [
+        "src/parse.ts",
+        "src/parse.spec.ts",
+        "src/api/manipulation.ts",
+        "src/api/manipulation.spec.ts"
+      ]
+    },
+    {
+      "id": "extract-and-forms-api",
+      "name": "Structured data extraction & form-field API",
+      "shortDescription": "The `extract()` helper for declarative scraping and the `serialize`/`serializeArray` form API for encoding form data.",
+      "longDescription": "`src/api/extract.ts` provides the `extract()` method, a higher-level scraping utility that accepts a recipe object — mapping output keys to CSS selectors with optional transform functions — and returns a plain JS object populated by evaluating each selector against the current document. It composes the attribute and traversal APIs into a single declarative operation, making it the clearest example of how the lower-level modules combine for real scraping tasks. `src/api/extract.spec.ts` demonstrates the recipe DSL end-to-end. `src/api/forms.ts` implements `serialize()` and `serializeArray()`, which walk selected form elements, collect their `name`/`val()` pairs respecting the HTML form-submission algorithm (disabled fields, multi-select, checkboxes), and encode them as a URL-encoded string or an array of objects. `src/api/forms.spec.ts` covers standard forms, edge cases like `<select multiple>`, and disabled elements.",
+      "buildsOn": ["traversal-api"],
+      "files": [
+        "src/api/extract.ts",
+        "src/api/extract.spec.ts",
+        "src/api/forms.ts",
+        "src/api/forms.spec.ts"
+      ]
+    }
+  ]
+}

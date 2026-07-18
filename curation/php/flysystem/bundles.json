@@ -1,0 +1,254 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "flysystem",
+  "commit": "14bf5088213516e9282e2d4745d8ad94f799e2da",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-interfaces-and-value-objects",
+      "name": "Core interfaces, value objects & exception hierarchy",
+      "shortDescription": "The foundational contracts, config, path utilities, and exception types that every adapter and the Filesystem facade depend on.",
+      "longDescription": "Flysystem's public surface is defined entirely by a small set of interfaces and value-object classes before a single adapter is written. You start with the three operator interfaces — FilesystemReader, FilesystemWriter, and the combined FilesystemOperator — which declare every file-system operation the library exposes. Config is next: a simple immutable bag that carries per-call options. PathPrefixer handles the mechanical work of prepending a root prefix to paths and stripping it back. StorageAttributes is the sealed base for file/directory metadata, which FileAttributes and DirectoryAttributes extend with MIME type, file size, last-modified, and visibility fields. Visibility holds the two string constants that flow through the whole system. The exception hierarchy follows: FilesystemException is the root, FilesystemOperationFailed marks recoverable per-operation failures, and the concrete UnableToXxx classes encode every operation that can fail. PortableVisibilityGuard, PathNormalizer, WhitespacePathNormalizer, and the path-traversal/corruption guards round out the core utilities. FilesystemAdapter is the interface all adapter implementations must satisfy. Reading this bundle first gives you the vocabulary for every bundle that follows.",
+      "buildsOn": [],
+      "files": [
+        "src/FilesystemReader.php",
+        "src/FilesystemWriter.php",
+        "src/FilesystemOperator.php",
+        "src/Config.php",
+        "src/ConfigTest.php",
+        "src/StorageAttributes.php",
+        "src/FileAttributes.php",
+        "src/FileAttributesTest.php",
+        "src/DirectoryAttributes.php",
+        "src/DirectoryAttributesTest.php",
+        "src/Visibility.php",
+        "src/PathPrefixer.php",
+        "src/PathPrefixerTest.php",
+        "src/PathNormalizer.php",
+        "src/WhitespacePathNormalizer.php",
+        "src/WhitespacePathNormalizerTest.php",
+        "src/PortableVisibilityGuard.php",
+        "src/ProxyArrayAccessToProperties.php",
+        "src/FilesystemException.php",
+        "src/FilesystemOperationFailed.php",
+        "src/InvalidStreamProvided.php",
+        "src/InvalidVisibilityProvided.php",
+        "src/CorruptedPathDetected.php",
+        "src/PathTraversalDetected.php",
+        "src/SymbolicLinkEncountered.php",
+        "src/UnreadableFileEncountered.php",
+        "src/UnableToCheckExistence.php",
+        "src/UnableToCheckFileExistence.php",
+        "src/UnableToCheckDirectoryExistence.php",
+        "src/UnableToCopyFile.php",
+        "src/UnableToCreateDirectory.php",
+        "src/UnableToDeleteDirectory.php",
+        "src/UnableToDeleteFile.php",
+        "src/UnableToListContents.php",
+        "src/UnableToMoveFile.php",
+        "src/UnableToReadFile.php",
+        "src/UnableToRetrieveMetadata.php",
+        "src/UnableToSetVisibility.php",
+        "src/UnableToWriteFile.php",
+        "src/ChecksumProvider.php",
+        "src/ChecksumAlgoIsNotSupported.php",
+        "src/UnableToProvideChecksum.php",
+        "src/CalculateChecksumFromStream.php",
+        "src/UnableToGeneratePublicUrl.php",
+        "src/UnableToGenerateTemporaryUrl.php",
+        "src/FilesystemAdapter.php"
+      ]
+    },
+    {
+      "id": "filesystem-facade-and-directory-listing",
+      "name": "Filesystem facade, directory listing & MountManager",
+      "shortDescription": "The user-facing Filesystem class that wraps any adapter, the lazy DirectoryListing iterable, and the MountManager multi-filesystem router.",
+      "longDescription": "With the interfaces in place you can study how Flysystem's public API is actually implemented. Filesystem is the facade: it holds one adapter and a path normalizer, delegates every call to the adapter, and translates raw exceptions into the typed FilesystemOperationFailed hierarchy. DirectoryListing wraps the adapter's raw iterable in a fluent, lazy collection with filter, map, and sort methods — a key ergonomic piece. FilesystemTest exercises the facade thoroughly. MountManager lets you address multiple mounted filesystems with URI-prefixed paths (e.g. `local://images/foo.jpg`), routing each call to the correct underlying Filesystem; its companion exceptions UnableToMountFilesystem and UnableToResolveFilesystemMount complete the picture. Reading this bundle shows exactly how the operator contracts are bridged from abstract to concrete.",
+      "buildsOn": ["core-interfaces-and-value-objects"],
+      "files": [
+        "src/DirectoryListing.php",
+        "src/DirectoryListingTest.php",
+        "src/Filesystem.php",
+        "src/FilesystemTest.php",
+        "src/ResolveIdenticalPathConflict.php",
+        "src/UnableToMountFilesystem.php",
+        "src/UnableToResolveFilesystemMount.php",
+        "src/MountManager.php",
+        "src/MountManagerTest.php"
+      ]
+    },
+    {
+      "id": "local-filesystem-adapter",
+      "name": "Local filesystem adapter",
+      "shortDescription": "The LocalFilesystemAdapter: how Flysystem maps its abstract operations onto the local disk with MIME detection and Unix permissions.",
+      "longDescription": "LocalFilesystemAdapter is the reference implementation every developer reaches for first. It maps each FilesystemAdapter method to standard PHP filesystem functions (file_get_contents, fopen, rename, chmod …), handles recursive directory creation, translates Unix permission bits to public/private visibility via PortableVisibilityConverter, and delegates MIME detection to FallbackMimeTypeDetector. The adapter enforces path-traversal guards and raises typed UnableToXxx exceptions for every failure path. LocalFilesystemAdapterTest exercises the full surface against a real temporary directory on disk, making it an excellent reference for how to write an adapter test suite. After this bundle you understand the complete request-to-disk lifecycle.",
+      "buildsOn": [
+        "core-interfaces-and-value-objects",
+        "filesystem-facade-and-directory-listing"
+      ],
+      "files": [
+        "src/UnixVisibility/VisibilityConverter.php",
+        "src/UnixVisibility/PortableVisibilityConverter.php",
+        "src/UnixVisibility/PortableVisibilityConverterTest.php",
+        "src/Local/FallbackMimeTypeDetector.php",
+        "src/Local/LocalFilesystemAdapter.php",
+        "src/Local/LocalFilesystemAdapterTest.php"
+      ]
+    },
+    {
+      "id": "in-memory-adapter",
+      "name": "In-memory filesystem adapter & static registry",
+      "shortDescription": "The InMemoryFilesystemAdapter stores files as plain PHP arrays — perfect for tests — and the optional StaticInMemoryAdapterRegistry shares one instance across a process.",
+      "longDescription": "InMemoryFilesystemAdapter satisfies the entire FilesystemAdapter interface without touching disk. Files are stored in an internal associative array keyed by path; directories are inferred on the fly. Because nothing is persisted, it is the ideal drop-in for unit tests and prototyping. InMemoryFile is the small value object that holds the content + visibility for a single stored entry. StaticInMemoryAdapterRegistry provides a named, process-global store of adapter instances so multiple service objects can share state in tests without explicit DI wiring. Reading this bundle illustrates a minimal, complete adapter implementation and reveals which adapter contract methods can be derived from a simple key-value store.",
+      "buildsOn": ["core-interfaces-and-value-objects"],
+      "files": [
+        "src/InMemory/InMemoryFile.php",
+        "src/InMemory/InMemoryFilesystemAdapter.php",
+        "src/InMemory/InMemoryFilesystemAdapterTest.php",
+        "src/InMemory/StaticInMemoryAdapterRegistry.php",
+        "src/InMemory/StaticInMemoryAdapterRegistryTest.php"
+      ]
+    },
+    {
+      "id": "url-generation",
+      "name": "URL generation: public & temporary URL generators",
+      "shortDescription": "The PublicUrlGenerator and TemporaryUrlGenerator interfaces plus prefix-based and chained implementations for generating CDN and pre-signed URLs.",
+      "longDescription": "Some adapters can produce public or time-limited URLs for stored files. This capability is abstracted behind two small interfaces: PublicUrlGenerator and TemporaryUrlGenerator. PrefixPublicUrlGenerator is the simplest implementation — it prepends a base URL to the storage path. ShardedPrefixPublicUrlGenerator distributes paths across multiple CDN hosts for load balancing. ChainedPublicUrlGenerator tries a sequence of generators in order and returns the first non-null result, enabling fallback strategies. The bundle also includes ChecksumProvider and the related checksum utilities from the core, showing how auxiliary capabilities are layered onto adapters as optional interfaces rather than cluttering the main FilesystemAdapter contract.",
+      "buildsOn": ["core-interfaces-and-value-objects"],
+      "files": [
+        "src/UrlGeneration/PublicUrlGenerator.php",
+        "src/UrlGeneration/TemporaryUrlGenerator.php",
+        "src/UrlGeneration/PrefixPublicUrlGenerator.php",
+        "src/UrlGeneration/ShardedPrefixPublicUrlGenerator.php",
+        "src/UrlGeneration/ChainedPublicUrlGenerator.php",
+        "src/UrlGeneration/ChainedPublicUrlGeneratorTest.php"
+      ]
+    },
+    {
+      "id": "ftp-adapter",
+      "name": "FTP adapter with connection providers & connectivity checkers",
+      "shortDescription": "The FtpAdapter and its supporting connection, authentication, and directory-listing infrastructure for plain FTP servers.",
+      "longDescription": "FtpAdapter is one of the more complex adapters because FTP connections are stateful and directory listing is protocol-specific. The bundle opens with the FtpConnectionOptions value object that captures host, port, credentials, passive mode, and SSL settings. ConnectionProvider is the interface for supplying a live resource; FtpConnectionProvider is the production implementation that opens, authenticates, and recycles the connection. ConnectivityChecker and its implementations (NoopCommandConnectivityChecker, RawListFtpConnectivityChecker) verify the link is alive before use. FtpAdapter itself performs path construction via PathPrefixer, translates raw FTP responses into DirectoryAttributes/FileAttributes, and raises FtpConnectionException or InvalidListResponseReceived on failure. The FTP-specific UnableToXxx exceptions (UnableToAuthenticate, UnableToConnectToFtpHost, UnableToEnableUtf8Mode, UnableToMakeConnectionPassive, UnableToResolveConnectionRoot, UnableToSetFtpOption) complete the error vocabulary. Tests round out the picture.",
+      "buildsOn": [
+        "core-interfaces-and-value-objects",
+        "filesystem-facade-and-directory-listing"
+      ],
+      "files": [
+        "src/Ftp/FtpConnectionException.php",
+        "src/Ftp/InvalidListResponseReceived.php",
+        "src/Ftp/UnableToAuthenticate.php",
+        "src/Ftp/UnableToConnectToFtpHost.php",
+        "src/Ftp/UnableToEnableUtf8Mode.php",
+        "src/Ftp/UnableToMakeConnectionPassive.php",
+        "src/Ftp/UnableToResolveConnectionRoot.php",
+        "src/Ftp/UnableToSetFtpOption.php",
+        "src/Ftp/ConnectionProvider.php",
+        "src/Ftp/ConnectivityChecker.php",
+        "src/Ftp/FtpConnectionOptions.php",
+        "src/Ftp/FtpConnectionProvider.php",
+        "src/Ftp/NoopCommandConnectivityChecker.php",
+        "src/Ftp/NoopCommandConnectivityCheckerTest.php",
+        "src/Ftp/RawListFtpConnectivityChecker.php",
+        "src/Ftp/RawListFtpConnectivityCheckerTest.php",
+        "src/Ftp/FtpAdapter.php",
+        "src/Ftp/FtpAdapterTest.php"
+      ]
+    },
+    {
+      "id": "sftp-adapter",
+      "name": "SFTP adapter (phpseclib v2 & v3) with SSH connection providers",
+      "shortDescription": "The SFTP adapter implemented twice — once for phpseclib v2 and once for v3 — with SSH key loading, host-key verification, and connectivity checking.",
+      "longDescription": "Flysystem ships parallel SFTP adapters for phpseclib v2 (legacy) and v3 (current). Both follow the same structural pattern: a ConnectionProvider interface that yields a connected SFTP object, a concrete SftpConnectionProvider that handles host authentication (password or private key), host-key verification, and connection recycling, and finally SftpAdapter which uses the live connection to perform file operations. Each version has its own set of connection-error exceptions: UnableToAuthenticate, UnableToConnectToSftpHost, UnableToEstablishAuthenticityOfHost, and UnableToLoadPrivateKey. ConnectivityChecker, FixatedConnectivityChecker, and SimpleConnectivityChecker abstract the alive-check strategy. Typing both versions side-by-side shows how Flysystem supports multiple library generations without breaking its own API surface. The v3 SftpConnectionProvider is the canonical modern path.",
+      "buildsOn": [
+        "core-interfaces-and-value-objects",
+        "filesystem-facade-and-directory-listing"
+      ],
+      "files": [
+        "src/PhpseclibV2/UnableToAuthenticate.php",
+        "src/PhpseclibV2/UnableToConnectToSftpHost.php",
+        "src/PhpseclibV2/UnableToEstablishAuthenticityOfHost.php",
+        "src/PhpseclibV2/UnableToLoadPrivateKey.php",
+        "src/PhpseclibV2/ConnectionProvider.php",
+        "src/PhpseclibV2/ConnectivityChecker.php",
+        "src/PhpseclibV2/FixatedConnectivityChecker.php",
+        "src/PhpseclibV2/SimpleConnectivityChecker.php",
+        "src/PhpseclibV2/SftpConnectionProvider.php",
+        "src/PhpseclibV2/SftpConnectionProviderTest.php",
+        "src/PhpseclibV2/SftpAdapter.php",
+        "src/PhpseclibV2/SftpAdapterTest.php",
+        "src/PhpseclibV3/UnableToAuthenticate.php",
+        "src/PhpseclibV3/UnableToConnectToSftpHost.php",
+        "src/PhpseclibV3/UnableToEstablishAuthenticityOfHost.php",
+        "src/PhpseclibV3/UnableToLoadPrivateKey.php",
+        "src/PhpseclibV3/ConnectionProvider.php",
+        "src/PhpseclibV3/ConnectivityChecker.php",
+        "src/PhpseclibV3/FixatedConnectivityChecker.php",
+        "src/PhpseclibV3/SimpleConnectivityChecker.php",
+        "src/PhpseclibV3/SftpConnectionProvider.php",
+        "src/PhpseclibV3/SftpConnectionProviderTest.php",
+        "src/PhpseclibV3/SftpAdapter.php",
+        "src/PhpseclibV3/SftpAdapterTest.php"
+      ]
+    },
+    {
+      "id": "cloud-storage-adapters",
+      "name": "Cloud object-storage adapters: AWS S3, AsyncAWS S3, Google Cloud & Azure",
+      "shortDescription": "Four production cloud adapters — AWS S3 v3, AsyncAWS S3, Google Cloud Storage, and Azure Blob Storage — with per-adapter visibility converters.",
+      "longDescription": "Cloud object-storage adapters share a common shape: each maps Flysystem operations onto SDK calls, handles ACL/IAM visibility via a per-adapter VisibilityConverter, and exposes public/temporary URL generation. The bundle opens with the visibility layer: Visibility (the shared constants), AwsS3V3 PortableVisibilityConverter and VisibilityConverter, then AsyncAwsS3 PortableVisibilityConverter and VisibilityConverter, GoogleCloudStorage PortableVisibilityHandler, VisibilityHandler, and UniformBucketLevelAccessVisibility (the bucket-ACL-off variant). AwsS3V3Adapter follows — the synchronous AWS SDK v3 implementation — then AsyncAwsS3Adapter (the async SDK variant that ships with its own S3ClientStub for testing). GoogleCloudStorageAdapter maps Flysystem onto the GCS SDK, with both ACL-on and bucket-level-access paths. AzureBlobStorageAdapter rounds out the quartet. Typing all four reveals the pattern Flysystem enforces on every cloud adapter and how visibility policy is kept injectable.",
+      "buildsOn": ["core-interfaces-and-value-objects", "url-generation"],
+      "files": [
+        "src/AwsS3V3/VisibilityConverter.php",
+        "src/AwsS3V3/PortableVisibilityConverter.php",
+        "src/AwsS3V3/AwsS3V3Adapter.php",
+        "src/AwsS3V3/AwsS3V3AdapterTest.php",
+        "src/AsyncAwsS3/VisibilityConverter.php",
+        "src/AsyncAwsS3/PortableVisibilityConverter.php",
+        "src/AsyncAwsS3/AsyncAwsS3Adapter.php",
+        "src/AsyncAwsS3/AsyncAwsS3AdapterTest.php",
+        "src/GoogleCloudStorage/VisibilityHandler.php",
+        "src/GoogleCloudStorage/PortableVisibilityHandler.php",
+        "src/GoogleCloudStorage/UniformBucketLevelAccessVisibility.php",
+        "src/GoogleCloudStorage/GoogleCloudStorageAdapter.php",
+        "src/GoogleCloudStorage/GoogleCloudStorageAdapterTest.php",
+        "src/AzureBlobStorage/AzureBlobStorageAdapter.php",
+        "src/AzureBlobStorage/AzureBlobStorageAdapterTest.php"
+      ]
+    },
+    {
+      "id": "zip-and-gridfs-adapters",
+      "name": "ZipArchive & GridFS adapters",
+      "shortDescription": "Adapters for PHP ZipArchive files and MongoDB GridFS — two non-disk, non-cloud storage backends.",
+      "longDescription": "ZipArchiveAdapter stores files inside a PHP ZipArchive, making it useful for bundling assets or generating downloadable archives on the fly. ZipArchiveProvider and FilesystemZipArchiveProvider abstract how the archive is opened and persisted — separating the adapter logic from the I/O strategy. ZipArchiveException, UnableToOpenZipArchive, and UnableToCreateParentDirectory are the error types. GridFSAdapter maps Flysystem onto MongoDB's GridFS bucket API, which stores large binary files split into chunks inside a database. Both adapters illustrate how Flysystem's uniform interface can be applied to fundamentally different storage backends with very different semantics.",
+      "buildsOn": ["core-interfaces-and-value-objects"],
+      "files": [
+        "src/ZipArchive/ZipArchiveException.php",
+        "src/ZipArchive/UnableToOpenZipArchive.php",
+        "src/ZipArchive/UnableToCreateParentDirectory.php",
+        "src/ZipArchive/ZipArchiveProvider.php",
+        "src/ZipArchive/FilesystemZipArchiveProvider.php",
+        "src/ZipArchive/ZipArchiveAdapter.php",
+        "src/GridFS/GridFSAdapter.php",
+        "src/GridFS/GridFSAdapterTest.php"
+      ]
+    },
+    {
+      "id": "decorator-adapters",
+      "name": "Decorator adapters: PathPrefixed, ReadOnly & WebDAV",
+      "shortDescription": "Adapter decorators that add path-prefix isolation and read-only enforcement on top of any existing adapter, plus the WebDAV adapter.",
+      "longDescription": "Flysystem provides two general-purpose decorating adapters. DecoratedAdapter is the abstract base that wraps any FilesystemAdapter and forwards every call, giving subclasses a clean override surface. ReadOnlyFilesystemAdapter extends it to reject all mutating operations (write, copy, move, delete, setVisibility, createDirectory) with a clear error. PathPrefixedAdapter composes a parent adapter with a PathPrefixer: every inbound path gets the prefix prepended before forwarding to the inner adapter, and every outbound path has it stripped — enabling strict namespace isolation for multi-tenant or module-scoped storage. WebDAVAdapter is an independent adapter (not a decorator) that maps Flysystem operations onto a Sabre/DAV HTTP client. Taken together, this bundle shows how the adapter interface enables composition patterns without any changes to the underlying backend.",
+      "buildsOn": [
+        "core-interfaces-and-value-objects",
+        "filesystem-facade-and-directory-listing"
+      ],
+      "files": [
+        "src/DecoratedAdapter.php",
+        "src/ReadOnly/ReadOnlyFilesystemAdapter.php",
+        "src/ReadOnly/ReadOnlyFilesystemAdapterTest.php",
+        "src/PathPrefixing/PathPrefixedAdapter.php",
+        "src/PathPrefixing/PathPrefixedAdapterTest.php",
+        "src/WebDAV/WebDAVAdapter.php"
+      ]
+    }
+  ]
+}

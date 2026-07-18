@@ -1,0 +1,141 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "swift-argument-parser",
+  "commit": "6a52f3251125d74daf04fcbd5e6f08a75d074382",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "property-wrapper-foundations",
+      "name": "Property wrapper foundations: keys, definitions & name resolution",
+      "shortDescription": "The primitive types that every property wrapper builds on: input keys, argument visibility, parser errors, the Parsed container, ArgumentDefinition, and NameSpecification.",
+      "longDescription": "This bundle lays the groundwork for all property wrappers in the library. InputKey is the stable identity token used to index decoded values. ArgumentVisibility controls which arguments appear in help text and error output. ParserError is the typed error enum that propagates failures through the parse stack. Parsed is the generic wrapper that a property wrapper stores while waiting for the decoder to populate it. ArgumentDefinition is the rich descriptor that records an argument's kind (positional/option/flag), its names, default values, and help metadata — everything the engine needs to match and store a value. Finally NameSpecification and its tests show how short names, long names, and customized hyphenation rules are derived from Swift property names, closing the loop from user-facing API to internal representation.",
+      "buildsOn": [],
+      "files": [
+        "Sources/ArgumentParser/Parsing/InputKey.swift",
+        "Sources/ArgumentParser/Parsable Properties/ArgumentVisibility.swift",
+        "Sources/ArgumentParser/Parsing/ParserError.swift",
+        "Sources/ArgumentParser/Parsing/Parsed.swift",
+        "Sources/ArgumentParser/Parsing/ArgumentDefinition.swift",
+        "Sources/ArgumentParser/Parsable Properties/NameSpecification.swift",
+        "Tests/ArgumentParserUnitTests/NameSpecificationTests.swift"
+      ]
+    },
+    {
+      "id": "parsable-property-wrappers",
+      "name": "Parsable property wrappers: @Argument, @Flag, @Option & @OptionGroup",
+      "shortDescription": "The four public property wrappers a developer annotates their command struct with, and how each translates its Swift declaration into one or more ArgumentDefinitions.",
+      "longDescription": "With the foundation types in place this bundle walks through the four wrappers a caller actually writes. Argument handles positional values and sequences. Flag handles boolean toggles, counting flags, and enum-valued flags with inversion pairs. Option handles key-value options with optional short names, default values, and transform closures. OptionGroup promotes a nested struct of arguments into the parent command's argument set, enabling reusable option groups. Each wrapper conforms to the ParsedWrapper protocol, stores a Parsed<Value> property, and implements ArgumentSetProvider to emit its ArgumentDefinitions into the shared ArgumentSet during reflection.",
+      "buildsOn": ["property-wrapper-foundations"],
+      "files": [
+        "Sources/ArgumentParser/Parsable Properties/Argument.swift",
+        "Sources/ArgumentParser/Parsable Properties/Flag.swift",
+        "Sources/ArgumentParser/Parsable Properties/Option.swift",
+        "Sources/ArgumentParser/Parsable Properties/OptionGroup.swift"
+      ]
+    },
+    {
+      "id": "parsable-command-types",
+      "name": "ParsableArguments & ParsableCommand: the public command protocol",
+      "shortDescription": "The two protocols that a command author conforms to, and the reflection machinery that walks a type's Mirror to collect all ArgumentDefinitions.",
+      "longDescription": "ParsableArguments is the core protocol every parsed type conforms to. Its static argumentSet method drives Swift reflection over a type's Mirror, iterates stored properties, collects ArgumentSetProvider conformances from the property wrappers discovered in the previous bundle, and assembles the full ArgumentSet for that type. ParsableCommand adds the run() lifecycle, subcommand registration via CommandConfiguration, and the static main() entry point that drives the full parse-and-execute pipeline. Together these two files are the bridge between the user-facing API and the internal parsing engine.",
+      "buildsOn": [
+        "property-wrapper-foundations",
+        "parsable-property-wrappers"
+      ],
+      "files": [
+        "Sources/ArgumentParser/Parsable Types/ParsableArguments.swift",
+        "Sources/ArgumentParser/Parsable Types/ParsableCommand.swift"
+      ]
+    },
+    {
+      "id": "raw-input-tokenization",
+      "name": "Raw input tokenization: SplitArguments, InputOrigin & ParsedValues",
+      "shortDescription": "How the raw [String] argv array is tokenized into labelled elements, tracked by origin, and collected into the mutable ParsedValues store.",
+      "longDescription": "Before any argument definition is matched, the raw command-line strings must be split into typed elements. SplitArguments is the central data structure: it tokenises argv into an indexed collection of Element values, each of which is a parsed name, a value attached to a name (--foo=bar), or a plain value. Alongside SplitArguments sits InputOrigin, which records where each parsed value came from (a specific argv index or a default); it is used for error attribution and for detecting conflicts. InputOriginTests exercise the set operations on InputOrigin. ParsedValues is the mutable accumulator that the engine writes into as it matches definitions against the split array; it maps InputKeys to their resolved values and tracks which argv indices have been consumed.",
+      "buildsOn": ["property-wrapper-foundations"],
+      "files": [
+        "Sources/ArgumentParser/Parsing/InputOrigin.swift",
+        "Tests/ArgumentParserUnitTests/InputOriginTests.swift",
+        "Sources/ArgumentParser/Parsing/SplitArguments.swift",
+        "Sources/ArgumentParser/Parsing/ParsedValues.swift"
+      ]
+    },
+    {
+      "id": "argument-parsing-engine",
+      "name": "Argument parsing engine: ArgumentSet, ArgumentDecoder & CommandParser",
+      "shortDescription": "The three-layer engine that matches a command's ArgumentSet against a SplitArguments buffer and decodes the result into the command struct.",
+      "longDescription": "This bundle is the heart of the library. ArgumentSet is a flat collection of ArgumentDefinitions that knows how to match a SplitArguments buffer, consume matched indices, collect positional values, and emit typed errors for unrecognised or missing arguments. ArgumentDecoder is the Decoder implementation that ArgumentSet drives to populate the stored Parsed properties on the user's command struct — it iterates coding keys, looks each one up in the consumed ParsedValues map, and calls the appropriate decode(_:forKey:) path. CommandParser is the top-level coordinator: it walks the command hierarchy, dispatches to the right subcommand, invokes ArgumentSet.parse on each level, and drives ArgumentDecoder to produce a fully initialised command tree ready to call run().",
+      "buildsOn": [
+        "property-wrapper-foundations",
+        "parsable-property-wrappers",
+        "parsable-command-types",
+        "raw-input-tokenization"
+      ],
+      "files": [
+        "Sources/ArgumentParser/Parsing/ArgumentSet.swift",
+        "Sources/ArgumentParser/Parsing/ArgumentDecoder.swift",
+        "Sources/ArgumentParser/Parsing/CommandParser.swift"
+      ]
+    },
+    {
+      "id": "argument-validation",
+      "name": "Argument validation: post-parse structural checks",
+      "shortDescription": "The five validators that run after a type is reflected to catch structural errors like duplicate names, invalid flag combinations, or async misuse before any parsing happens.",
+      "longDescription": "Once a command's ArgumentSet has been assembled from reflection, a suite of validators checks its structure for author mistakes. ParsableArgumentsValidation is the dispatcher that runs each validator in sequence. CodingKeyValidator ensures every ArgumentDefinition's key matches an actual coding key on the type. UniqueNamesValidator rejects duplicate long or short option names within a command. NonsenseFlagsValidator catches semantically nonsensical flag configurations (e.g. a flag with no inversion). PositionalArgumentsValidator enforces ordering rules: no optional positional before a required one, no greedy positional in non-terminal position. AsyncCompletionsValidator ensures that async completion callbacks are only used with commands that conform to AsyncParsableCommand. ParsableArgumentsValidationTests exercises all these paths with carefully crafted invalid types.",
+      "buildsOn": [
+        "property-wrapper-foundations",
+        "parsable-command-types",
+        "argument-parsing-engine"
+      ],
+      "files": [
+        "Sources/ArgumentParser/Validators/ParsableArgumentsValidation.swift",
+        "Sources/ArgumentParser/Validators/CodingKeyValidator.swift",
+        "Sources/ArgumentParser/Validators/UniqueNamesValidator.swift",
+        "Sources/ArgumentParser/Validators/NonsenseFlagsValidator.swift",
+        "Sources/ArgumentParser/Validators/PositionalArgumentsValidator.swift",
+        "Sources/ArgumentParser/Validators/AsyncCompletionsValidator.swift",
+        "Tests/ArgumentParserUnitTests/ParsableArgumentsValidationTests.swift"
+      ]
+    },
+    {
+      "id": "help-and-usage-generation",
+      "name": "Help & usage generation: UsageGenerator, HelpGenerator & error messaging",
+      "shortDescription": "How ArgumentParser formats the usage line, the full --help screen, and human-readable error messages from the parsed command tree.",
+      "longDescription": "After parsing succeeds — or fails — the library must produce readable output. UsageGenerator synthesises the compact one-line usage string shown in error messages and at the top of the help screen; it handles optional vs required markers, repeating ellipses, and subcommand placeholders. HelpGenerator builds the full multi-section help document: it groups arguments by visibility and option group, aligns columns, word-wraps help text, and appends discussion paragraphs and subcommand listings. MessageInfo translates any Error value (including ArgumentParser's own ParserError) into a structured message with an exit code, a formatted error string, and an optional usage suggestion. HelpCommand is the built-in --help subcommand that CommandParser automatically injects into every command; it calls HelpGenerator and exits.",
+      "buildsOn": [
+        "property-wrapper-foundations",
+        "parsable-property-wrappers",
+        "parsable-command-types",
+        "argument-parsing-engine"
+      ],
+      "files": [
+        "Sources/ArgumentParser/Usage/UsageGenerator.swift",
+        "Sources/ArgumentParser/Usage/HelpGenerator.swift",
+        "Sources/ArgumentParser/Usage/MessageInfo.swift",
+        "Sources/ArgumentParser/Usage/HelpCommand.swift"
+      ]
+    },
+    {
+      "id": "shell-completions",
+      "name": "Shell completions: ToolInfo schema and Bash/Fish/Zsh generators",
+      "shortDescription": "How the library serialises a command tree into a portable ToolInfo schema and generates shell-specific tab-completion scripts for Bash, Fish, and Zsh.",
+      "longDescription": "The final bundle covers the shell-completion pipeline. ToolInfo defines a Codable schema — ToolInfoV0 through the current version — that captures the full command hierarchy, all argument names, types, help strings, and completion kinds in a JSON-serialisable form; it is the interchange format between the library and external tooling including DumpHelp and the completion generators. CompletionsGenerator is the entry point: it reflects the command tree into a ToolInfo value, then dispatches to the shell-specific generator. BashCompletionsGenerator emits a bash completion function that handles options, subcommands, and custom completion words. FishCompletionsGenerator emits complete.fish commands with condition guards. ZshCompletionsGenerator produces a _cmd zsh completion function using compadd and argument specs. DumpHelpGenerator serialises ToolInfo to JSON for the --dump-help flag used by IDE integrations.",
+      "buildsOn": [
+        "property-wrapper-foundations",
+        "parsable-property-wrappers",
+        "parsable-command-types",
+        "argument-parsing-engine",
+        "help-and-usage-generation"
+      ],
+      "files": [
+        "Sources/ArgumentParserToolInfo/ToolInfo.swift",
+        "Sources/ArgumentParser/Usage/DumpHelpGenerator.swift",
+        "Sources/ArgumentParser/Completions/CompletionsGenerator.swift",
+        "Sources/ArgumentParser/Completions/BashCompletionsGenerator.swift",
+        "Sources/ArgumentParser/Completions/FishCompletionsGenerator.swift",
+        "Sources/ArgumentParser/Completions/ZshCompletionsGenerator.swift"
+      ]
+    }
+  ]
+}

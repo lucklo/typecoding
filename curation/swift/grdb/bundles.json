@@ -1,0 +1,260 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "grdb",
+  "commit": "9ed8c8457e00ff9c7aedb3bf213f20a2cfdf509e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "grdb-core-primitives",
+      "name": "Core value types & SQL interpolation",
+      "shortDescription": "Defines DatabaseValue, Swift-type conversions, SQL string interpolation, collations, and standard library conformances — the lowest layer every other GRDB module depends on.",
+      "longDescription": "The foundation of GRDB is a small set of primitive types. DatabaseValue is the Swift mirror of SQLite's five storage classes; it bridges between raw C values and Swift. StandardLibrary.swift adds DatabaseValueConvertible and StatementColumnConvertible conformances to Bool, Int, Double, String, and optionals. DatabaseCollation wraps SQLite collation callbacks so custom string-ordering rules can be registered. SQLInterpolation provides a type-safe string-interpolation literal that composes SQL fragments with bound parameters. Finally SQLInterpolation+QueryInterface extends that literal with first-class expression and relation interpolation, teaching it to accept Column values and typed requests. Typing these six small files in sequence shows how GRDB handles the entire value life-cycle before a single statement is compiled.",
+      "buildsOn": [],
+      "files": [
+        "GRDB/Core/DatabaseValue.swift",
+        "Tests/GRDBTests/Core/DatabaseValueTests.swift",
+        "GRDB/Core/Support/StandardLibrary/StandardLibrary.swift",
+        "GRDB/Core/DatabaseCollation.swift",
+        "Tests/GRDBTests/Core/DatabaseCollationTests.swift",
+        "GRDB/Core/SQLInterpolation.swift",
+        "GRDB/QueryInterface/SQLInterpolation+QueryInterface.swift"
+      ]
+    },
+    {
+      "id": "grdb-fetch-pipeline",
+      "name": "Fetch pipeline: cursors, statements & row decoding",
+      "shortDescription": "Traces how a database query travels from a compiled Statement through a Cursor to decoded Swift values, covering row adapters, FetchRequest, and Codable-based row decoding.",
+      "longDescription": "Before records can be fetched, GRDB needs a consistent pipeline that transforms raw SQLite rows into Swift values. Statement.swift wraps the sqlite3_stmt pointer and manages parameter binding and column reading. Cursor.swift provides a lazy, step-by-step iterator over statement results, with the same shape as Swift's Sequence but database-aware. StatementColumnConvertible defines the fast path for scalars that can be read directly from a column without going through DatabaseValue. DatabaseValueConvertible is the slower but more flexible path, converting any DatabaseValue to Swift. RowDecodingError provides unified error formatting when conversion fails. RowAdapter lets a single query feed multiple record types by remapping column indices. FetchRequest is the protocol all request types conform to — it produces a PreparedRequest that gets executed. SQLRequest is the concrete string-based fetch request. FetchableRecord is the protocol a type conforms to in order to decode itself from a Row; FetchableRecord+Decodable synthesises that conformance for Codable types, handling nested records and column-key mappings. Data.swift contributes the Foundation Data <-> BLOB conversion. Typing these files in order fully traces the round-trip from SQL text to a Swift model.",
+      "buildsOn": ["grdb-core-primitives"],
+      "files": [
+        "GRDB/Core/Statement.swift",
+        "GRDB/Core/Cursor.swift",
+        "Tests/GRDBTests/Core/Cursor/CursorTests.swift",
+        "GRDB/Core/StatementColumnConvertible.swift",
+        "GRDB/Core/DatabaseValueConvertible.swift",
+        "GRDB/Core/RowDecodingError.swift",
+        "GRDB/Core/RowAdapter.swift",
+        "Tests/GRDBTests/Core/Row/RowAdapterTests.swift",
+        "GRDB/Core/FetchRequest.swift",
+        "Tests/GRDBTests/Core/FetchRequestTests.swift",
+        "GRDB/Core/SQLRequest.swift",
+        "Tests/GRDBTests/Core/SQLRequestTests.swift",
+        "GRDB/Core/Support/Foundation/Data.swift",
+        "GRDB/Record/FetchableRecord.swift",
+        "Tests/GRDBTests/Record/FetchableRecord/FetchableRecordTests.swift",
+        "GRDB/Record/FetchableRecord+Decodable.swift"
+      ]
+    },
+    {
+      "id": "grdb-record-persistence",
+      "name": "Record persistence: encode, insert, update & upsert",
+      "shortDescription": "Implements the full persistence lifecycle for Swift records — encoding to column-value pairs, and performing INSERT, UPDATE, DELETE, and UPSERT through the DAO layer.",
+      "longDescription": "GRDB's record system begins with EncodableRecord, which turns a Swift struct into a dictionary of column names to DatabaseValues via a custom PersistenceContainer. EncodableRecord+Encodable synthesises that encoding for Codable types using a bespoke encoder that understands nested records. TableRecord adds the table name and primary key contract that persistence operations require. MutablePersistableRecord is the main persistence protocol; it marks a type as having mutable identity and provides default implementations for save/delete/exists. MutablePersistableRecord+DAO contains the low-level DAO that translates high-level save calls into SQL through QueryInterfaceRequest. The Insert, Update, and Upsert extension files each focus on one mutation verb, exposing friendly overloads while delegating to the DAO. PersistableRecord+Upsert is the immutable-identity sibling for upsert. Record.swift is the class-based convenience base for mutation-tracking. Utils.swift provides shared utilities (including OrderedDictionary) used throughout this layer. Typing the full set reveals exactly how a single `player.save(db)` call fans out into SQL.",
+      "buildsOn": ["grdb-core-primitives", "grdb-fetch-pipeline"],
+      "files": [
+        "GRDB/Utils/Utils.swift",
+        "Tests/GRDBTests/Private/UtilsTests.swift",
+        "GRDB/Record/EncodableRecord.swift",
+        "GRDB/Record/EncodableRecord+Encodable.swift",
+        "GRDB/Record/TableRecord.swift",
+        "Tests/GRDBTests/Record/TableRecord/TableRecordTests.swift",
+        "GRDB/Record/MutablePersistableRecord.swift",
+        "GRDB/Record/MutablePersistableRecord+Insert.swift",
+        "GRDB/Record/MutablePersistableRecord+Update.swift",
+        "GRDB/Record/MutablePersistableRecord+Upsert.swift",
+        "GRDB/Record/PersistableRecord+Upsert.swift",
+        "GRDB/Record/Record.swift"
+      ]
+    },
+    {
+      "id": "grdb-query-interface-sql",
+      "name": "Query interface: SQL expression & request building",
+      "shortDescription": "Covers the core SQL-expression tree, ordering, column projections, table aliases, the relation model, and the QueryInterfaceRequest that compiles them into SQL statements.",
+      "longDescription": "GRDB's query-interface layer is built on an immutable expression tree. Column.swift is the leaf node — a named column with optional table qualifier. SQLExpression.swift is the large recursive enum covering binary operators, function calls, CASE expressions, subqueries, and every SQL construct; it renders via SQLGenerationContext. SQLOrdering wraps expressions and ASC/DESC qualifiers. SQLSelection represents a SELECT item — a column, expression, or wildcard. SQLCollection handles IN-list and subquery membership tests. TableAlias gives each table in a query a unique alias and tracks which columns belong to it, enabling safe joins. SQLGenerationContext owns the alias pool and holds bound parameters during rendering. SQLRelation is the internal relation model combining a base table with joins, where conditions, orderings, limit, and GROUP BY. SQLAssociation is the association-to-join bridge. RequestProtocols defines the chainable fluent API (filter, order, select, limit, …). QueryInterfaceRequest is the concrete public type that wraps an SQLRelation and adds execution methods. SQLQueryGenerator turns a fully-built SQLRelation into an SQL string. MutablePersistableRecord+DAO ties this layer back to persistence. Finally, SQL.swift is the user-facing interpolation entry-point. Typing these files in order reveals the full pipeline from `Player.filter(Column(\"score\") > 1000)` to a compiled sqlite3_stmt.",
+      "buildsOn": ["grdb-core-primitives", "grdb-fetch-pipeline"],
+      "files": [
+        "GRDB/Core/SQL.swift",
+        "GRDB/QueryInterface/SQL/Column.swift",
+        "GRDB/QueryInterface/SQL/SQLExpression.swift",
+        "GRDB/QueryInterface/SQL/SQLOrdering.swift",
+        "GRDB/QueryInterface/SQL/SQLSelection.swift",
+        "GRDB/QueryInterface/SQL/SQLCollection.swift",
+        "GRDB/QueryInterface/SQLGeneration/TableAlias.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLGenerationContext.swift",
+        "GRDB/QueryInterface/SQL/SQLSubquery.swift",
+        "GRDB/QueryInterface/SQL/SQLAssociation.swift",
+        "GRDB/QueryInterface/SQL/SQLRelation.swift",
+        "GRDB/QueryInterface/Request/RequestProtocols.swift",
+        "GRDB/QueryInterface/Request/QueryInterfaceRequest.swift",
+        "Tests/GRDBTests/QueryInterface/QueryInterfaceRequestTests.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLQueryGenerator.swift",
+        "GRDB/Record/MutablePersistableRecord+DAO.swift"
+      ]
+    },
+    {
+      "id": "grdb-schema-ddl",
+      "name": "Schema DDL: table, column & index definitions",
+      "shortDescription": "Covers how GRDB defines and alters tables — ColumnDefinition, TableDefinition, ForeignKeyDefinition, IndexDefinition, the SQL generators, and the Database+SchemaDefinition API.",
+      "longDescription": "Creating and migrating a database schema is one of the first things an app does with GRDB. IndexDefinition is a small value type representing a CREATE INDEX statement. ColumnDefinition is richer: it carries the column name, type, nullability, default value, references, and generated-column expressions. ForeignKeyDefinition captures ON DELETE/UPDATE actions and deferred enforcement. TableDefinition collects a list of ColumnDefinitions and constraints for a new CREATE TABLE. The SQL-generation layer then turns these definitions into SQL strings: SQLIndexGenerator renders a single index, SQLColumnGenerator a single column clause, SQLTableGenerator combines columns, constraints, and indexes into a complete CREATE TABLE. SQLTableAlterationGenerator handles ALTER TABLE sequences. Database+SchemaDefinition is the public entry-point — its `create(table:)`, `alter(table:)`, and `drop(table:)` methods accept builder closures and call the generators. DatabaseSchemaSource distinguishes between user-defined and attached schemas. DatabaseSchemaCache stores a per-connection snapshot of the schema introspection result so that GRDB avoids repeated sqlite_master queries. Database+Schema exposes the raw schema introspection API (columns, indexes, foreign keys, triggers) used by both the DDL layer and record validation.",
+      "buildsOn": ["grdb-core-primitives", "grdb-fetch-pipeline"],
+      "files": [
+        "GRDB/QueryInterface/Schema/IndexDefinition.swift",
+        "GRDB/QueryInterface/Schema/ColumnDefinition.swift",
+        "GRDB/QueryInterface/Schema/ForeignKeyDefinition.swift",
+        "Tests/GRDBTests/QueryInterface/ForeignKeyDefinitionTests.swift",
+        "GRDB/QueryInterface/Schema/TableDefinition.swift",
+        "Tests/GRDBTests/QueryInterface/TableDefinitionTests.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLGenerationContext.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLIndexGenerator.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLColumnGenerator.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLTableGenerator.swift",
+        "GRDB/QueryInterface/SQLGeneration/SQLTableAlterationGenerator.swift",
+        "GRDB/QueryInterface/Schema/Database+SchemaDefinition.swift",
+        "GRDB/Core/DatabaseSchemaSource.swift",
+        "Tests/GRDBTests/Core/DatabaseSchemaSourceTests.swift",
+        "GRDB/Core/DatabaseSchemaCache.swift",
+        "GRDB/Core/Database+Schema.swift"
+      ]
+    },
+    {
+      "id": "grdb-associations",
+      "name": "Associations, foreign keys & common table expressions",
+      "shortDescription": "Adds BelongsTo, HasMany, HasOne, and join associations plus aggregates, CTEs, and the Table type that brings record-style queries to untyped tables.",
+      "longDescription": "Associations let you query related records in a single SQL join. Association.swift is the base protocol carrying a SQLAssociation (the internal join descriptor) and the methods needed to compose, filter, order, and select through the join. BelongsToAssociation, HasManyAssociation, HasOneAssociation, and JoinAssociation each carry a different foreign-key direction and annotate the join accordingly. AssociationAggregate allows GROUP BY + aggregate expressions such as `Player.annotated(with: Player.books.count)`. CommonTableExpression wraps a WITH clause and allows a CTE to be referenced in multiple places in a request. ForeignKey and SQLForeignKeyRequest handle the runtime lookup of foreign-key paths when an association is declared without explicit column names. Table is the un-typed entry-point for tables that don't have a Swift record type; it wraps a string table name and exposes the full QueryInterfaceRequest API. TableRecord+QueryInterfaceRequest adds the static `filter`, `order`, `select`, … shortcuts on every TableRecord. TableRecord+Association is the companion that adds `request(for:)`, `including(all:)`, and similar join builders to every record type. Typing the full set teaches the entire join construction pipeline, from `Player.including(all: Player.books)` down to the SQL it generates.",
+      "buildsOn": [
+        "grdb-core-primitives",
+        "grdb-fetch-pipeline",
+        "grdb-record-persistence",
+        "grdb-query-interface-sql"
+      ],
+      "files": [
+        "GRDB/QueryInterface/ForeignKey.swift",
+        "GRDB/QueryInterface/SQL/SQLForeignKeyRequest.swift",
+        "GRDB/QueryInterface/Request/Association/Association.swift",
+        "GRDB/QueryInterface/Request/Association/BelongsToAssociation.swift",
+        "GRDB/QueryInterface/Request/Association/HasManyAssociation.swift",
+        "GRDB/QueryInterface/Request/Association/HasOneAssociation.swift",
+        "GRDB/QueryInterface/Request/Association/JoinAssociation.swift",
+        "GRDB/QueryInterface/Request/Association/AssociationAggregate.swift",
+        "Tests/GRDBTests/QueryInterface/Association/AssociationAggregateTests.swift",
+        "GRDB/QueryInterface/Request/CommonTableExpression.swift",
+        "Tests/GRDBTests/QueryInterface/CommonTableExpressionTests.swift",
+        "GRDB/QueryInterface/SQL/Table.swift",
+        "Tests/GRDBTests/QueryInterface/TableTests.swift",
+        "GRDB/QueryInterface/TableRecord+QueryInterfaceRequest.swift",
+        "Tests/GRDBTests/QueryInterface/TableRecord+QueryInterfaceRequestTests.swift",
+        "GRDB/QueryInterface/TableRecord+Association.swift"
+      ]
+    },
+    {
+      "id": "grdb-connection-concurrency",
+      "name": "Database connections, transactions & concurrency model",
+      "shortDescription": "Walks through DatabaseQueue and DatabasePool, the Reader/Writer protocols, serialized dispatch, transaction observers, and WAL-mode snapshot reads.",
+      "longDescription": "GRDB's concurrency model is built on three key ideas: serialised access inside a connection, a reader/writer split for WAL databases, and actors to prevent re-entrancy bugs. Configuration holds the options passed to a new connection (WAL mode, busy-retry, encryption hook, etc.). Database.swift is the central connection object; it manages the sqlite3 handle, tracks open transactions, and dispatches change notifications. SchedulingWatchdog and DispatchQueueActor together enforce that GRDB APIs are never called from the wrong queue — calling `db.execute(…)` from a background thread you don't own is a programming error caught at runtime. SerializedDatabase wraps a Database in a dedicated DispatchQueue, making every access from outside the queue safe. DatabaseReader and DatabaseWriter are the async-friendly protocols that queue-based and pool-based containers conform to. DatabaseQueue is the simplest container — one serialised queue, reads and writes share it. DatabasePool provides a separate write queue and a pool of read-only connections for WAL-concurrent reads. DatabaseSnapshot and DatabaseSnapshotPool are read-only views that freeze at a specific WAL position. WALSnapshot and WALSnapshotTransaction are the low-level primitives that hold a WAL read-lock. Mutex.swift is the tiny lock wrapper used throughout. TransactionObserver and DatabaseRegion are the observation primitives: a region describes which tables/rows to watch, and a TransactionObserver receives after-commit/rollback callbacks. DatabaseRegionObservation is a high-level public API for observing raw change events. Typing the full set exposes the complete lifecycle of a database write and shows how GRDB avoids data races.",
+      "buildsOn": ["grdb-core-primitives", "grdb-fetch-pipeline"],
+      "files": [
+        "GRDB/Utils/Mutex.swift",
+        "GRDB/Core/Configuration.swift",
+        "GRDB/Core/Database.swift",
+        "Tests/GRDBTests/Core/DatabaseTests.swift",
+        "GRDB/Core/SchedulingWatchdog.swift",
+        "Tests/GRDBTests/Core/SchedulingWatchdogTests.swift",
+        "GRDB/Core/DispatchQueueActor.swift",
+        "GRDB/Core/SerializedDatabase.swift",
+        "GRDB/Core/DatabaseReader.swift",
+        "Tests/GRDBTests/Core/DatabaseReaderTests.swift",
+        "GRDB/Core/DatabaseWriter.swift",
+        "Tests/GRDBTests/Core/DatabaseWriterTests.swift",
+        "GRDB/Core/DatabaseQueue.swift",
+        "Tests/GRDBTests/Core/DatabaseQueue/DatabaseQueueTests.swift",
+        "GRDB/Core/DatabasePool.swift",
+        "Tests/GRDBTests/Core/DatabasePool/DatabasePoolTests.swift",
+        "GRDB/Core/WALSnapshot.swift",
+        "GRDB/Core/WALSnapshotTransaction.swift",
+        "GRDB/Core/DatabaseSnapshot.swift",
+        "Tests/GRDBTests/Core/DatabaseSnapshotTests.swift",
+        "GRDB/Core/DatabaseSnapshotPool.swift",
+        "Tests/GRDBTests/Core/DatabaseSnapshotPoolTests.swift",
+        "GRDB/Core/DatabaseRegion.swift",
+        "Tests/GRDBTests/Private/DatabaseRegionTests.swift",
+        "GRDB/Core/TransactionObserver.swift",
+        "GRDB/Core/DatabaseRegionObservation.swift",
+        "Tests/GRDBTests/Core/DatabaseRegionObservationTests.swift"
+      ]
+    },
+    {
+      "id": "grdb-value-observation",
+      "name": "Value observation: reactive database change tracking",
+      "shortDescription": "Implements ValueObservation — the reactive system that re-runs a fetch closure and emits fresh values whenever observed tables change.",
+      "longDescription": "ValueObservation is GRDB's answer to reactive data: declare what to fetch, and get notified whenever the underlying data changes. ValueReducer.swift defines the protocol all reducers conform to — a reducer takes a freshly-fetched value and decides whether to emit it or suppress it. The concrete reducers (Fetch, Map, Trace, RemoveDuplicates) form a composable operator pipeline, much like Combine publishers. DatabaseCancellable is the handle returned by `observation.start(…)`; dropping it cancels the subscription. ValueObservationScheduler determines on which queue the initial value and subsequent changes are delivered. ValueObservation.swift is the public type that wires a fetch closure to a reducer and scheduler; it also inspects the DatabaseRegion the fetch touches to know which tables to watch. ValueWriteOnlyObserver drives observations in DatabaseQueue / single-writer mode — it re-fetches inside the write transaction that caused the change so the observation is always consistent. ValueConcurrentObserver drives observations in DatabasePool / WAL mode — it captures the WAL position of the change, then reads at that position from a read-only connection, allowing concurrent readers. SharedValueObservation multiplexes a single underlying observation onto many subscribers, avoiding redundant queries. The test suite (ValueObservationTests, SharedValueObservationTests) demonstrates the full push pipeline. Typing the complete set reveals how GRDB bridges the gap between SQLite's imperative change callbacks and Swift's structured-concurrency model.",
+      "buildsOn": [
+        "grdb-core-primitives",
+        "grdb-fetch-pipeline",
+        "grdb-connection-concurrency"
+      ],
+      "files": [
+        "GRDB/ValueObservation/Reducers/ValueReducer.swift",
+        "GRDB/ValueObservation/Reducers/Fetch.swift",
+        "GRDB/ValueObservation/Reducers/Map.swift",
+        "GRDB/ValueObservation/Reducers/Trace.swift",
+        "GRDB/ValueObservation/Reducers/RemoveDuplicates.swift",
+        "GRDB/ValueObservation/DatabaseCancellable.swift",
+        "GRDB/ValueObservation/ValueObservationScheduler.swift",
+        "GRDB/ValueObservation/ValueObservation.swift",
+        "Tests/GRDBTests/ValueObservation/ValueObservationTests.swift",
+        "GRDB/ValueObservation/Observers/ValueWriteOnlyObserver.swift",
+        "GRDB/ValueObservation/Observers/ValueConcurrentObserver.swift",
+        "GRDB/ValueObservation/SharedValueObservation.swift",
+        "Tests/GRDBTests/ValueObservation/SharedValueObservationTests.swift"
+      ]
+    },
+    {
+      "id": "grdb-fts",
+      "name": "Full-text search: FTS3, FTS4, FTS5 & custom tokenizers",
+      "shortDescription": "Shows how GRDB exposes SQLite's full-text search virtual table modules — FTS3, FTS4, and FTS5 — and how to write and compose custom FTS5 tokenizers.",
+      "longDescription": "SQLite's full-text search capabilities are surfaced through virtual table modules. VirtualTableModule.swift defines the protocol GRDB uses to register any virtual table (not just FTS), and FTS3/FTS4/FTS5 all implement it. FTS3.swift and FTS3TokenizerDescriptor.swift configure an fts3 virtual table with tokenizer choice and column list. FTS4.swift extends fts3 with content tables and compression. FTS5TokenizerDescriptor.swift defines the tokenizer argument format used by FTS5. FTS5.swift configures an fts5 table with prefix indexes, content tables, and trigram support. FTS5Tokenizer.swift is the protocol a Swift type conforms to in order to be a first-class FTS5 tokenizer — it maps to the fts5_tokenizer C struct. FTS5CustomTokenizer.swift bridges a Swift FTS5Tokenizer into SQLite's C API. FTS5WrapperTokenizer.swift is a higher-level protocol for tokenizers that wrap an existing tokenizer and transform its output. SQLJSONExpressible.swift adds JSON path operator support (->/->>). Typing these files reveals the full journey from Swift's `.matching(query)` syntax to the underlying fts_match SQL predicate, and shows how arbitrary Swift code can be plugged into SQLite's tokenization pipeline.",
+      "buildsOn": [
+        "grdb-core-primitives",
+        "grdb-fetch-pipeline",
+        "grdb-query-interface-sql"
+      ],
+      "files": [
+        "GRDB/QueryInterface/Schema/VirtualTableModule.swift",
+        "Tests/GRDBTests/QueryInterface/VirtualTableModuleTests.swift",
+        "GRDB/FTS/FTS3TokenizerDescriptor.swift",
+        "GRDB/FTS/FTS3.swift",
+        "GRDB/FTS/FTS4.swift",
+        "GRDB/FTS/FTS5TokenizerDescriptor.swift",
+        "GRDB/FTS/FTS5Tokenizer.swift",
+        "Tests/GRDBTests/FTS/FTS5TokenizerTests.swift",
+        "GRDB/FTS/FTS5.swift",
+        "GRDB/FTS/FTS5CustomTokenizer.swift",
+        "Tests/GRDBTests/FTS/FTS5CustomTokenizerTests.swift",
+        "GRDB/FTS/FTS5WrapperTokenizer.swift",
+        "Tests/GRDBTests/FTS/FTS5WrapperTokenizerTests.swift",
+        "GRDB/JSON/SQLJSONExpressible.swift"
+      ]
+    },
+    {
+      "id": "grdb-dump",
+      "name": "Database dump: cursor iteration & pluggable output formats",
+      "shortDescription": "Shows how GRDB streams rows from any query through a DumpFormat plugin to produce debug, JSON, line, list, and quote-style text output.",
+      "longDescription": "GRDB's dump subsystem is a self-contained diagnostic tool built on the Cursor primitive. Database+Statements.swift exposes the raw statement-compilation API (`makeStatement(sql:)`, `execute(sql:)`) that the dump layer calls to run arbitrary SQL. DumpFormat.swift is the protocol implementors conform to — it receives each DatabaseValue in a row and is responsible for formatting and writing output. The five concrete formats (DebugDumpFormat, JSONDumpFormat, LineDumpFormat, ListDumpFormat, QuoteDumpFormat) each implement a different textual layout inspired by the sqlite3 CLI's output modes. Database+Dump.swift is the primary engine: it iterates a Cursor row-by-row, calls the format for each cell, and handles NULL and BLOB values consistently. DatabaseReader+dump.swift exposes the top-level `dump(sql:format:)` convenience on any DatabaseReader, making it easy to call from both DatabaseQueue and DatabasePool. Typing the full cluster shows the complete data path from SQL string to formatted text output, and demonstrates how a simple protocol enables pluggable output renderers.",
+      "buildsOn": ["grdb-core-primitives", "grdb-fetch-pipeline"],
+      "files": [
+        "GRDB/Core/Database+Statements.swift",
+        "GRDB/Core/Cursor.swift",
+        "Tests/GRDBTests/Core/Cursor/CursorTests.swift",
+        "GRDB/Dump/DumpFormat.swift",
+        "GRDB/Dump/Database+Dump.swift",
+        "GRDB/Dump/DumpFormats/DebugDumpFormat.swift",
+        "GRDB/Dump/DumpFormats/JSONDumpFormat.swift",
+        "GRDB/Dump/DumpFormats/LineDumpFormat.swift",
+        "GRDB/Dump/DumpFormats/ListDumpFormat.swift",
+        "GRDB/Dump/DumpFormats/QuoteDumpFormat.swift",
+        "GRDB/Dump/DatabaseReader+dump.swift"
+      ]
+    }
+  ]
+}

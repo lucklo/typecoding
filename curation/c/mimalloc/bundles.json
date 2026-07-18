@@ -1,0 +1,96 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "mimalloc",
+  "commit": "fef6b0dd70f9d7fa0750b0d0b9fbb471203b94cd",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-types-and-public-api",
+      "name": "Core types, atomic primitives & public API",
+      "shortDescription": "The foundational headers that define every data structure, atomic operation, and public function signature used throughout mimalloc.",
+      "longDescription": "Everything in mimalloc ultimately rests on three headers. `include/mimalloc/types.h` introduces the heap, segment, page, and block types along with size-class tables and thread-local bookkeeping fields. `include/mimalloc/atomic.h` wraps C11 and platform-specific atomics into a uniform API for the lock-free free-list operations that make mimalloc thread-safe without heavy locking. `include/mimalloc/internal.h` ties the two together and declares every internal helper — page-queue operations, segment walks, heap initialisation, stats counters, and more — that the implementation files rely on. `include/mimalloc/prim.h` adds the platform-primitive contract layer. Finally `include/mimalloc.h` is the outward-facing surface: the malloc/free/realloc family, the heap and arena APIs, and all extension hooks that embedders use. Reading these five files in dependency order gives a complete mental model of mimalloc before a single implementation line is read.",
+      "buildsOn": [],
+      "files": [
+        "include/mimalloc/atomic.h",
+        "include/mimalloc/types.h",
+        "include/mimalloc/internal.h",
+        "include/mimalloc/prim.h",
+        "include/mimalloc.h"
+      ]
+    },
+    {
+      "id": "options-stats-libc",
+      "name": "Options, statistics & libc compatibility layer",
+      "shortDescription": "The configuration, telemetry, and portable C-runtime helpers that all other modules depend on before doing any allocation.",
+      "longDescription": "Before any memory is handed out, mimalloc consults its option system. `src/options.c` parses environment variables and compile-time defaults into a table of typed options (verbose output, secure mode, arena limits, etc.) and exposes `mi_option_get/set` for embedders. `src/stats.c` maintains per-heap and global counters for bytes allocated, committed, reserved, and more; it also owns the `mi_stats_print` path that formats a human-readable allocation report. `src/libc.c` provides portable replacements for the handful of C-runtime functions (snprintf, strtol, and friends) that mimalloc needs internally so the library can be linked into environments where the full libc is unavailable. Together these three modules form the support layer every other file in the codebase calls into.",
+      "buildsOn": ["core-types-and-public-api"],
+      "files": ["src/options.c", "src/stats.c", "src/libc.c"]
+    },
+    {
+      "id": "randomness-and-os-memory",
+      "name": "Randomness & OS memory interface",
+      "shortDescription": "How mimalloc obtains raw virtual memory from the OS and seeds its internal PRNG for address randomisation.",
+      "longDescription": "`src/random.c` implements a ChaCha8-based PRNG seeded from OS entropy sources (getrandom, /dev/urandom, or RDRAND). The PRNG is used to randomise base addresses and canary values in secure builds; it is initialised early in heap setup. `src/os.c` sits one level above the platform primitives and implements the policies for allocating, committing, decommitting, resetting, and purging virtual-memory regions. It translates high-level requests such as \"give me 64 MiB aligned to 64 MiB\" into calls on the `mi_prim_*` layer and records every outcome in the stats counters introduced in the previous bundle. Understanding these two files explains how mimalloc maps virtual memory before any page or segment structure is imposed on it.",
+      "buildsOn": ["options-stats-libc"],
+      "files": ["src/random.c", "src/os.c"]
+    },
+    {
+      "id": "platform-primitives",
+      "name": "Platform primitives (Unix, Windows, WASI, Emscripten, macOS zone)",
+      "shortDescription": "The lowest-level OS-call layer that `src/os.c` dispatches into, with separate implementations for every supported platform.",
+      "longDescription": "`src/prim/prim.c` is the thin dispatcher that includes exactly one platform file at compile time. `src/prim/unix/prim.c` is the Linux/macOS/BSD backend: it handles mmap, madvise (MADV_FREE / MADV_DONTNEED), huge pages, transparent huge pages, and NUMA-aware allocation via mbind. `src/prim/windows/prim.c` mirrors that for Windows using VirtualAlloc2, MEM_LARGE_PAGES, and ETW tracing. `src/prim/wasi/prim.c` and `src/prim/emscripten/prim.c` provide stripped-down implementations for those constrained environments. `src/prim/osx/alloc-override-zone.c` implements the macOS malloc-zone API, which allows mimalloc to intercept allocations from Objective-C runtimes without LD_PRELOAD — a platform-specific extension to the override story. Typing through these files illustrates how a single portable allocator abstraction is realised across radically different OS syscall surfaces.",
+      "buildsOn": ["randomness-and-os-memory"],
+      "files": [
+        "src/prim/prim.c",
+        "src/prim/unix/prim.c",
+        "src/prim/windows/prim.c",
+        "src/prim/wasi/prim.c",
+        "src/prim/emscripten/prim.c",
+        "src/prim/osx/alloc-override-zone.c"
+      ]
+    },
+    {
+      "id": "arena-and-segment-management",
+      "name": "Arena & segment management",
+      "shortDescription": "How mimalloc carves large OS allocations into arenas and segments, including the bitmap machinery and segment address map.",
+      "longDescription": "`src/bitmap.c` implements a word-level bitmap used to track which arena blocks and segment slots are in use; operations are lock-free via atomic CAS. `src/segment-map.c` maintains a global map from arbitrary pointers back to their owning mimalloc segment, enabling O(1) pointer validation in `mi_free`. `src/arena.c` is the core arena allocator: it reserves large, aligned OS regions (via `mi_os_alloc`), divides them into fixed-size blocks using the bitmap, and hands blocks out to segment allocation requests; it also orchestrates decommit and purge of idle blocks. `src/arena-abandon.c` extends arenas with the ability to \"abandon\" a full segment so another thread can reclaim it — the mechanism behind mimalloc's cross-thread free-list draining. Together these files explain how mimalloc manages memory at the megabyte granularity before the finer page structure is applied.",
+      "buildsOn": ["platform-primitives"],
+      "files": [
+        "src/bitmap.c",
+        "src/segment-map.c",
+        "src/arena-abandon.c",
+        "src/arena.c"
+      ]
+    },
+    {
+      "id": "segment-and-page-lifecycle",
+      "name": "Segment & page lifecycle",
+      "shortDescription": "How mimalloc subdivides arena segments into pages, initialises per-size-class free lists, and reclaims empty pages.",
+      "longDescription": "`src/segment.c` is mimalloc's largest single file. It allocates and frees segments (contiguous virtual-memory spans, typically 4 MiB or 64 MiB), partitions each segment into slices, and assigns slices to pages of the requested size class. It handles huge pages (blocks larger than half a segment), manages the decommit delay for partially-empty segments, and implements the reclaim scan that steals abandoned segments from other heaps. `src/page-queue.c` maintains the per-heap doubly-linked queues of pages sorted by size class; every `mi_malloc` fast-path starts by checking the head of the appropriate queue for a non-empty page. `src/page.c` initialises a fresh page's free list, handles the \"full page\" transition when a page's local free list is exhausted, and implements delayed-free list draining so thread-local frees on a page owned by another thread are eventually merged. These three files together explain the most distinctive part of mimalloc's design: free-list multi-sharding at the page level.",
+      "buildsOn": ["arena-and-segment-management"],
+      "files": ["src/page-queue.c", "src/page.c", "src/segment.c"]
+    },
+    {
+      "id": "heap-lifecycle",
+      "name": "Heap lifecycle & thread-local initialisation",
+      "shortDescription": "Creation, ownership transfer, and teardown of per-thread heaps, and the global library initialisation sequence.",
+      "longDescription": "`src/heap.c` owns everything about the mi_heap_t lifetime: `mi_heap_new` creates a private heap bound to the calling thread, `mi_heap_destroy` frees all pages en masse without individual block frees (useful for arena-style allocation), and `mi_heap_collect` drains the thread's abandoned page list back into the global pool. It also implements `mi_heap_check_owned` and the visitor API (`mi_heap_visit_blocks`) used by GC runtimes. `src/init.c` bootstraps the allocator: it defines the statically-allocated default heap used before thread-local storage is available, registers the thread-exit destructor that collects each thread's heap on exit, and performs one-time global initialisation of arenas, options, and OS detection. Reading these two files clarifies exactly when and how a heap transitions between thread-local, abandoned, and destroyed states.",
+      "buildsOn": ["segment-and-page-lifecycle"],
+      "files": ["src/heap.c", "src/init.c"]
+    },
+    {
+      "id": "alloc-and-free-fast-path",
+      "name": "Allocation & free fast paths",
+      "shortDescription": "The core malloc, free, realloc, and aligned-allocation implementations — the hot paths users care most about.",
+      "longDescription": "`src/free.c` implements `mi_free` and the delayed and thread-local free variants. The fast path checks whether the block belongs to the current thread's page and pushes it directly onto the local free list with a single pointer write; the slow path handles cross-thread frees via a lock-free CAS onto the page's thread-free list. `src/alloc.c` implements `mi_malloc`, `mi_calloc`, `mi_realloc`, `mi_strdup`, and friends. The fast path pops the head of the current page's local free list; on exhaustion it calls `_mi_page_malloc_generic` which refills the list or finds a new page. It also handles zeroing (calloc), expansion in place (realloc), and the deferred heartbeat used by reference-counting runtimes. `src/alloc-aligned.c` layers aligned allocation on top, handling the common power-of-two cases with a bias trick and falling back to over-allocation with interior alignment for exotic alignments. `src/alloc-posix.c` wires the POSIX `posix_memalign`, `memalign`, and `valloc` names to the mimalloc aligned primitives. Typing through these four files gives a complete understanding of the allocation hot path from API call to block delivery.",
+      "buildsOn": ["heap-lifecycle"],
+      "files": [
+        "src/free.c",
+        "src/alloc.c",
+        "src/alloc-aligned.c",
+        "src/alloc-posix.c"
+      ]
+    }
+  ]
+}

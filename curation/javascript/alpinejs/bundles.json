@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "alpinejs",
+  "commit": "3b125f96058aa53904befbb3fa35dbfb1cd0e69a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-reactivity-scheduler",
+      "name": "Core reactivity & scheduler",
+      "shortDescription": "The reactive data engine that drives all Alpine state updates, including the scheduler and scope chain.",
+      "longDescription": "Alpine's reactivity model sits at the base of everything else. Start with `scheduler.js`, which batches DOM updates into microtask-deferred flushes to avoid thrashing. Then read `reactivity.js`, a thin adapter over @vue/reactivity that exposes reactive(), effect(), and raw() to the rest of the system. `scope.js` shows how Alpine threads per-element data scopes through the DOM tree so child elements inherit parent state without pollution. Finally, `evaluator.js` is the expression engine: it sandboxes user code in a Function constructor with merged scope and magics injected, and the Vitest spec exercises the full evaluation pipeline. Together these four modules form the reactive core that every directive and magic depends on.",
+      "buildsOn": [],
+      "files": [
+        "packages/alpinejs/src/scheduler.js",
+        "packages/alpinejs/src/reactivity.js",
+        "packages/alpinejs/src/scope.js",
+        "packages/alpinejs/src/evaluator.js",
+        "tests/vitest/evaluator.spec.js"
+      ]
+    },
+    {
+      "id": "mutation-lifecycle",
+      "name": "DOM mutation observer & element lifecycle",
+      "shortDescription": "How Alpine watches the DOM for new elements and drives the initialize/destroy lifecycle of each component.",
+      "longDescription": "Once reactivity is in place, Alpine needs to detect when HTML elements appear or disappear. `mutation.js` wraps a MutationObserver to queue additions and removals, throttled through the scheduler. `lifecycle.js` then acts as the controller: when an element enters scope, it walks the tree to discover Alpine attributes, initialises directives in the correct order, and tears them down on removal. The Cypress mutation spec tests deferred initialisation, programmatic DOM insertion, and destroy-callback timing — critical edge cases that reveal how Alpine stays consistent as the page changes dynamically.",
+      "buildsOn": ["core-reactivity-scheduler"],
+      "files": [
+        "packages/alpinejs/src/mutation.js",
+        "tests/cypress/integration/mutation.spec.js",
+        "packages/alpinejs/src/lifecycle.js"
+      ]
+    },
+    {
+      "id": "directive-engine",
+      "name": "Directive registration & processing engine",
+      "shortDescription": "The central dispatcher that parses x-* attributes and routes them to the correct handler functions.",
+      "longDescription": "With mutation and lifecycle in place, `directives.js` provides the machinery that makes custom directives possible. It holds the global directive registry, parses attribute names into structured objects (name, value, modifiers), and coordinates the ordered execution of directives on each element — handling deferred directives, cleanup callbacks, and the effect re-run cycle. `magics.js` mirrors this pattern for magic properties ($data, $refs, etc.), exposing a registration API that injects helpers into every evaluated expression. `utils/warn.js` is a one-liner safety net that all directive code calls. Finally, `directives/index.js` imports every built-in directive and magics/index.js to assemble the full suite, and `alpine.js` wires everything together into the public Alpine object that ships to users.",
+      "buildsOn": ["mutation-lifecycle"],
+      "files": [
+        "packages/alpinejs/src/utils/warn.js",
+        "packages/alpinejs/src/magics.js",
+        "packages/alpinejs/src/directives.js",
+        "packages/alpinejs/src/magics/index.js",
+        "packages/alpinejs/src/directives/index.js",
+        "packages/alpinejs/src/alpine.js",
+        "packages/alpinejs/src/index.js"
+      ]
+    },
+    {
+      "id": "core-directives-data-bind-on",
+      "name": "x-data, x-bind & x-on — the three pillars",
+      "shortDescription": "The foundational trio: declaring reactive state, binding it to the DOM, and responding to user events.",
+      "longDescription": "These three directives cover the vast majority of real Alpine usage. `x-data.js` is the scope root: it calls Alpine.store and `utils/bind.js`'s binding helpers to create a reactive component object, merge in parent scopes, and trigger init callbacks. `utils/bind.js` is the shared utility for mapping reactive data to DOM attributes, classes, styles, and properties — understanding it is essential before reading any other directive. `x-bind.js` then exposes `x-bind` and `:attr` syntax, delegating to the bind utility. `x-on.js` registers event listeners with modifier parsing (`.prevent`, `.stop`, `.window`, `.throttle`, etc.) and evaluates handler expressions through the evaluator. The extensive Cypress specs for both x-bind and x-on cover class toggling, style maps, event delegation, and modifier combinations.",
+      "buildsOn": ["directive-engine"],
+      "files": [
+        "packages/alpinejs/src/utils/bind.js",
+        "packages/alpinejs/src/directives/x-data.js",
+        "tests/cypress/integration/directives/x-data.spec.js",
+        "packages/alpinejs/src/directives/x-bind.js",
+        "tests/cypress/integration/directives/x-bind.spec.js",
+        "packages/alpinejs/src/directives/x-on.js",
+        "tests/cypress/integration/directives/x-on.spec.js"
+      ]
+    },
+    {
+      "id": "display-directives",
+      "name": "x-show, x-text, x-html & x-cloak — display control",
+      "shortDescription": "Directives that reactively control element visibility and rendered content.",
+      "longDescription": "With state declared and events wired, these directives update what users actually see. `x-show.js` toggles CSS display and integrates with x-transition for animated transitions, calling into the mutation scheduler for smooth hide/show. `x-text.js` is the simplest directive — it sets element.textContent to an evaluated expression, making it a clean example of the directive pattern. `x-html.js` does the same for innerHTML with an XSS warning. `x-cloak.js` is a CSS hook that removes the x-cloak attribute on init so elements can be hidden until Alpine hydrates. Reading these four together shows the full spectrum of display control directives from trivial to transition-aware.",
+      "buildsOn": ["core-directives-data-bind-on"],
+      "files": [
+        "packages/alpinejs/src/directives/x-cloak.js",
+        "tests/cypress/integration/directives/x-cloak.spec.js",
+        "packages/alpinejs/src/directives/x-text.js",
+        "tests/cypress/integration/directives/x-text.spec.js",
+        "packages/alpinejs/src/directives/x-html.js",
+        "tests/cypress/integration/directives/x-html.spec.js",
+        "packages/alpinejs/src/directives/x-show.js",
+        "tests/cypress/integration/directives/x-show.spec.js"
+      ]
+    },
+    {
+      "id": "template-directives",
+      "name": "x-if, x-for, x-transition & x-teleport — structural rendering",
+      "shortDescription": "Directives that conditionally render, loop over data, animate, and teleport DOM subtrees.",
+      "longDescription": "These are Alpine's most complex directives, each managing entire subtrees of the DOM. `x-if.js` uses a comment-anchor technique to conditionally insert and remove a template clone, carefully coordinating with lifecycle to run init/destroy. `x-for.js` is the most involved: it parses iteration expressions (including destructuring and key expressions), diffs keyed item lists, and inserts/moves/removes clones while preserving reactive scope per item. `x-transition.js` implements CSS class and JS hook-based transitions (enter/leave phases) that hook into x-show and x-if for smooth animations. `x-teleport.js` moves a template's content to an arbitrary target in the document while keeping it reactive in its original scope. The four Cypress specs are large and reveal the edge cases of each directive under dynamic data changes.",
+      "buildsOn": ["display-directives"],
+      "files": [
+        "packages/alpinejs/src/directives/x-if.js",
+        "tests/cypress/integration/directives/x-if.spec.js",
+        "packages/alpinejs/src/directives/x-for.js",
+        "tests/cypress/integration/directives/x-for.spec.js",
+        "packages/alpinejs/src/directives/x-transition.js",
+        "tests/cypress/integration/directives/x-transition.spec.js",
+        "packages/alpinejs/src/directives/x-teleport.js",
+        "tests/cypress/integration/directives/x-teleport.spec.js"
+      ]
+    },
+    {
+      "id": "form-directives",
+      "name": "x-model, x-modelable & x-init — form binding & init hooks",
+      "shortDescription": "Two-way data binding for form inputs and the init hook for running setup code on component mount.",
+      "longDescription": "Form handling in Alpine centers on `x-model.js`, which is Alpine's most feature-rich directive. It detects the input type (text, checkbox, radio, select, multiselect, range) and sets up bidirectional sync between the reactive value and the DOM input, with modifiers like `.lazy`, `.number`, `.trim`, and `.debounce`. `x-modelable.js` enables components to expose their own internal state as a two-way bindable value, bridging the gap between component isolation and parent coordination. `x-init.js` runs arbitrary JS expressions or async functions when a component initialises, and returns a cleanup function that runs on destroy. Together these three complete the form and initialization story.",
+      "buildsOn": ["core-directives-data-bind-on"],
+      "files": [
+        "packages/alpinejs/src/directives/x-init.js",
+        "tests/cypress/integration/directives/x-init.spec.js",
+        "packages/alpinejs/src/directives/x-model.js",
+        "tests/cypress/integration/directives/x-model.spec.js",
+        "tests/cypress/integration/directives/x-modelable.spec.js"
+      ]
+    },
+    {
+      "id": "magic-properties",
+      "name": "Magic properties — $el, $refs, $data, $dispatch, $watch, $nextTick, $store",
+      "shortDescription": "The built-in $ helpers that Alpine injects into every expression for DOM access, events, and async timing.",
+      "longDescription": "Magic properties are injected into the evaluator scope so any x-* expression can use them without imports. Start with the two simplest: `$el.js` (returns the current element) and `$root.js` (returns the x-data root). `$data.js` exposes the merged reactive scope as a plain object. `$refs.js` provides a proxy over the element's reference map populated by x-ref. `$dispatch.js` creates and fires a CustomEvent, enabling lightweight cross-component messaging. `$watch.js` uses Alpine's reactivity effect to run a callback whenever a dotted keypath changes. `$nextTick.js` exposes a Promise that resolves after the next DOM flush — essential for reading post-update state. `$store.js` bridges the expression scope to Alpine's global store system. The Cypress specs for $dispatch and $watch are the most instructive, covering async timing and nested object watching.",
+      "buildsOn": ["directive-engine"],
+      "files": [
+        "packages/alpinejs/src/magics/$el.js",
+        "tests/cypress/integration/magics/$el.spec.js",
+        "packages/alpinejs/src/magics/$root.js",
+        "tests/cypress/integration/magics/$root.spec.js",
+        "packages/alpinejs/src/magics/$data.js",
+        "tests/cypress/integration/magics/$data.spec.js",
+        "packages/alpinejs/src/directives/x-ref.js",
+        "packages/alpinejs/src/magics/$refs.js",
+        "tests/cypress/integration/magics/$refs.spec.js",
+        "packages/alpinejs/src/magics/$dispatch.js",
+        "tests/cypress/integration/magics/$dispatch.spec.js",
+        "packages/alpinejs/src/magics/$watch.js",
+        "tests/cypress/integration/magics/$watch.spec.js",
+        "packages/alpinejs/src/nextTick.js",
+        "packages/alpinejs/src/magics/$nextTick.js",
+        "tests/cypress/integration/magics/$nextTick.spec.js",
+        "packages/alpinejs/src/store.js",
+        "packages/alpinejs/src/magics/$store.js",
+        "tests/cypress/integration/store.spec.js"
+      ]
+    },
+    {
+      "id": "ids-and-effect",
+      "name": "x-id, $id & x-effect — scoped IDs and reactive side-effects",
+      "shortDescription": "Utilities for generating scoped unique IDs across related elements and running reactive side-effect expressions.",
+      "longDescription": "These two small but useful features round out the core directive set. `ids.js` maintains a per-scope counter map and `x-id.js` pushes a new ID scope onto the stack so related elements share a consistent prefix. `$id.js` then exposes `$id('name')` and `$id('name', index)` expressions that return the scoped unique string, enabling accessible ARIA relationships without manual ID management. `x-effect.js` is Alpine's simplest directive in implementation: it wraps an expression in a reactive effect so it re-runs automatically whenever its dependencies change — a direct teaching example of how Alpine's reactivity integrates with directives. The $id Cypress spec is the richest test of the ID system in practice.",
+      "buildsOn": ["directive-engine"],
+      "files": [
+        "packages/alpinejs/src/ids.js",
+        "packages/alpinejs/src/directives/x-id.js",
+        "packages/alpinejs/src/magics/$id.js",
+        "tests/cypress/integration/magics/$id.spec.js",
+        "packages/alpinejs/src/directives/x-effect.js"
+      ]
+    },
+    {
+      "id": "plugin-system-and-extensions",
+      "name": "Plugin system, binds, clone, entangle & CSP build",
+      "shortDescription": "How Alpine is extended with plugins, how Alpine.bind() and Alpine.clone() work, and the CSP-safe evaluator variant.",
+      "longDescription": "The plugin architecture enables third-party packages to hook into Alpine at startup. `plugin.js` is a tiny function that accepts a callback or array of callbacks and calls them with the Alpine object, giving them access to `Alpine.directive()`, `Alpine.magic()`, etc. `datas.js` manages the global x-data component registry, parallel to directives. `binds.js` implements `Alpine.bind()`, which lets developers declare reusable attribute sets that can be spread onto elements. `clone.js` enables `Alpine.clone()` for server-side rendering hydration: it walks a tree, applies existing reactive state, and skips re-initializing already-live components. `entangle.js` provides cross-component two-way sync between two Alpine reactive values. `interceptor.js` implements the low-level interceptor pattern used by `Alpine.bind()` to customize how values are set. On the CSP side, `packages/csp/src/evaluator.js` replaces the Function-constructor evaluator with a template-literal parser, and `csp/src/index.js` rewires the build to ship this safe variant.",
+      "buildsOn": ["directive-engine"],
+      "files": [
+        "packages/alpinejs/src/plugin.js",
+        "packages/alpinejs/src/datas.js",
+        "packages/alpinejs/src/interceptor.js",
+        "packages/alpinejs/src/binds.js",
+        "packages/alpinejs/src/clone.js",
+        "tests/cypress/integration/clone.spec.js",
+        "packages/alpinejs/src/entangle.js",
+        "tests/cypress/integration/entangle.spec.js",
+        "packages/csp/src/evaluator.js",
+        "packages/csp/src/index.js"
+      ]
+    },
+    {
+      "id": "utility-plugins",
+      "name": "Utility plugins — collapse, persist, mask, morph, focus, intersect, anchor, sort",
+      "shortDescription": "The eight first-party Alpine plugins that add animations, storage, input formatting, DOM morphing, focus management, viewport detection, anchor positioning, and drag-sort.",
+      "longDescription": "Each plugin is a self-contained module that calls `Alpine.directive()` or `Alpine.magic()` via the plugin API. `packages/collapse/src/index.js` adds smooth height animations for show/hide via Web Animations API. `packages/persist/src/index.js` introduces `$persist` magic to sync reactive values to localStorage. `packages/mask/src/index.js` provides `x-mask` for auto-formatting text inputs as users type, with the full masking algorithm tested in Vitest. `packages/morph/src/morph.js` implements Alpine-aware DOM morphing similar to morphdom, patching the live DOM to match a new HTML string while preserving Alpine state. `packages/focus/src/index.js` provides `x-trap` for focus trapping in modals and dropdowns. `packages/intersect/src/index.js` uses IntersectionObserver to fire expressions when an element enters or leaves the viewport. `packages/anchor/src/index.js` positions floating elements relative to their anchor using floating-ui. `packages/sort/src/index.js` enables drag-to-reorder lists, integrating with Alpine's reactivity to keep sorted arrays in sync.",
+      "buildsOn": ["plugin-system-and-extensions"],
+      "files": [
+        "packages/collapse/src/index.js",
+        "packages/persist/src/index.js",
+        "packages/mask/src/index.js",
+        "tests/vitest/mask.spec.js",
+        "packages/morph/src/morph.js",
+        "packages/morph/src/index.js",
+        "packages/focus/src/index.js",
+        "packages/intersect/src/index.js",
+        "packages/anchor/src/index.js",
+        "packages/sort/src/index.js"
+      ]
+    },
+    {
+      "id": "ui-component-plugins",
+      "name": "Alpine UI components — dialog, disclosure, listbox & combobox",
+      "shortDescription": "Headless, accessible UI primitives built as Alpine plugins: modal dialog, accordion disclosure, listbox, and combobox.",
+      "longDescription": "The `packages/ui` package ships WAI-ARIA-compliant headless components as Alpine directives and magics. `list-context.js` is the shared foundation: it manages keyboard navigation, selection state, and ARIA attribute bookkeeping for list-like widgets. Start there before reading the two consumers. `disclosure.js` implements a simple show/hide toggle with ARIA expanded/controls, the canonical minimal example of the component pattern. `dialog.js` builds a full modal dialog with focus trapping, close-on-backdrop, and escape-key handling. `listbox.js` provides an accessible custom select with keyboard navigation, multi-select, and search-by-typing, powered by list-context. `combobox.js` extends listbox with a text input filter and autocomplete behaviour. `index.js` exports all five as a single plugin. The Cypress specs are extensive — the combobox spec alone is 1800 lines — and demonstrate how complex ARIA widget contracts are tested.",
+      "buildsOn": ["plugin-system-and-extensions"],
+      "files": [
+        "packages/ui/src/list-context.js",
+        "packages/ui/src/disclosure.js",
+        "tests/cypress/integration/plugins/ui/disclosure.spec.js",
+        "packages/ui/src/dialog.js",
+        "tests/cypress/integration/plugins/ui/dialog.spec.js",
+        "packages/ui/src/listbox.js",
+        "tests/cypress/integration/plugins/ui/listbox.spec.js",
+        "packages/ui/src/combobox.js",
+        "tests/cypress/integration/plugins/ui/combobox.spec.js",
+        "packages/ui/src/index.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,408 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "celery",
+  "commit": "aa4c3b10181057dafba229aa1bf25faff02681f8",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "celery-core-primitives",
+      "name": "Core primitives: exceptions, local proxy & functional utilities",
+      "shortDescription": "The foundational layer every other Celery module imports: exception hierarchy, lazy local-proxy, and functional helpers.",
+      "longDescription": "Celery is built on a small set of shared primitives that everything else imports. You start with `celery/exceptions.py`, which defines every exception from `Retry` to `ChordError`, then `celery/local.py`, which implements the lazy `Proxy` and `PromiseProxy` objects that allow Celery's app-singleton pattern to work without circular imports. Next comes `celery/utils/functional.py`, providing `memoize`, `chunks`, `firstmethod`, and other FP helpers used throughout the codebase. `celery/utils/log.py` adds the structured logging helpers (`get_logger`, `ColorFormatter`). `celery/utils/text.py` supplies string formatting utilities, and `celery/utils/objects.py` holds descriptor helpers. Finally `celery/utils/imports.py` gives the dynamic import helpers (`symbol_by_name`, `qualname`) that back nearly all plugin loading. Tests follow each source file directly.",
+      "buildsOn": [],
+      "files": [
+        "celery/exceptions.py",
+        "t/unit/app/test_exceptions.py",
+        "celery/local.py",
+        "t/unit/utils/test_local.py",
+        "celery/utils/functional.py",
+        "t/unit/utils/test_functional.py",
+        "celery/utils/log.py",
+        "celery/utils/text.py",
+        "t/unit/utils/test_text.py",
+        "celery/utils/objects.py",
+        "t/unit/utils/test_objects.py",
+        "celery/utils/imports.py",
+        "t/unit/utils/test_imports.py"
+      ]
+    },
+    {
+      "id": "celery-app-bootstrap",
+      "name": "App bootstrap: Celery application object & configuration",
+      "shortDescription": "How a Celery application is created, configured, and made globally accessible via the _state registry.",
+      "longDescription": "The Celery app object is the central hub for the entire system. `celery/_state.py` maintains the process-level app stack and the current/default app accessors. `celery/app/__init__.py` re-exports the public app surface. `celery/app/base.py` is the 1600-line `Celery` class itself: it wires together every sub-system (tasks, backends, loaders, signals) and manages app finalisation. `celery/__init__.py` is the top-level public API that imports from `app/base` and exposes convenience names. `celery/app/defaults.py` declares every configuration key with type and default value. `celery/app/utils.py` provides `Settings` (a dict subclass for config) and `AppPickler`. `celery/app/log.py` wires Python's logging into the app lifecycle. The test for app-level configuration (`t/unit/app/test_app.py`) exercises all of this together.",
+      "buildsOn": ["celery-core-primitives"],
+      "files": [
+        "celery/_state.py",
+        "celery/app/__init__.py",
+        "celery/app/defaults.py",
+        "t/unit/app/test_defaults.py",
+        "celery/app/utils.py",
+        "t/unit/app/test_utils.py",
+        "celery/app/log.py",
+        "celery/app/base.py",
+        "celery/__init__.py",
+        "t/unit/app/test_app.py"
+      ]
+    },
+    {
+      "id": "celery-task-definition",
+      "name": "Task definition, registry & execution trace",
+      "shortDescription": "How tasks are declared, registered in the task registry, and traced through their full execution lifecycle.",
+      "longDescription": "Tasks are the core unit of work in Celery. `celery/app/registry.py` is the `TaskRegistry` dict subclass that maps task names to task classes. `celery/app/autoretry.py` provides the `@autoretry_for` decorator logic. `celery/app/task.py` is the 1278-line `Task` base class: it defines `delay`, `apply_async`, `retry`, `apply`, and all the callback/error hooks. `celery/app/trace.py` builds the per-task execution wrapper (`build_tracer`) that wraps a task call in acknowledgement, exception handling, and result-store logic. `celery/app/builtins.py` registers Celery's own built-in tasks (e.g. `celery.chord_unlock`). Tests verify the task lifecycle from definition through tracing.",
+      "buildsOn": ["celery-app-bootstrap"],
+      "files": [
+        "celery/app/registry.py",
+        "t/unit/app/test_registry.py",
+        "celery/app/autoretry.py",
+        "celery/app/task.py",
+        "celery/app/trace.py",
+        "t/unit/app/test_trace.py",
+        "t/unit/tasks/test_trace.py",
+        "celery/app/builtins.py",
+        "t/unit/app/test_builtins.py"
+      ]
+    },
+    {
+      "id": "celery-result-backend-core",
+      "name": "Result backend: AsyncResult & BaseBackend",
+      "shortDescription": "How task results are stored, retrieved, and awaited through the AsyncResult and BaseBackend abstractions.",
+      "longDescription": "`celery/result.py` defines `AsyncResult`, `ResultSet`, `GroupResult`, and `EagerResult` — all the objects a caller gets back when dispatching a task. It handles polling, `get()` blocking, callbacks, and chaining. `celery/backends/base.py` is the 1266-line abstract `BaseBackend` that every concrete backend extends: it manages result encoding/decoding, expiry, chord state, and error wrapping. `celery/backends/asynchronous.py` adds the async polling loop used by Redis and RPC backends. `celery/utils/serialization.py` handles the exception-to-dict/dict-to-exception round-trip needed to transport tracebacks across the wire. Tests cover the full async result lifecycle.",
+      "buildsOn": ["celery-task-definition"],
+      "files": [
+        "celery/utils/serialization.py",
+        "t/unit/utils/test_serialization.py",
+        "celery/backends/base.py",
+        "t/unit/backends/test_base.py",
+        "celery/backends/asynchronous.py",
+        "t/unit/backends/test_asynchronous.py",
+        "celery/result.py",
+        "t/unit/tasks/test_result.py"
+      ]
+    },
+    {
+      "id": "celery-canvas",
+      "name": "Canvas: signatures, chains, groups & chords",
+      "shortDescription": "Celery's workflow primitives — how individual task signatures compose into chains, groups, and chords.",
+      "longDescription": "Celery's canvas is the composable workflow layer. `celery/canvas.py` implements all five primitives: `Signature` (a serialisable task call), `chain` (sequential pipeline), `group` (parallel fan-out), `chord` (fan-out with a callback), and `chunks`/`starmap`. Understanding this file means understanding how Celery builds DAGs of distributed work — how `|` chains tasks, how groups track completion counters, and how chords unlock their callback. `celery/utils/collections.py` backs the ordered-attribute dicts used by canvas objects. `celery/utils/time.py` supplies ETA/countdown helpers used by `apply_async`. Tests include the unit suite and the smoke tests that run against a live worker.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/utils/collections.py",
+        "t/unit/utils/test_collections.py",
+        "celery/utils/time.py",
+        "t/unit/utils/test_time.py",
+        "celery/canvas.py",
+        "t/unit/tasks/test_canvas.py",
+        "t/unit/test_canvas.py",
+        "t/smoke/tests/test_canvas.py"
+      ]
+    },
+    {
+      "id": "celery-amqp-routing",
+      "name": "AMQP interface & task routing",
+      "shortDescription": "How Celery publishes tasks over AMQP — queue/exchange declaration, message serialisation, and routing rules.",
+      "longDescription": "`celery/app/amqp.py` is the bridge between Celery's high-level task API and the kombu AMQP layer. It handles exchange/queue declaration, builds AMQP messages from task signatures (with all the Celery-specific headers), and provides the `send_task` path. `celery/app/routes.py` implements the `Router` that evaluates routing rules and maps task names to queues. `celery/utils/nodenames.py` parses and formats worker node names (`worker@hostname`) used in routing keys and control messages. `celery/utils/saferepr.py` provides the safe `repr` used when logging task arguments.",
+      "buildsOn": ["celery-canvas"],
+      "files": [
+        "celery/utils/nodenames.py",
+        "t/unit/utils/test_nodenames.py",
+        "celery/utils/saferepr.py",
+        "t/unit/utils/test_saferepr.py",
+        "celery/app/routes.py",
+        "t/unit/app/test_routes.py",
+        "celery/app/amqp.py",
+        "t/unit/app/test_amqp.py"
+      ]
+    },
+    {
+      "id": "celery-loaders",
+      "name": "Configuration loaders",
+      "shortDescription": "How Celery discovers and loads configuration from modules, environment variables, and Django settings.",
+      "longDescription": "`celery/loaders/base.py` defines `BaseLoader` with hooks for `read_configuration`, `import_from_cwd`, and the `on_worker_init` / `on_task_init` lifecycle. `celery/loaders/default.py` extends it with the standard `celeryconfig` module discovery logic. These loaders are invoked by `app/base.py` during app finalisation and are the extension point for framework integrations like Django.",
+      "buildsOn": ["celery-app-bootstrap"],
+      "files": ["celery/loaders/base.py", "celery/loaders/default.py"]
+    },
+    {
+      "id": "celery-backend-redis",
+      "name": "Redis result backend",
+      "shortDescription": "The Redis backend: how Celery stores and retrieves task results using Redis with pub/sub result delivery.",
+      "longDescription": "`celery/states.py` defines the canonical task state strings — PENDING, STARTED, SUCCESS, FAILURE, RETRY, REVOKED — that every backend stores as result values; understanding these states is prerequisite to reading any backend. `celery/backends/redis.py` is one of Celery's most-used backends. It extends `BaseBackend` (and, for result subscriptions, `AsyncBackendMixin` from asynchronous.py) to store results as Redis key/value pairs with TTLs. It also implements the `ResultConsumer` using Redis pub/sub so workers can receive result notifications without polling. The test suite exercises connection-pooling, result set operations, chord accumulation, and error cases.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/states.py",
+        "t/unit/tasks/test_states.py",
+        "celery/backends/redis.py",
+        "t/unit/backends/test_redis.py"
+      ]
+    },
+    {
+      "id": "celery-backend-rpc",
+      "name": "RPC result backend",
+      "shortDescription": "The AMQP/RPC backend that delivers results directly back to the calling process via a reply queue.",
+      "longDescription": "`celery/backends/rpc.py` implements the RPC backend, where task results are sent as AMQP messages to a per-caller reply queue rather than stored in an external store. This is the default for simple task invocations. It extends `AsyncBackendMixin` to receive results via AMQP consumer, and shares logic with `celery/backends/cache.py` for in-memory result buffering. The `cache.py` backend itself provides a generic caching layer (Memcached, etc.).",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/backends/rpc.py",
+        "t/unit/backends/test_rpc.py",
+        "celery/backends/cache.py",
+        "t/unit/backends/test_cache.py"
+      ]
+    },
+    {
+      "id": "celery-backend-database",
+      "name": "Database & filesystem result backends",
+      "shortDescription": "SQLAlchemy-backed and local-filesystem result backends for storing task outcomes in relational DBs or files.",
+      "longDescription": "`celery/backends/database/__init__.py` implements the SQLAlchemy backend, defining `Task` and `TaskSet` ORM models and a `DatabaseBackend` that stores results in any SQL database. `celery/backends/filesystem.py` is the simplest backend: it writes result JSON to files in a configurable directory, useful for development and testing. Both follow the `BaseBackend` protocol established earlier.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/backends/database/__init__.py",
+        "celery/backends/filesystem.py",
+        "t/unit/backends/test_filesystem.py"
+      ]
+    },
+    {
+      "id": "celery-backend-cloud",
+      "name": "Cloud & NoSQL result backends",
+      "shortDescription": "The family of cloud and NoSQL result backends: GCS, S3, DynamoDB, Azure Blob Storage, MongoDB, and more.",
+      "longDescription": "Celery ships with backends for every major cloud store. You learn them in dependency order: `celery/backends/gcs.py` (Google Cloud Storage) and `celery/backends/s3.py` (AWS S3) are object-store backends that share a similar pattern. `celery/backends/dynamodb.py` uses the DynamoDB table model. `celery/backends/azureblockblob.py` targets Azure Blob Storage. `celery/backends/mongodb.py` stores results in a MongoDB collection. `celery/backends/arangodb.py` and `celery/backends/couchdb.py` / `celery/backends/couchbase.py` cover document stores. `celery/backends/elasticsearch.py` indexes results in ES. `celery/backends/cassandra.py` uses the Cassandra driver. `celery/backends/consul.py` uses Consul KV. `celery/backends/cosmosdbsql.py` targets Azure CosmosDB. Each follows the `BaseBackend` contract.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/backends/gcs.py",
+        "t/unit/backends/test_gcs.py",
+        "celery/backends/s3.py",
+        "t/unit/backends/test_s3.py",
+        "celery/backends/dynamodb.py",
+        "t/unit/backends/test_dynamodb.py",
+        "celery/backends/azureblockblob.py",
+        "t/unit/backends/test_azureblockblob.py",
+        "celery/backends/mongodb.py",
+        "t/unit/backends/test_mongodb.py",
+        "celery/backends/arangodb.py",
+        "t/unit/backends/test_arangodb.py",
+        "celery/backends/couchdb.py",
+        "t/unit/backends/test_couchdb.py",
+        "celery/backends/couchbase.py",
+        "t/unit/backends/test_couchbase.py",
+        "celery/backends/elasticsearch.py",
+        "t/unit/backends/test_elasticsearch.py",
+        "celery/backends/cassandra.py",
+        "t/unit/backends/test_cassandra.py",
+        "celery/backends/consul.py",
+        "t/unit/backends/test_consul.py",
+        "celery/backends/cosmosdbsql.py",
+        "t/unit/backends/test_cosmosdbsql.py"
+      ]
+    },
+    {
+      "id": "celery-backend-registry",
+      "name": "Backend loader registry & boot steps",
+      "shortDescription": "How Celery resolves a backend URL to the right class at runtime, and how all internal components are wired via the boot-step blueprint.",
+      "longDescription": "`celery/app/backends.py` implements the `by_url` lookup that maps a backend URL scheme (e.g. `redis://`, `db+sqlite:///`) to the correct backend class via `symbol_by_name`. It is the last piece needed before backends can be dynamically selected via the `result_backend` config key. `celery/bootsteps.py` defines the `Blueprint` and `Step`/`StartStopStep` infrastructure that the app and worker use to sequence every subsystem — including backend initialisation — into an ordered start/stop lifecycle. Together these two files show both *how a backend is found* and *how it is wired into the application at startup*.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/app/backends.py",
+        "t/unit/app/test_backends.py",
+        "celery/bootsteps.py",
+        "t/unit/worker/test_bootsteps.py"
+      ]
+    },
+    {
+      "id": "celery-beat-scheduler",
+      "name": "Beat scheduler: periodic tasks",
+      "shortDescription": "How Celery Beat discovers, schedules, and dispatches periodic tasks using crontab and interval schedules.",
+      "longDescription": "`celery/schedules.py` is the 888-line schedule algebra: `crontab`, `solar`, `schedule` (interval), and their `is_due` logic. `celery/beat.py` is the `Scheduler` and `Service` that loads the schedule, calls `is_due` on each entry, dispatches overdue tasks via `apply_async`, and persists the schedule. `celery/apps/beat.py` is the CLI entry point for the `celery beat` command — it sets up signals, daemonises, and starts the beat service.",
+      "buildsOn": ["celery-amqp-routing"],
+      "files": [
+        "celery/schedules.py",
+        "t/unit/app/test_schedules.py",
+        "celery/beat.py",
+        "t/unit/app/test_beat.py",
+        "celery/apps/beat.py"
+      ]
+    },
+    {
+      "id": "celery-worker-lifecycle",
+      "name": "Worker lifecycle: startup, components & state",
+      "shortDescription": "How the Celery worker process boots, wires its internal components, and tracks runtime state.",
+      "longDescription": "`celery/worker/__init__.py` re-exports `WorkController`. `celery/worker/worker.py` is the `WorkController`: it orchestrates the component boot sequence, signal handlers, and the main event-loop. `celery/worker/components.py` defines each component (`Timer`, `Hub`, `Pool`, `Consumer`, `Beat`) as a `bootstep`-style start/stop unit. `celery/worker/state.py` holds the mutable global state that tracks active requests, task ETA queues, and reserved task counts. `celery/apps/worker.py` is the CLI entry point that processes command-line options and calls into `WorkController`.",
+      "buildsOn": ["celery-amqp-routing"],
+      "files": [
+        "celery/worker/__init__.py",
+        "celery/worker/state.py",
+        "t/unit/worker/test_state.py",
+        "celery/worker/components.py",
+        "t/unit/worker/test_components.py",
+        "celery/worker/worker.py",
+        "t/unit/worker/test_worker.py",
+        "celery/apps/worker.py"
+      ]
+    },
+    {
+      "id": "celery-consumer-loop",
+      "name": "Consumer loop: message receipt & task dispatch",
+      "shortDescription": "The worker's inner consumer loop — how AMQP messages are received, decoded, and routed to task execution.",
+      "longDescription": "Once a worker is running, its consumer loop drives everything. `celery/worker/consumer/__init__.py` re-exports the package. `celery/worker/consumer/connection.py` manages the broker connection with reconnect logic. `celery/worker/consumer/consumer.py` is the 870-line `Consumer` that orchestrates all consumer sub-steps. `celery/worker/consumer/tasks.py` handles the `on_message` callback and acks/requeues. `celery/worker/strategy.py` builds the per-task execution strategy (immediate vs. ETA). `celery/worker/request.py` wraps an incoming AMQP message into a `Request` object with retry/revoke/eta logic. `celery/worker/loops.py` contains the actual I/O loop functions (`asynloop` and `synloop`). Supporting consumer sub-steps: `events.py` (heartbeat events), `heart.py` (heartbeat timer), `mingle.py` (worker state sync at startup), `gossip.py` (worker-to-worker broadcast), `agent.py` (Celery agents), `control.py` (inline control commands), and `delayed_delivery.py` (scheduled message delivery).",
+      "buildsOn": ["celery-worker-lifecycle"],
+      "files": [
+        "celery/worker/consumer/__init__.py",
+        "celery/worker/consumer/connection.py",
+        "celery/worker/consumer/events.py",
+        "celery/worker/consumer/heart.py",
+        "celery/worker/consumer/mingle.py",
+        "celery/worker/consumer/gossip.py",
+        "celery/worker/consumer/agent.py",
+        "celery/worker/consumer/control.py",
+        "celery/worker/consumer/tasks.py",
+        "celery/worker/consumer/delayed_delivery.py",
+        "celery/worker/consumer/consumer.py",
+        "t/unit/worker/test_consumer.py",
+        "t/smoke/tests/test_consumer.py",
+        "celery/worker/strategy.py",
+        "t/unit/worker/test_strategy.py",
+        "celery/worker/request.py",
+        "t/unit/worker/test_request.py",
+        "celery/worker/loops.py",
+        "t/unit/worker/test_loops.py"
+      ]
+    },
+    {
+      "id": "celery-concurrency",
+      "name": "Concurrency backends: prefork, solo & autoscale",
+      "shortDescription": "How Celery manages task execution concurrency — the pool abstraction, prefork implementation, and autoscaler.",
+      "longDescription": "`celery/concurrency/base.py` is the abstract `BasePool` that every concurrency backend implements. `celery/concurrency/solo.py` is the simplest: it runs tasks inline in the worker process (no subprocess), useful for debugging. `celery/concurrency/prefork.py` is the production implementation backed by `billiard`'s process pool. `celery/concurrency/asynpool.py` is the async I/O layer on top of prefork — it uses file-descriptor polling to feed tasks to sub-processes without blocking. `celery/worker/autoscale.py` implements the autoscaler that grows/shrinks the pool based on queue depth.",
+      "buildsOn": ["celery-worker-lifecycle"],
+      "files": [
+        "celery/concurrency/base.py",
+        "celery/concurrency/solo.py",
+        "t/unit/concurrency/test_solo.py",
+        "celery/concurrency/prefork.py",
+        "t/unit/concurrency/test_prefork.py",
+        "celery/concurrency/asynpool.py",
+        "celery/worker/autoscale.py",
+        "t/unit/worker/test_autoscale.py"
+      ]
+    },
+    {
+      "id": "celery-control-inspect",
+      "name": "Remote control & worker inspection",
+      "shortDescription": "The broadcast/inspect API that lets callers query and control live workers over the message broker.",
+      "longDescription": "`celery/app/control.py` is the client-side API: `Control.revoke`, `Control.broadcast`, and `Inspect` (ping, stats, active, reserved, scheduled, registered). Messages are sent via the `pidbox` broadcast exchange. `celery/worker/pidbox.py` is the worker-side mailbox that receives broadcast messages and dispatches them. `celery/worker/control.py` registers all the control command handlers (`revoke`, `rate_limit`, `time_limit`, `autoscale`, `heartbeat`, `dump_active`, etc.) that the worker responds to. Tests exercise the full round-trip from client to worker.",
+      "buildsOn": ["celery-consumer-loop"],
+      "files": [
+        "celery/app/control.py",
+        "t/unit/app/test_control.py",
+        "celery/worker/pidbox.py",
+        "celery/worker/control.py",
+        "t/unit/worker/test_control.py",
+        "t/smoke/tests/test_control.py"
+      ]
+    },
+    {
+      "id": "celery-events",
+      "name": "Events system: dispatcher, receiver & cluster state",
+      "shortDescription": "How Celery emits, receives, and aggregates real-time task and worker events for monitoring.",
+      "longDescription": "`celery/events/dispatcher.py` is the `EventDispatcher` that workers use to emit typed events (task-sent, task-started, task-succeeded, worker-heartbeat, etc.) as AMQP messages. `celery/events/receiver.py` is the complement: it consumes the events exchange and fires callbacks. `celery/events/state.py` maintains an in-memory `State` model of the entire cluster (all workers, all tasks) by processing event streams — this is what Flower and `celery events` use. `celery/events/snapshot.py` adds periodic snapshotting of cluster state. `celery/events/dumper.py` is the CLI `celery events --dump` implementation. `celery/events/cursesmon.py` is the interactive `celery events` TUI monitor.",
+      "buildsOn": ["celery-consumer-loop"],
+      "files": [
+        "celery/events/dispatcher.py",
+        "t/unit/utils/test_dispatcher.py",
+        "celery/events/receiver.py",
+        "celery/events/state.py",
+        "t/unit/events/test_state.py",
+        "celery/events/snapshot.py",
+        "t/unit/events/test_snapshot.py",
+        "celery/events/dumper.py",
+        "t/unit/events/test_dumper.py",
+        "celery/events/cursesmon.py",
+        "t/unit/events/test_cursesmon.py"
+      ]
+    },
+    {
+      "id": "celery-platforms",
+      "name": "Platform abstractions & process management",
+      "shortDescription": "OS-level utilities for daemonization, signal handling, PID files, and multi-worker process management.",
+      "longDescription": "`celery/platforms.py` is the 846-line platform abstraction layer: signal registration, `setuid`/`setgid`, PID file management, daemon forking, and rlimits. `celery/utils/threads.py` supplies `bgThread` (background daemon threads) and `Local`/`LocalStack` thread-local implementations. `celery/utils/debug.py` adds CPU/memory profiling utilities and `cry()` (dump all thread stacks). `celery/apps/multi.py` implements `celery multi` — the process manager that starts/stops/restarts named worker clusters.",
+      "buildsOn": ["celery-worker-lifecycle"],
+      "files": [
+        "celery/utils/threads.py",
+        "t/unit/utils/test_threads.py",
+        "celery/utils/debug.py",
+        "t/unit/utils/test_debug.py",
+        "celery/platforms.py",
+        "t/unit/utils/test_platforms.py",
+        "celery/apps/multi.py",
+        "t/unit/apps/test_multi.py"
+      ]
+    },
+    {
+      "id": "celery-security",
+      "name": "Message security: signing & encrypted serialisation",
+      "shortDescription": "How Celery signs and verifies task messages using X.509 certificates to prevent message tampering.",
+      "longDescription": "`celery/security/__init__.py` is the entry point for enabling message signing: it patches the kombu serializer registry to require signing. `celery/security/serialization.py` implements the `SecureSerializer` that signs outgoing messages with a private key and verifies incoming messages against a certificate store. `celery/utils/dispatch/signal.py` implements the generic Django-style signal system used for `task_prerun`, `task_postrun`, `worker_ready`, etc.",
+      "buildsOn": ["celery-amqp-routing"],
+      "files": [
+        "celery/utils/dispatch/signal.py",
+        "celery/security/__init__.py",
+        "celery/security/serialization.py",
+        "t/unit/security/test_serialization.py"
+      ]
+    },
+    {
+      "id": "celery-contrib-abortable",
+      "name": "Contrib task extensions: abortable tasks & remote debugger",
+      "shortDescription": "Two contrib patterns that extend the Task class: abort-flag cancellation and an in-process remote debugger.",
+      "longDescription": "`celery/contrib/abortable.py` extends the standard `Task` class with `AbortableTask`: it stores an abort flag in the result backend, and provides `abort()` (client-side) and `is_aborted()` (worker-side) methods — a pattern for application-level cancellation on top of Celery's backend. `celery/contrib/rdb.py` provides `Rdb`, a remote drop-in replacement for `pdb` that listens on a TCP port so a developer can attach a debugger to a task running inside a forked worker process. Together these two modules demonstrate how the `celery/contrib/` namespace is used to ship optional, self-contained task-level extensions without touching the core.",
+      "buildsOn": ["celery-result-backend-core"],
+      "files": [
+        "celery/contrib/abortable.py",
+        "t/unit/contrib/test_abortable.py",
+        "celery/contrib/rdb.py",
+        "t/unit/contrib/test_rdb.py"
+      ]
+    },
+    {
+      "id": "celery-contrib-migrate",
+      "name": "Task queue migration & Sphinx autodoc",
+      "shortDescription": "Two contrib developer tools: moving messages between AMQP queues, and documenting Celery tasks with Sphinx.",
+      "longDescription": "`celery/contrib/migrate.py` provides `move_tasks`, `filter_tasks`, `migrate_task`, and `migrate_tasks` — utilities for inspecting and relocating messages between AMQP queues. This is useful for redistributing work after a worker reconfiguration or queue rename, and it demonstrates low-level kombu message manipulation. `celery/contrib/sphinx.py` is the Sphinx autodoc extension for Celery tasks: it generates API documentation by introspecting task signatures and docstrings, so that `.. autotask::` in `.rst` files produces rich task docs. Both modules live in `celery/contrib/` as optional, ops/tooling-facing extensions that are not part of the runtime worker path.",
+      "buildsOn": ["celery-amqp-routing"],
+      "files": [
+        "celery/contrib/migrate.py",
+        "t/unit/contrib/test_migrate.py",
+        "celery/contrib/sphinx.py",
+        "t/unit/contrib/test_sphinx.py"
+      ]
+    },
+    {
+      "id": "celery-contrib-testing",
+      "name": "Testing infrastructure & pytest fixtures",
+      "shortDescription": "Celery's first-party pytest plugin and testing helpers for writing unit and integration tests against a real worker.",
+      "longDescription": "`celery/contrib/testing/__init__.py` is the package init. `celery/contrib/testing/app.py` creates an isolated test Celery app with sane defaults. `celery/contrib/testing/mocks.py` provides `Mock` subclasses for messages, backends, and the app itself. `celery/contrib/testing/manager.py` is the integration test manager that spins up tasks and awaits results with timeouts. `celery/contrib/testing/worker.py` provides `start_worker` — an in-process worker that can be embedded in tests. `celery/contrib/pytest.py` is the pytest plugin that exposes all of this as fixtures (`celery_app`, `celery_worker`, `celery_config`, etc.).",
+      "buildsOn": ["celery-worker-lifecycle"],
+      "files": [
+        "celery/contrib/testing/__init__.py",
+        "celery/contrib/testing/app.py",
+        "celery/contrib/testing/mocks.py",
+        "celery/contrib/testing/manager.py",
+        "celery/contrib/testing/worker.py",
+        "t/unit/contrib/test_worker.py",
+        "celery/contrib/pytest.py",
+        "t/unit/contrib/test_pytest.py"
+      ]
+    },
+    {
+      "id": "celery-django-fixup",
+      "name": "Django integration: fixup & Django-aware task base",
+      "shortDescription": "How Celery patches itself for Django at startup and how to write Django-aware tasks that respect the ORM.",
+      "longDescription": "`celery/fixups/django.py` implements the Django fixup: it hooks into the `import_modules` loader step to call `django.setup()`, patches database connection handling to close connections after each task (preventing stale connections in forked workers), and adjusts time-zone handling to use `USE_TZ`. This file is loaded automatically when `DJANGO_SETTINGS_MODULE` is set. `celery/contrib/django/task.py` provides `Django​Task`, a thin `Task` subclass that ensures the Django database connections and request state are properly closed and reset between task invocations, complementing the fixup's connection-patching with a reusable task base class. Together these two files cover the complete Django integration story.",
+      "buildsOn": ["celery-loaders"],
+      "files": [
+        "celery/fixups/django.py",
+        "t/unit/fixups/test_django.py",
+        "celery/contrib/django/task.py",
+        "t/unit/contrib/django/test_task.py"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,256 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "zod",
+  "commit": "bbc68f990c7e6a5e3f506c56fb04bd0279b9c9b5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "zod-v4-core-primitives",
+      "name": "v4 core primitives: types, errors & utility layer",
+      "shortDescription": "The foundational utilities, error types, and base schema class that every Zod v4 schema builds on.",
+      "longDescription": "This bundle covers the absolute foundation of Zod v4. Start with `util.ts`, which defines low-level helpers, type utilities, and the `$brand` / `$ZodType` base interfaces. Then `errors.ts` establishes the `ZodError` class and the structured `ZodIssue` taxonomy (invalid_type, too_small, custom, etc.). Next `checks.ts` defines the composable check descriptors — every constraint like `.min()`, `.max()`, `.regex()` is represented here as a typed check object. Finally `core.ts` wires these together into the abstract `$ZodType` base class with the `parse` / `safeParse` / `parseAsync` contract. After typing this bundle you will understand the invariants every single Zod schema respects.",
+      "buildsOn": [],
+      "files": [
+        "packages/zod/src/v4/core/util.ts",
+        "packages/zod/src/v4/core/errors.ts",
+        "packages/zod/src/v4/core/checks.ts",
+        "packages/zod/src/v4/mini/tests/checks.test.ts",
+        "packages/zod/src/v4/core/core.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-core-registries-json-schema",
+      "name": "v4 core: registries, JSON Schema types & processors",
+      "shortDescription": "Schema metadata registries and the JSON Schema conversion infrastructure that powers `z.toJSONSchema()`.",
+      "longDescription": "Building on the primitive layer, this bundle adds the cross-cutting infrastructure that lets Zod schemas carry arbitrary metadata and produce JSON Schema output. `registries.ts` introduces the `ZodRegistry` data structure — a weakmap-backed store that associates extra metadata with schema instances without touching the schema itself. `json-schema.ts` contains the JSON Schema 2020-12 type declarations Zod emits. `json-schema-processors.ts` is the converter that walks a Zod schema tree and produces a JSON Schema object, handling every schema kind via a visitor pattern. Typing this flow teaches you how Zod separates validation logic from schema reflection.",
+      "buildsOn": ["zod-v4-core-primitives"],
+      "files": [
+        "packages/zod/src/v4/core/registries.ts",
+        "packages/zod/src/v4/classic/tests/registries.test.ts",
+        "packages/zod/src/v4/core/json-schema.ts",
+        "packages/zod/src/v4/core/json-schema-processors.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-core-index",
+      "name": "v4 core barrel & standard-schema adapter",
+      "shortDescription": "The core barrel export and the Standard Schema interoperability adapter that makes Zod work with any Standard Schema-aware framework.",
+      "longDescription": "With the core internals in place, this bundle covers how they are stitched together and exposed. `standard-schema.ts` implements the Standard Schema v1 spec — it wraps a Zod schema's `safeParse` result into the `StandardSchemaV1.Result` shape, letting Zod integrate seamlessly with tRPC, Hono, and other Standard Schema consumers. `core/index.ts` is the barrel that re-exports everything the core package surfaces. Typing this short bundle demystifies how the many core modules compose into a single coherent import surface. The test files confirm the Standard Schema contract across v3, classic v4, and mini.",
+      "buildsOn": [
+        "zod-v4-core-primitives",
+        "zod-v4-core-registries-json-schema"
+      ],
+      "files": [
+        "packages/zod/src/v4/core/standard-schema.ts",
+        "packages/zod/src/v3/tests/standard-schema.test.ts",
+        "packages/zod/src/v4/classic/tests/standard-schema.test.ts",
+        "packages/zod/src/v4/mini/tests/standard-schema.test.ts",
+        "packages/zod/src/v4/core/index.ts",
+        "packages/zod/src/v4/core/tests/index.test.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-classic-schemas",
+      "name": "v4 classic: full schema library (object, string, number, …)",
+      "shortDescription": "Every built-in schema type in the classic Zod v4 surface — the file most user code depends on.",
+      "longDescription": "This is the heart of the user-facing Zod v4 classic API. `classic/schemas.ts` (~2700 lines) defines every schema type: `ZodString`, `ZodNumber`, `ZodObject`, `ZodArray`, `ZodUnion`, `ZodIntersection`, `ZodTuple`, `ZodRecord`, `ZodMap`, `ZodSet`, `ZodLiteral`, `ZodEnum`, `ZodNativeEnum`, `ZodPromise`, `ZodFunction`, `ZodLazy`, `ZodEffects` and more. Each class extends the `$ZodType` base you typed in the core bundle, adding type-level inference, method chaining (`.optional()`, `.nullable()`, `.default()`, etc.), and the concrete `_parse` implementation. Typing this file end-to-end ingrains the full pattern: schema class → check descriptors → parse logic → output inference. `classic/index.ts` is the classic sub-package barrel that re-exports the schema library, showing how the directory's public surface is assembled for downstream consumers.",
+      "buildsOn": ["zod-v4-core-index"],
+      "files": [
+        "packages/zod/src/v4/classic/schemas.ts",
+        "packages/zod/src/v4/classic/index.ts",
+        "packages/zod/src/v4/classic/tests/index.test.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-classic-extras",
+      "name": "v4 classic: coerce, ISO helpers, checks & compat shim",
+      "shortDescription": "The coercion wrappers, ISO date/time string helpers, classic-specific checks, and backward-compat bridge for the v4 classic API.",
+      "longDescription": "On top of the schema library, the classic API ships several companion modules. `classic/checks.ts` adds a handful of classic-only check helpers not present in the core. `classic/iso.ts` provides ISO 8601 date, time, datetime, and duration string schema helpers built atop the main schemas. `classic/coerce.ts` wraps primitive schemas in a coercion layer that auto-converts strings and numbers before validation — critical for HTML form handling. `classic/compat.ts` is the v3-to-v4 compatibility shim exposing the deprecated API surface so existing code continues to work. Together these files complete the classic public API.",
+      "buildsOn": ["zod-v4-classic-schemas"],
+      "files": [
+        "packages/zod/src/v4/classic/checks.ts",
+        "packages/zod/src/v4/classic/iso.ts",
+        "packages/zod/src/v4/classic/coerce.ts",
+        "packages/zod/src/v3/tests/coerce.test.ts",
+        "packages/zod/src/v4/classic/tests/coerce.test.ts",
+        "packages/zod/src/v4/classic/compat.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-classic-errors-parse",
+      "name": "v4 classic: error formatting & parse helpers",
+      "shortDescription": "Classic-flavoured error formatting utilities and the top-level `parse`/`safeParse` helper functions.",
+      "longDescription": "Two small but important modules round out the classic layer. `classic/errors.ts` extends the core `ZodError` with classic-specific formatting — the familiar `.format()` and `.flatten()` methods that produce nested or flat error objects. `classic/parse.ts` wraps the raw schema `_parse` call in the top-level `parse`, `safeParse`, and `parseAsync` free functions, providing the ergonomic API most user code calls directly. Together they represent the classic developer-facing error handling story.",
+      "buildsOn": ["zod-v4-classic-extras"],
+      "files": [
+        "packages/zod/src/v4/classic/errors.ts",
+        "packages/zod/src/v4/classic/parse.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-classic-json-schema-conversion",
+      "name": "v4 classic: to/from JSON Schema conversion",
+      "shortDescription": "Bidirectional JSON Schema conversion — exporting Zod schemas as JSON Schema and importing JSON Schema as Zod schemas.",
+      "longDescription": "This bundle covers the full JSON Schema interop story. `core/json-schema-generator.ts` is a thin orchestrator that calls the processor pipeline and resolves `$ref` cycles to produce a final JSON Schema document. `core/to-json-schema.ts` is the main entry point for `z.toJSONSchema()` — it handles options normalisation and delegates to the generator. The paired test file is comprehensive (3000+ lines) and exercises edge cases like discriminated unions, recursive schemas, and all string formats. `classic/from-json-schema.ts` implements the reverse direction: it parses a JSON Schema document and reconstructs the equivalent Zod schema, handling `$ref`, `oneOf`, `allOf`, `format`, and many other keywords.",
+      "buildsOn": [
+        "zod-v4-classic-errors-parse",
+        "zod-v4-core-registries-json-schema"
+      ],
+      "files": [
+        "packages/zod/src/v4/core/json-schema-generator.ts",
+        "packages/zod/src/v4/core/to-json-schema.ts",
+        "packages/zod/src/v4/classic/tests/to-json-schema.test.ts",
+        "packages/zod/src/v4/classic/from-json-schema.ts",
+        "packages/zod/src/v4/classic/tests/from-json-schema.test.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-classic-external",
+      "name": "v4 classic: public entry point & package exports",
+      "shortDescription": "The classic v4 external-facing barrel that assembles every module into the public `zod` import surface.",
+      "longDescription": "The final piece of the classic API: `classic/external.ts` is the barrel that gathers everything — schemas, errors, coerce, iso, checks, compat, parse helpers, JSON Schema conversion — and re-exports them under the familiar `z.*` namespace. `v4/index.ts` and `index.ts` are the thin package-level re-exports that npm consumers actually import when they write `import * as z from 'zod'`. Typing these short files shows how a well-structured monorepo assembles a zero-dependency public surface from many focused internal modules.",
+      "buildsOn": ["zod-v4-classic-json-schema-conversion"],
+      "files": [
+        "packages/zod/src/v4/classic/external.ts",
+        "packages/zod/src/v4/index.ts",
+        "packages/zod/src/index.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-mini",
+      "name": "v4 mini: lightweight schema variant & entry points",
+      "shortDescription": "The tree-shakeable mini variant of Zod v4 — same validation semantics but without the method-chaining API.",
+      "longDescription": "Zod ships a `zod/mini` sub-path intended for environments where bundle size is critical. `v4/mini/checks.ts` adds mini-specific check helpers (the mini API uses standalone functions rather than chained methods). `v4/mini/schemas.ts` (~1900 lines) reimplements every schema type optimised for tree-shaking — methods like `.min()` are replaced with free `check()` calls. `v4/mini/iso.ts` provides ISO helpers in the same function-call style. `v4/mini/external.ts` is the mini barrel, assembling the mini public surface from core + mini-specific modules. The entry-point files (`v4/mini/index.ts`, `mini/index.ts`, `v4-mini/index.ts`) expose the various import paths. Typing these files alongside the classic bundle reveals how the same core can support radically different ergonomics.",
+      "buildsOn": ["zod-v4-core-index"],
+      "files": [
+        "packages/zod/src/v4/mini/checks.ts",
+        "packages/zod/src/v4/mini/tests/checks.test.ts",
+        "packages/zod/src/v4/mini/schemas.ts",
+        "packages/zod/src/v4/mini/iso.ts",
+        "packages/zod/src/v4/mini/external.ts",
+        "packages/zod/src/v4/mini/index.ts",
+        "packages/zod/src/mini/index.ts",
+        "packages/zod/src/v4-mini/index.ts",
+        "packages/zod/src/v4/mini/tests/index.test.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-core-parse-regexes",
+      "name": "v4 core: parse context, async parsing & built-in regexes",
+      "shortDescription": "The internal parse execution engine and the regex library powering string format validators.",
+      "longDescription": "Two complementary core files fill out the runtime story. `core/regexes.ts` defines the 40+ compiled regular expressions Zod uses for string format checks: email, URL, UUID, CUID, ULID, IP address variants, ISO date/time, and more. `core/parse.ts` implements the execution context passed through every `_parse` call: it carries the current path, async flag, collected issues, and the `addIssue` helper. Understanding this file explains why Zod can collect multiple validation errors in a single pass and how async refinements are scheduled. The mini index test file exercises the full parse path for mini schemas.",
+      "buildsOn": ["zod-v4-core-index"],
+      "files": [
+        "packages/zod/src/v4/core/regexes.ts",
+        "packages/zod/src/v4/core/parse.ts"
+      ]
+    },
+    {
+      "id": "zod-v4-locales",
+      "name": "v4 locales: internationalised error messages",
+      "shortDescription": "The locale map and all translated error message bundles for Zod v4's i18n system.",
+      "longDescription": "Zod v4 ships a first-class i18n system where every validation error message is produced by a replaceable locale function. `v4/locales/en.ts` is the default English locale and the reference implementation — it maps every issue code to a human-readable string. The paired test verifies the English messages. The remaining locale files (ar, az, be, bg, ca, cs, da, de, el, eo, es, fa, fi, fr, fr-CA, he, hr, hu, hy, id, is, it, ja, ka, km, ko, lt, mk, ms, nl, no, ota, pl, ps, pt, ro, ru, sl, sv, ta, th, tr, uk, ur, uz, vi, yo, zh-CN, zh-TW) each export a locale object with the same shape, translating every message. `v4/locales/index.ts` is the locale registry barrel. `locales/index.ts` (top-level) simply re-exports the v4 locale index. Typing this bundle teaches both the locale contract and exposes interesting TypeScript patterns for exhaustive discriminated-union message mapping.",
+      "buildsOn": ["zod-v4-core-primitives"],
+      "files": [
+        "packages/zod/src/v4/locales/en.ts",
+        "packages/zod/src/v4/core/tests/locales/en.test.ts",
+        "packages/zod/src/v4/locales/ar.ts",
+        "packages/zod/src/v4/locales/az.ts",
+        "packages/zod/src/v4/locales/be.ts",
+        "packages/zod/src/v4/core/tests/locales/be.test.ts",
+        "packages/zod/src/v4/locales/bg.ts",
+        "packages/zod/src/v4/locales/ca.ts",
+        "packages/zod/src/v4/locales/cs.ts",
+        "packages/zod/src/v4/locales/da.ts",
+        "packages/zod/src/v4/locales/de.ts",
+        "packages/zod/src/v4/locales/el.ts",
+        "packages/zod/src/v4/core/tests/locales/el.test.ts",
+        "packages/zod/src/v4/locales/eo.ts",
+        "packages/zod/src/v4/locales/es.ts",
+        "packages/zod/src/v4/core/tests/locales/es.test.ts",
+        "packages/zod/src/v4/locales/fa.ts",
+        "packages/zod/src/v4/locales/fi.ts",
+        "packages/zod/src/v4/locales/fr.ts",
+        "packages/zod/src/v4/core/tests/locales/fr.test.ts",
+        "packages/zod/src/v4/locales/fr-CA.ts",
+        "packages/zod/src/v4/locales/he.ts",
+        "packages/zod/src/v4/core/tests/locales/he.test.ts",
+        "packages/zod/src/v4/locales/hr.ts",
+        "packages/zod/src/v4/core/tests/locales/hr.test.ts",
+        "packages/zod/src/v4/locales/hu.ts",
+        "packages/zod/src/v4/locales/hy.ts",
+        "packages/zod/src/v4/locales/id.ts",
+        "packages/zod/src/v4/locales/is.ts",
+        "packages/zod/src/v4/locales/it.ts",
+        "packages/zod/src/v4/locales/ja.ts",
+        "packages/zod/src/v4/locales/ka.ts",
+        "packages/zod/src/v4/locales/km.ts",
+        "packages/zod/src/v4/locales/ko.ts",
+        "packages/zod/src/v4/locales/lt.ts",
+        "packages/zod/src/v4/locales/mk.ts",
+        "packages/zod/src/v4/locales/ms.ts",
+        "packages/zod/src/v4/locales/nl.ts",
+        "packages/zod/src/v4/core/tests/locales/nl.test.ts",
+        "packages/zod/src/v4/locales/no.ts",
+        "packages/zod/src/v4/locales/ota.ts",
+        "packages/zod/src/v4/locales/pl.ts",
+        "packages/zod/src/v4/locales/ps.ts",
+        "packages/zod/src/v4/locales/pt.ts",
+        "packages/zod/src/v4/locales/ro.ts",
+        "packages/zod/src/v4/locales/ru.ts",
+        "packages/zod/src/v4/core/tests/locales/ru.test.ts",
+        "packages/zod/src/v4/locales/sl.ts",
+        "packages/zod/src/v4/locales/sv.ts",
+        "packages/zod/src/v4/locales/ta.ts",
+        "packages/zod/src/v4/locales/th.ts",
+        "packages/zod/src/v4/locales/tr.ts",
+        "packages/zod/src/v4/core/tests/locales/tr.test.ts",
+        "packages/zod/src/v4/locales/uk.ts",
+        "packages/zod/src/v4/locales/ur.ts",
+        "packages/zod/src/v4/locales/uz.ts",
+        "packages/zod/src/v4/core/tests/locales/uz.test.ts",
+        "packages/zod/src/v4/locales/vi.ts",
+        "packages/zod/src/v4/locales/yo.ts",
+        "packages/zod/src/v4/locales/zh-CN.ts",
+        "packages/zod/src/v4/locales/zh-TW.ts",
+        "packages/zod/src/v4/locales/index.ts",
+        "packages/zod/src/locales/index.ts"
+      ]
+    },
+    {
+      "id": "zod-v3-compat-layer",
+      "name": "v3 compatibility layer: helpers, errors & external facade",
+      "shortDescription": "The Zod v3 internals kept alive for backward compatibility — utilities, error types, and the v3 public API barrel.",
+      "longDescription": "Zod 4 ships a full v3 compatibility layer so existing code continues to work. `v3/helpers/typeAliases.ts` defines a few small type helpers. `v3/helpers/util.ts` contains the v3 utility functions (distinct from the v4 core `util.ts`). `v3/ZodError.ts` is the v3 error class with its original `ZodIssue` hierarchy and `.format()` / `.flatten()` methods. `v3/locales/en.ts` is the v3 English locale. `v3/errors.ts` is the tiny re-export shim. `v3/helpers/parseUtil.ts` contains the v3 parsing context and result types. `v3/external.ts` is the v3 barrel that assembles everything and is re-exported by `v3/index.ts`. Typing these files alongside the v4 core shows how the two API generations differ and why certain abstractions changed.",
+      "buildsOn": ["zod-v4-core-index"],
+      "files": [
+        "packages/zod/src/v3/helpers/typeAliases.ts",
+        "packages/zod/src/v3/helpers/util.ts",
+        "packages/zod/src/v3/ZodError.ts",
+        "packages/zod/src/v3/locales/en.ts",
+        "packages/zod/src/v3/errors.ts",
+        "packages/zod/src/v3/helpers/parseUtil.ts",
+        "packages/zod/src/v3/tests/parseUtil.test.ts",
+        "packages/zod/src/v3/external.ts",
+        "packages/zod/src/v3/index.ts"
+      ]
+    },
+    {
+      "id": "zod-resolution-package",
+      "name": "resolution package: multi-export entry point validation",
+      "shortDescription": "The `@zod/resolution` test package that imports every Zod export path to verify module resolution works correctly.",
+      "longDescription": "This short bundle covers the `packages/resolution` package, which exists solely to validate that every export path of the `zod` package resolves correctly under Node CJS, Node ESM, and TypeScript module resolution. `index.ts`, `index.mts`, and `index.cts` each import from `zod`, `zod/v4`, `zod/v3`, `zod/mini`, `zod/v4-mini`, and selected locale paths. Typing these three nearly-identical files builds familiarity with the multi-export `package.json` `exports` field pattern used in modern npm packages.",
+      "buildsOn": [
+        "zod-v4-classic-external",
+        "zod-v4-mini",
+        "zod-v3-compat-layer"
+      ],
+      "files": [
+        "packages/resolution/src/index.ts",
+        "packages/resolution/src/index.mts",
+        "packages/resolution/src/index.cts"
+      ]
+    }
+  ]
+}

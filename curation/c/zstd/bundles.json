@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "zstd",
+  "commit": "5233c58e6ca0b1c4c6b353ad79649191ed195bdc",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "lib-common-primitives",
+      "name": "Portability & memory primitives",
+      "shortDescription": "The foundational headers every zstd translation unit depends on: dependency abstraction, compiler hints, memory read/write helpers, and error codes.",
+      "longDescription": "zstd carefully abstracts the C standard library so it can be embedded in constrained environments. The flow starts with zstd_deps.h, which selects either libc or freestanding equivalents, and portability_macros.h, which detects the target platform. compiler.h layers on top to define FORCE_INLINE, UNLIKELY, restrict, and similar cross-compiler annotations. debug.h adds lightweight debug-print macros gated on DEBUGLEVEL. mem.h provides unaligned MEM_read/write helpers and endian utilities used everywhere. allocations.h wraps malloc/free so the library can operate with custom allocators. error_private.h defines the internal ERR_isError / ERR_getErrorCode helpers together with the full error enum. cpu.h detects SIMD capability (SSE2, AVX2) at runtime. bits.h supplies portable bit-counting and shift utilities. Finally bitstream.h builds a streaming bit-reader/writer on top of all the above, which is the lowest-level building block for entropy coding.",
+      "buildsOn": [],
+      "files": [
+        "lib/common/zstd_deps.h",
+        "lib/common/portability_macros.h",
+        "lib/common/compiler.h",
+        "lib/common/debug.h",
+        "lib/common/mem.h",
+        "lib/common/allocations.h",
+        "lib/common/error_private.h",
+        "lib/common/cpu.h",
+        "lib/common/bits.h",
+        "lib/common/bitstream.h"
+      ]
+    },
+    {
+      "id": "entropy-foundations",
+      "name": "FSE & Huffman entropy API + shared tables",
+      "shortDescription": "The public FSE and HUF header contracts, the shared entropy table initialisation, and the zstd internal type system that binds them.",
+      "longDescription": "Finite State Entropy (FSE) and Huffman (HUF) are the two entropy coders at the heart of zstd. fse.h declares the FSE_CTable/DTable types and the full encode/decode API, with the bitstream primitives from bitstream.h woven through its inline helpers. huf.h mirrors that surface for Huffman coding. entropy_common.c implements the shared normalisation logic—building, validating, and translating frequency tables into FSE distribution tables—used by both the compressor and decompressor. zstd_internal.h then assembles the central internal structures (seqStore_t, ZSTD_matchState_t skeletons, sequence format constants) that all higher-level modules build on. zstd_common.c provides the handful of exported utility functions (ZSTD_versionNumber, ZSTD_getErrorName) that glue the library together.",
+      "buildsOn": ["lib-common-primitives"],
+      "files": [
+        "lib/common/fse.h",
+        "lib/common/huf.h",
+        "lib/common/entropy_common.c",
+        "lib/common/zstd_internal.h",
+        "lib/common/zstd_common.c"
+      ]
+    },
+    {
+      "id": "fse-codec",
+      "name": "FSE compression & decompression",
+      "shortDescription": "Full Finite State Entropy codec: symbol-frequency counting, normalization, table construction, encoding, and decoding.",
+      "longDescription": "This bundle covers the complete FSE roundtrip. hist.h declares the histogram API and hist.c implements HIST_count_wksp and HIST_countFast—the symbol-frequency counters that feed normalisation. fse_compress.c takes a normalised distribution, builds the FSE_CTable, and performs the multi-symbol interleaved encoding using the BIT_addBitsFast stream primitives. fse_decompress.c is the symmetric path: it reads the encoded distribution, builds the FSE_DTable, and decodes using fast-path unrolled state-machine loops. Together these files show how ANS (Asymmetric Numeral Systems) achieves near-entropy coding while remaining cache-friendly.",
+      "buildsOn": ["lib-common-primitives", "entropy-foundations"],
+      "files": [
+        "lib/compress/hist.h",
+        "lib/compress/hist.c",
+        "lib/compress/fse_compress.c",
+        "lib/common/fse_decompress.c"
+      ]
+    },
+    {
+      "id": "huf-codec",
+      "name": "Huffman compression & decompression",
+      "shortDescription": "Huffman table construction, multi-stream parallel encoding, and SIMD-accelerated decoding.",
+      "longDescription": "huf_compress.c builds on the histogram and FSE infrastructure to create a two-pass Huffman encoder: it counts symbols, assigns canonical code lengths (using an FSE-compressed header for the code-length table), and then encodes the payload in four parallel bitstreams for higher throughput. huf_decompress.c implements the symmetric decoder with multiple strategies—a fast X1 single-stream path, an X2 two-symbol-per-step path, and platform-specific SIMD acceleration—selected at runtime. Reading these two files together teaches how zstd achieves gigabyte-per-second decompression while remaining software-portable.",
+      "buildsOn": ["lib-common-primitives", "entropy-foundations", "fse-codec"],
+      "files": [
+        "lib/compress/huf_compress.c",
+        "lib/decompress/huf_decompress.c"
+      ]
+    },
+    {
+      "id": "compress-workspace",
+      "name": "Compression workspace & internal state",
+      "shortDescription": "The allocator-free workspace arena and the giant compression-context struct that all match finders write into.",
+      "longDescription": "zstd avoids per-operation allocation by reserving all working memory up front in a single contiguous workspace. zstd_cwksp.h defines the ZSTD_cwksp arena: it partitions the buffer into aligned object slots, rolling buffer regions for hash tables, and scratch space, all with debug poisoning hooks. zstd_compress_internal.h then declares ZSTD_CCtx_s—the compression context—together with ZSTD_matchState_t, ZSTD_entropyCTables_t, and every parameter struct. This is the central hub that all match finders and the sequence encoder read and write; typing it builds a mental model of zstd's shared state before diving into the algorithms.",
+      "buildsOn": ["lib-common-primitives", "entropy-foundations"],
+      "files": [
+        "lib/compress/zstd_cwksp.h",
+        "lib/compress/zstd_compress_internal.h"
+      ]
+    },
+    {
+      "id": "compress-sequences",
+      "name": "Sequence encoding & literals/sequences pipeline",
+      "shortDescription": "How raw LZ77 match sequences get entropy-coded into the output bitstream: literals coding, FSE sequence tables, and superblock splitting.",
+      "longDescription": "Once the match finder has produced a list of (literal run, match offset, match length) sequences, three modules turn them into compressed bytes. zstd_compress_literals.h/.c handles the literals block: it decides between raw, RLE, Huffman, and treeless Huffman modes, calling into the HUF encoder. zstd_compress_sequences.h/.c encodes the sequence section: it builds FSE tables for literal-length, match-length, and offset codes, then writes the interleaved bitstream. zstd_compress_superblock.c implements the superblock splitter, which re-partitions a block into sub-blocks each with their own entropy tables when it improves ratio. Together these files represent the full entropy back-end of the compressor.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "fse-codec",
+        "huf-codec",
+        "compress-workspace"
+      ],
+      "files": [
+        "lib/compress/zstd_compress_literals.h",
+        "lib/compress/zstd_compress_literals.c",
+        "lib/compress/zstd_compress_sequences.h",
+        "lib/compress/zstd_compress_sequences.c",
+        "lib/compress/zstd_compress_superblock.h",
+        "lib/compress/zstd_compress_superblock.c"
+      ]
+    },
+    {
+      "id": "match-finders-fast",
+      "name": "Fast & double-fast hash-chain match finders",
+      "shortDescription": "The two lowest-latency match-finding strategies: single-probe hash table (fast) and two-probe hash table (double-fast).",
+      "longDescription": "zstd's speed levels 1-2 use hash-table match finders that make at most one or two memory probes per position. zstd_fast.h declares the fillHashTable and ZSTD_compressBlock_fast entry points; zstd_fast.c implements them using a flat hash table written into the cwksp, with special handling for dictionaries and re-using positions from prior calls. zstd_double_fast.h/.c extends this with a second larger hash table probed after the first, trading a little more memory bandwidth for longer matches. Typing these files shows the core inner loop of zstd at speed level 1: hash, probe, emit literal run or match, advance.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "compress-workspace"
+      ],
+      "files": [
+        "lib/compress/zstd_fast.h",
+        "lib/compress/zstd_fast.c",
+        "lib/compress/zstd_double_fast.h",
+        "lib/compress/zstd_double_fast.c"
+      ]
+    },
+    {
+      "id": "match-finders-advanced",
+      "name": "Lazy, optimal, & long-distance match finders",
+      "shortDescription": "Hash-chain lazy matching headers, price-based optimal parsing, and the gear-hash long-distance matcher for huge-file compression.",
+      "longDescription": "Speed levels 3-9 use lazy matching: zstd_lazy.h declares the fillHashChain and ZSTD_compressBlock_lazy entry points and documents the look-ahead strategy where the compressor speculatively steps one or two positions to find a better match before emitting a token. Speed levels 16-22 switch to the optimal parser: zstd_opt.h declares the interface and zstd_opt.c implements a forward dynamic-programming pass over each block using a price model (literal cost + match cost derived from the current entropy tables) to pick the globally cheapest sequence of tokens. zstd_ldm_geartab.h provides the gear-hash constants and zstd_ldm.h/.c implement the Long Distance Matcher, a rolling-hash approach that finds matches across a multi-gigabyte window activated with --long; it supplements the block-level match finder by injecting long-range candidates into the sequence stream.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "compress-workspace",
+        "match-finders-fast"
+      ],
+      "files": [
+        "lib/compress/zstd_lazy.h",
+        "lib/compress/zstd_opt.h",
+        "lib/compress/zstd_opt.c",
+        "lib/compress/zstd_ldm_geartab.h",
+        "lib/compress/zstd_ldm.h",
+        "lib/compress/zstd_ldm.c"
+      ]
+    },
+    {
+      "id": "compress-api",
+      "name": "Public compression API & multi-threaded compress",
+      "shortDescription": "The top-level ZSTD_compress / streaming / CCtx API, pre-split heuristics, and the multi-threaded compression engine.",
+      "longDescription": "clevels.h maps the 22 speed levels to concrete (windowLog, hashLog, chainLog, …) parameter sets. zstd_preSplit.h/.c implements a heuristic that splits the input before compression when the data appears inhomogeneous. lib/common/threading.h wraps pthreads with ZSTD_pthread_* shims and lib/common/threading.c provides the implementation; pool.h/.c builds a work-stealing thread pool on top. zstdmt_compress.h/.c ties everything together: it segments the input into jobs, dispatches them to pool workers each running a full single-threaded compressor, and stitches the output frames. The main public API (ZSTD_compress, ZSTD_compressStream2, ZSTD_CCtx_setParameter) in zstd_compress.c is too large to include directly, but this bundle covers all the machinery it orchestrates.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "compress-workspace",
+        "compress-sequences",
+        "match-finders-fast",
+        "match-finders-advanced"
+      ],
+      "files": [
+        "lib/compress/clevels.h",
+        "lib/compress/zstd_preSplit.h",
+        "lib/compress/zstd_preSplit.c",
+        "lib/common/threading.h",
+        "lib/common/threading.c",
+        "lib/common/pool.h",
+        "lib/common/pool.c",
+        "lib/compress/zstdmt_compress.h",
+        "lib/compress/zstdmt_compress.c"
+      ]
+    },
+    {
+      "id": "decompress-core",
+      "name": "Decompression pipeline",
+      "shortDescription": "Full decompression: frame parsing, dictionary context, block decoding with FSE/HUF, and the streaming DCtx API.",
+      "longDescription": "zstd_decompress_internal.h defines ZSTD_DCtx_s and the internal decompression state, mirroring the compressor's context on the decode side. zstd_ddict.h/.c manage the decompression dictionary: loading a raw or digested dictionary, building its entropy tables, and attaching it to a DCtx. zstd_decompress_block.h declares the interface for the block-level hot path: decoding the literals section (calling into huf_decompress), decoding the FSE-compressed sequence section, and executing the sequence copy loop that reconstructs the original data from (literal, offset, matchLen) triples. The frame-level logic—magic-number detection, frame-header parsing, checksum verification, and the streaming ZSTD_DCtx API—lives in zstd_decompress.c and the block implementation in zstd_decompress_block.c; both exceed the per-file size limit but their interfaces are fully captured in the headers typed here.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "fse-codec",
+        "huf-codec"
+      ],
+      "files": [
+        "lib/decompress/zstd_decompress_internal.h",
+        "lib/decompress/zstd_ddict.h",
+        "lib/decompress/zstd_ddict.c",
+        "lib/decompress/zstd_decompress_block.h"
+      ]
+    },
+    {
+      "id": "dict-builder",
+      "name": "Dictionary builder: COVER, fastCOVER & zdict API",
+      "shortDescription": "Building compressed dictionaries by selecting representative sample segments via COVER and fast-COVER algorithms.",
+      "longDescription": "zstd dictionaries dramatically improve compression of small documents. cover.h/.c implements the full COVER algorithm: it builds a suffix array (via the vendored divsufsort library) across training samples, then tries every possible (d, k) parameter pair, scoring each candidate segment by how much it reduces the compressed size of the sample set and keeping the top segments. fastcover.c is an accelerated variant that approximates COVER by hashing 6-grams instead of building a full suffix array, running ~10x faster with similar quality. zdict.c implements the public zdict API—ZDICT_trainFromBuffer, ZDICT_optimizeTrainFromBuffer—which orchestrates these algorithms and serialises the chosen segments into the zstd dictionary format with embedded entropy tables.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "entropy-foundations",
+        "compress-workspace"
+      ],
+      "files": [
+        "lib/dictBuilder/cover.h",
+        "lib/dictBuilder/cover.c",
+        "lib/dictBuilder/fastcover.c",
+        "lib/dictBuilder/zdict.c"
+      ]
+    },
+    {
+      "id": "cli-tool",
+      "name": "CLI tool: fileio, benchmarking & zstd command",
+      "shortDescription": "The zstd command-line tool: async file I/O, benchmarking harness, dictionary I/O, and the main argument parser.",
+      "longDescription": "programs/ contains the full zstd CLI. platform.h handles OS detection and Windows compat. timefn.h/.c provides cross-platform high-resolution timers. util.h/.c supplies stat, directory-walk, and filename-manipulation helpers. fileio_types.h and fileio_common.h define the shared FIO_prefs_t settings and display types. fileio_asyncio.h/.c implements the async I/O layer using a producer/consumer thread pair and ring buffer so the compressor is never stalled waiting for disk. fileio.h declares the file-level compress/decompress/test API (the implementation in fileio.c exceeds the per-file size limit). benchfn.h/.c provides the microbenchmark harness (looped timed trials with IIR filtering) and benchzstd.h/.c layers zstd-specific scenarios on top. dibio.h/.c reads training samples from disk for dictionary construction. datagen.h/.c generates synthetic compressible data. lorem.h/.c supplies a deterministic Lorem Ipsum generator for test data. zstdcli_trace.h/.c implements optional compression-event tracing. zstdcli.c is the main() entry point: it parses all command-line flags and dispatches to the above subsystems.",
+      "buildsOn": [
+        "lib-common-primitives",
+        "compress-api",
+        "decompress-core",
+        "dict-builder"
+      ],
+      "files": [
+        "programs/platform.h",
+        "programs/timefn.h",
+        "programs/timefn.c",
+        "programs/util.h",
+        "programs/util.c",
+        "programs/fileio_types.h",
+        "programs/fileio_common.h",
+        "programs/fileio_asyncio.h",
+        "programs/fileio_asyncio.c",
+        "programs/fileio.h",
+        "programs/benchfn.h",
+        "programs/benchfn.c",
+        "programs/benchzstd.h",
+        "programs/benchzstd.c",
+        "programs/dibio.h",
+        "programs/dibio.c",
+        "programs/datagen.h",
+        "programs/datagen.c",
+        "programs/lorem.h",
+        "programs/lorem.c",
+        "programs/zstdcli_trace.h",
+        "programs/zstdcli_trace.c",
+        "programs/zstdcli.c"
+      ]
+    },
+    {
+      "id": "educational-decoder",
+      "name": "Educational standalone decoder",
+      "shortDescription": "A self-contained, heavily-commented reference implementation of zstd decompression written for clarity over performance.",
+      "longDescription": "The doc/educational_decoder directory contains a fully independent zstd decompressor written without importing any of lib/. zstd_decompress.h declares a single public function. zstd_decompress.c walks through every decompression step—frame magic, frame header, block type dispatch, raw/RLE/compressed blocks, FSE and Huffman table reconstruction, sequence execution, and content checksum—with extensive inline comments explaining each field of the binary format. harness.c provides a minimal main() that reads a .zst file and pipes it through the decoder. Typing this bundle gives a complete, traceable picture of the zstd wire format without the performance complexity of the production library.",
+      "buildsOn": [],
+      "files": [
+        "doc/educational_decoder/zstd_decompress.h",
+        "doc/educational_decoder/zstd_decompress.c",
+        "doc/educational_decoder/harness.c"
+      ]
+    },
+    {
+      "id": "zlib-wrapper",
+      "name": "zlib-compatible wrapper (gz* API)",
+      "shortDescription": "A drop-in zlib gz* API implemented over zstd, enabling zlib-using code to transparently use zstd compression.",
+      "longDescription": "zlibWrapper provides gzopen, gzread, gzwrite, gzclose and friends backed by zstd. gzcompatibility.h remaps zlib type names and constants to their zstd equivalents. gzguts.h defines the internal gz_state struct and shared helper macros used across the implementation files. gzlib.c implements gzopen, gzdopen, gzerror, gzclearerr, gzsetparams, gzclose, and the gz_error internal helper—the lifecycle and error-handling layer. gzread.c implements gzread, gzfread, gzgets, gzgetc, gzungetc, and gzdirect—all the read-path operations including buffering and transparent decompression. Typing this bundle shows how to build a compatibility shim over a compression library while preserving its performance characteristics.",
+      "buildsOn": ["lib-common-primitives"],
+      "files": [
+        "zlibWrapper/gzcompatibility.h",
+        "zlibWrapper/gzguts.h",
+        "zlibWrapper/gzlib.c",
+        "zlibWrapper/gzread.c",
+        "zlibWrapper/gzclose.c"
+      ]
+    }
+  ]
+}

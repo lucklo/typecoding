@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "duckdb",
+  "commit": "0ce48ae355b2358414808c95216d8b79f8ee111d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "duckdb-public-api",
+      "name": "Core public API: database, connection & query results",
+      "shortDescription": "The three-file surface that every DuckDB client starts from: open a database, get a connection, and consume query results.",
+      "longDescription": "DuckDB exposes a deliberately small C++ public API. This bundle opens with duckdb.hpp, the umbrella header that pulls in the entire public surface in one include. From there you type database.hpp, which defines the DuckDB class (constructors, config, instance management) and is the entry point for any embedding. connection.hpp follows with the Connection class — it owns a handle to a database instance and surfaces the Query/Execute family of methods that drive every SQL interaction. query_result.hpp then shows how results flow back: the abstract QueryResult, its materialized and streaming subtypes, error propagation and the column-metadata accessors. appender.hpp rounds out the bundle with the bulk-insert path that bypasses SQL parsing entirely, showing the row-append contract and type-safe column setters. Typing these five headers in dependency order gives you the mental model for every language binding and extension that sits on top of DuckDB.",
+      "buildsOn": [],
+      "files": [
+        "src/include/duckdb/main/database.hpp",
+        "src/include/duckdb/main/connection.hpp",
+        "src/include/duckdb/main/query_result.hpp",
+        "src/include/duckdb/main/appender.hpp",
+        "src/include/duckdb.hpp",
+        "test/appender/test_appender.cpp",
+        "test/memoryleak/test_appender.cpp"
+      ]
+    },
+    {
+      "id": "parquet-reader",
+      "name": "Parquet column reader: decoders, RLE/BSS, statistics & schema",
+      "shortDescription": "The full columnar read path for Parquet: buffer management, six encoding decoders, statistics filtering, and the ColumnReader orchestrator.",
+      "longDescription": "Reading Parquet efficiently requires a layered stack of components that this bundle walks through in dependency order. resizable_buffer.hpp provides the growable byte-buffer primitive that every decoder relies on. decode_utils.hpp adds the bit-unpacking and variable-length integer helpers shared across encodings. thrift_tools.hpp wraps Apache Thrift serialization used to parse Parquet file footers and page headers. parquet_statistics.hpp models min/max column statistics that the reader uses for predicate push-down. parquet_column_schema.hpp captures the logical-to-physical column mapping from the Parquet schema. The six decoder headers (byte_stream_split, delta_binary_packed, delta_byte_array, delta_length_byte_array, dictionary, rle) each declare a small decoder class for one Parquet encoding. parquet_bss_decoder.hpp and parquet_rle_bp_decoder.hpp add the byte-stream-split and run-length/bit-packing hybrids. column_reader.hpp crowns the stack: it owns a decoder per column, orchestrates page-level decompression, delegates to the right decoder, and emits DuckDB vectors. parquet_reader.hpp then wraps the per-column readers into a file-level scan that handles row-group iteration and multi-file pushdown.",
+      "buildsOn": [],
+      "files": [
+        "extension/parquet/include/resizable_buffer.hpp",
+        "extension/parquet/include/decode_utils.hpp",
+        "extension/parquet/include/thrift_tools.hpp",
+        "extension/parquet/include/parquet_statistics.hpp",
+        "extension/parquet/include/parquet_column_schema.hpp",
+        "extension/parquet/include/decoder/byte_stream_split_decoder.hpp",
+        "extension/parquet/include/decoder/delta_binary_packed_decoder.hpp",
+        "extension/parquet/include/decoder/delta_byte_array_decoder.hpp",
+        "extension/parquet/include/decoder/delta_length_byte_array_decoder.hpp",
+        "extension/parquet/include/decoder/dictionary_decoder.hpp",
+        "extension/parquet/include/decoder/rle_decoder.hpp",
+        "extension/parquet/include/parquet_bss_decoder.hpp",
+        "extension/parquet/include/parquet_rle_bp_decoder.hpp",
+        "extension/parquet/include/column_reader.hpp",
+        "extension/parquet/include/parquet_reader.hpp"
+      ]
+    },
+    {
+      "id": "parquet-writer",
+      "name": "Parquet column writer: encoding, geometry, shredding & write stats",
+      "shortDescription": "The Parquet write path: column encoding, GeoParquet geometry support, nested-type shredding, write statistics, and the top-level ParquetWriter.",
+      "longDescription": "Writing Parquet builds directly on the reader infrastructure. column_writer.hpp defines the abstract ColumnWriter with the encode/flush contract and concrete typed subclasses that handle dictionary encoding and plain encoding for each DuckDB type. parquet_field_id.hpp stores the optional field-ID metadata that Iceberg and other table formats require. parquet_geometry.hpp implements the GeoParquet geometry-column extension, converting DuckDB spatial values into WKB-encoded Parquet byte arrays with the required metadata. parquet_file_metadata_cache.hpp manages the cached per-file footer structures shared between the writer and any subsequent read-back. parquet_shredding.hpp handles nested struct and list column shredding into the repetition/definition level encoding that Parquet uses for nullable and repeated fields. parquet_write_stats.hpp accumulates per-column min/max/null-count statistics that get embedded in the row-group footer. parquet_writer.hpp ties everything together: it builds the column-writer tree, manages row-group boundaries, serialises the Thrift footer, and presents the single write() entry point that the DuckDB COPY ... TO pipeline calls.",
+      "buildsOn": ["parquet-reader"],
+      "files": [
+        "extension/parquet/include/column_writer.hpp",
+        "extension/parquet/include/parquet_field_id.hpp",
+        "extension/parquet/include/parquet_geometry.hpp",
+        "extension/parquet/include/parquet_file_metadata_cache.hpp",
+        "extension/parquet/include/parquet_shredding.hpp",
+        "extension/parquet/include/writer/parquet_write_stats.hpp",
+        "extension/parquet/include/parquet_writer.hpp"
+      ]
+    },
+    {
+      "id": "json-extension",
+      "name": "JSON extension: scan, transform, executors & reader pipeline",
+      "shortDescription": "The JSON extension's full read pipeline: shared utilities, enum types, scalar executors, schema-aware transform, and the streaming reader/scanner.",
+      "longDescription": "DuckDB's JSON extension layers cleanly from primitives to full scanning. json_common.hpp is the foundation: it wraps the yyjson parser, defines the JsonAllocator, and provides every utility (object navigation, type detection, error reporting) that the other headers consume. json_enums.hpp follows with the small set of enumerations (JsonFormat, JsonEncoding, RecordType) used throughout the stack. json_functions.hpp declares the table- and scalar-function registrations that the extension loads into the catalog. json_executors.hpp provides the templated executor helpers that reduce boilerplate in the many JSON scalar functions (json_extract, json_type, json_keys, etc.). json_transform.hpp defines the recursive schema-driven transform that converts a parsed JSON tree into a DuckDB vector while handling type coercion and NULL propagation. json_reader_options.hpp captures all user-facing read options (format, compression, auto-detect, columns, date format). json_multi_file_info.hpp binds multiple JSON files into a single virtual scan state. json_reader.hpp is the streaming reader: it owns the yyjson parse state, manages buffer refill from the file handle, and emits record batches. json_scan.hpp is the table-function scan operator that connects the reader to DuckDB's parallel scan framework, handling bind/init/scan phases.",
+      "buildsOn": [],
+      "files": [
+        "extension/json/include/json_common.hpp",
+        "extension/json/include/json_enums.hpp",
+        "extension/json/include/json_functions.hpp",
+        "extension/json/include/json_executors.hpp",
+        "extension/json/include/json_transform.hpp",
+        "extension/json/include/json_reader_options.hpp",
+        "extension/json/include/json_multi_file_info.hpp",
+        "extension/json/include/json_deserializer.hpp",
+        "extension/json/include/json_reader.hpp",
+        "extension/json/include/json_scan.hpp"
+      ]
+    },
+    {
+      "id": "icu-timezone-datetime",
+      "name": "ICU extension: timezone, current-timestamp & date-make operations",
+      "shortDescription": "The ICU extension core: type-cast utilities, timezone-aware timestamp arithmetic, current-timestamp functions, and date construction.",
+      "longDescription": "DuckDB's ICU extension wraps the International Components for Unicode library to bring timezone-correct date/time handling to SQL. icu-casts.hpp opens the bundle with the small cast-helper template that converts between DuckDB's int64 microsecond timestamps and ICU's UDate/UCalendar representations — every other file depends on it. icu-timezone.cpp is the largest piece: it implements the AT TIME ZONE operator, building an ICU calendar for the named zone, decomposing the UTC microsecond value into wall-clock fields, and reconstructing the local instant. icu-current.hpp and icu-current.cpp deliver the CURRENT_TIMESTAMP / NOW() family of functions by asking ICU for the system clock in the session timezone. icu-dateadd.hpp is a forward declaration header consumed by icu-current.cpp to register the interval-add overloads. icu-makedate.cpp implements MAKE_TIMESTAMP, MAKE_DATE, and related constructors: it decomposes year/month/day/hour/minute/second arguments, feeds them into an ICU GregorianCalendar, and converts back to UTC microseconds, respecting the session timezone via icu-casts. icu_extension.cpp serves as the extension entry point: it registers all ICU scalar functions and aggregates into the DuckDB catalog in a single LoadInternal() call.",
+      "buildsOn": [],
+      "files": [
+        "extension/icu/include/icu-casts.hpp",
+        "extension/icu/include/icu-current.hpp",
+        "extension/icu/include/icu-dateadd.hpp",
+        "extension/icu/include/icu-datetrunc.hpp",
+        "extension/icu/icu-timezone.cpp",
+        "extension/icu/icu-current.cpp",
+        "extension/icu/icu-datetrunc.cpp",
+        "extension/icu/icu-makedate.cpp",
+        "extension/icu/icu_extension.cpp"
+      ]
+    },
+    {
+      "id": "icu-date-functions",
+      "name": "ICU date arithmetic: date_add, date_diff, date_part & date_trunc",
+      "shortDescription": "ICU-powered interval arithmetic, field extraction (DATE_PART), and calendar-aware date truncation (DATE_TRUNC) built on the shared date-function base.",
+      "longDescription": "This bundle extends the ICU timezone core with the four most-used date-manipulation functions. icu-datefunc.hpp defines the ICUDateFunc template base that all date scalar functions share: it holds the ICU calendar handle, binds the session timezone, and provides the virtual execute() hook. icu-datefunc.cpp provides the constructor body and the timezone-binding logic that each subclass reuses. icu-dateadd.cpp implements DATE_ADD / interval + timestamp: it parses the interval into ICU field increments (years, months, days, hours…), applies them to the calendar, and converts back. icu-datepart.cpp implements DATE_PART / EXTRACT: given a field name (year, quarter, week, dow, doy, …) it sets the calendar to the input instant and reads back the requested ICU field, handling edge cases like ISO week and epoch specially. Together these four files show how a calendar-aware SQL function is structured in DuckDB: a shared abstract base, a factory registration in the extension loader, and one implementation per SQL function.",
+      "buildsOn": ["icu-timezone-datetime"],
+      "files": [
+        "extension/icu/include/icu-datefunc.hpp",
+        "extension/icu/icu-datefunc.cpp",
+        "extension/icu/icu-dateadd.cpp",
+        "extension/icu/icu-datepart.cpp"
+      ]
+    },
+    {
+      "id": "icu-strptime",
+      "name": "ICU strptime: locale-aware string-to-timestamp parsing",
+      "shortDescription": "Timezone- and locale-aware string-to-timestamp parsing via ICU's SimpleDateFormat, integrated as a DuckDB scalar function.",
+      "longDescription": "Parsing timestamps from strings correctly requires locale and timezone awareness that standard strptime cannot provide. icu-helpers.hpp opens with a tiny utility header: it declares the helper that maps a DuckDB timezone-name string to an ICU TimeZone object, reused by both the strptime path and the makedate path. icu-strptime.hpp is the forward declaration that the extension registration file uses to call into this module without a full include dependency. icu-strptime.cpp is the main implementation: it wraps ICU's SimpleDateFormat, translates POSIX-style format strings (%Y, %m, %d, …) to ICU pattern syntax, calls parse() in the session timezone, and converts the resulting UDate back to a DuckDB TIMESTAMPTZ. Error reporting integrates with DuckDB's exception model. Typing this module after the timezone and date-function bundles reveals the full lifecycle of a DuckDB ICU scalar function from format conversion through calendar parsing to vector output.",
+      "buildsOn": ["icu-timezone-datetime", "icu-date-functions"],
+      "files": [
+        "extension/icu/include/icu-helpers.hpp",
+        "extension/icu/include/icu-strptime.hpp",
+        "extension/icu/icu-strptime.cpp"
+      ]
+    },
+    {
+      "id": "cli-shell-ui",
+      "name": "CLI shell: linenoise terminal I/O, syntax highlighting & rendering",
+      "shortDescription": "The interactive CLI shell's UI stack: raw terminal abstraction, linenoise line-editing, SQL syntax highlighting, prompt/progress-bar rendering.",
+      "longDescription": "DuckDB ships a fully-featured interactive CLI with syntax highlighting and progress bars. linenoise.h is the original C API header for the embedded linenoise library, declaring the callback types and public entry points for line-editing. terminal.hpp wraps POSIX termios and Windows Console API into a unified Terminal class that manages raw-mode entry/exit, ANSI escape code emission, and window-size detection. linenoise.hpp is the modern C++ wrapper header: it defines the Linenoise class, the Hint and Completion callback types, and the state machine for handling key events, kill-ring, history, and multi-line editing. shell_state.hpp then defines ShellState — the large aggregate that carries the live DuckDB connection, all user preferences (dot-commands), output format, pager state, and the linenoise instance — and is the single piece of shared state passed through the shell. shell_highlight.hpp implements SQL-aware syntax highlighting: it tokenizes input into keywords, string literals, comments, and identifiers, then annotates each character span with an ANSI colour. shell_prompt.hpp uses highlight and state to produce the coloured prompt string and handle continuation-line indentation. shell_progress_bar.hpp renders the query-progress bar, polling DuckDB's progress API and writing an ANSI in-place update to the terminal. shell_renderer.hpp ties these pieces together: it owns the render loop that decides when to repaint the prompt, when to show the progress bar, and how to scroll output through the pager.",
+      "buildsOn": [],
+      "files": [
+        "tools/shell/linenoise/include/linenoise.h",
+        "tools/shell/linenoise/include/terminal.hpp",
+        "tools/shell/linenoise/include/linenoise.hpp",
+        "tools/shell/include/shell_state.hpp",
+        "tools/shell/include/shell_highlight.hpp",
+        "tools/shell/include/shell_prompt.hpp",
+        "tools/shell/include/shell_progress_bar.hpp",
+        "tools/shell/include/shell_renderer.hpp"
+      ]
+    },
+    {
+      "id": "tpcds-dsdgen-primitives",
+      "name": "TPC-DS dsdgen: data-gen primitives, table descriptors & parameters",
+      "shortDescription": "The C header layer of the embedded TPC-DS data generator: platform portability, numeric types, random-number generation, table descriptors, and runtime parameters.",
+      "longDescription": "DuckDB ships a fully self-contained TPC-DS data generator (dsdgen) as a C extension. This bundle covers the entire header stratum in dependency order. porting.h provides the platform portability macros and basic integer typedefs that every other file includes first. config.h holds the compile-time tunables (scale factor limits, row-count maximums). constants.h defines the large enum of benchmark constants used across all table generators. mathops.h declares the integer math helpers (division, modulo variants). decimal.h defines the ds_dec_t fixed-point decimal type and its arithmetic operations. date.h defines the ds_key_t date encoding and calendar helpers. dist.h declares the distribution-table lookup functions used to draw random values from TPC-DS's synthetic distributions. address.h defines the street-address record and the functions that generate realistic-looking addresses from distribution tables. pricing.h defines the pricing record used in sales tables. genrand.h declares the parallel-safe Lehmer random-number generator seeded per table row. build_support.h pulls together the generation helpers — it includes date, decimal, dist, and pricing and provides the mkstr/BuildSupport family. skip_days.h provides the week-boundary helper used to align date keys. Tables-layer headers follow: tables.h enumerates all 25 TPC-DS tables and their column counts. tdefs.h defines the tdef_s struct — the master descriptor for each table — and tdef_functions.h the function-pointer type for table row generators. scd.h handles Slowly Changing Dimension logic (type-2 history rows). load.h declares the loader callback interface. params.h / r_params.h / release.h expose the parameter-parsing API and release metadata that the top-level dsdgen main() uses.",
+      "buildsOn": [],
+      "files": [
+        "extension/tpcds/dsdgen/include/dsdgen-c/porting.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/config.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/constants.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/mathops.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/decimal.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/date.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/dist.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/address.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/pricing.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/genrand.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/build_support.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/skip_days.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/dcomp.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_call_center.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_catalog_page.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_customer.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_customer_address.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_item.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_promotion.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/w_web_site.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/tables.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/tdef_functions.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/tdefs.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/scd.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/load.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/release.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/r_params.h",
+        "extension/tpcds/dsdgen/include/dsdgen-c/params.h"
+      ]
+    }
+  ]
+}

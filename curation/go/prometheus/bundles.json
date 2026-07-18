@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "prometheus",
+  "commit": "afec04d3f547e8010608963993340ddfc5204e54",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "model-labels",
+      "name": "Label model: labels, matchers and sharding",
+      "shortDescription": "Learn the fundamental label-set types that Prometheus uses to identify every time series.",
+      "longDescription": "Every metric in Prometheus is uniquely identified by a set of key-value labels. This bundle covers the three storage layouts — slice-backed, string-interned, and dedupe — that all implement the same Labels interface defined in labels_common.go. float.go adds a float representation used in some aggregation paths. matcher.go provides the four match operators (=, !=, =~, !~) and regexp.go wraps Go's regexp engine with caching. sharding.go and its layout variants implement consistent hashing over label sets for horizontal sharding of query results. test_utils.go supplies test helpers shared across the label sub-packages. prompb/io/prometheus/write/v2/custom.go and symbols.go round out the bundle with the Protobuf symbol table used in Remote Write v2.",
+      "buildsOn": [],
+      "files": [
+        "model/labels/labels_common.go",
+        "model/labels/labels_slicelabels.go",
+        "model/labels/labels_stringlabels.go",
+        "model/labels/labels_dedupelabels.go",
+        "model/labels/float.go",
+        "model/labels/matcher.go",
+        "model/labels/regexp.go",
+        "model/labels/sharding.go",
+        "model/labels/sharding_stringlabels.go",
+        "model/labels/sharding_dedupelabels.go",
+        "model/labels/test_utils.go",
+        "prompb/io/prometheus/write/v2/custom.go",
+        "prompb/io/prometheus/write/v2/symbols.go"
+      ]
+    },
+    {
+      "id": "model-histogram",
+      "name": "Histogram model: native histograms and float histograms",
+      "shortDescription": "Explore Prometheus native histogram types — the generic interface, integer and float variants, and NHCB conversion.",
+      "longDescription": "Prometheus 2.40 introduced native histograms as a first-class metric type. This bundle covers the data model. generic.go declares the Histogram interface and shared bucket iteration helpers. histogram.go implements the integer-bucket histogram and float_histogram.go the float-bucket variant; both support sparse schema-based bucketing. convert.go translates between the two representations and implements conversion to/from classic histograms. util/kahansum/kahansum.go provides the compensated Kahan summation used to accumulate bucket sums accurately. util/almost/almost.go offers approximate float equality checks used in histogram tests.",
+      "buildsOn": [],
+      "files": [
+        "util/almost/almost.go",
+        "util/kahansum/kahansum.go",
+        "model/histogram/generic.go",
+        "model/histogram/histogram.go",
+        "model/histogram/float_histogram.go",
+        "model/histogram/convert.go",
+        "model/histogram/test_utils.go"
+      ]
+    },
+    {
+      "id": "model-textparse",
+      "name": "Metric text parsers: Prometheus, OpenMetrics, Protobuf",
+      "shortDescription": "Study the family of exposition-format parsers that scrape uses to ingest Prometheus, OpenMetrics, and protobuf payloads.",
+      "longDescription": "Prometheus scrapes metrics in several text and binary formats. This bundle walks through all parsers. model/textparse/interface.go defines the Parser interface and the Entry types (metric, comment, type, help, unit). promlex.go is the hand-written lexer for the original Prometheus text format and promparse.go is the recursive-descent parser built on top of it. openmetricslex.go and openmetricsparse.go handle the OpenMetrics format extension. protobufparse.go decodes the proto3 binary format used in protobuf scrape negotiation. nhcbparse.go wraps another parser to synthesise native histograms from classic histogram buckets on the fly. util/convertnhcb/convertnhcb.go holds the NHCB conversion logic shared between nhcbparse and the scrape layer. schema/labels/schema.go defines the metric name schema validation rules.",
+      "buildsOn": ["model-histogram"],
+      "files": [
+        "schema/labels.go",
+        "util/convertnhcb/convertnhcb.go",
+        "model/textparse/interface.go",
+        "model/textparse/promlex.l.go",
+        "model/textparse/promparse.go",
+        "model/textparse/openmetricslex.l.go",
+        "model/textparse/openmetricsparse.go",
+        "model/textparse/protobufparse.go",
+        "model/textparse/nhcbparse.go"
+      ]
+    },
+    {
+      "id": "storage-interfaces",
+      "name": "Storage interfaces: Queryable, Appender, Fanout",
+      "shortDescription": "Understand the core storage abstractions that decouple Prometheus's query and scrape layers from the physical store.",
+      "longDescription": "Prometheus's storage layer is defined by a small set of interfaces that all storage backends implement. storage/storage.go declares the Queryable, Querier, ChunkQuerier, and Storage interfaces. storage/interface.go defines the fundamental Series, SeriesSet, and LabelValues interfaces. storage/interface_append.go defines the Appender interface and the appender pipeline (ExemplarAppender, HistogramAppender, etc.). storage/noop.go provides a no-op implementation useful in tests. storage/errors.go defines sentinel error values. storage/fanout.go implements a fanout storage that dispatches queries and appends to multiple backends simultaneously — the production wiring joins the local TSDB and the remote write queue. storage/secondary.go wraps a secondary store for optional supplementary reads. model/value/value.go and model/timestamp/timestamp.go define the scalar Value and millisecond-precision Timestamp types used pervasively.",
+      "buildsOn": ["model-labels"],
+      "files": [
+        "model/value/value.go",
+        "model/timestamp/timestamp.go",
+        "storage/errors.go",
+        "storage/noop.go",
+        "storage/interface.go",
+        "storage/interface_append.go",
+        "storage/secondary.go",
+        "storage/fanout.go"
+      ]
+    },
+    {
+      "id": "tsdb-chunkenc",
+      "name": "TSDB chunk encodings: XOR, histogram, float-histogram",
+      "shortDescription": "Read the delta/XOR and histogram chunk encoders that compress time series samples in TSDB memory and on disk.",
+      "longDescription": "TSDB stores samples in compressed chunks. This bundle covers the three active encoding types. tsdb/chunkenc/xor2.go implements Gorilla-style XOR encoding for float64 samples: it delta-encodes timestamps and XOR-encodes values for high compression on slowly-changing floats. tsdb/chunkenc/histogram.go encodes native integer-histogram samples chunk by chunk, handling schema changes and resets. tsdb/chunkenc/float_histogram.go does the same for float-bucket histograms. All three expose the same Chunk and Iterator interfaces so the storage layer treats them uniformly. web/federate/federate.go is also included because it reads chunks directly and demonstrates the consumer side of this encoding layer.",
+      "buildsOn": ["model-histogram", "storage-interfaces"],
+      "files": [
+        "tsdb/chunkenc/xor2.go",
+        "tsdb/chunkenc/histogram.go",
+        "tsdb/chunkenc/float_histogram.go",
+        "web/federate.go"
+      ]
+    },
+    {
+      "id": "tsdb-chunks-wlog",
+      "name": "TSDB chunks storage and write-ahead log",
+      "shortDescription": "Learn how TSDB writes chunks to disk and maintains a WAL checkpoint for durability and crash recovery.",
+      "longDescription": "Durable storage of TSDB data rests on two subsystems covered here. util/zeropool/pool.go is a generic zero-value sync.Pool used throughout the TSDB. tsdb/record/buffers.go defines the encoding buffer type for WAL records. tsdb/chunks/chunks.go implements the on-disk chunk file format: a header-verified mmap'ed file with an in-line index. tsdb/chunks/chunk_write_queue.go serialises async chunk writes through a bounded queue so the head block can write chunks without blocking. tsdb/wlog/checkpoint.go handles WAL checkpointing: it replays the WAL segments, discards series data before the given series ID cutoff, and writes a compact checkpoint segment that bootstrap can start from. tsdb/encoding/encoding.go provides the varint/binary encoding primitives used by both the chunk and record formats. tsdb/record/record.go encodes and decodes all WAL record types (series, samples, exemplars, histograms, metadata, tombstones). tsdb/index/index.go implements the on-disk inverted label index that maps label values to series IDs.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "tsdb-chunkenc"
+      ],
+      "files": [
+        "util/zeropool/pool.go",
+        "util/zeropool/pool_test.go",
+        "tsdb/encoding/encoding.go",
+        "tsdb/record/buffers.go",
+        "tsdb/record/buffers_test.go",
+        "tsdb/chunks/chunks.go",
+        "tsdb/chunks/chunks_test.go",
+        "tsdb/chunks/chunk_write_queue.go",
+        "tsdb/chunks/chunk_write_queue_test.go",
+        "tsdb/record/record.go",
+        "tsdb/record/record_test.go",
+        "tsdb/index/index.go",
+        "tsdb/index/index_test.go",
+        "tsdb/wlog/checkpoint.go",
+        "tsdb/wlog/checkpoint_test.go"
+      ]
+    },
+    {
+      "id": "storage-query-engine",
+      "name": "Storage query engine: iterators, merge and series",
+      "shortDescription": "Follow how queries fan out, merge, and iterate over series through the storage layer buffer and merge abstractions.",
+      "longDescription": "Reading data from Prometheus's storage involves several layers of iterator composition. storage/buffer.go implements a sample buffer that rewinds time for functions like rate(); storage/memoized_iterator.go caches the last sample to avoid repeated seeks. storage/generic.go and storage/lazy.go provide generic and lazily-evaluated iterator wrappers. storage/series.go wraps in-memory slices as Series for tests and the rule engine. storage/merge.go is the central merge iterator: given N sorted SeriesSets from different backends it produces a single deduplicated stream, supporting vertical and horizontal merges. storage/errors.go defines the iterator-level error signals. tsdb/tombstones/tombstones.go maintains the interval list of deleted time ranges needed to filter deleted samples during reads. util/annotations/annotations.go holds the Annotations type that propagates query warnings and info messages up through the query pipeline. tsdb/testutil/testutil.go provides test assertion helpers used across TSDB tests.",
+      "buildsOn": ["model-labels", "model-histogram", "storage-interfaces"],
+      "files": [
+        "util/annotations/annotations.go",
+        "tsdb/tombstones/tombstones.go",
+        "storage/buffer.go",
+        "storage/memoized_iterator.go",
+        "storage/generic.go",
+        "storage/lazy.go",
+        "storage/series.go",
+        "storage/merge.go"
+      ]
+    },
+    {
+      "id": "tsdb-head",
+      "name": "TSDB head block: in-memory ingestion and compaction",
+      "shortDescription": "Study the in-memory head block where Prometheus writes incoming samples before they are compacted to disk.",
+      "longDescription": "The TSDB head block is the hot write path for incoming samples. This bundle covers its core. tsdb/agent/series.go manages per-series state in the agent-mode WAL-only head. tsdb/head_other.go holds head block helper types and the HeadSeriesRef. The head block implements the Appender interface to accept samples from the scrape layer, maintains the in-memory chunk for the last ~2h of data, and periodically initiates compaction. tsdb/ooo_head.go and tsdb/ooo_head_read.go implement the out-of-order sample ingestion path introduced to handle delayed scrapes gracefully. tsdb/isolation.go provides snapshot isolation for concurrent reads during compaction. tsdb/head_dedupelabels.go manages the interned label set used by the head for memory efficiency. tsdb/ooo_isolation.go extends isolation to out-of-order chunks. tsdb/repair.go detects and repairs corrupted block directories. The querier.go, block.go, and compact.go files handle on-disk block querying and compaction. tsdb/blockwriter.go is a standalone utility for writing test blocks. tsdb/tsdbblockutil.go provides helpers for block manipulation in promtool.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "tsdb-chunkenc",
+        "tsdb-chunks-wlog",
+        "storage-query-engine"
+      ],
+      "files": [
+        "tsdb/agent/series.go",
+        "tsdb/head_other.go",
+        "tsdb/head_dedupelabels.go",
+        "tsdb/isolation.go",
+        "tsdb/ooo_head.go",
+        "tsdb/ooo_head_read.go",
+        "tsdb/ooo_isolation.go",
+        "tsdb/repair.go",
+        "tsdb/querier.go",
+        "tsdb/block.go",
+        "tsdb/compact.go",
+        "tsdb/blockwriter.go",
+        "tsdb/tsdbblockutil.go"
+      ]
+    },
+    {
+      "id": "promql-parser-core",
+      "name": "PromQL parser: AST, lexer and position ranges",
+      "shortDescription": "Read the PromQL lexer and AST node types that form the grammar of every Prometheus query.",
+      "longDescription": "PromQL is Prometheus's functional query language. This bundle covers the parser frontend. promql/parser/posrange.go defines PositionRange — the (start, end) byte offset pair attached to every AST node for error reporting. promql/parser/ast.go declares all AST node types: Expressions, VectorSelector, MatrixSelector, Call, BinaryExpr, AggregateExpr, SubqueryExpr, and more. promql/parser/lex.go is the hand-written lexer that tokenises PromQL source into Item values, handling the special selector context where '{', '}', and label rules apply. util/annotations/annotations.go provides the Annotations type used to propagate parse-time warnings. tsdb/agent/series.go is included because the parser references series reference types. web/api/testhelpers/mocks/mocks.go provides mock storage implementations used in parser tests.",
+      "buildsOn": ["model-labels", "storage-interfaces"],
+      "files": [
+        "promql/parser/posrange/posrange.go",
+        "promql/parser/ast.go",
+        "promql/parser/lex.go"
+      ]
+    },
+    {
+      "id": "promql-parser-extended",
+      "name": "PromQL parser: functions, printer and pretty-printer",
+      "shortDescription": "Explore the PromQL function registry, expression serialiser and canonical pretty-printer.",
+      "longDescription": "Building on the AST, this bundle covers the rest of the parser package. promql/parser/functions.go registers every built-in PromQL function (rate, increase, histogram_quantile, label_replace, …) with its argument types and call signature, making it the authoritative reference for what functions exist. promql/parser/value.go defines the ValueType enum (scalar, vector, matrix, string) that the type-checker uses. promql/parser/printer.go serialises an AST back to a normalised PromQL string, useful for query logging and round-trip testing. promql/parser/prettier.go goes further and applies canonical formatting rules (indentation, operator spacing) so that programmatically generated queries read like human-written ones. promql/parser/features.go handles experimental feature flags that gate new language constructs. promql/parser/parse.go ties the lexer to a Pratt parser that builds the AST and type-checks it in one pass. util/fuzzing/corpus.go generates fuzz-test corpora for the parser.",
+      "buildsOn": ["model-labels", "storage-interfaces", "promql-parser-core"],
+      "files": [
+        "promql/parser/features.go",
+        "promql/parser/value.go",
+        "promql/parser/functions.go",
+        "promql/parser/printer.go",
+        "promql/parser/prettier.go",
+        "promql/parser/prettier_test.go",
+        "promql/parser/printer_test.go",
+        "promql/parser/parse.go",
+        "util/fuzzing/corpus.go"
+      ]
+    },
+    {
+      "id": "promql-engine",
+      "name": "PromQL engine: evaluation, histograms and quantiles",
+      "shortDescription": "Follow the PromQL evaluation engine from AST to result, including histogram stats and quantile computation.",
+      "longDescription": "Once the AST is built, the engine evaluates it against the storage layer. This bundle covers the evaluation runtime. promql/durations.go handles duration parsing for range vectors. promql/value.go defines the query result types (Vector, Matrix, Scalar, Sample). promql/histogram_stats_iterator.go wraps a series iterator to extract histogram statistics (sum, count, bucket counts) without materialising the full histogram for each step. promql/info.go provides target info label injection. promql/quantile.go implements the classic-histogram quantile interpolation algorithm used by histogram_quantile(). promql/query_logger.go writes an active-query log to disk so long-running or stuck queries are visible to operators. template/template.go provides Go-template rendering used by alerting rules for annotation expansion. promql/promqltest/test.go is the test harness that runs the PromQL test suite .txt files.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "storage-query-engine",
+        "promql-parser-core",
+        "promql-parser-extended"
+      ],
+      "files": [
+        "promql/durations.go",
+        "promql/value.go",
+        "promql/histogram_stats_iterator.go",
+        "promql/info.go",
+        "promql/quantile.go",
+        "promql/query_logger.go",
+        "promql/query_logger_test.go",
+        "template/template.go"
+      ]
+    },
+    {
+      "id": "config",
+      "name": "Configuration: loading, validation and reloading",
+      "shortDescription": "Learn how Prometheus loads, validates, and hot-reloads its YAML configuration including scrape and remote-write sections.",
+      "longDescription": "Prometheus supports SIGHUP-triggered configuration reload without restart. This bundle covers the config subsystem. model/relabel/relabel.go implements the full relabelling pipeline: given a set of RelabelConfig rules and an input label set it produces the transformed output label set used in scrape and remote-write filtering. config/config.go is the canonical configuration struct: it unmarshals the YAML file, validates required fields, and applies defaults for each job, remote write endpoint, and alertmanager address. config/reload.go provides the Coordinator type that serialises concurrent reload requests and propagates the new config to all registered components. tracing/tracing.go configures OpenTelemetry distributed tracing from the config. util/features/features.go manages the experimental feature flags referenced in config and elsewhere.",
+      "buildsOn": ["model-labels"],
+      "files": [
+        "util/features/features.go",
+        "model/relabel/relabel.go",
+        "tracing/tracing.go",
+        "config/config.go",
+        "config/reload.go"
+      ]
+    },
+    {
+      "id": "notifier",
+      "name": "Alertmanager notifier: routing, discovery and send loop",
+      "shortDescription": "See how Prometheus discovers Alertmanager instances and dispatches alert batches over HTTP.",
+      "longDescription": "When a rule fires, Prometheus must deliver alerts to one or more Alertmanager instances. This bundle covers the notifier subsystem. notifier/alert.go defines the Alert struct and the JSON encoding sent to Alertmanager. notifier/metric.go registers the Prometheus counters for sent/dropped/queued alerts. notifier/util.go provides HTTP auth helper types. notifier/alertmanager.go models a single Alertmanager instance including health tracking. notifier/alertmanagerset.go maintains the dynamic set of live Alertmanager instances derived from service discovery. notifier/sendloop.go implements the retry/backoff send loop that batches alerts and retries on transient failures. notifier/manager.go is the top-level manager: it receives alerts from the rule engine, maintains the discovery-driven Alertmanager set, and drives the send loop. discovery/targetgroup/targetgroup.go defines the TargetGroup struct that discovery emits and the notifier subscribes to.",
+      "buildsOn": ["model-labels", "config"],
+      "files": [
+        "discovery/targetgroup/targetgroup.go",
+        "discovery/targetgroup/targetgroup_test.go",
+        "notifier/alert.go",
+        "notifier/metric.go",
+        "notifier/util.go",
+        "notifier/alertmanager.go",
+        "notifier/alertmanagerset.go",
+        "notifier/sendloop.go",
+        "notifier/manager.go"
+      ]
+    },
+    {
+      "id": "rules-engine",
+      "name": "Rules engine: recording rules, alerting rules and groups",
+      "shortDescription": "Understand how Prometheus evaluates recording and alerting rules on a periodic schedule and routes firing alerts.",
+      "longDescription": "Prometheus evaluates PromQL expressions on a configurable interval to produce derived metrics and alerts. This bundle covers the rules subsystem. model/rulefmt/rulefmt.go defines the YAML rule file format and its validation logic. rules/rule.go declares the Rule interface and Rule metadata. rules/origin.go attaches source file information to rules for better error messages. rules/recording.go implements RecordingRule: it evaluates a PromQL expression and writes the result as a new metric via the Appender. rules/alerting.go implements AlertingRule: it evaluates a boolean expression, tracks the pending/firing/resolved state machine, and fills in alert labels and annotations using Go templates. rules/group.go manages a named group of rules, scheduling their evaluation on a ticker, enforcing the evaluation offset, and tracking evaluation latency. rules/manager.go orchestrates all groups: it loads rule files on startup and reload, starts/stops groups, and exposes the current set of active alerts. cmd/promtool/rules.go provides promtool lint/check commands for rule files. cmd/promtool/unittest.go runs the rule unit-test framework.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "storage-query-engine",
+        "promql-parser-core",
+        "promql-parser-extended",
+        "promql-engine",
+        "config",
+        "notifier"
+      ],
+      "files": [
+        "model/rulefmt/rulefmt.go",
+        "rules/rule.go",
+        "rules/origin.go",
+        "rules/recording.go",
+        "rules/alerting.go",
+        "rules/group.go",
+        "rules/manager.go",
+        "cmd/promtool/rules.go",
+        "cmd/promtool/unittest.go"
+      ]
+    },
+    {
+      "id": "discovery-core",
+      "name": "Service discovery: interfaces, manager and refresh loop",
+      "shortDescription": "Learn the service discovery manager that fans out to all configured providers and streams target groups to consumers.",
+      "longDescription": "Prometheus discovers scrape targets dynamically through pluggable service discovery providers. This bundle covers the discovery engine core. discovery/targetgroup/targetgroup.go (already familiar from the notifier) defines the TargetGroup emitted by every provider. discovery/discovery.go defines the Discoverer interface that every provider must implement. discovery/metrics.go, metrics_k8s_client.go, and metrics_refresh.go declare the per-provider Prometheus metrics. discovery/discoverer_metrics_noop.go is a no-op metrics implementation used in tests. discovery/util.go provides shared utilities. discovery/registry.go implements the global provider registry that maps config types to factory functions. discovery/refresh/refresh.go wraps any synchronous list function into a periodic refresh discoverer. discovery/manager.go is the top-level SD manager: it runs all configured discoverers in goroutines, merges their TargetGroup streams, deduplicates updates, and pushes target maps to the scrape manager and notifier. discovery/install/install.go triggers blank-imports of all providers for the monolithic Prometheus binary.",
+      "buildsOn": ["model-labels", "config"],
+      "files": [
+        "discovery/discoverer_metrics_noop.go",
+        "discovery/metrics.go",
+        "discovery/metrics_k8s_client.go",
+        "discovery/metrics_refresh.go",
+        "discovery/util.go",
+        "discovery/discovery.go",
+        "discovery/discovery_test.go",
+        "discovery/registry.go",
+        "discovery/refresh/refresh.go",
+        "discovery/refresh/refresh_test.go",
+        "discovery/manager.go",
+        "discovery/manager_test.go"
+      ]
+    },
+    {
+      "id": "discovery-providers",
+      "name": "Service discovery providers: cloud, DNS and file",
+      "shortDescription": "Explore a cross-section of Prometheus service discovery backends from DNS-SD to cloud-provider APIs.",
+      "longDescription": "Prometheus ships dozens of service discovery providers. This bundle covers a representative sample. discovery/file/file.go watches a directory of JSON/YAML target files and hot-reloads them when they change. discovery/dns/dns.go resolves DNS A, AAAA, and SRV records to target groups. discovery/http/http.go fetches a remote HTTP endpoint that returns a JSON target list. discovery/consul/consul.go polls the Consul catalog API. discovery/gce/gce.go queries the GCE instances API. discovery/azure/azure.go enumerates Azure virtual machines. discovery/aws/ec2.go, ecs.go, elasticache.go, lightsail.go, msk.go are the AWS-specific providers that all wrap the shared discovery/aws/aws.go base type. discovery/hetzner/hetzner.go, hcloud.go, robot.go cover the Hetzner Cloud and Robot APIs. discovery/openstack/openstack.go covers OpenStack Nova. discovery/moby/docker.go and dockerswarm.go discover Docker and Docker Swarm services. Each provider implements the Discoverer interface from the discovery core bundle.",
+      "buildsOn": ["model-labels", "config", "discovery-core"],
+      "files": [
+        "discovery/file/file.go",
+        "discovery/dns/dns.go",
+        "discovery/http/http.go",
+        "discovery/consul/consul.go",
+        "discovery/gce/gce.go",
+        "discovery/azure/azure.go",
+        "discovery/aws/aws.go",
+        "discovery/aws/aws_test.go",
+        "discovery/aws/metrics_aws.go",
+        "discovery/aws/metrics_ec2.go",
+        "discovery/aws/metrics_ecs.go",
+        "discovery/aws/metrics_elasticache.go",
+        "discovery/aws/metrics_lightsail.go",
+        "discovery/aws/metrics_msk.go",
+        "discovery/aws/metrics_rds.go",
+        "discovery/aws/ec2.go",
+        "discovery/aws/ecs.go",
+        "discovery/aws/elasticache.go",
+        "discovery/aws/lightsail.go",
+        "discovery/aws/msk.go",
+        "discovery/hetzner/hetzner.go",
+        "discovery/hetzner/hcloud.go",
+        "discovery/hetzner/robot.go",
+        "discovery/openstack/openstack.go",
+        "discovery/moby/docker.go",
+        "discovery/moby/dockerswarm.go"
+      ]
+    },
+    {
+      "id": "discovery-kubernetes",
+      "name": "Kubernetes service discovery",
+      "shortDescription": "Study how Prometheus discovers Kubernetes pods, services, endpoints, endpoint slices, and ingresses via the API watch mechanism.",
+      "longDescription": "Kubernetes is the most feature-rich Prometheus service discovery target. This bundle covers the full k8s discovery package. discovery/kubernetes/client.go configures the Kubernetes client from the in-cluster service account or an explicit kubeconfig. discovery/kubernetes/metrics.go registers per-resource event counters. discovery/kubernetes/node.go watches the Node resource and emits target groups for node-level scraping. discovery/kubernetes/service.go watches Service objects. discovery/kubernetes/pod.go watches Pods, mapping each container port to a target with rich labels (namespace, pod name, container name, ready status). discovery/kubernetes/endpoints.go watches Endpoints to track pod-level endpoint addresses for Service-backed discovery. discovery/kubernetes/endpointslice.go is the modern replacement using EndpointSlice for large clusters. discovery/kubernetes/ingress.go watches Ingress objects for blackbox-style probing targets. Each watcher implements the Discoverer interface and translates Kubernetes watch events into TargetGroup updates.",
+      "buildsOn": ["model-labels", "config", "discovery-core"],
+      "files": [
+        "discovery/kubernetes/client.go",
+        "discovery/kubernetes/metrics.go",
+        "discovery/kubernetes/node.go",
+        "discovery/kubernetes/node_test.go",
+        "discovery/kubernetes/service.go",
+        "discovery/kubernetes/service_test.go",
+        "discovery/kubernetes/pod.go",
+        "discovery/kubernetes/pod_test.go",
+        "discovery/kubernetes/endpoints.go",
+        "discovery/kubernetes/endpoints_test.go",
+        "discovery/kubernetes/endpointslice.go",
+        "discovery/kubernetes/endpointslice_test.go",
+        "discovery/kubernetes/ingress.go",
+        "discovery/kubernetes/ingress_test.go"
+      ]
+    },
+    {
+      "id": "scrape",
+      "name": "Scrape manager: target scraping and metric ingestion",
+      "shortDescription": "Trace the scrape pipeline from HTTP request to sample append — target management, protocol negotiation, and parse.",
+      "longDescription": "The scrape subsystem is where Prometheus pulls metrics from targets. scrape/target.go models a scrape Target: it holds the labels, the HTTP client, and the scrape interval derived from the job config. scrape/metrics.go registers per-target and per-pool Prometheus counters. scrape/clientprotobuf.go handles the protobuf scrape negotiation added in Prometheus 2.49. scrape/st_synthesis.go synthesises staleness markers. scrape/scrape.go is the main scrape loop: it fetches the target URL, negotiates the content type, invokes the appropriate parser, and hands each sample to an Appender. scrape/manager.go manages the pool of scrape loops across all configured jobs, reacts to discovery target-group updates from the SD manager, and starts/stops loops when targets appear or disappear. util/notifications/notifications.go provides the notification queue between the SD manager and the scrape manager.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "model-textparse",
+        "storage-interfaces",
+        "config",
+        "discovery-core"
+      ],
+      "files": [
+        "util/notifications/notifications.go",
+        "scrape/target.go",
+        "scrape/metrics.go",
+        "scrape/clientprotobuf.go",
+        "scrape/st_synthesis.go",
+        "scrape/scrape.go",
+        "scrape/manager.go"
+      ]
+    },
+    {
+      "id": "remote-storage",
+      "name": "Remote write and read: queue manager, codec, client",
+      "shortDescription": "Learn how Prometheus durably queues and transmits samples to remote storage systems via Remote Write.",
+      "longDescription": "Prometheus can forward all ingested samples to external long-term storage. This bundle covers the remote storage subsystem. prompb/codec.go and prompb/io/v2/codec.go provide the Proto encode/decode helpers for Remote Write v1 and v2 payloads. storage/remote/codec.go implements HTTP content-type negotiation and request body serialisation. storage/remote/ewma.go tracks an exponentially weighted moving average of write latency. storage/remote/max_timestamp.go tracks the highest timestamp successfully flushed. storage/remote/intern.go manages label-set interning to avoid allocating duplicate label maps in the queue. storage/remote/stats.go records per-shard write statistics. storage/remote/queue_manager.go is the core: it shards incoming samples across N parallel queues, backs them to WAL segments, and calls the client when each shard fills or flushes. storage/remote/write.go wires queue managers to the storage fanout. storage/remote/read_handler.go serves remote read requests. storage/remote/write_handler.go handles inbound remote write from other Prometheus instances. storage/remote/storage.go ties read and write into a single remote.Storage. storage/remote/metadata_watcher.go streams metadata updates to remote endpoints.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "config"
+      ],
+      "files": [
+        "prompb/codec.go",
+        "prompb/io/prometheus/write/v2/codec.go",
+        "storage/remote/ewma.go",
+        "storage/remote/max_timestamp.go",
+        "storage/remote/intern.go",
+        "storage/remote/intern_test.go",
+        "storage/remote/stats.go",
+        "storage/remote/chunked.go",
+        "storage/remote/chunked_test.go",
+        "storage/remote/dial_context.go",
+        "storage/remote/dial_context_test.go",
+        "storage/remote/codec.go",
+        "storage/remote/queue_manager.go",
+        "storage/remote/write.go",
+        "storage/remote/read_handler.go",
+        "storage/remote/write_handler.go",
+        "storage/remote/storage.go",
+        "storage/remote/metadata_watcher.go"
+      ]
+    },
+    {
+      "id": "web-api",
+      "name": "HTTP API v1: query, metadata and federation endpoints",
+      "shortDescription": "Study the Prometheus HTTP API that serves instant queries, range queries, label values, and federation.",
+      "longDescription": "Prometheus exposes its data through a JSON HTTP API consumed by Grafana, the web UI, and promtool. util/httputil/compression.go negotiates and applies gzip/snappy response compression. util/httputil/cors.go sets the CORS headers required for browser-based dashboards. util/httputil/context.go injects request-scoped values (remote address, credentials) into the Go context. web/api/v1/api.go is the main API handler: it registers all routes, runs PromQL queries against the engine, marshals results as JSON or protobuf, and handles HTTP error responses. web/api/v1/search.go implements the label-name/label-value search endpoints and the series endpoint with matchers. tsdb/wlog/watcher.go tails the write-ahead log to provide a live tail of new samples — used by remote write and also queryable through the API.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "storage-interfaces",
+        "storage-query-engine",
+        "promql-parser-core",
+        "promql-parser-extended",
+        "promql-engine",
+        "config"
+      ],
+      "files": [
+        "util/httputil/compression.go",
+        "util/httputil/compression_test.go",
+        "util/httputil/cors.go",
+        "util/httputil/cors_test.go",
+        "util/httputil/context.go",
+        "tsdb/wlog/watcher.go",
+        "tsdb/wlog/watcher_test.go",
+        "web/api/v1/api.go",
+        "web/api/v1/search.go",
+        "web/api/v1/search_test.go"
+      ]
+    },
+    {
+      "id": "promtool",
+      "name": "promtool: CLI commands for TSDB, metrics and backfill",
+      "shortDescription": "Explore the promtool command-line utility for checking configs, querying TSDB, and backfilling historical data.",
+      "longDescription": "promtool is the Swiss-army-knife CLI companion to Prometheus. cmd/promtool/main.go wires all subcommands using the kong CLI library. cmd/promtool/query.go implements instant and range query commands that call the Prometheus HTTP API. cmd/promtool/metrics.go pushes metrics to the Pushgateway and lints metric exposition. cmd/promtool/debug.go downloads pprof profiles and metrics snapshots from a running Prometheus instance. cmd/promtool/archive.go creates tarball archives of local TSDB blocks. cmd/promtool/analyze.go reads a TSDB and reports chunk compression ratios and cardinality. cmd/promtool/backfill.go reads OpenMetrics files and writes them into a new TSDB block directory — enabling historical data import. cmd/promtool/tsdb.go provides subcommands to list blocks, dump samples, create test blocks, and run a compaction pass offline. cmd/promtool/sd.go exercises the service discovery layer to debug target discovery. cmd/prometheus/main.go is the entrypoint for the main Prometheus server binary.",
+      "buildsOn": [
+        "model-labels",
+        "model-histogram",
+        "model-textparse",
+        "storage-interfaces",
+        "tsdb-chunkenc",
+        "tsdb-chunks-wlog",
+        "storage-query-engine",
+        "promql-parser-core",
+        "promql-parser-extended",
+        "config",
+        "rules-engine",
+        "discovery-core"
+      ],
+      "files": [
+        "cmd/promtool/debug.go",
+        "cmd/promtool/archive.go",
+        "cmd/promtool/metrics.go",
+        "cmd/promtool/metrics_test.go",
+        "cmd/promtool/query.go",
+        "cmd/promtool/analyze.go",
+        "cmd/promtool/analyze_test.go",
+        "cmd/promtool/backfill.go",
+        "cmd/promtool/backfill_test.go",
+        "cmd/promtool/tsdb.go",
+        "cmd/promtool/tsdb_test.go",
+        "cmd/promtool/sd.go",
+        "cmd/prometheus/main.go"
+      ]
+    }
+  ]
+}

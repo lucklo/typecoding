@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "slim",
+  "commit": "e12cb05ca2a14e8f459d019e87a31dc915b80470",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "app-bootstrap",
+      "name": "App bootstrap & core interface contracts",
+      "shortDescription": "Learn how Slim's App and AppFactory wire together the core PSR-7 micro-framework through its interface contracts.",
+      "longDescription": "Slim's architecture is defined by a handful of interfaces before a single concrete class appears. You start with CallableResolverInterface and MiddlewareDispatcherInterface to understand how handlers and middleware are registered, then move through the route-layer interfaces — RouteCollectorInterface, RouteCollectorProxyInterface, RouteInterface, RouteParserInterface, RouteResolverInterface, and RouteGroupInterface — to see the full shape of the routing contract. With that vocabulary in place, App.php itself becomes readable: it composes all these interfaces and exposes the run() entry point. Finally AppFactory.php shows how the framework auto-detects a PSR-17 implementation and constructs the App, with its test suite confirming the detection logic.",
+      "buildsOn": [],
+      "files": [
+        "Slim/Interfaces/CallableResolverInterface.php",
+        "Slim/Interfaces/MiddlewareDispatcherInterface.php",
+        "Slim/Interfaces/RouteCollectorInterface.php",
+        "Slim/Interfaces/RouteCollectorProxyInterface.php",
+        "Slim/Interfaces/RouteInterface.php",
+        "Slim/Interfaces/RouteParserInterface.php",
+        "Slim/Interfaces/RouteResolverInterface.php",
+        "Slim/Interfaces/RouteGroupInterface.php",
+        "Slim/App.php",
+        "Slim/Factory/AppFactory.php",
+        "tests/Factory/AppFactoryTest.php"
+      ]
+    },
+    {
+      "id": "routing-dispatch",
+      "name": "Routing: dispatch, URL parsing & route collection",
+      "shortDescription": "Trace the full request-routing pipeline from FastRoute dispatcher through URL parsing, route collection, resolution, and the RoutingMiddleware that ties it together.",
+      "longDescription": "Routing in Slim is a layered pipeline. DispatcherInterface defines the contract that FastRoute fulfils; RoutingResults captures the outcome (matched, not found, method-not-allowed) and is returned by the dispatcher. RouteParser wraps the route collection to generate URLs from named routes. RouteCollector and RouteCollectorProxy implement the collector interfaces typed in Bundle 1, providing the map/get/post/group registration methods and delegating to one another. RouteContext stores the resolved route and parser on the request attributes so downstream middleware can access them. RouteResolver looks up the matching Route object from the collector, and RouteRunner executes it as a PSR-15 request handler. RoutingMiddleware ties the pipeline together: it invokes the resolver, populates the RouteContext, and throws HttpNotFoundException or HttpMethodNotAllowedException on failure. Each class is followed by its test suite.",
+      "buildsOn": ["app-bootstrap"],
+      "files": [
+        "Slim/Interfaces/DispatcherInterface.php",
+        "Slim/Routing/RoutingResults.php",
+        "Slim/Routing/Dispatcher.php",
+        "tests/Routing/DispatcherTest.php",
+        "Slim/Routing/RouteParser.php",
+        "tests/Routing/RouteParserTest.php",
+        "Slim/Routing/RouteCollector.php",
+        "tests/Routing/RouteCollectorTest.php",
+        "Slim/Routing/RouteCollectorProxy.php",
+        "tests/Routing/RouteCollectorProxyTest.php",
+        "Slim/Routing/RouteContext.php",
+        "tests/Routing/RouteContextTest.php",
+        "Slim/Routing/RouteResolver.php",
+        "tests/Routing/RouteResolverTest.php",
+        "Slim/Routing/RouteRunner.php",
+        "tests/Routing/RouteRunnerTest.php",
+        "Slim/Middleware/RoutingMiddleware.php",
+        "tests/Middleware/RoutingMiddlewareTest.php"
+      ]
+    },
+    {
+      "id": "route-and-callable",
+      "name": "Route definition, callable resolution & middleware dispatch",
+      "shortDescription": "Understand how a registered route resolves its callable handler, applies per-route middleware via MiddlewareDispatcher, and invokes the handler through pluggable invocation strategies.",
+      "longDescription": "With routing infrastructure in place, this bundle digs into how a matched route actually runs. AdvancedCallableResolverInterface extends the basic callable contract to support PSR-15 double-pass; InvocationStrategyInterface and RequestHandlerInvocationStrategyInterface define how the handler is called with request and response. The three concrete strategies — RequestResponse (classic $req, $res, $args), RequestResponseArgs (variadic route args), RequestResponseNamedArgs (PHP 8 named args), and RequestHandler (PSR-15 handler wrapping) — each implement one of those interfaces. CallableResolver resolves any PHP callable or class-string through the DI container. MiddlewareDispatcher provides the per-route and per-group middleware stack that wraps the final handler. RouteGroup groups routes under a common prefix and middleware set. Route itself assembles all these pieces: it holds the callable, its own MiddlewareDispatcher, and runs via the chosen invocation strategy.",
+      "buildsOn": ["app-bootstrap", "routing-dispatch"],
+      "files": [
+        "Slim/Interfaces/AdvancedCallableResolverInterface.php",
+        "Slim/Interfaces/InvocationStrategyInterface.php",
+        "Slim/Interfaces/RequestHandlerInvocationStrategyInterface.php",
+        "Slim/Handlers/Strategies/RequestResponse.php",
+        "Slim/Handlers/Strategies/RequestResponseArgs.php",
+        "Slim/Handlers/Strategies/RequestResponseNamedArgs.php",
+        "tests/Handlers/Strategies/RequestResponseNamedArgsTest.php",
+        "Slim/Handlers/Strategies/RequestHandler.php",
+        "Slim/CallableResolver.php",
+        "tests/CallableResolverTest.php",
+        "Slim/MiddlewareDispatcher.php",
+        "tests/MiddlewareDispatcherTest.php",
+        "Slim/Routing/RouteGroup.php",
+        "Slim/Routing/Route.php",
+        "tests/Routing/RouteTest.php"
+      ]
+    },
+    {
+      "id": "error-handling",
+      "name": "HTTP exceptions, error renderers & error middleware",
+      "shortDescription": "Learn how Slim models HTTP errors as typed exceptions, renders them in multiple content formats, and catches them in the ErrorMiddleware pipeline.",
+      "longDescription": "Slim's error system starts at the exception layer: HttpException is the base for all HTTP-specific errors and carries status code, title, and description; HttpMethodNotAllowedException and HttpNotFoundException are the two exceptions the routing pipeline throws. ErrorRendererInterface defines a single render() contract; AbstractErrorRenderer provides the shared exception-formatting logic and is extended by HtmlErrorRenderer (full HTML page with stack traces), JsonErrorRenderer (structured JSON body), PlainTextErrorRenderer, and XmlErrorRenderer. ErrorHandler ties renderers together: it selects the correct renderer based on the Accept header, logs the error, and builds a PSR-7 response. ErrorMiddleware wraps the entire middleware stack, catches any throwable, delegates to the appropriate ErrorHandler (optionally per exception type), and returns the formatted error response. This is the last safety net before Slim sends a response.",
+      "buildsOn": ["app-bootstrap"],
+      "files": [
+        "Slim/Exception/HttpException.php",
+        "tests/Exception/HttpExceptionTest.php",
+        "Slim/Exception/HttpMethodNotAllowedException.php",
+        "Slim/Exception/HttpNotFoundException.php",
+        "Slim/Interfaces/ErrorRendererInterface.php",
+        "Slim/Error/AbstractErrorRenderer.php",
+        "tests/Error/AbstractErrorRendererTest.php",
+        "Slim/Error/Renderers/HtmlErrorRenderer.php",
+        "Slim/Error/Renderers/JsonErrorRenderer.php",
+        "Slim/Error/Renderers/PlainTextErrorRenderer.php",
+        "Slim/Error/Renderers/XmlErrorRenderer.php",
+        "Slim/Handlers/ErrorHandler.php",
+        "tests/Handlers/ErrorHandlerTest.php",
+        "Slim/Middleware/ErrorMiddleware.php",
+        "tests/Middleware/ErrorMiddlewareTest.php"
+      ]
+    },
+    {
+      "id": "psr17-server-request",
+      "name": "PSR-17 factory layer & server request creation",
+      "shortDescription": "See how Slim auto-detects and wraps any PSR-17 implementation to create a ServerRequest from PHP superglobals.",
+      "longDescription": "Slim supports multiple PSR-7 implementations and must create a ServerRequest object from $_SERVER, $_COOKIE, etc. without being coupled to any single library. Psr17FactoryInterface describes the minimal factory needed (response, stream, URI factories); Psr17FactoryProviderInterface defines a list of known factories ordered by preference. Psr17FactoryProvider is the built-in list covering Slim-Psr7, Nyholm, HttpSoft, Guzzle, and Laminas. Psr17Factory is the concrete adapter: given a Psr17FactoryInterface it wraps the PSR-17 objects and also implements ServerRequestCreatorInterface. ServerRequestCreator.php and NyholmPsr17Factory/SlimHttpServerRequestCreator provide library-specific bridges. ServerRequestCreatorFactory is the public API: it iterates the provider list, finds the first installed implementation, and returns a ServerRequestCreatorInterface ready to call fromGlobals().",
+      "buildsOn": ["app-bootstrap"],
+      "files": [
+        "Slim/Interfaces/Psr17FactoryInterface.php",
+        "Slim/Interfaces/Psr17FactoryProviderInterface.php",
+        "Slim/Interfaces/ServerRequestCreatorInterface.php",
+        "Slim/Factory/Psr17/Psr17FactoryProvider.php",
+        "tests/Factory/Psr17/Psr17FactoryProviderTest.php",
+        "Slim/Factory/Psr17/NyholmPsr17Factory.php",
+        "Slim/Factory/Psr17/Psr17Factory.php",
+        "tests/Factory/Psr17/Psr17FactoryTest.php",
+        "Slim/Factory/Psr17/ServerRequestCreator.php",
+        "Slim/Factory/Psr17/SlimHttpServerRequestCreator.php",
+        "tests/Factory/Psr17/SlimHttpServerRequestCreatorTest.php",
+        "Slim/Factory/ServerRequestCreatorFactory.php",
+        "tests/Factory/ServerRequestCreatorFactoryTest.php"
+      ]
+    }
+  ]
+}

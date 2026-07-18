@@ -1,0 +1,499 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "traefik",
+  "commit": "29406d42898547f1ffabd904f66af06c212740cf",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "safe-goroutines",
+      "name": "Safe goroutine pool and lifecycle primitives",
+      "shortDescription": "Type the thin concurrency helpers Traefik wraps around every goroutine — panic recovery, named routine tracking, and a wait-group-like close channel.",
+      "longDescription": "Everything concurrent in Traefik runs through two files in pkg/safe. safe.go provides the Pool type: a context-aware goroutine manager that recovers panics and stops all workers cleanly on shutdown. routine.go adds RoutineCtx, a convenience wrapper that names goroutines for observability and ensures the pool's stop signal propagates to each worker. Together they form the primitive on which providers, the configuration watcher, and the server entry points all depend — type them first to understand how Traefik avoids goroutine leaks across the whole stack.",
+      "buildsOn": [],
+      "files": ["pkg/safe/safe.go", "pkg/safe/routine.go"]
+    },
+    {
+      "id": "dynamic-config-types",
+      "name": "Dynamic configuration schema — HTTP, TCP, UDP, middlewares",
+      "shortDescription": "The complete dynamic-config type system that every provider emits and every router, service, and middleware reads.",
+      "longDescription": "Traefik separates static startup config from dynamic config that changes without restart. The pkg/config/dynamic package defines the schema for the latter. config.go declares the top-level Configuration struct that groups HTTP, TCP, and UDP sub-configs together with TLS options. http_config.go defines Router, Service, and ServersLoadBalancer for HTTP; tcp_config.go mirrors that for TCP; udp_config.go for UDP. middlewares.go lists every built-in middleware type (RateLimit, CircuitBreaker, ForwardAuth, etc.) as Go structs that providers populate. tcp_middlewares.go covers TCP-level middleware structs. plugins.go holds the open-ended plugin middleware representation. Typing through these seven files gives you the shared language that providers, middlewares, and the router all speak.",
+      "buildsOn": [],
+      "files": [
+        "pkg/config/dynamic/config.go",
+        "pkg/config/dynamic/http_config.go",
+        "pkg/config/dynamic/tcp_config.go",
+        "pkg/config/dynamic/udp_config.go",
+        "pkg/config/dynamic/middlewares.go",
+        "pkg/config/dynamic/tcp_middlewares.go",
+        "pkg/config/dynamic/plugins.go"
+      ]
+    },
+    {
+      "id": "provider-framework",
+      "name": "Provider interface, config merge, and aggregator",
+      "shortDescription": "The provider contract, the merge algorithm that reconciles configs from multiple providers, and the aggregator that fans out to all active ones.",
+      "longDescription": "Traefik's dynamic-config system is built on a clean provider abstraction. pkg/provider/provider.go defines the Provider interface (Provide method) that every backend implements. pkg/provider/configuration.go extends it with the ConfigurationMessage type that carries a named config snapshot. pkg/provider/merge.go implements the merge algorithm that combines configurations from many providers into one coherent Configuration struct — handling router/service/middleware name collisions by namespacing them under the provider name. pkg/provider/aggregator/aggregator.go is the Aggregator type that starts all registered providers, fans their outputs through channels, and dispatches merged configs to the server. pkg/server/configurationwatcher.go sits above the aggregator: it debounces rapid config updates, applies the final merge, and notifies the server. Together these five files form the heart of Traefik's zero-restart config reloading.",
+      "buildsOn": ["safe-goroutines", "dynamic-config-types"],
+      "files": [
+        "pkg/provider/provider.go",
+        "pkg/provider/configuration.go",
+        "pkg/provider/merge.go",
+        "pkg/provider/aggregator/aggregator.go",
+        "pkg/server/configurationwatcher.go"
+      ]
+    },
+    {
+      "id": "static-config",
+      "name": "Static configuration: entry points, experimental flags, and startup",
+      "shortDescription": "The structs parsed once at startup — entry point definitions, experimental feature flags, and the plugin registry reference.",
+      "longDescription": "While dynamic config changes live, static config is parsed once at startup and never reloaded. pkg/config/static/static_config.go is the root StaticConfiguration struct: it references every other static concern (log levels, pilot, providers list, entry points map, metrics, tracing, access log, TLS options). pkg/config/static/entrypoints.go defines EntryPoint — the name, address, transport, and per-protocol options for every listening socket. pkg/config/static/experimental.go lists the feature flags guarded behind the --experimental flag. pkg/config/static/plugins.go carries the reference to the plugin catalog. cmd/configuration.go is the Cobra command setup file that binds all static fields to CLI flags and config-file keys. Typing these files teaches how a Traefik instance is configured before any provider fires.",
+      "buildsOn": ["dynamic-config-types"],
+      "files": [
+        "pkg/config/static/static_config.go",
+        "pkg/config/static/experimental.go",
+        "pkg/config/static/plugins.go",
+        "pkg/config/static/entrypoints.go",
+        "pkg/config/static/entrypoints_test.go",
+        "cmd/configuration.go"
+      ]
+    },
+    {
+      "id": "tls-manager",
+      "name": "TLS certificate store and dynamic TLS manager",
+      "shortDescription": "Follow how Traefik loads, generates, and hot-swaps TLS certificates and cipher/version policies at runtime.",
+      "longDescription": "Traefik manages TLS certificates entirely dynamically — new certificates can arrive from ACME, file, or Kubernetes secrets without restarting. pkg/tls/generate/generate.go creates self-signed certs for internal use. pkg/tls/tls.go is the entry point: it parses the TLS configuration block from static config and kicks off the manager. pkg/tls/version.go and pkg/tls/cipher.go map human-readable TLS version and cipher-suite names to Go crypto constants. pkg/tls/certificate.go holds the Certificate type and the file/base64 loading logic. pkg/tls/certificate_store.go maintains the live store: it can add and remove certificates without dropping connections, resolves SNI to the best matching cert, and holds the GetCertificate callback passed to tls.Config. pkg/tls/ocsp.go periodically staples OCSP responses onto loaded certificates. pkg/tls/tlsmanager.go ties it all together: it receives dynamic TLS config updates, reconciles the store, and rebuilds tls.Config objects used by entry points.",
+      "buildsOn": ["static-config", "dynamic-config-types"],
+      "files": [
+        "pkg/tls/generate/generate.go",
+        "pkg/tls/version.go",
+        "pkg/tls/cipher.go",
+        "pkg/tls/cipher_test.go",
+        "pkg/tls/tls.go",
+        "pkg/tls/certificate.go",
+        "pkg/tls/certificate_test.go",
+        "pkg/tls/certificate_store.go",
+        "pkg/tls/certificate_store_test.go",
+        "pkg/tls/ocsp.go",
+        "pkg/tls/ocsp_test.go",
+        "pkg/tls/tlsmanager.go",
+        "pkg/tls/tlsmanager_test.go"
+      ]
+    },
+    {
+      "id": "tcp-proxy",
+      "name": "TCP proxy layer: connection handling, switcher, and WRR",
+      "shortDescription": "The raw-TCP proxy stack — connection wrapping, SNI/protocol sniffing, a handler switcher for hot-reload, and the weighted-round-robin balancer.",
+      "longDescription": "When Traefik receives a TCP connection it runs it through a small but carefully-designed proxy stack. pkg/tcp/handler.go defines the Handler and HandlerFunc interfaces used across the TCP layer. pkg/tcp/dialer.go implements the TCP dialer with connection timeout and keep-alive tuning. pkg/tcp/proxy.go and pkg/tcp/proxy_unix.go/pkg/tcp/proxy_windows.go provide the byte-tunnel that bridges client to backend; pkg/tcp/tls.go handles the TLS unwrapping on the upstream side. pkg/tcp/chain.go implements a simple middleware chaining type for TCP handlers. pkg/tcp/switcher.go is the hot-swap container: the router replaces the active handler atomically without dropping existing connections. pkg/tcp/wrr_load_balancer.go implements weighted round-robin across a pool of TCP backends, respecting health state. Together these files constitute the entire non-HTTP proxy path.",
+      "buildsOn": ["safe-goroutines"],
+      "files": [
+        "pkg/tcp/handler.go",
+        "pkg/tcp/dialer.go",
+        "pkg/tcp/chain.go",
+        "pkg/tcp/tls.go",
+        "pkg/tcp/proxy.go",
+        "pkg/tcp/proxy_unix.go",
+        "pkg/tcp/proxy_windows.go",
+        "pkg/tcp/switcher.go",
+        "pkg/tcp/wrr_load_balancer.go"
+      ]
+    },
+    {
+      "id": "ip-checker",
+      "name": "IP extraction and allow-list checking",
+      "shortDescription": "The two IP utilities — range-based allow/deny checking and multi-strategy source extraction — that both HTTP and TCP middlewares share.",
+      "longDescription": "Many Traefik features depend on knowing the true client IP — IP allow-listing, rate limiting, and muxer rule matching. pkg/ip/checker.go provides Checker: it parses CIDR ranges and single IPs into a deny-or-allow list, then tests any net.IP against it in O(n) time. pkg/ip/strategy.go defines the Strategy interface with four implementations: RemoteAddrStrategy (uses the TCP remote addr), DepthStrategy (peels back a fixed number of X-Forwarded-For hops), PoolStrategy (trusts a configurable set of proxies), and HeaderStrategy (reads a named header directly). Both are depended on by the HTTP allow-list middleware, TCP IP allow-list, and every muxer rule that matches on ClientIP.",
+      "buildsOn": [],
+      "files": [
+        "pkg/ip/checker.go",
+        "pkg/ip/checker_test.go",
+        "pkg/ip/strategy.go",
+        "pkg/ip/strategy_test.go"
+      ]
+    },
+    {
+      "id": "middleware-core",
+      "name": "Middleware infrastructure: builder, chain, and response modifier",
+      "shortDescription": "The runtime glue that turns dynamic config into live net/http handlers — the middleware interface, the chain builder, and the response-modifier hook.",
+      "longDescription": "Traefik's middleware system is built on a handful of small but load-bearing files. pkg/middlewares/middleware.go defines the Middleware type — a function from http.Handler to http.Handler — and the Builder interface that every registered middleware must satisfy. pkg/middlewares/handler_switcher.go is the atomic handler container used for live reloads: when the router rebuilds the chain it swaps the inner handler pointer without pausing in-flight requests. pkg/middlewares/response_modifier.go wires the post-response hooks (used by headers and pass-TLS-client-cert middlewares) into a standard net/http ResponseWriter chain. pkg/middlewares/stateful.go defines StatefulMiddleware, the interface for middlewares that carry per-connection state (e.g., rate limiter). pkg/middlewares/extractor.go provides the shared client-IP extractor backed by pkg/ip strategy selection. pkg/server/middleware/middlewares.go is the registry and builder that reads dynamic config and assembles the complete per-router middleware chain.",
+      "buildsOn": ["dynamic-config-types", "ip-checker"],
+      "files": [
+        "pkg/middlewares/middleware.go",
+        "pkg/middlewares/handler_switcher.go",
+        "pkg/middlewares/response_modifier.go",
+        "pkg/middlewares/stateful.go",
+        "pkg/middlewares/extractor.go",
+        "pkg/server/middleware/middlewares.go"
+      ]
+    },
+    {
+      "id": "headers-compress-middlewares",
+      "name": "Headers, security, and compression middlewares",
+      "shortDescription": "Three high-traffic middleware groups — security/CORS headers, response compression, and IP allow-listing — that handle the majority of real-world Traefik rules.",
+      "longDescription": "This bundle covers the middlewares most commonly used in production. pkg/middlewares/headers/header.go defines the custom-header injection logic; pkg/middlewares/headers/headers.go is the combined HTTP headers middleware that adds, removes, and overwrites request and response headers; pkg/middlewares/headers/secure.go implements the security headers suite (HSTS, CSP, X-Frame-Options, etc.) and CORS handling. pkg/middlewares/compress/compress.go is the top-level compression middleware that negotiates Accept-Encoding and delegates to the appropriate codec; pkg/middlewares/compress/compression_handler.go contains the generic codec-wrapping response writer. pkg/middlewares/ipallowlist/ip_allowlist.go implements the HTTP IP allow-list middleware that rejects connections whose client IP does not match the configured ranges, using the pkg/ip checker and strategy.",
+      "buildsOn": ["middleware-core"],
+      "files": [
+        "pkg/middlewares/headers/header.go",
+        "pkg/middlewares/headers/headers.go",
+        "pkg/middlewares/headers/secure.go",
+        "pkg/middlewares/compress/compress.go",
+        "pkg/middlewares/compress/compression_handler.go",
+        "pkg/middlewares/ipallowlist/ip_allowlist.go"
+      ]
+    },
+    {
+      "id": "auth-middlewares",
+      "name": "Authentication middlewares: Basic, Digest, and ForwardAuth",
+      "shortDescription": "The three HTTP auth middlewares — HTTP Basic, HTTP Digest, and delegated forward-auth — that gate access to backend services.",
+      "longDescription": "Traefik ships three authentication middlewares that operate at the reverse-proxy layer. pkg/middlewares/auth/basic_auth.go wraps the standard HTTP Basic auth challenge, optionally forwarding the decoded username as a header to the backend. pkg/middlewares/auth/digest_auth.go implements HTTP Digest auth using a nonce-based challenge-response flow. pkg/middlewares/auth/forward.go is the most powerful: it forwards each request (with configurable headers stripped or kept) to an external auth service and proceeds only if that service responds 2xx, copying any response headers the auth service sets back to the client. Together they cover the full spectrum of HTTP authentication strategies a reverse proxy is expected to provide.",
+      "buildsOn": ["middleware-core"],
+      "files": [
+        "pkg/middlewares/auth/basic_auth.go",
+        "pkg/middlewares/auth/digest_auth.go",
+        "pkg/middlewares/auth/forward.go"
+      ]
+    },
+    {
+      "id": "rate-limit-circuit-breaker",
+      "name": "Rate limiting, circuit breaker, retry, and buffering",
+      "shortDescription": "Four resilience middlewares that protect backends: request-rate limiting, circuit breaking, automatic retries, and full request/response buffering.",
+      "longDescription": "Traefik's resilience layer sits between the router and the backend service. pkg/middlewares/ratelimiter/rate_limiter.go implements a token-bucket rate limiter per client IP (or any extractor) using a Go rate.Limiter per key stored in an LRU cache, with burst and average rate config. pkg/middlewares/circuitbreaker/circuit_breaker.go wraps go-circuit and opens the breaker on configurable thresholds (error ratio, network error ratio, response time percentile), temporarily returning a fallback response to shed load. pkg/middlewares/retry/retry.go wraps the backend handler and retries the request a configurable number of times on connection errors, with an optional backoff; it also carries the RetryListener hook that access-log uses to record retries. pkg/middlewares/buffering/buffering.go buffers both the request body and the response, enabling retry on non-2xx responses and enforcing max-body-size limits.",
+      "buildsOn": ["middleware-core"],
+      "files": [
+        "pkg/middlewares/ratelimiter/rate_limiter.go",
+        "pkg/middlewares/circuitbreaker/circuit_breaker.go",
+        "pkg/middlewares/retry/retry.go",
+        "pkg/middlewares/buffering/buffering.go"
+      ]
+    },
+    {
+      "id": "observability-metrics",
+      "name": "Observability: metrics backends and OpenTelemetry tracing setup",
+      "shortDescription": "How Traefik connects to Prometheus, Datadog, InfluxDB, and friends — plus the OTel tracer initialization and shared observability types.",
+      "longDescription": "Traefik ships first-class observability support across many backends. pkg/observability/observability.go defines the top-level Registry interface that all metric registries satisfy. pkg/observability/types/metrics.go, types/tracing.go, types/otel.go, and types/logs.go define the configuration structs for each observability system. pkg/observability/metrics/metrics.go is the fan-out registry that delegates to all enabled backends. pkg/observability/metrics/prometheus.go, metrics/datadog.go, metrics/influxdb2.go, metrics/statsd.go, and metrics/otel.go each implement the Registry interface for their respective backend. pkg/observability/tracing/tracing.go initialises the OpenTelemetry tracer and exporter from static config. pkg/version/version.go carries the build version string that all metrics and tracing backends stamp onto every emitted event.",
+      "buildsOn": ["static-config"],
+      "files": [
+        "pkg/version/version.go",
+        "pkg/observability/observability.go",
+        "pkg/observability/types/logs.go",
+        "pkg/observability/types/metrics.go",
+        "pkg/observability/types/tracing.go",
+        "pkg/observability/types/otel.go",
+        "pkg/observability/metrics/metrics.go",
+        "pkg/observability/metrics/prometheus.go",
+        "pkg/observability/metrics/datadog.go",
+        "pkg/observability/metrics/influxdb2.go",
+        "pkg/observability/metrics/statsd.go",
+        "pkg/observability/metrics/otel.go",
+        "pkg/observability/tracing/tracing.go"
+      ]
+    },
+    {
+      "id": "access-log",
+      "name": "Access log: structured field capture and pluggable writer",
+      "shortDescription": "The access-log middleware that records every request's fields to JSON or CLF, with per-field filters and a buffered async writer.",
+      "longDescription": "Traefik's access log runs as a middleware that wraps every backend handler. pkg/middlewares/accesslog/field_middleware.go defines FieldMiddleware — a response writer wrapper that captures status code, bytes written, and duration as the response passes through. pkg/middlewares/accesslog/logger.go is the Logger middleware itself: it initialises the writer (JSON or Common Log Format), applies include/exclude filters per field or per header, injects the captured fields into a log entry, and writes it asynchronously to avoid blocking the request path. Together they implement the full access-log pipeline that Traefik's static config section controls via the --accessLog flags.",
+      "buildsOn": ["middleware-core", "observability-metrics"],
+      "files": [
+        "pkg/middlewares/accesslog/field_middleware.go",
+        "pkg/middlewares/accesslog/logger.go"
+      ]
+    },
+    {
+      "id": "observability-middleware",
+      "name": "Observability middleware: tracing, metrics, and status tagging",
+      "shortDescription": "The middleware layer that wraps every router and service to emit spans, counters, and histograms annotated with router and service labels.",
+      "longDescription": "Traefik emits per-router and per-service metrics and traces by wrapping handlers at two decoration points. pkg/middlewares/observability/entrypoint.go wraps the top-level handler at the entry point to record entry-point-scoped counters. pkg/middlewares/observability/router.go wraps the matched router handler and starts an OTel span for it. pkg/middlewares/observability/service.go wraps the upstream service call to record backend latency and error rates. pkg/middlewares/observability/middleware.go wires the three wrappers together into a single observability.Builder. pkg/middlewares/observability/observability.go provides the shared semconv helpers that all three use. pkg/middlewares/observability/semconv.go defines the attribute key names. pkg/middlewares/observability/status_code.go rewrites response status codes for metrics (e.g. mapping WebSocket upgrades). pkg/middlewares/metrics/metrics.go builds the metrics-only path for non-OTel deployments. pkg/server/middleware/observability.go is the server-side wrapper that selects between OTel and legacy metric paths.",
+      "buildsOn": ["middleware-core", "observability-metrics", "access-log"],
+      "files": [
+        "pkg/middlewares/observability/observability.go",
+        "pkg/middlewares/observability/semconv.go",
+        "pkg/middlewares/observability/status_code.go",
+        "pkg/middlewares/observability/entrypoint.go",
+        "pkg/middlewares/observability/router.go",
+        "pkg/middlewares/observability/service.go",
+        "pkg/middlewares/observability/middleware.go",
+        "pkg/middlewares/metrics/metrics.go",
+        "pkg/server/middleware/observability.go"
+      ]
+    },
+    {
+      "id": "http-muxer",
+      "name": "HTTP and TCP muxer: rule parsing and request matching",
+      "shortDescription": "The rule-matching engine that maps incoming requests to routers — parse DSL rules, compile matchers, and evaluate them on each connection.",
+      "longDescription": "Traefik's routing DSL (Host(), Path(), Headers(), ClientIP(), etc.) is parsed and evaluated by the muxer package. pkg/rules/parser.go defines the rule grammar using a Pratt parser and produces an AST. pkg/muxer/muxer.go declares the top-level Muxer interface shared by HTTP and TCP. pkg/muxer/http/parser.go bridges the rules parser to HTTP-specific predicates. pkg/muxer/http/matcher.go (v1) and pkg/muxer/http/matcher_v2.go implement the individual HTTP rule predicates (Host, Path, Method, Headers, Query, ClientIP, PathPrefix). pkg/muxer/http/mux.go compiles a set of Router rules into a sorted trie, then matches each incoming *http.Request against them. The TCP equivalents follow the same pattern: pkg/muxer/tcp/matcher.go and pkg/muxer/tcp/matcher_v2.go implement SNI/ALPN/HostSNI/ClientIP TCP predicates; pkg/muxer/tcp/mux.go assembles the TCP router.",
+      "buildsOn": ["ip-checker"],
+      "files": [
+        "pkg/rules/parser.go",
+        "pkg/rules/parser_test.go",
+        "pkg/muxer/muxer.go",
+        "pkg/muxer/http/parser.go",
+        "pkg/muxer/http/matcher.go",
+        "pkg/muxer/http/matcher_test.go",
+        "pkg/muxer/http/matcher_v2.go",
+        "pkg/muxer/http/matcher_v2_test.go",
+        "pkg/muxer/http/mux.go",
+        "pkg/muxer/http/mux_test.go",
+        "pkg/muxer/tcp/matcher.go",
+        "pkg/muxer/tcp/matcher_test.go",
+        "pkg/muxer/tcp/matcher_v2.go",
+        "pkg/muxer/tcp/mux.go",
+        "pkg/muxer/tcp/mux_test.go"
+      ]
+    },
+    {
+      "id": "proxy-backends",
+      "name": "HTTP proxy backends: standard httputil and fast reverse-proxy",
+      "shortDescription": "The two HTTP proxy implementations Traefik uses to forward requests upstream — the standard httputil reverseproxy and the high-throughput fast proxy.",
+      "longDescription": "Traefik ships two HTTP proxy backends selectable at build or config time. pkg/proxy/httputil/bufferpool.go provides a sync.Pool of byte buffers reused across all proxy responses. pkg/proxy/httputil/builder.go constructs an httputil.ReverseProxy from a backend URL and transport. pkg/proxy/httputil/proxy.go wraps the standard library reverseproxy with Traefik-specific director and error handlers. The fast proxy path is pkg/proxy/fast/proxy.go — a hand-rolled HTTP/1.1 proxy that avoids the stdlib's allocation-heavy request/response copy, using connection pooling from pkg/proxy/fast/connpool.go. pkg/proxy/fast/upgrade.go handles the WebSocket and HTTP/2 upgrade handshake within the fast path. pkg/proxy/fast/builder.go constructs fast proxy instances from config. pkg/proxy/smart_builder.go is the selector: it inspects the static experimental.FastProxy flag and returns either the fast or httputil builder. pkg/middlewares/forwardedheaders/forwarded_header.go implements X-Forwarded-For, X-Real-IP, and Forwarded header injection that both proxy backends call before forwarding.",
+      "buildsOn": ["static-config", "middleware-core"],
+      "files": [
+        "pkg/proxy/httputil/bufferpool.go",
+        "pkg/proxy/httputil/builder.go",
+        "pkg/proxy/httputil/proxy.go",
+        "pkg/proxy/httputil/proxy_test.go",
+        "pkg/proxy/fast/connpool.go",
+        "pkg/proxy/fast/connpool_test.go",
+        "pkg/proxy/fast/upgrade.go",
+        "pkg/proxy/fast/proxy.go",
+        "pkg/proxy/fast/proxy_test.go",
+        "pkg/proxy/fast/builder.go",
+        "pkg/proxy/smart_builder.go",
+        "pkg/proxy/smart_builder_test.go",
+        "pkg/middlewares/forwardedheaders/forwarded_header.go",
+        "pkg/middlewares/forwardedheaders/forwarded_header_test.go"
+      ]
+    },
+    {
+      "id": "service-layer",
+      "name": "Service layer: load balancer, failover, mirror, and HRW",
+      "shortDescription": "The service manager that builds live backend pools — round-robin and sticky sessions, failover, traffic mirroring, and rendezvous hashing.",
+      "longDescription": "After routing selects a service, Traefik's service layer picks the actual backend. pkg/server/service/service.go is the ServiceManager: it reads dynamic config and constructs or updates a handler for each named service. pkg/server/service/loadbalancer/failover/failover.go implements a primary/fallback load balancer that switches to the fallback pool when all primaries are unhealthy. pkg/server/service/loadbalancer/mirror/mirror.go implements traffic mirroring: it forwards every request to the main service and, optionally with a configured percentage, to mirror services, discarding their responses. pkg/server/service/loadbalancer/hrw/hrw.go is the Highest-Random-Weight (Rendezvous) hash implementation used for sticky-session backends that must consistently route a client to the same server. Together these cover the full service-selection lifecycle from config to live handler.",
+      "buildsOn": [
+        "dynamic-config-types",
+        "proxy-backends",
+        "observability-middleware"
+      ],
+      "files": [
+        "pkg/server/service/loadbalancer/hrw/hrw.go",
+        "pkg/server/service/loadbalancer/failover/failover.go",
+        "pkg/server/service/loadbalancer/mirror/mirror.go",
+        "pkg/server/service/service.go"
+      ]
+    },
+    {
+      "id": "http-router",
+      "name": "HTTP router: rule compilation, middleware chaining, and server provider",
+      "shortDescription": "The HTTP router manager that compiles router rules into a live mux, chains middlewares, and wires services — the runtime core of Traefik's routing.",
+      "longDescription": "pkg/server/provider/provider.go defines the Provider type used at the server layer to track which config namespace a route belongs to — essential for safe hot-reload without cross-provider name collisions. pkg/server/router/router.go is the HTTP Router manager: for each update it compiles router rules via the muxer, builds the middleware chain, attaches the backend service handler, and atomically swaps in the new handler tree. pkg/server/middleware/middlewares.go (already in the middleware-core bundle) is the builder called here to assemble each chain. pkg/server/routerfactory.go creates both HTTP and TCP router managers from static config, wiring in the middleware builder and service manager. Together with the muxer these files implement the complete request-dispatch path from TCP accept to backend call.",
+      "buildsOn": [
+        "provider-framework",
+        "http-muxer",
+        "middleware-core",
+        "service-layer",
+        "observability-middleware"
+      ],
+      "files": [
+        "pkg/server/provider/provider.go",
+        "pkg/server/provider/provider_test.go",
+        "pkg/server/router/router.go",
+        "pkg/server/routerfactory.go",
+        "pkg/server/routerfactory_test.go"
+      ]
+    },
+    {
+      "id": "tcp-router",
+      "name": "TCP router and TCP service manager",
+      "shortDescription": "The TCP-layer router and service manager that match SNI/protocol rules and proxy raw TCP connections to backends.",
+      "longDescription": "Traefik's TCP path parallels its HTTP path but operates below the HTTP layer. pkg/server/router/tcp/router.go implements the TCP Router: it accepts a net.Conn, peeks at the first bytes to detect TLS and HTTP, routes to the matching TCP router rule via the TCP muxer, and dispatches to a TCP service. pkg/server/router/tcp/postgres.go is a protocol sniffer that detects PostgreSQL startup packets so Traefik can route Postgres connections via the TCP path. pkg/server/router/tcp/manager.go is the TCP RouterManager: it reads dynamic config and rebuilds the TCP router atomically on each update, handling both TLS and non-TLS TCP routes and wiring in TCP middlewares. pkg/server/service/tcp/service.go implements the TCP service manager: it builds and reuses connection pools to backend TCP servers, applying health checking and load balancing. pkg/server/middleware/tcp/middlewares.go assembles the TCP middleware chain (currently IP allow-list only). pkg/middlewares/tcp/inflightconn/inflight_conn.go and pkg/middlewares/tcp/ipallowlist/ip_allowlist.go are the two TCP-layer middlewares.",
+      "buildsOn": [
+        "tcp-proxy",
+        "http-muxer",
+        "provider-framework",
+        "tls-manager"
+      ],
+      "files": [
+        "pkg/middlewares/tcp/inflightconn/inflight_conn.go",
+        "pkg/middlewares/tcp/ipallowlist/ip_allowlist.go",
+        "pkg/middlewares/tcp/ipallowlist/ip_allowlist_test.go",
+        "pkg/server/middleware/tcp/middlewares.go",
+        "pkg/server/service/tcp/service.go",
+        "pkg/server/service/tcp/service_test.go",
+        "pkg/server/router/tcp/postgres.go",
+        "pkg/server/router/tcp/router.go",
+        "pkg/server/router/tcp/manager.go",
+        "pkg/server/router/tcp/manager_test.go",
+        "pkg/server/router/tcp/router_test.go"
+      ]
+    },
+    {
+      "id": "runtime-config",
+      "name": "Runtime configuration state and health-check integration",
+      "shortDescription": "The live config snapshot that drives the dashboard and health checks — runtime status for every router, service, and middleware.",
+      "longDescription": "Traefik keeps a live mirror of the current active configuration in pkg/config/runtime. pkg/config/runtime/runtime.go is the root: it holds the Runtime struct with maps of router/service/middleware status and exposes AddError for recording which providers contributed errors. pkg/config/runtime/runtime_http.go, runtime_tcp.go, and runtime_udp.go each add protocol-specific Status substructs (RouterInfo, ServiceInfo, MiddlewareInfo) populated as the server builds and validates routes. pkg/healthcheck/healthcheck.go implements active HTTP health-checking against backend servers: it polls each server on a configurable interval and marks it healthy or unhealthy in the runtime status. pkg/healthcheck/healthcheck_tcp.go does the same for TCP backends via dial probes. The runtime package is what the dashboard API reads to show live routing state.",
+      "buildsOn": ["dynamic-config-types", "tls-manager"],
+      "files": [
+        "pkg/config/runtime/runtime.go",
+        "pkg/config/runtime/runtime_test.go",
+        "pkg/config/runtime/runtime_http.go",
+        "pkg/config/runtime/runtime_http_test.go",
+        "pkg/config/runtime/runtime_tcp.go",
+        "pkg/config/runtime/runtime_tcp_test.go",
+        "pkg/config/runtime/runtime_udp.go",
+        "pkg/config/runtime/runtime_udp_test.go",
+        "pkg/healthcheck/healthcheck.go",
+        "pkg/healthcheck/healthcheck_test.go",
+        "pkg/healthcheck/healthcheck_tcp.go",
+        "pkg/healthcheck/healthcheck_tcp_test.go"
+      ]
+    },
+    {
+      "id": "dashboard-api",
+      "name": "Dashboard REST API handlers",
+      "shortDescription": "The REST API handlers that power Traefik's web dashboard — router/service/middleware listings, certificate info, and the support-dump endpoint.",
+      "longDescription": "Traefik exposes its current routing state through a REST API at /api. pkg/api/handler.go is the entry point: it registers all sub-routes under /api and enforces the insecure/secure access-control setting. pkg/api/handler_http.go, handler_tcp.go, and handler_udp.go each expose paginated list and detail endpoints for HTTP, TCP, and UDP routers, services, and middlewares respectively; they read from the runtime config package. pkg/api/handler_entrypoint.go serves the /api/entrypoints endpoint that lists listening sockets. pkg/api/handler_overview.go aggregates counts across all protocols into the overview panel. pkg/api/handler_support_dump.go implements /api/version and /api/support-dump, which redacts the current config and returns it for troubleshooting. pkg/api/criterion.go, sort.go, and certificate.go are shared helpers for filtering, pagination, and TLS certificate serialisation used across the handler files. pkg/redactor/redactor.go strips secrets from config structs before they are exposed in logs or the API.",
+      "buildsOn": ["runtime-config", "static-config", "tls-manager"],
+      "files": [
+        "pkg/redactor/redactor.go",
+        "pkg/api/criterion.go",
+        "pkg/api/sort.go",
+        "pkg/api/sort_test.go",
+        "pkg/api/debug.go",
+        "pkg/api/certificate.go",
+        "pkg/api/handler.go",
+        "pkg/api/handler_test.go",
+        "pkg/api/handler_http.go",
+        "pkg/api/handler_http_test.go",
+        "pkg/api/handler_tcp.go",
+        "pkg/api/handler_tcp_test.go",
+        "pkg/api/handler_udp.go",
+        "pkg/api/handler_udp_test.go",
+        "pkg/api/handler_entrypoint.go",
+        "pkg/api/handler_entrypoint_test.go",
+        "pkg/api/handler_certificate.go",
+        "pkg/api/handler_certificate_test.go",
+        "pkg/api/handler_overview.go",
+        "pkg/api/handler_overview_test.go",
+        "pkg/api/handler_support_dump.go",
+        "pkg/api/handler_support_dump_test.go"
+      ]
+    },
+    {
+      "id": "label-provider-config",
+      "name": "Label-based provider config generation: Docker, ECS, Nomad",
+      "shortDescription": "How Docker container labels, ECS task tags, and Nomad service tags are parsed into Traefik dynamic configuration.",
+      "longDescription": "Providers that discover services via labels (Docker, ECS, Nomad, Consul Catalog) share a common label-parsing layer. pkg/config/label/label.go is the foundation: it parses dot-separated label keys like traefik.http.routers.myrouter.rule=Host(...) into a nested map and then reflects that map into a typed Go struct. pkg/provider/constraints/constraints_labels.go implements the label filter expression that skips services not matching a configured constraint. pkg/provider/constraints/constraints_tags.go does the same for tag-format constraints. pkg/provider/docker/shared.go defines the shared Docker-label extraction helpers; pkg/provider/docker/shared_labels.go adds the Docker-specific label namespace mappings. pkg/provider/docker/config.go converts a Docker container's labels into a Traefik dynamic configuration subtree. pkg/provider/ecs/label.go and pkg/provider/ecs/config.go do the same for ECS tasks. pkg/provider/nomad/config.go covers Nomad services. pkg/provider/consulcatalog/label.go and pkg/provider/consulcatalog/config.go handle Consul Catalog.",
+      "buildsOn": ["dynamic-config-types", "provider-framework"],
+      "files": [
+        "pkg/config/label/label.go",
+        "pkg/provider/constraints/constraints_labels.go",
+        "pkg/provider/constraints/constraints_tags.go",
+        "pkg/provider/docker/shared.go",
+        "pkg/provider/docker/shared_labels.go",
+        "pkg/provider/docker/config.go",
+        "pkg/provider/ecs/label.go",
+        "pkg/provider/ecs/config.go",
+        "pkg/provider/nomad/config.go",
+        "pkg/provider/consulcatalog/label.go",
+        "pkg/provider/consulcatalog/config.go"
+      ]
+    },
+    {
+      "id": "docker-provider",
+      "name": "Docker and Docker Swarm provider",
+      "shortDescription": "The Docker provider that watches the Docker daemon for container events and rebuilds routes from container labels — including Swarm service mode.",
+      "longDescription": "The Docker provider is among Traefik's most used. pkg/provider/docker/pdocker.go is the standalone Docker provider: it connects to the Docker daemon via the Docker SDK, lists running containers, streams Events for start/stop/update signals, and re-emits a new dynamic config on each change. pkg/provider/docker/pswarm.go is the Swarm variant: it queries the Swarm API for services (not containers) and watches service-level events, accounting for replica counts and placement constraints. Both delegate label parsing to pkg/provider/docker/config.go (in the label-provider-config bundle). The job package referenced here just wraps goroutine lifecycle for the event loop.",
+      "buildsOn": ["safe-goroutines", "label-provider-config"],
+      "files": [
+        "pkg/job/job.go",
+        "pkg/provider/docker/pdocker.go",
+        "pkg/provider/docker/pswarm.go"
+      ]
+    },
+    {
+      "id": "kv-providers",
+      "name": "Key-value store providers: Consul, etcd, Redis, ZooKeeper",
+      "shortDescription": "Traefik's four KV-store providers, each watching their respective backend for config changes and emitting dynamic configuration.",
+      "longDescription": "Traefik supports storing dynamic configuration in key-value stores. pkg/provider/kv/kv.go defines the KV provider base type and the Provide loop that watches for key-change events and re-emits configuration. pkg/provider/kv/storewrapper.go is a thin wrapper around the libkv Store interface that handles reconnection. pkg/provider/kv/consul/consul.go, pkg/provider/kv/etcd/etcd.go, pkg/provider/kv/redis/redis.go, and pkg/provider/kv/zk/zk.go each embed the KV base and supply the backend-specific store constructor and address parsing. Together they implement the full watch-and-emit cycle for all four KV backends.",
+      "buildsOn": ["safe-goroutines", "provider-framework"],
+      "files": [
+        "pkg/provider/kv/storewrapper.go",
+        "pkg/provider/kv/kv.go",
+        "pkg/provider/kv/consul/consul.go",
+        "pkg/provider/kv/etcd/etcd.go",
+        "pkg/provider/kv/redis/redis.go",
+        "pkg/provider/kv/zk/zk.go"
+      ]
+    },
+    {
+      "id": "acme-provider",
+      "name": "ACME/Let's Encrypt provider: certificate issuance and renewal",
+      "shortDescription": "Traefik's full ACME implementation — ACME account management, HTTP-01 and TLS-ALPN-01 challenges, certificate storage, and automatic renewal.",
+      "longDescription": "pkg/provider/acme/provider.go is Traefik's largest single file: it implements the ACME provider that issues and renews TLS certificates from Let's Encrypt or any ACME CA. It manages ACME account registration, spawns HTTP-01 and TLS-ALPN-01 challenge handlers, stores certificates in a local or remote KV store, and triggers renewal before expiry. pkg/provider/acme/local_store.go provides the JSON file-backed certificate store used in single-node mode. pkg/provider/acme/challenge_http.go implements the HTTP-01 challenge endpoint that Traefik temporarily registers on port 80. pkg/provider/acme/challenge_tls.go implements the TLS-ALPN-01 challenge by serving a synthetic certificate on port 443. pkg/provider/acme/account.go manages the ACME account key lifecycle — loading, generating, and persisting the ACME account key.",
+      "buildsOn": ["tls-manager", "provider-framework"],
+      "files": [
+        "pkg/provider/acme/account.go",
+        "pkg/provider/acme/local_store.go",
+        "pkg/provider/acme/challenge_http.go",
+        "pkg/provider/acme/challenge_tls.go",
+        "pkg/provider/acme/provider.go"
+      ]
+    },
+    {
+      "id": "plugins",
+      "name": "Plugin system: download, compile, and load WASM and Yaegi plugins",
+      "shortDescription": "How Traefik discovers, downloads, and loads third-party middleware plugins — both Yaegi-interpreted Go and WebAssembly.",
+      "longDescription": "Traefik's plugin system allows middleware to be written in pure Go (interpreted via Yaegi) or compiled to WebAssembly. pkg/plugins/types.go defines the shared Plugin and Manifest types. pkg/plugins/plugins.go is the registry entry point: it reads the plugin catalog from disk and resolves which plugins are enabled. pkg/plugins/downloader.go handles fetching plugin archives from the Traefik Pilot catalog over HTTPS, verifying checksums. pkg/plugins/manager.go is the PluginManager: it loads the plugin from its local directory using either the Yaegi or WASM runtime and makes it available to the middleware builder. pkg/plugins/middlewareyaegi.go implements the Yaegi-based interpreter path: it compiles the plugin Go source at startup and wraps the resulting middleware in the standard Traefik Middleware interface. pkg/plugins/middlewarewasm.go implements the WASM path using a WASI runtime. pkg/plugins/wasip.go provides WASI host function bindings. pkg/plugins/builder.go is the builder registered with the middleware system that instantiates the correct plugin type.",
+      "buildsOn": ["middleware-core", "static-config"],
+      "files": [
+        "pkg/plugins/types.go",
+        "pkg/plugins/wasip.go",
+        "pkg/plugins/plugins.go",
+        "pkg/plugins/plugins_test.go",
+        "pkg/plugins/downloader.go",
+        "pkg/plugins/downloader_test.go",
+        "pkg/plugins/middlewareyaegi.go",
+        "pkg/plugins/middlewareyaegi_test.go",
+        "pkg/plugins/middlewarewasm.go",
+        "pkg/plugins/middlewarewasm_test.go",
+        "pkg/plugins/manager.go",
+        "pkg/plugins/manager_test.go",
+        "pkg/plugins/builder.go"
+      ]
+    },
+    {
+      "id": "server-entrypoints",
+      "name": "Server entry points: TCP, UDP, HTTP/3, and startup lifecycle",
+      "shortDescription": "The full server lifecycle — TCP and UDP entry point listeners, HTTP/3 (QUIC), socket activation, signal handling, and graceful shutdown.",
+      "longDescription": "pkg/server/server.go defines the Server struct and the Start/Stop lifecycle that wires together all entry points, providers, and the configuration watcher. pkg/server/server_entrypoint_tcp.go is the main TCP entry point: it listens on a configured address, accepts connections, and dispatches them through the TCP router or directly to the HTTP handler. pkg/server/server_entrypoint_tcp_http3.go adds HTTP/3 via a QUIC listener alongside the TCP entry point. pkg/server/server_entrypoint_udp.go implements the UDP entry point that routes UDP traffic through the UDP router. The listen-config family (server_entrypoint_listenconfig_unix.go, server_entrypoint_listenconfig_other.go, and sockopt variants) provides platform-specific socket options like SO_REUSEPORT. pkg/server/server_signals.go and server_signals_windows.go intercept SIGTERM/SIGHUP for graceful shutdown and config reload. pkg/server/socket_activation.go and socket_activation_unix.go implement systemd socket activation. pkg/server/keep_alive_middleware.go is the tiny middleware that sets TCP keep-alive on accepted connections. pkg/server/aggregator.go aggregates the list of running servers and reports the overall health state.",
+      "buildsOn": [
+        "provider-framework",
+        "tcp-router",
+        "tls-manager",
+        "observability-metrics"
+      ],
+      "files": [
+        "pkg/server/keep_alive_middleware.go",
+        "pkg/server/socket_activation.go",
+        "pkg/server/socket_activation_unix.go",
+        "pkg/server/socket_activation_windows.go",
+        "pkg/server/server_signals.go",
+        "pkg/server/server_signals_windows.go",
+        "pkg/server/server_entrypoint_listenconfig_other.go",
+        "pkg/server/server_entrypoint_listenconfig_other_test.go",
+        "pkg/server/server_entrypoint_listenconfig_unix.go",
+        "pkg/server/server_entrypoint_listenconfig_unix_test.go",
+        "pkg/server/server_entrypoint_listenconfig_unix_sockopt_freebsd.go",
+        "pkg/server/server_entrypoint_listenconfig_unix_sockopt_other.go",
+        "pkg/server/server_entrypoint_tcp_http3.go",
+        "pkg/server/server_entrypoint_tcp_http3_test.go",
+        "pkg/server/server_entrypoint_udp.go",
+        "pkg/server/server_entrypoint_udp_test.go",
+        "pkg/server/aggregator.go",
+        "pkg/server/aggregator_test.go",
+        "pkg/server/server.go",
+        "pkg/server/server_entrypoint_tcp.go"
+      ]
+    }
+  ]
+}

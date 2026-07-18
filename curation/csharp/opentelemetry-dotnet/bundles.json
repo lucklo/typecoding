@@ -1,0 +1,409 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "opentelemetry-dotnet",
+  "commit": "59895a6ad2b362828d84c2668d6e30bdce036fb5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "shared-primitives",
+      "name": "Shared primitives: Guard, StopwatchExtensions & MathHelper",
+      "shortDescription": "The lowest-level utilities that almost every other file in the SDK depends on: argument validation, high-resolution timing, and bit-manipulation helpers.",
+      "longDescription": "Before any signal pipeline can run, the SDK needs a handful of universal building blocks. StopwatchExtensions.cs (inDeg 99) wraps Stopwatch.GetTimestamp() into a single readable helper that converts ticks to nanoseconds; it is referenced by nearly every component from CircularBuffer to MetricReader. Guard.cs (inDeg 36) is the argument-validation library — ThrowIfNull, ThrowIfNullOrEmpty, ThrowIfOutOfRange — applied at every public boundary to give clear error messages instead of NullReferenceExceptions. MathHelper.cs provides IEEE-754-safe bit operations (LeadingZeroCount, RoundUpToPowerOf2) used by circular buffers and histogram bucketing. Typing all three files together with their tests reveals the idioms repeated throughout the codebase and makes every subsequent bundle easier to read.",
+      "buildsOn": [],
+      "files": [
+        "src/Shared/StopwatchExtensions.cs",
+        "test/OpenTelemetry.Tests/Internal/StopwatchExtensionsTests.cs",
+        "src/Shared/Guard.cs",
+        "test/OpenTelemetry.Api.Tests/Internal/GuardTests.cs",
+        "src/Shared/MathHelper.cs",
+        "test/OpenTelemetry.Tests/Internal/MathHelperTests.cs"
+      ]
+    },
+    {
+      "id": "experimental-attribute-and-options",
+      "name": "ExperimentalAttribute & DI options infrastructure",
+      "shortDescription": "The [Experimental] shim attribute and the DI options wiring that lets every provider accept configuration from Microsoft.Extensions.Options.",
+      "longDescription": "Two shared concerns underpin all three signal providers. ExperimentalAttribute.cs (inDeg 50) is a polyfill shim for System.Diagnostics.CodeAnalysis.ExperimentalAttribute, applied to pre-release APIs across every package so consumers get a compiler warning. The Options cluster provides the DI integration: DelegatingOptionsFactory.cs wraps IOptionsFactory<T> so that options registered via IServiceCollection can be post-processed before being handed to the SDK; SingletonOptionsManager.cs implements IOptionsMonitor<T> for the simpler no-DI code paths. DelegatingOptionsFactoryServiceCollectionExtensions.cs is the static extension that wires them into an IServiceCollection. OpenTelemetryConfigurationExtensions.cs completes the picture by reading SDK configuration from IConfiguration — OTEL_SDK_DISABLED, logging levels — and populating options objects. Typing these files cements understanding of how every .AddOpenTelemetry() call eventually produces a configured options object.",
+      "buildsOn": ["shared-primitives"],
+      "files": [
+        "src/Shared/Shims/ExperimentalAttribute.cs",
+        "src/Shared/Configuration/OpenTelemetryConfigurationExtensions.cs",
+        "src/Shared/Options/DelegatingOptionsFactory.cs",
+        "test/OpenTelemetry.Tests/Internal/DelegatingOptionsFactoryTests.cs",
+        "src/Shared/Options/SingletonOptionsManager.cs",
+        "src/Shared/Options/DelegatingOptionsFactoryServiceCollectionExtensions.cs"
+      ]
+    },
+    {
+      "id": "runtime-context-and-env-vars",
+      "name": "RuntimeContext slots & environment-variable configuration",
+      "shortDescription": "The ambient-context propagation mechanism (AsyncLocal, ThreadLocal, Remoting slots) and the environment-variable reader used by every OTEL_* knob.",
+      "longDescription": "OpenTelemetry's context propagation relies on RuntimeContext, a static façade that stores the active span context in whichever slot fits the runtime: AsyncLocalRuntimeContextSlot.cs for modern .NET, ThreadLocalRuntimeContextSlot.cs for classic desktop, RemotingRuntimeContextSlot.cs for legacy remoting scenarios. RuntimeContext.cs ties these together, resolving the appropriate slot at startup. EnvironmentVariablesExtensions.cs and EnvironmentVariablesConfigurationProvider.cs form the environment-variable reader; the provider implements IConfigurationSource so OTEL_EXPORTER_OTLP_ENDPOINT and dozens of similar variables feed directly into the IConfiguration tree. CharExtensions.cs provides the key-normalisation helper used by the provider. Typing this bundle shows how ambient context and runtime configuration connect to the rest of the SDK.",
+      "buildsOn": ["shared-primitives", "experimental-attribute-and-options"],
+      "files": [
+        "src/Shared/CharExtensions.cs",
+        "src/Shared/EnvironmentVariables/EnvironmentVariablesConfigurationProvider.cs",
+        "src/Shared/EnvironmentVariables/EnvironmentVariablesExtensions.cs",
+        "src/OpenTelemetry.Api/Context/AsyncLocalRuntimeContextSlot.cs",
+        "src/OpenTelemetry.Api/Context/ThreadLocalRuntimeContextSlot.cs",
+        "src/OpenTelemetry.Api/Context/RemotingRuntimeContextSlot.cs",
+        "src/OpenTelemetry.Api/Context/RuntimeContext.cs",
+        "test/OpenTelemetry.Api.Tests/Context/RuntimeContextTests.cs"
+      ]
+    },
+    {
+      "id": "resource-detection",
+      "name": "Resource detection: Resource, detectors & builder extensions",
+      "shortDescription": "The Resource type and the standard detectors (OTEL_RESOURCE_ATTRIBUTES, OTEL_SERVICE_NAME) that attach metadata to every exported signal.",
+      "longDescription": "Every span, metric, and log record is stamped with a Resource describing the service that produced it. Resource.cs is the immutable value type: a list of KeyValuePair attributes merged from multiple detectors via Resource.Merge(). IResourceDetector.cs is the one-method contract all detectors implement. OtelEnvResourceDetector.cs reads OTEL_RESOURCE_ATTRIBUTES and parses it into a Resource; OtelServiceNameEnvVarDetector.cs handles the special-cased OTEL_SERVICE_NAME variable. ResourceBuilderExtensions.cs exposes the fluent .AddDetector(), .AddService(), and .AddTelemetrySdk() builder methods that callers use in setup. Typing these files together explains how resource metadata flows from environment variables through the builder pattern into the exported telemetry.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars"
+      ],
+      "files": [
+        "src/OpenTelemetry/Resources/IResourceDetector.cs",
+        "src/OpenTelemetry/Resources/Resource.cs",
+        "test/OpenTelemetry.Tests/Resources/ResourceTests.cs",
+        "src/OpenTelemetry/Resources/OtelEnvResourceDetector.cs",
+        "test/OpenTelemetry.Tests/Resources/OtelEnvResourceDetectorTests.cs",
+        "src/OpenTelemetry/Resources/OtelServiceNameEnvVarDetector.cs",
+        "test/OpenTelemetry.Tests/Resources/OtelServiceNameEnvVarDetectorTests.cs",
+        "src/OpenTelemetry/Resources/ResourceBuilderExtensions.cs"
+      ]
+    },
+    {
+      "id": "provider-builder-infrastructure",
+      "name": "Provider builder infrastructure & SDK event source",
+      "shortDescription": "The DI service-collection extensions that underpin all three provider builders, plus the SDK event source for internal diagnostics.",
+      "longDescription": "All three signal providers (Logs, Metrics, Traces) share a single DI bootstrapping layer. ProviderBuilderServiceCollectionExtensions.cs registers the IServiceCollection extensions that let builder methods accumulate configuration lambdas before the provider is built; it is the mechanism behind .ConfigureResource(), .AddProcessor(), and .AddReader() calls. OpenTelemetrySdkEventSource.cs is the ETW/EventSource used for SDK-internal diagnostics — errors and warnings emitted when exporters fail or configurations are invalid; it is referenced by nearly every SDK subsystem. SelfDiagnosticsConfigRefresher.cs reads OTEL_DIAGNOSTICS_FILE_SIZE and the self-diagnostics JSON to redirect diagnostic output to a file. AssemblyVersionExtensions.cs provides the helper that stamps the sdk.version attribute on every Resource. Together these files reveal the invisible scaffolding that holds the SDK together at runtime.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars"
+      ],
+      "files": [
+        "src/OpenTelemetry/Internal/OpenTelemetrySdkEventSource.cs",
+        "src/OpenTelemetry/Internal/SelfDiagnosticsConfigRefresher.cs",
+        "test/OpenTelemetry.Tests/Internal/SelfDiagnosticsConfigRefresherTests.cs",
+        "src/OpenTelemetry/Internal/Builder/ProviderBuilderServiceCollectionExtensions.cs",
+        "src/Shared/AssemblyVersionExtensions.cs",
+        "test/OpenTelemetry.Tests/Internal/AssemblyVersionExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "batch-export-workers",
+      "name": "Batch export workers & circular buffer",
+      "shortDescription": "The lock-free circular buffer and the Task/Thread workers that drain it, implementing the batch-export pattern shared by all signal exporters.",
+      "longDescription": "Every exporter that accumulates data before sending uses the batch-export pattern. CircularBuffer.cs is the generic lock-free ring buffer at the heart of the pattern: producers push TelemetryItem values without locking by using Interlocked operations; consumers drain up to maxSize items per batch. BatchExportTaskWorker.cs runs the export loop on a dedicated Task, sleeping between flushes with a configurable delay and draining the buffer on each tick. BatchExportThreadWorker.cs is the Thread-based variant used when Task scheduling is unavailable. The test for CircularBuffer exercises full-ring overflow, concurrent producers, and drain semantics. CompositeProcessor.cs chains multiple processors in a linked list so each item flows through all registered processors before export. Typing this bundle internalises the pattern that underpins every AddExporter call.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "provider-builder-infrastructure"
+      ],
+      "files": [
+        "src/OpenTelemetry/Internal/CircularBuffer.cs",
+        "test/OpenTelemetry.Tests/Internal/CircularBufferTests.cs",
+        "src/OpenTelemetry/Internal/BatchExportTaskWorker.cs",
+        "src/OpenTelemetry/Internal/BatchExportThreadWorker.cs",
+        "src/OpenTelemetry/CompositeProcessor.cs"
+      ]
+    },
+    {
+      "id": "log-record-and-pool",
+      "name": "LogRecord data types, shared pool & ILogger bridge",
+      "shortDescription": "The LogRecord struct, its attribute list, the shared-pool recycler, and the ILogger bridge that converts Microsoft.Extensions.Logging calls into OpenTelemetry records.",
+      "longDescription": "The logging signal is built around a single data type: LogRecord. LogRecordData.cs (in the API package) holds the timestamp, severity, formatted message, and trace context without any SDK dependency. LogRecordAttributeList.cs is a value-type attribute bag optimised to avoid heap allocation for small numbers of attributes. LogRecordSharedPool.cs is a thread-safe pool that recycles LogRecord instances across log calls, keeping GC pressure low at high throughput. OpenTelemetryLogger.cs is the ILogger implementation; it creates a LogRecord for each log call, populates its fields from ILogger category, state, and scope, and hands it to the processor chain. Typing these four files end-to-end shows how a single logger.LogInformation(\"msg\") call produces an exportable record.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "provider-builder-infrastructure",
+        "batch-export-workers"
+      ],
+      "files": [
+        "src/OpenTelemetry.Api/Logs/LogRecordData.cs",
+        "test/OpenTelemetry.Api.Tests/Logs/LogRecordDataTests.cs",
+        "src/OpenTelemetry.Api/Logs/LogRecordAttributeList.cs",
+        "test/OpenTelemetry.Api.Tests/Logs/LogRecordAttributeListTests.cs",
+        "src/OpenTelemetry/Logs/Pool/LogRecordSharedPool.cs",
+        "test/OpenTelemetry.Tests/Logs/LogRecordSharedPoolTests.cs",
+        "src/OpenTelemetry/Logs/ILogger/OpenTelemetryLogger.cs"
+      ]
+    },
+    {
+      "id": "logger-provider-sdk",
+      "name": "LoggerProvider SDK & ILogger registration",
+      "shortDescription": "LoggerProviderSdk — the SDK implementation of ILoggerProvider — and the ILoggingBuilder extensions that wire it into Microsoft.Extensions.Logging.",
+      "longDescription": "LoggerProviderSdk.cs is the SDK's ILoggerProvider: it holds the processor chain, the resource, and the registered exporters, builds them from the DI container at startup, and tears them down on Dispose. It implements ILogger factory creation so that every named category gets an OpenTelemetryLogger routed through the same processor chain. OpenTelemetryLoggingExtensions.cs provides the .AddOpenTelemetry() extension on ILoggingBuilder; it registers LoggerProviderSdk into DI, wires the options pipeline, and returns a LoggerProviderBuilder for fluent configuration. InstrumentationScopeLogger.cs is the internal per-category logger that carries the instrumentation-scope name. LoggerProviderBuilderExtensions.cs adds the fluent builder methods (.SetResourceBuilder, .AddProcessor, .AddExporter) that callers chain after .AddOpenTelemetry(). Typing this bundle completes the logging setup flow from .AddOpenTelemetry() to first log call.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "log-record-and-pool"
+      ],
+      "files": [
+        "src/OpenTelemetry/Logs/LoggerProviderSdk.cs",
+        "test/OpenTelemetry.Tests/Logs/LoggerProviderSdkTests.cs",
+        "src/OpenTelemetry/Internal/InstrumentationScopeLogger.cs",
+        "src/OpenTelemetry/Logs/Builder/LoggerProviderBuilderExtensions.cs",
+        "test/OpenTelemetry.Tests/Logs/LoggerProviderBuilderExtensionsTests.cs",
+        "src/OpenTelemetry/Logs/ILogger/OpenTelemetryLoggingExtensions.cs",
+        "test/OpenTelemetry.Tests/Logs/OpenTelemetryLoggingExtensionsTests.cs",
+        "src/OpenTelemetry/Logs/ILogger/OpenTelemetryLoggerProvider.cs",
+        "test/OpenTelemetry.Tests/Logs/OpenTelemetryLoggerProviderTests.cs"
+      ]
+    },
+    {
+      "id": "metric-reader-and-histogram",
+      "name": "MetricReader, periodic export worker & exponential histogram",
+      "shortDescription": "The MetricReader abstraction, its periodic-export workers, BaseExportingMetricReader, and the Base2 exponential bucket histogram.",
+      "longDescription": "Metrics are collected by MetricReaders. MetricReader.cs is the abstract base: it owns the Collect/ForceFlush/Shutdown lifecycle and routes to registered exporters. MetricReaderOptions.cs holds the temporality preference (Cumulative vs Delta) and export interval. BaseExportingMetricReader.cs wraps a MetricExporter and drives periodic collection. The periodic export loop is split into two workers: PeriodicExportingMetricReaderTaskWorker.cs (Task-based) and PeriodicExportingMetricReaderThreadWorker.cs (Thread-based), mirroring the batch-export pattern. PeriodicExportingMetricReader.cs is the public type that composes the two workers. Base2ExponentialBucketHistogram.cs implements the exponential histogram data structure from the OTel specification: it maps observations to power-of-two buckets using an integer scale and the MathHelper bit-operations from the first bundle. Its test file is the largest in this bundle, exercising scale changes, overflow, and negative-value handling.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "provider-builder-infrastructure",
+        "batch-export-workers"
+      ],
+      "files": [
+        "src/OpenTelemetry/Metrics/Reader/MetricReaderOptions.cs",
+        "src/OpenTelemetry/Metrics/Reader/MetricReader.cs",
+        "test/OpenTelemetry.Tests/Metrics/MetricReaderTests.cs",
+        "src/OpenTelemetry/Metrics/Reader/BaseExportingMetricReader.cs",
+        "src/OpenTelemetry/Internal/PeriodicExportingMetricReaderTaskWorker.cs",
+        "src/OpenTelemetry/Internal/PeriodicExportingMetricReaderThreadWorker.cs",
+        "src/OpenTelemetry/Metrics/Reader/PeriodicExportingMetricReader.cs",
+        "src/OpenTelemetry/Metrics/MetricPoint/Base2ExponentialBucketHistogram.cs",
+        "test/OpenTelemetry.Tests/Metrics/Base2ExponentialBucketHistogramTests.cs"
+      ]
+    },
+    {
+      "id": "meter-provider-sdk",
+      "name": "MeterProvider SDK & DI builder extensions",
+      "shortDescription": "MeterProviderSdk — the SDK implementation of MeterProvider — and the DI / IMetricsBuilder extensions for configuring it.",
+      "longDescription": "MeterProviderSdk.cs is the heart of the metrics signal: it creates the System.Diagnostics.Metrics.MeterListener, wires it to the configured metric readers, applies view configurations, builds the resource, and manages the provider lifecycle. MeterProviderBuilderSdk.cs is the builder that accumulates readers, views, and resources before Build() is called. MeterProviderBuilderExtensions.cs adds the fluent methods (.AddMeter, .AddReader, .SetMaxMetricStreams, .AddView) that callers use on the builder. OpenTelemetryMetricsBuilderExtensions.cs wires MeterProviderSdk into the IMetricsBuilder abstraction introduced in .NET 8, making .AddOpenTelemetry() work in IHostApplicationBuilder. Tags.cs is the attribute-set value type that metric points use to group observations by label combination. Typing this bundle reveals how a Meter.CreateCounter<int>() ends up as a metric stream flowing through readers to exporters.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "metric-reader-and-histogram"
+      ],
+      "files": [
+        "src/OpenTelemetry/Metrics/Tags.cs",
+        "src/OpenTelemetry/Metrics/Builder/MeterProviderBuilderSdk.cs",
+        "src/OpenTelemetry/Metrics/Builder/MeterProviderBuilderExtensions.cs",
+        "test/OpenTelemetry.Tests/Metrics/MeterProviderBuilderExtensionsTests.cs",
+        "src/OpenTelemetry/Metrics/MeterProviderSdk.cs",
+        "test/OpenTelemetry.Tests/Metrics/MeterProviderSdkTests.cs",
+        "src/OpenTelemetry/Metrics/IMetricsListener/OpenTelemetryMetricsBuilderExtensions.cs",
+        "test/OpenTelemetry.Extensions.Hosting.Tests/OpenTelemetryMetricsBuilderExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "tracer-api-and-sampler",
+      "name": "Tracer API, ActivityExtensions & ParentBased sampler",
+      "shortDescription": "The public Tracer and Activity extension methods used to start and annotate spans, plus the ParentBased sampler that respects upstream sampling decisions.",
+      "longDescription": "The tracing API is built on System.Diagnostics.Activity. Tracer.cs wraps an ActivitySource and exposes StartActiveSpan / StartRootSpan for callers who prefer the OTel API over ActivitySource directly; its test exercises start options, links, and baggage propagation. ActivityExtensions.cs is the utility class for reading OTel-specific fields from an Activity — status, status description, instrumentation scope — bridging between the BCL and OTel semantics. SuppressInstrumentationScope.cs implements the thread-local flag that prevents recursive instrumentation when exporters themselves use instrumented HTTP clients. ParentBasedSampler.cs is the standard sampler that delegates to child samplers (AlwaysSample, NeverSample, or a custom sampler) based on whether the parent span was sampled. TracerProviderExtensions.cs adds ForceFlush and Shutdown helpers to the public TracerProvider type. Typing this bundle builds the mental model of how spans are created and sampled before any SDK processing begins.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars"
+      ],
+      "files": [
+        "src/OpenTelemetry.Api/Trace/Tracer.cs",
+        "test/OpenTelemetry.Api.Tests/Trace/TracerTests.cs",
+        "src/OpenTelemetry.Api/Trace/ActivityExtensions.cs",
+        "test/OpenTelemetry.Api.Tests/Trace/ActivityExtensionsTests.cs",
+        "src/OpenTelemetry/SuppressInstrumentationScope.cs",
+        "src/OpenTelemetry/Trace/Sampler/ParentBasedSampler.cs",
+        "test/OpenTelemetry.Tests/Trace/ParentBasedSamplerTests.cs",
+        "src/OpenTelemetry/Trace/TracerProviderExtensions.cs",
+        "test/OpenTelemetry.Tests/Trace/TracerProviderExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "tracer-provider-sdk",
+      "name": "TracerProvider SDK & builder extensions",
+      "shortDescription": "TracerProviderSdk — the SDK's ActivityListener-based tracing backend — and the fluent builder extensions for processors, samplers, and resources.",
+      "longDescription": "TracerProviderSdk.cs is the SDK's tracing provider: it registers an ActivityListener for the configured instrument sources, applies the sampler, routes activities through the processor chain (SimpleExportActivityProcessor or BatchExportActivityProcessor), and manages provider lifecycle. TracerProviderBuilderSdk.cs is its builder, accumulating sources, processors, and the resource before Build() is called. TracerProviderBuilderExtensions.cs adds the fluent builder methods (.AddSource, .SetSampler, .AddProcessor, .SetResourceBuilder) that callers chain. BatchExportActivityProcessorOptions.cs and ActivityExportProcessorOptions.cs are the options objects that control buffer size, queue size, and export timeout. Typing this bundle completes the tracing signal from sampler decision to exporter call.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "batch-export-workers",
+        "tracer-api-and-sampler"
+      ],
+      "files": [
+        "src/OpenTelemetry/Trace/Processor/ActivityExportProcessorOptions.cs",
+        "src/OpenTelemetry/Trace/Processor/BatchExportActivityProcessorOptions.cs",
+        "test/OpenTelemetry.Tests/Trace/BatchExportActivityProcessorOptionsTests.cs",
+        "src/OpenTelemetry/Trace/Builder/TracerProviderBuilderSdk.cs",
+        "src/OpenTelemetry/Trace/Builder/TracerProviderBuilderExtensions.cs",
+        "test/OpenTelemetry.Tests/Trace/TracerProviderBuilderExtensionsTests.cs",
+        "src/OpenTelemetry/Trace/TracerProviderSdk.cs",
+        "test/OpenTelemetry.Tests/Trace/TracerProviderSdkTests.cs"
+      ]
+    },
+    {
+      "id": "hosting-and-sdk-facade",
+      "name": "Hosting extensions, SDK facade & OpenTelemetryBuilder",
+      "shortDescription": "The IHostBuilder/IServiceCollection integration, the top-level Sdk and OpenTelemetrySdk facades, and the hosted service that manages provider lifetimes.",
+      "longDescription": "Real applications configure OpenTelemetry through the hosting layer. OpenTelemetryServicesExtensions.cs adds .AddOpenTelemetry() to IServiceCollection, returning an OpenTelemetryBuilder for further configuration. OpenTelemetryBuilder.cs is that builder — it exposes .WithLogging(), .WithMetrics(), and .WithTracing() so all three signals can be configured from a single fluent chain. TelemetryHostedService.cs is the IHostedService that calls ForceFlush on all providers when the host shuts down, preventing data loss on graceful termination. OpenTelemetrySdk.cs and Sdk.cs are the static facades that expose Create*ProviderBuilder() for non-DI scenarios and set global defaults like the TextFormat propagator. OpenTelemetryBuilderSdkExtensions.cs wires all three provider SDK types into the builder. Typing this bundle shows the full bootstrap path of a production .NET application.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "batch-export-workers",
+        "logger-provider-sdk",
+        "meter-provider-sdk",
+        "tracer-provider-sdk"
+      ],
+      "files": [
+        "src/OpenTelemetry/Sdk.cs",
+        "src/OpenTelemetry/OpenTelemetrySdk.cs",
+        "test/OpenTelemetry.Tests/OpenTelemetrySdkTests.cs",
+        "src/OpenTelemetry/OpenTelemetryBuilderSdkExtensions.cs",
+        "src/OpenTelemetry.Extensions.Hosting/Implementation/TelemetryHostedService.cs",
+        "src/OpenTelemetry.Extensions.Hosting/OpenTelemetryServicesExtensions.cs",
+        "test/OpenTelemetry.Extensions.Hosting.Tests/OpenTelemetryServicesExtensionsTests.cs",
+        "src/OpenTelemetry.Extensions.Hosting/OpenTelemetryBuilder.cs",
+        "test/OpenTelemetry.Extensions.Hosting.Tests/OpenTelemetryBuilderTests.cs"
+      ]
+    },
+    {
+      "id": "console-and-inmemory-exporters",
+      "name": "Console & InMemory exporters",
+      "shortDescription": "The Console exporter (human-readable stdout) and the InMemory exporter (test assertions), covering all three signals.",
+      "longDescription": "The two lightest-weight exporters are essential for development and testing. ConsoleTagWriter.cs in the Console exporter is the tag-serialisation helper that formats attribute key-value pairs for stdout. ConsoleLogRecordExporter.cs, ConsoleMetricExporter.cs, and ConsoleExporterHelperExtensions.cs are the concrete log, metric, and trace exporters plus their AddConsoleExporter() registration methods. ConsoleExporterLoggingExtensions.cs wires the console exporter into ILoggingBuilder. InMemoryExporterLoggingExtensions.cs and InMemoryExporterMetricsExtensions.cs add the InMemory variants for logs and metrics; these are the exporters test code uses with .ToArray() to assert exported data. Typing this bundle shows how a minimal exporter is implemented and registered for each signal.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "provider-builder-infrastructure",
+        "batch-export-workers",
+        "log-record-and-pool",
+        "logger-provider-sdk",
+        "meter-provider-sdk",
+        "tracer-provider-sdk"
+      ],
+      "files": [
+        "src/OpenTelemetry.Exporter.Console/Implementation/ConsoleTagWriter.cs",
+        "src/OpenTelemetry.Exporter.Console/ConsoleLogRecordExporter.cs",
+        "test/OpenTelemetry.Exporter.Console.Tests/ConsoleLogRecordExporterTests.cs",
+        "src/OpenTelemetry.Exporter.Console/ConsoleMetricExporter.cs",
+        "test/OpenTelemetry.Exporter.Console.Tests/ConsoleMetricExporterTests.cs",
+        "src/OpenTelemetry.Exporter.Console/ConsoleExporterHelperExtensions.cs",
+        "src/OpenTelemetry.Exporter.Console/ConsoleExporterLoggingExtensions.cs",
+        "test/OpenTelemetry.Exporter.Console.Tests/ConsoleExporterLoggingExtensionsTests.cs",
+        "src/OpenTelemetry.Exporter.InMemory/InMemoryExporterLoggingExtensions.cs",
+        "src/OpenTelemetry.Exporter.InMemory/InMemoryExporterMetricsExtensions.cs",
+        "test/OpenTelemetry.Extensions.Hosting.Tests/InMemoryExporterMetricsExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "otlp-exporter-core",
+      "name": "OTLP exporter: options, retry, Protobuf serialiser & exporters",
+      "shortDescription": "The OTLP exporter from options and retry logic through Protobuf serialisation to the concrete log and metric exporters.",
+      "longDescription": "The OTLP exporter is the most common production exporter, sending data to any OpenTelemetry Collector. OtlpExporterOptions.cs is the root options object: endpoint URI, protocol (grpc/http-protobuf/http-json), headers, timeout, and compression. IOtlpExporterOptions.cs is the shared interface. ExperimentalOptions.cs and SdkLimitOptions.cs hold the pre-release signal-specific knobs. RetryHelper.cs implements exponential back-off with jitter over the retry-after header. OtlpExporterRetryTransmissionHandler.cs wraps any export attempt in the retry loop. ProtobufSerializer.cs is the hand-rolled Protobuf writer that encodes telemetry to binary without a generated class dependency — understanding its WriteTag/WriteVarInt primitives is key to reading the per-signal serialisers. OtlpLogExporter.cs and OtlpMetricExporter.cs are the concrete exporters. OtlpLogExporterHelperExtensions.cs and OtlpTraceExporterHelperExtensions.cs are the registration helpers. Typing this bundle reveals the full path from a configured exporter to a binary-encoded network call.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "batch-export-workers",
+        "log-record-and-pool",
+        "logger-provider-sdk"
+      ],
+      "files": [
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/IOtlpExporterOptions.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/OtlpExporterOptions.cs",
+        "test/OpenTelemetry.Exporter.OpenTelemetryProtocol.Tests/OtlpExporterOptionsTests.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/Implementation/ExperimentalOptions.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/Implementation/SdkLimitOptions.cs",
+        "test/OpenTelemetry.Exporter.OpenTelemetryProtocol.Tests/SdkLimitOptionsTests.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/Implementation/Transmission/RetryHelper.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/Implementation/Transmission/OtlpExporterRetryTransmissionHandler.cs",
+        "test/OpenTelemetry.Exporter.OpenTelemetryProtocol.Tests/Implementation/Transmission/OtlpExporterRetryTransmissionHandlerTests.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/Implementation/Serializer/ProtobufSerializer.cs",
+        "test/OpenTelemetry.Exporter.OpenTelemetryProtocol.Tests/Implementation/Serializer/ProtobufSerializerTests.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/OtlpLogExporter.cs",
+        "test/OpenTelemetry.Exporter.OpenTelemetryProtocol.Tests/OtlpLogExporterTests.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/OtlpMetricExporter.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/OtlpLogExporterHelperExtensions.cs",
+        "src/OpenTelemetry.Exporter.OpenTelemetryProtocol/OtlpTraceExporterHelperExtensions.cs"
+      ]
+    },
+    {
+      "id": "b3-propagator-and-trace-context",
+      "name": "B3 propagator, SpanAttributes & trace context propagation",
+      "shortDescription": "The B3 context propagator (Zipkin/Jaeger header format) and the SpanAttributes helper for OTel semantic conventions.",
+      "longDescription": "Before a distributed trace can cross a service boundary, the trace context must be serialised into HTTP headers. B3Propagator.cs implements both the single-header (b3) and multi-header (X-B3-TraceId, X-B3-SpanId, X-B3-Sampled) B3 formats used by Zipkin and Jaeger collectors. Its two test files cover header injection and extraction across both formats and edge cases (missing headers, malformed values). SpanAttributes.cs is the generated constants file for OTel semantic convention attribute names (http.method, db.system, etc.) used when creating spans. StatusHelper.cs parses the string representation of Status into the OTel status enum shared across exporters. Typing this bundle shows how context propagation works at the HTTP header level and how semantic convention attribute names are shared across the SDK.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "runtime-context-and-env-vars",
+        "tracer-api-and-sampler"
+      ],
+      "files": [
+        "src/Shared/StatusHelper.cs",
+        "src/OpenTelemetry.Api/Trace/SpanAttributes.cs",
+        "test/OpenTelemetry.Api.Tests/Trace/SpanAttributesTests.cs",
+        "src/OpenTelemetry.Api/Context/Propagation/B3Propagator.cs",
+        "test/OpenTelemetry.Api.Tests/Context/Propagation/B3PropagatorTests.cs",
+        "test/OpenTelemetry.Extensions.Propagators.Tests/B3PropagatorTests.cs"
+      ]
+    },
+    {
+      "id": "zipkin-exporter",
+      "name": "Zipkin exporter: model conversion & registration",
+      "shortDescription": "The Zipkin exporter that converts Activity spans to Zipkin JSON format using PooledList for zero-allocation span batching.",
+      "longDescription": "Zipkin is a popular distributed-tracing backend with its own JSON wire format. PooledList.cs is a value-type list backed by System.Buffers.ArrayPool, used by the Zipkin exporter to build span batches without heap allocation per export. ZipkinActivityConversionExtensions.cs is the core conversion layer: it walks each Activity, converts trace/span IDs to Zipkin hex strings, maps OTel attributes to Zipkin tags, handles remote endpoint extraction, and emits Zipkin Span objects. ZipkinExporterHelperExtensions.cs adds the .AddZipkinExporter() registration method. Typing this bundle alongside the B3 propagator bundle makes the Zipkin integration fully legible: B3 headers propagate context in, the activity records the span, and ZipkinActivityConversionExtensions maps it back out to the Zipkin wire format.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "batch-export-workers",
+        "tracer-api-and-sampler",
+        "tracer-provider-sdk",
+        "b3-propagator-and-trace-context"
+      ],
+      "files": [
+        "src/OpenTelemetry.Exporter.Zipkin/Implementation/PooledList.cs",
+        "test/OpenTelemetry.Exporter.Zipkin.Tests/PooledListTests.cs",
+        "src/OpenTelemetry.Exporter.Zipkin/Implementation/ZipkinActivityConversionExtensions.cs",
+        "test/OpenTelemetry.Exporter.Zipkin.Tests/Implementation/ZipkinActivityConversionExtensionsTests.cs",
+        "src/OpenTelemetry.Exporter.Zipkin/ZipkinExporterHelperExtensions.cs"
+      ]
+    },
+    {
+      "id": "prometheus-exporters",
+      "name": "Prometheus exporters: HttpListener & AspNetCore",
+      "shortDescription": "The two Prometheus pull-mode exporters that serve /metrics over a standalone HttpListener or ASP.NET Core middleware.",
+      "longDescription": "Prometheus scrapes metrics by polling /metrics — the opposite direction from the push-based OTLP exporter. PrometheusExporter.cs (in the HttpListener package) is the core scrape endpoint: it holds the latest metric snapshot and serves it as Prometheus text format. PrometheusHttpListenerMeterProviderBuilderExtensions.cs adds .AddPrometheusHttpListener() to start a standalone HTTP server without ASP.NET Core. PrometheusExporterMeterProviderBuilderExtensions.cs (AspNetCore package) adds .AddPrometheusExporter() which registers a middleware endpoint on the existing request pipeline. Both packages share the same scrape-format serialisation. Typing these two extension files alongside the core exporter shows how a pull-mode exporter differs architecturally from a push-mode one: it stores, not ships, the latest metric snapshot.",
+      "buildsOn": [
+        "shared-primitives",
+        "experimental-attribute-and-options",
+        "resource-detection",
+        "provider-builder-infrastructure",
+        "metric-reader-and-histogram",
+        "meter-provider-sdk"
+      ],
+      "files": [
+        "src/OpenTelemetry.Exporter.Prometheus.HttpListener/Internal/PrometheusExporter.cs",
+        "src/OpenTelemetry.Exporter.Prometheus.HttpListener/PrometheusHttpListenerMeterProviderBuilderExtensions.cs",
+        "test/OpenTelemetry.Exporter.Prometheus.HttpListener.Tests/PrometheusHttpListenerMeterProviderBuilderExtensionsTests.cs",
+        "src/OpenTelemetry.Exporter.Prometheus.AspNetCore/PrometheusExporterMeterProviderBuilderExtensions.cs",
+        "test/OpenTelemetry.Exporter.Prometheus.AspNetCore.Tests/PrometheusExporterMeterProviderBuilderExtensionsTests.cs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "ripgrep",
+  "commit": "48a6ad93f152dc848f1883ceb3bf2c7baab6738c",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "matcher-trait",
+      "name": "Matcher trait & capture interpolation",
+      "shortDescription": "Defines the core Matcher trait and the capture-group interpolation engine that all search backends implement.",
+      "longDescription": "ripgrep's search backends (regex, PCRE2, etc.) all speak a common interface defined in `crates/matcher`. The bundle opens with `interpolate.rs`, which parses and applies `$name`/`$N` replacement templates against captured spans — a self-contained utility. Then `lib.rs` defines the `Matcher` trait itself: the `Match`, `Captures`, `CaptureNames`, and `LineTerminator` types, plus the `NoCaptures` and `NoError` stubs that simple backends can use to skip capture tracking. Finally the test file exercises the interpolation engine and key Matcher contract invariants, so you can see exactly which promises the trait enforces.",
+      "buildsOn": [],
+      "files": [
+        "crates/matcher/src/interpolate.rs",
+        "crates/matcher/src/lib.rs",
+        "crates/matcher/tests/test_matcher.rs"
+      ]
+    },
+    {
+      "id": "globset-pattern-matching",
+      "name": "Glob pattern compilation & set matching",
+      "shortDescription": "Compiles shell glob patterns into a fast automaton-backed set that can match many patterns in a single pass.",
+      "longDescription": "The `crates/globset` library turns shell-style globs into efficient matchers. `pathutil.rs` comes first because it supplies the normalisation helpers (stripping leading `./`, lowercasing on Windows) that every other file depends on. `glob.rs` is the core of the crate: it parses a glob string into a `GlobBuilder`, validates options (case-sensitivity, literal-separator mode), and compiles the result into a `GlobMatcher` backed by a regex. `lib.rs` aggregates individual globs into a `GlobSet` — it deduplicates patterns, picks the fastest strategy (literal suffix, basename-only, or full regex alternation), and exposes the `matches`/`matches_path` API. `serde_impl.rs` rounds out the crate with Serde de/serialisation so that glob sets can be read from config files.",
+      "buildsOn": [],
+      "files": [
+        "crates/globset/src/pathutil.rs",
+        "crates/globset/src/glob.rs",
+        "crates/globset/src/lib.rs",
+        "crates/globset/src/serde_impl.rs"
+      ]
+    },
+    {
+      "id": "regex-engine",
+      "name": "Regex engine configuration & literal optimisation",
+      "shortDescription": "Wraps the `regex` crate into ripgrep's Matcher interface, with config, literal extraction, and CRLF/Unicode stripping.",
+      "longDescription": "The `crates/regex` crate bridges the generic `Matcher` trait to the concrete `regex` engine. `error.rs` defines the unified `Error` type that wraps both regex parse errors and ripgrep-specific constraint violations. `ban.rs` detects patterns that would make the DFA non-terminating (e.g. `\\R` with certain engines) and refuses them with a clear error. `config.rs` translates ripgrep's flag set (`case_insensitive`, `multiline`, `dot_all`, word-match, etc.) into `regex::RegexBuilder` calls. `non_matching.rs` builds regexes guaranteed never to match any input — used as a fast-path sentinel. `strip.rs` post-processes a compiled regex to strip CRLF endings or Unicode word boundaries when the user wants byte-level matching. `ast.rs` walks the parsed regex AST to identify anchors and alternation structure. `literal.rs` is the largest file: it extracts required literal prefixes/suffixes from the AST so the searcher can skip non-matching blocks before handing off to the full NFA. Finally `matcher.rs` implements the `Matcher` trait for the compiled regex and wires everything together. `lib.rs` re-exports the public surface.",
+      "buildsOn": ["matcher-trait"],
+      "files": [
+        "crates/regex/src/error.rs",
+        "crates/regex/src/ban.rs",
+        "crates/regex/src/config.rs",
+        "crates/regex/src/non_matching.rs",
+        "crates/regex/src/strip.rs",
+        "crates/regex/src/ast.rs",
+        "crates/regex/src/literal.rs",
+        "crates/regex/src/matcher.rs",
+        "crates/regex/src/lib.rs"
+      ]
+    },
+    {
+      "id": "file-walker-gitignore",
+      "name": "File-system walker & gitignore filtering",
+      "shortDescription": "Recursively walks directory trees while respecting .gitignore, type filters, and override globs — the mechanism that makes ripgrep fast on large repos.",
+      "longDescription": "The `crates/ignore` crate is responsible for deciding which files the searcher ever sees. `pathutil.rs` is the shared helper for stripping dot-paths and comparing components. `gitignore.rs` parses `.gitignore` (and `.git/info/exclude`, global ignore files) into a stacked ruleset, resolving the precedence between nested files. `overrides.rs` implements the `--glob` / `-g` override system: patterns prefixed with `!` exclude, bare patterns include, and the set is resolved in declaration order. `types.rs` manages file-type definitions (`--type rust` etc.), mapping type names to glob sets and supporting user-defined types. `dir.rs` is the per-directory ignore state machine: it loads all applicable ignore files for a directory, inherits parent state, and exposes a `matched` query used by the walker. `walk.rs` is the main event: it implements both a sequential `Walk` iterator and a parallel `WalkParallel` that fans out across a thread pool, feeding `DirEntry` results to visitor callbacks. `lib.rs` ties the crate together and re-exports the builder types.",
+      "buildsOn": ["globset-pattern-matching"],
+      "files": [
+        "crates/ignore/src/pathutil.rs",
+        "crates/ignore/src/gitignore.rs",
+        "crates/ignore/src/overrides.rs",
+        "crates/ignore/src/types.rs",
+        "crates/ignore/src/dir.rs",
+        "crates/ignore/src/walk.rs",
+        "crates/ignore/src/lib.rs"
+      ]
+    },
+    {
+      "id": "searcher-engine",
+      "name": "Line-oriented searcher & sink protocol",
+      "shortDescription": "Drives the byte-level search loop — buffered reading, context lines, multi-line mode — and delivers results through the typed Sink callback interface.",
+      "longDescription": "The `crates/searcher` crate is the engine that reads bytes and reports matches. `lib.rs` re-exports the public API. `sink.rs` defines the `Sink` trait: `matched`, `context`, `context_break`, `begin`, `finish` — the typed callback protocol that printers implement to receive results without coupling to I/O. `searcher/mod.rs` contains `SearcherBuilder` and `Searcher`: all configuration (context lines, invert match, multi-line mode, encoding, memory-map threshold) lives here, plus the top-level `search_path` and `search_reader` dispatch. `searcher/core.rs` is the inner loop: given a `Matcher` and a `Sink`, it manages the context-line ring buffer, drives binary-data detection, and calls the appropriate `Sink` methods for each match or context line. `searcher/glue.rs` contains the concrete search strategies — `ReadByLine` for line-by-line mode and `MultiLine` for patterns that can span newlines — wiring the `LineBuffer`, mmap slices, or reader into the `core` state machine.",
+      "buildsOn": ["matcher-trait"],
+      "files": [
+        "crates/searcher/src/lib.rs",
+        "crates/searcher/src/sink.rs",
+        "crates/searcher/src/searcher/mod.rs",
+        "crates/searcher/src/searcher/core.rs",
+        "crates/searcher/src/searcher/glue.rs"
+      ]
+    },
+    {
+      "id": "output-printer",
+      "name": "Match output formatting: standard, JSON & summary printers",
+      "shortDescription": "Implements the Sink trait three ways — human-readable, JSON streaming, and per-file summary — with colour, hyperlinks, and statistics.",
+      "longDescription": "The `crates/printer` crate turns raw `Sink` callbacks into formatted output. `macros.rs` provides the `err_writeln!` macro used everywhere to surface I/O errors without panicking. `counter.rs` is a tiny write-counting wrapper used to track bytes written. `color.rs` implements `ColorSpecs`: parsing ANSI colour specs from `--colors` flags into `termcolor` colour pairs for filenames, line numbers, match text, and context. `stats.rs` accumulates per-search statistics (match count, line count, bytes searched, bytes printed) that can be emitted at the end of a search. `path.rs` provides `PrinterPath` — a normalised, optionally coloured path representation with separator override. `util.rs` is the shared utility layer: `find_iter_at_in_context` for searching within context windows, the `Replacer` type that applies capture-group templates, and `trim_ascii_prefix`. `hyperlink/aliases.rs` lists built-in hyperlink format aliases (vscode, jetbrains, etc.). `hyperlink/mod.rs` implements the full hyperlink interpolation engine: parsing format strings like `{path}:{line}`, URL-encoding paths, and rendering OSC-8 escape sequences. `jsont.rs` defines the JSON message types for the streaming JSON output format. `json.rs` implements the `JSON` printer, which emits a stream of `begin`/`match`/`context`/`end`/`summary` JSON objects. `summary.rs` implements the `Summary` printer, which outputs one line per matching file (or a count). `lib.rs` re-exports everything.",
+      "buildsOn": ["searcher-engine", "regex-engine"],
+      "files": [
+        "crates/printer/src/macros.rs",
+        "crates/printer/src/counter.rs",
+        "crates/printer/src/color.rs",
+        "crates/printer/src/stats.rs",
+        "crates/printer/src/path.rs",
+        "crates/printer/src/util.rs",
+        "crates/printer/src/hyperlink/aliases.rs",
+        "crates/printer/src/hyperlink/mod.rs",
+        "crates/printer/src/jsont.rs",
+        "crates/printer/src/json.rs",
+        "crates/printer/src/summary.rs",
+        "crates/printer/src/lib.rs"
+      ]
+    },
+    {
+      "id": "cli-flags",
+      "name": "CLI flag parsing, docs & shell completion generation",
+      "shortDescription": "Declares all command-line flags, parses argv (including config files), and generates help text, man pages, and shell completions.",
+      "longDescription": "The `crates/core/flags` subsystem owns everything between the user's shell and ripgrep's typed configuration structs. `config.rs` reads the `RIPGREP_CONFIG_PATH` environment variable and expands the file's contents into a synthetic argv, so flag parsing is uniform between interactive use and config files. `doc/help.rs` assembles the `--help` output from per-flag doc strings, including short and long variants. `doc/man.rs` renders the same documentation as a roff man page. `doc/version.rs` formats the `--version` output, embedding compile-time metadata. `doc/mod.rs` is the doc sub-module entry point. `complete/bash.rs`, `complete/fish.rs`, `complete/powershell.rs`, and `complete/zsh.rs` each emit shell-specific completion scripts that enumerate flags and their value types. `complete/mod.rs` dispatches to the right completion generator. `mod.rs` is the top-level flags module: it wires all submodules together, exposes the `parse` entry point, and defines the `Flags` output type consumed by the search coordinator.",
+      "buildsOn": [],
+      "files": [
+        "crates/core/flags/config.rs",
+        "crates/core/flags/doc/help.rs",
+        "crates/core/flags/doc/man.rs",
+        "crates/core/flags/doc/version.rs",
+        "crates/core/flags/doc/mod.rs",
+        "crates/core/flags/complete/bash.rs",
+        "crates/core/flags/complete/fish.rs",
+        "crates/core/flags/complete/powershell.rs",
+        "crates/core/flags/complete/zsh.rs",
+        "crates/core/flags/complete/mod.rs",
+        "crates/core/flags/mod.rs"
+      ]
+    }
+  ]
+}

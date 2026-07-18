@@ -1,0 +1,439 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "swift-collections",
+  "commit": "9ade2f7ba3c819a760ae177e02f902f26007863f",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "internal-utilities",
+      "name": "Internal collection utilities & shared primitives",
+      "shortDescription": "Foundation helpers shared by every module: debug descriptions and uniqueness-tracking protocols.",
+      "longDescription": "Before any concrete collection exists, the library defines a tiny layer of shared primitives that every module depends on. Descriptions.swift provides the _debugDescription helper used everywhere for readable debug output. _UniqueCollection.swift declares the protocol that tags uniquely-owned storage and enables optimised mutation paths. LifetimeOverride.swift wraps unsafe lifetime extensions needed for noncopyable storage. Together these three files form the vocabulary the rest of the library speaks.",
+      "buildsOn": [],
+      "files": [
+        "Sources/InternalCollectionsUtilities/Descriptions.swift",
+        "Sources/InternalCollectionsUtilities/_UniqueCollection.swift",
+        "Sources/InternalCollectionsUtilities/LifetimeOverride.swift",
+        "Sources/TrailingElementsModule/TrailingArray.swift"
+      ]
+    },
+    {
+      "id": "hashtree-node-core",
+      "name": "HAMT hash-node storage & path navigation",
+      "shortDescription": "The core persistent hash-array mapped trie node: bitmap addressing, raw/unmanaged storage, and tree-iterator.",
+      "longDescription": "HashTreeCollections is built on a HAMT (hash-array mapped trie). This bundle covers every primitive that makes nodes work. _Bitmap.swift defines the compact 32/64-bit bitfield that maps hash slots to storage positions. _Bucket.swift and _Hash.swift wrap the slot index and full 64-bit hash, while _HashLevel.swift carves the hash into 5-bit levels. _HashNodeHeader.swift records the per-node child/item counts. _RawHashNode.swift is the type-erased node handle and _UnmanagedHashNode.swift is its unretained sibling; both carry the unsafe mutation API. _HashNode+Storage.swift implements the managed class wrapper and its copy-on-write buffer. _HashNode.swift introduces the value-typed public facade. _HashTreeIterator.swift threads a depth-first cursor across the whole tree using _AncestorHashSlots.swift to track the path back to the root. _UnsafePath.swift encodes a mutable cursor for in-place mutation traversal. _HashNode+Initializers.swift builds nodes from scratch, and _HashNode+Debugging.swift prints tree internals.",
+      "buildsOn": ["internal-utilities"],
+      "files": [
+        "Sources/HashTreeCollections/HashNode/_Bitmap.swift",
+        "Sources/HashTreeCollections/HashNode/_Bucket.swift",
+        "Sources/HashTreeCollections/HashNode/_Hash.swift",
+        "Sources/HashTreeCollections/HashNode/_HashLevel.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNodeHeader.swift",
+        "Sources/HashTreeCollections/HashNode/_RawHashNode.swift",
+        "Sources/HashTreeCollections/HashNode/_UnmanagedHashNode.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+Storage.swift",
+        "Sources/HashTreeCollections/HashNode/_RawHashNode+UnsafeHandle.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+UnsafeHandle.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode.swift",
+        "Sources/HashTreeCollections/HashNode/_AncestorHashSlots.swift",
+        "Sources/HashTreeCollections/HashNode/_HashTreeIterator.swift",
+        "Sources/HashTreeCollections/HashNode/_UnsafePath.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+Initializers.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+Debugging.swift"
+      ]
+    },
+    {
+      "id": "hashtree-node-invariants-mutations",
+      "name": "HAMT node invariants, builder & subtree mutation",
+      "shortDescription": "Debug invariant checks, the incremental node builder, tree statistics, and in-place subtree modification.",
+      "longDescription": "With the storage layer established, this bundle adds the correctness-checking and mutation machinery. _HashNode+Invariants.swift asserts structural invariants during debugging. _HashNode+Builder.swift implements the incremental builder pattern used when constructing trees from sorted sequences. _HashTreeStatistics.swift aggregates depth and occupancy metrics. _HashNode+Subtree Modify.swift drives in-place structural mutations—inserting, removing, and merging subtrees—using the unsafe path established in the previous bundle.",
+      "buildsOn": ["hashtree-node-core"],
+      "files": [
+        "Sources/HashTreeCollections/HashNode/_HashNode+Invariants.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+Builder.swift",
+        "Sources/HashTreeCollections/HashNode/_HashTreeStatistics.swift",
+        "Sources/HashTreeCollections/HashNode/_HashNode+Subtree Modify.swift"
+      ]
+    },
+    {
+      "id": "hashtree-collections-public",
+      "name": "TreeDictionary & TreeSet public API",
+      "shortDescription": "The public persistent hash-tree dictionary and set types, including keys view and set-algebra operations.",
+      "longDescription": "The node internals are now complete; this bundle surfaces the public-facing collection types. TreeDictionary+Keys.swift exposes the Keys view backed by the HAMT, conforming to Collection and implementing efficient set operations against other TreeDictionary keys. TreeSet+Extras.swift adds convenience initializers and extra helpers. TreeSet+SetAlgebra isEqualSet.swift and TreeSet+SetAlgebra symmetricDifference.swift implement the two most structurally interesting set-algebra primitives, walking parallel trees to produce results in O(n) rather than O(n log n). OrderedDictionary+Descriptions.swift and OrderedDictionary+Elements.SubSequence.swift round out the bundle with the ordered-collections description helpers that depend on the shared Descriptions utility.",
+      "buildsOn": [
+        "hashtree-node-core",
+        "hashtree-node-invariants-mutations",
+        "internal-utilities"
+      ],
+      "files": [
+        "Sources/HashTreeCollections/TreeDictionary/TreeDictionary+Keys.swift",
+        "Sources/HashTreeCollections/TreeSet/TreeSet+Extras.swift",
+        "Sources/HashTreeCollections/TreeSet/TreeSet+SetAlgebra isEqualSet.swift",
+        "Sources/HashTreeCollections/TreeSet/TreeSet+SetAlgebra symmetricDifference.swift",
+        "Sources/OrderedCollections/OrderedDictionary/OrderedDictionary+Descriptions.swift",
+        "Sources/OrderedCollections/OrderedDictionary/OrderedDictionary+Elements.SubSequence.swift"
+      ]
+    },
+    {
+      "id": "ordered-hash-table",
+      "name": "OrderedCollections open-addressing hash table",
+      "shortDescription": "The flat open-addressing hash table that backs OrderedDictionary and OrderedSet.",
+      "longDescription": "Unlike the HAMT, OrderedCollections uses a separate flat hash table alongside a contiguous element array. _Hashtable+Header.swift defines the storage header with capacity and load-factor constants. _HashTable.swift is the main struct wrapping the managed buffer. _HashTable+Constants.swift encodes the probe-sequence and scaling constants. _HashTable+Bucket.swift defines the per-bucket integer type. _HashTable+UnsafeHandle.swift provides the direct buffer-pointer access used for lookup, insert, and rehash. _HashTable+BucketIterator.swift iterates occupied buckets in insertion order. _HashTable+CustomStringConvertible.swift and _HashTable+Testing.swift add debug printing and test hooks. OrderedDictionary.swift is the public ordered dictionary, wiring the element array and hash table together.",
+      "buildsOn": ["internal-utilities"],
+      "files": [
+        "Sources/OrderedCollections/HashTable/_Hashtable+Header.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+Constants.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+Bucket.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+UnsafeHandle.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+BucketIterator.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+CustomStringConvertible.swift",
+        "Sources/OrderedCollections/HashTable/_HashTable+Testing.swift",
+        "Sources/OrderedCollections/OrderedDictionary/OrderedDictionary.swift"
+      ]
+    },
+    {
+      "id": "ordered-set-public",
+      "name": "OrderedSet public API & subsequence",
+      "shortDescription": "OrderedSet initializers, SubSequence, and set-algebra equality — the public face of the ordered set.",
+      "longDescription": "Building on the hash-table internals, this bundle presents the public OrderedSet API. OrderedSet+Initializers.swift converts standard sequences and sets into an ordered set, exploiting the _UniqueCollection protocol for fast single-pass import. OrderedSet+SubSequence.swift defines the Slice-like SubSequence that preserves set identity constraints. OrderedSet+SubSequence.swift also implements the core indexing and slicing API used by higher-level algorithms.",
+      "buildsOn": ["ordered-hash-table", "internal-utilities"],
+      "files": [
+        "Sources/OrderedCollections/OrderedSet/OrderedSet+Initializers.swift",
+        "Sources/OrderedCollections/OrderedSet/OrderedSet+SubSequence.swift"
+      ]
+    },
+    {
+      "id": "containers-preview-protocols",
+      "name": "ContainersPreview: BorrowingIterator & Container protocols",
+      "shortDescription": "Experimental ownership-aware iterator and container protocols that underpin the noncopyable collection types.",
+      "longDescription": "To support noncopyable and move-only elements, the library introduces a BorrowingIteratorProtocol that iterates by borrowing each element rather than copying it. BorrowingIteratorProtocol.swift defines the base protocol. BorrowingIteratorProtocol+ElementsEqual.swift, +Filter.swift, +Map.swift, +Copy.swift, +Reduce.swift, and +SpanwiseZip.swift add the standard functional combinators adapted for borrow semantics. SpanIterator.swift wraps a raw Span as a BorrowingIterator. BorrowingSequence.swift and BorrowingSequence+Standard Conformances.swift lift the iterator into a full sequence. The Container hierarchy (BidirectionalContainer.swift, RandomAccessContainer.swift, RangeReplaceableContainer.swift) mirrors Swift's standard Collection hierarchy but carries ownership constraints. RangeExpression2.swift provides an ownership-safe range type. DynamicContainer.swift adds dynamic-capacity growth. Drain.swift, Drain+Map.swift, Drain+Reduce.swift, and Producer.swift define the output-to-collection sink abstraction. Producer+Collect.swift wires producers into dynamic containers. MutableRef.swift provides a heap-allocated mutable reference cell needed by consuming operations.",
+      "buildsOn": ["internal-utilities"],
+      "files": [
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+ElementsEqual.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+Filter.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+Map.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+Copy.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+Reduce.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingIteratorProtocol+SpanwiseZip.swift",
+        "Sources/ContainersPreview/Types/SpanIterator.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingSequence.swift",
+        "Sources/ContainersPreview/Protocols/BorrowingSequence+Standard Conformances.swift",
+        "Sources/ContainersPreview/Protocols/Container/BidirectionalContainer.swift",
+        "Sources/ContainersPreview/Protocols/Container/RandomAccessContainer.swift",
+        "Sources/ContainersPreview/Protocols/Container/RangeExpression2.swift",
+        "Sources/ContainersPreview/Protocols/Container/RangeReplaceableContainer.swift",
+        "Sources/ContainersPreview/Protocols/Container/DynamicContainer.swift",
+        "Sources/ContainersPreview/Protocols/Drain.swift",
+        "Sources/ContainersPreview/Protocols/Drain+Map.swift",
+        "Sources/ContainersPreview/Protocols/Drain+Reduce.swift",
+        "Sources/ContainersPreview/Protocols/Producer.swift",
+        "Sources/ContainersPreview/Protocols/Producer+Collect.swift",
+        "Sources/ContainersPreview/Extensions/TemporaryAllocation.swift",
+        "Sources/ContainersPreview/Extensions/OutputSpan+Extras.swift",
+        "Sources/ContainersPreview/Types/MutableRef.swift",
+        "Tests/ContainersTests/MutableRefTests.swift",
+        "Tests/ContainersTests/BorrowingSequenceTests.swift"
+      ]
+    },
+    {
+      "id": "basic-containers-rigid-array",
+      "name": "RigidArray: fixed-capacity noncopyable array",
+      "shortDescription": "A fixed-capacity array with noncopyable element support, conforming to RangeReplaceableContainer.",
+      "longDescription": "RigidArray is the fixed-capacity counterpart to UniqueArray and the building block for the dictionary and set types. RigidArray.swift defines the struct wrapping a fixed-size inline buffer and implements standard Collection operations. RigidArray+Initializers.swift provides sequence-based and capacity-based constructors. RigidArray+Container.swift wires the type into the Container hierarchy, implementing BidirectionalContainer, RandomAccessContainer, and RangeReplaceableContainer conformances including efficient span-based batch operations. RigidArray+Consumption.swift adds the consuming-iterator and drain APIs that move elements out of the array without copying. RigidArray+Experimental.swift gates preview APIs behind a feature flag.",
+      "buildsOn": ["containers-preview-protocols", "internal-utilities"],
+      "files": [
+        "Sources/BasicContainers/RigidArray/RigidArray.swift",
+        "Sources/BasicContainers/RigidArray/RigidArray+Initializers.swift",
+        "Sources/BasicContainers/RigidArray/RigidArray+Container.swift",
+        "Sources/BasicContainers/RigidArray/RigidArray+Consumption.swift",
+        "Sources/BasicContainers/RigidArray/RigidArray+Experimental.swift",
+        "Tests/BasicContainersTests/RigidArrayTests.swift"
+      ]
+    },
+    {
+      "id": "basic-containers-unique-dictionary",
+      "name": "UniqueDictionary & RigidDictionary: ownership-aware dictionaries",
+      "shortDescription": "Uniquely-owned and fixed-capacity dictionary variants that compose the RigidArray storage layer.",
+      "longDescription": "This bundle teaches how ownership semantics propagate from arrays into dictionaries. RigidDictionary.swift is the fixed-capacity, owner-typed key-value store backed by a pair of RigidArrays. UniqueDictionary.swift wraps a RigidDictionary behind a growable uniquely-owned facade. The extension files implement each protocol requirement as a separate file: Initializers build from key-value sequences; Lookup performs O(1) subscript access; Insertions handles updateValue and merge; Removals covers removeValue and consuming removal; Index/Indices thread the integer-index Collection protocol; Equatable and Hashable add value equality; Debugging and Consumption add description and drain APIs.",
+      "buildsOn": ["basic-containers-rigid-array", "internal-utilities"],
+      "files": [
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Initializers.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Lookup.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Insertions.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Removals.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Resizing.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Keys.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Index.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Indices.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Equatable.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Hashable.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Debugging.swift",
+        "Sources/BasicContainers/RigidDictionary/RigidDictionary+Consumption.swift",
+        "Tests/BasicContainersTests/RigidDictionaryTests.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Initializers.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Lookup.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Insertions.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Removals.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Resizing.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Keys.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Index.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Indices.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Equatable.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Hashable.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Debugging.swift",
+        "Sources/BasicContainers/UniqueDictionary/UniqueDictionary+Consumption.swift",
+        "Tests/BasicContainersTests/UniqueDictionaryTests.swift"
+      ]
+    },
+    {
+      "id": "basic-containers-unique-set",
+      "name": "UniqueSet & RigidSet: ownership-aware sets",
+      "shortDescription": "Noncopyable-element set types backed by RigidDictionary, with BorrowingSequence and Drain conformances.",
+      "longDescription": "Sets follow the same ownership pattern as dictionaries. UniqueSet.swift declares the uniquely-owned set using a UniqueDictionary as its backing store. The extension files mirror the dictionary bundle: Initializers handles sequence import; Insertions demonstrates the insert-or-ignore semantics and the BorrowingSequence import via Drain (RigidSet+Insertions.swift shows the Drain-based path for fixed-capacity sets). Lookup/Removals/Resizing complete the mutation API. BorrowingSequence conformance is added via UniqueSet+BorrowingSequence.swift and RigidSet+BorrowingSequence.swift. Equatable and Hashable treat sets as unordered value types. RigidSet+Initializers.swift shows how fixed-capacity sets are constructed from a Drain.",
+      "buildsOn": [
+        "basic-containers-unique-dictionary",
+        "containers-preview-protocols"
+      ],
+      "files": [
+        "Sources/BasicContainers/UniqueSet/UniqueSet.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Initializers.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Insertions.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Lookup.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Removals.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Resizing.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Index.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+BorrowingSequence.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Equatable.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Hashable.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Debugging.swift",
+        "Sources/BasicContainers/UniqueSet/UniqueSet+Consumption.swift",
+        "Tests/BasicContainersTests/UniqueSetTests.swift",
+        "Sources/BasicContainers/RigidSet/RigidSet+Initializers.swift",
+        "Sources/BasicContainers/RigidSet/RigidSet+Insertions.swift",
+        "Sources/BasicContainers/RigidSet/RigidSet+BorrowingSequence.swift"
+      ]
+    },
+    {
+      "id": "basic-containers-unique-array",
+      "name": "UniqueArray: growable noncopyable array with copy-on-write",
+      "shortDescription": "The noncopyable, growable UniqueArray that implements the full Container + BorrowingSequence protocol stack.",
+      "longDescription": "UniqueArray is the flagship growable array with unique ownership. UniqueArray.swift declares the struct wrapping a RigidArray behind a uniquely-owned indirection. UniqueArray+Initializers.swift converts any sequence. UniqueArray+Append.swift implements append and multi-append, leveraging the output-span producer pattern for O(1) amortised growth. UniqueArray+Insertions.swift handles mid-array insertions. UniqueArray+Removals.swift removes by index or predicate. UniqueArray+Container.swift wires the full Container hierarchy—BidirectionalContainer, RandomAccessContainer, RangeReplaceableContainer—through to RigidArray. UniqueArray+Consumption.swift adds the consuming-iterator and drain paths. UniqueArray+Equatable.swift and +Hashable.swift add value semantics. UniqueArray+Descriptions.swift formats the array. UniqueArray+Experimental.swift gates preview APIs.",
+      "buildsOn": [
+        "basic-containers-rigid-array",
+        "containers-preview-protocols"
+      ],
+      "files": [
+        "Sources/BasicContainers/UniqueArray/UniqueArray.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Initializers.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Append.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Insertions.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Removals.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Container.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Consumption.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Equatable.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Hashable.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Descriptions.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Experimental.swift",
+        "Sources/BasicContainers/UniqueArray/UniqueArray+Deprecated.swift",
+        "Tests/BasicContainersTests/UniqueArrayTests.swift"
+      ]
+    },
+    {
+      "id": "deque-ring-buffer-core",
+      "name": "Deque ring-buffer: slot layout, unsafe handle & storage",
+      "shortDescription": "The ring-buffer engine powering all Deque variants: slot arithmetic, unsafe read/write handle, and COW storage.",
+      "longDescription": "All Deque types are backed by a shared ring-buffer engine. _DequeSlot.swift defines the integer type that encodes a position inside the circular buffer. _UnsafeDequeSegments.swift splits a logical range into the one or two contiguous segments the ring buffer produces when it wraps. _UnsafeDequeHandle.swift is the workhorse: it holds a raw buffer pointer and implements every read, write, rotate, and grow operation as a direct memory manipulation. It also manages the relationship with the fixed-capacity RigidDeque.swift, which in turn drives the _UnsafeDequeHandle for its own storage. Deque._DequeBuffer.swift and Deque._DequeBufferHeader.swift are the class-based copy-on-write wrapper used by the copyable Deque. Deque._Storage.swift and Deque._UnsafeHandle.swift implement the COW access pattern and the class-backed unsafe handle for the classic Deque. Deque.swift declares the public copyable Deque<Element> type. Deque+Testing.swift exposes buffer internals for tests. Tests/DequeTests/RigidDequeTests.swift exercises the fixed-capacity variant; Tests/DequeTests/DequeTests.swift exercises the copyable one.",
+      "buildsOn": ["containers-preview-protocols", "internal-utilities"],
+      "files": [
+        "Sources/DequeModule/_DequeSlot.swift",
+        "Sources/DequeModule/_UnsafeDequeSegments.swift",
+        "Sources/DequeModule/_UnsafeDequeHandle.swift",
+        "Sources/DequeModule/RigidDeque/RigidDeque.swift",
+        "Sources/DequeModule/Deque/_DequeBufferHeader.swift",
+        "Sources/DequeModule/Deque/_DequeBuffer.swift",
+        "Sources/DequeModule/Deque/Deque._Storage.swift",
+        "Sources/DequeModule/Deque/Deque._UnsafeHandle.swift",
+        "Sources/DequeModule/Deque/Deque.swift",
+        "Sources/DequeModule/Deque/Deque+Testing.swift",
+        "Sources/DequeModule/Deque/Deque+Descriptions.swift",
+        "Tests/DequeTests/RigidDequeTests.swift",
+        "Tests/DequeTests/DequeTests.swift"
+      ]
+    },
+    {
+      "id": "deque-public-api",
+      "name": "Deque & UniqueDeque public API",
+      "shortDescription": "Initializers, Container conformances, and consuming operations for the copyable and uniquely-owned deque types.",
+      "longDescription": "With the ring-buffer engine in place, this bundle adds the public API surface. RigidDeque+Initializers.swift converts sequences into the fixed-capacity deque. RigidDeque+Container.swift wires it into the Container hierarchy. RigidDeque+Consumption.swift adds consuming-drain and move-out operations. UniqueDeque.swift declares the growable, noncopyable deque built on RigidDeque. UniqueDeque+Initializers.swift, +Container.swift, and +Consumption.swift mirror the Rigid versions for the unique variant. UniqueDeque+Experimental.swift gates preview APIs. Tests/DequeTests/UniqueDequeTests.swift verifies the unique deque.",
+      "buildsOn": ["deque-ring-buffer-core", "containers-preview-protocols"],
+      "files": [
+        "Sources/DequeModule/RigidDeque/RigidDeque+Initializers.swift",
+        "Sources/DequeModule/RigidDeque/RigidDeque+Container.swift",
+        "Sources/DequeModule/RigidDeque/RigidDeque+Consumption.swift",
+        "Sources/DequeModule/RigidDeque/RigidDeque+Experimental.swift",
+        "Sources/DequeModule/UniqueDeque/UniqueDeque.swift",
+        "Sources/DequeModule/UniqueDeque/UniqueDeque+Initializers.swift",
+        "Sources/DequeModule/UniqueDeque/UniqueDeque+Container.swift",
+        "Sources/DequeModule/UniqueDeque/UniqueDeque+Consumption.swift",
+        "Sources/DequeModule/UniqueDeque/UniqueDeque+Experimental.swift",
+        "Tests/DequeTests/UniqueDequeTests.swift"
+      ]
+    },
+    {
+      "id": "heap-module",
+      "name": "Heap: min-max binary heap priority queue",
+      "shortDescription": "A min-max binary heap that supports O(1) peek and O(log n) insert/remove for both min and max.",
+      "longDescription": "_HeapNode.swift defines the node index arithmetic used to navigate the binary-heap array: parent, left/right child, grandparent, and grandchildren. Heap+UnsafeHandle.swift wraps a raw array pointer and implements the sift-up and sift-down operations that restore heap order after insert and remove, using the min-max heap algorithm. Heap+Invariants.swift verifies the min-max property during debug builds. Heap.swift exposes the public API: init from sequence, insert, popMin, popMax, removeMin, removeMax, and the unordered element view. Tests/HeapTests/HeapTests.swift drives all paths.",
+      "buildsOn": [],
+      "files": [
+        "Sources/HeapModule/_HeapNode.swift",
+        "Sources/HeapModule/Heap+UnsafeHandle.swift",
+        "Sources/HeapModule/Heap+Invariants.swift",
+        "Sources/HeapModule/Heap.swift",
+        "Tests/HeapTests/HeapTests.swift"
+      ]
+    },
+    {
+      "id": "sorted-collections-btree-core",
+      "name": "SortedCollections B-tree node & cursor",
+      "shortDescription": "The B-tree node, fixed-size child array, index, and mutable cursor that underpin SortedDictionary and SortedSet.",
+      "longDescription": "_FixedSizeArray.swift is an inline fixed-size array used to hold children in each B-tree node without heap allocation. _BTree.swift is the main B-tree struct: it stores the root node, element count, and order, and implements every primitive needed to walk and modify the tree. _BTree.Builder.swift constructs a balanced B-tree from a sorted sequence in O(n) time using a stack of partial nodes. _BTree.Index.swift represents a stable cursor into the tree—a path from root to leaf plus an element offset—and implements Comparable. _BTree+BidirectionalCollection.swift, +Sequence.swift, and +SubSequence.swift add iteration. _BTree+UnsafeCursor.swift provides an unsafe in-place cursor for efficient mutation. _BTree+Partial RangeReplaceableCollection.swift adds slice-based bulk mutation. _BTree+Invariants.swift asserts structural correctness. _BTree+CustomDebugStringConvertible.swift and +CustomReflectable.swift add debug output. SortedDictionary.swift is the thin wrapper that maps key-value pairs onto the B-tree.",
+      "buildsOn": [],
+      "files": [
+        "Sources/SortedCollections/BTree/_FixedSizeArray.swift",
+        "Sources/SortedCollections/BTree/_BTree.swift",
+        "Sources/SortedCollections/BTree/_BTree.Builder.swift",
+        "Sources/SortedCollections/BTree/_BTree.Index.swift",
+        "Sources/SortedCollections/BTree/_BTree+BidirectionalCollection.swift",
+        "Sources/SortedCollections/BTree/_BTree+Sequence.swift",
+        "Sources/SortedCollections/BTree/_BTree+SubSequence.swift",
+        "Sources/SortedCollections/BTree/_BTree+UnsafeCursor.swift",
+        "Sources/SortedCollections/BTree/_BTree+Partial RangeReplaceableCollection.swift",
+        "Sources/SortedCollections/BTree/_BTree+Invariants.swift",
+        "Sources/SortedCollections/BTree/_BTree+CustomDebugStringConvertible.swift",
+        "Sources/SortedCollections/BTree/_BTree+CustomReflectable.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary.swift"
+      ]
+    },
+    {
+      "id": "sorted-dictionary-full-api",
+      "name": "SortedDictionary full API: keys, values, subscripts & protocol conformances",
+      "shortDescription": "The complete SortedDictionary protocol surface: BidirectionalCollection, subscripts, keys/values views, and Codable.",
+      "longDescription": "With the B-tree internals in place, this bundle adds every public protocol conformance to SortedDictionary. SortedDictionary.Index.swift wraps the B-tree index in a public type. SortedDictionary+BidirectionalCollection.swift wires BidirectionalCollection so keys are traversable in sorted order. SortedDictionary+Keys.swift exposes a lazy Keys view. SortedDictionary+Values.swift exposes the Values view with mutable element access. SortedDictionary+Subscripts.swift implements key-based O(log n) lookup, insert, and update. SortedDictionary+Sequence.swift adds a makeIterator that yields (key, value) pairs in order. SortedDictionary+SubSequence.swift defines the slice type. SortedDictionary+Partial RangeReplaceableCollection.swift adds bulk insert and remove. The Equatable, Hashable, Codable, CustomStringConvertible, CustomReflectable, ExpressibleByDictionaryLiteral, and Sendable extensions complete the conformance matrix.",
+      "buildsOn": ["sorted-collections-btree-core"],
+      "files": [
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary.Index.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+BidirectionalCollection.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Keys.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Values.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Subscripts.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Sequence.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+SubSequence.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Partial RangeReplaceableCollection.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Initializers.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Equatable.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Hashable.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Codable.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+CustomStringConvertible.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+CustomReflectable.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+ExpressibleByDictionaryLiteral.swift",
+        "Sources/SortedCollections/SortedDictionary/SortedDictionary+Sendable.swift"
+      ]
+    },
+    {
+      "id": "sorted-set-public",
+      "name": "SortedSet public API: SetAlgebra, subscripts & protocol conformances",
+      "shortDescription": "The SortedSet type wrapping _BTree with full SetAlgebra, BidirectionalCollection, and Codable conformances.",
+      "longDescription": "SortedSet.swift wraps the B-tree as an ordered set with O(log n) membership. SortedSet.Index.swift exposes the index type. SortedSet+BidirectionalCollection.swift wires element traversal in sorted order. SortedSet+Subscripts.swift implements position-based and range subscripts. SortedSet+SetAlgebra.swift is the centrepiece: union, intersection, subtraction, symmetric difference, and all the isSubset/isSuperset predicates, implemented via cursor-based merge of two sorted trees. SortedSet+Sequence.swift, +SubSequence.swift, and +Partial RangeReplaceableCollection.swift complete the iteration and slicing API. The Initializers, Equatable, Hashable, Codable, CustomStringConvertible, CustomReflectable, ExpressibleByArrayLiteral, and Sendable extensions round out the type.",
+      "buildsOn": [
+        "sorted-collections-btree-core",
+        "sorted-dictionary-full-api"
+      ],
+      "files": [
+        "Sources/SortedCollections/SortedSet/SortedSet.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet.Index.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+BidirectionalCollection.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Subscripts.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+SetAlgebra.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Sequence.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+SubSequence.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Partial RangeReplaceableCollection.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Initializers.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Equatable.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Hashable.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Codable.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+CustomStringConvertible.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+CustomReflectable.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+ExpressibleByArrayLiteral.swift",
+        "Sources/SortedCollections/SortedSet/SortedSet+Sendable.swift"
+      ]
+    },
+    {
+      "id": "bit-collections",
+      "name": "BitSet & BitSet.Counted: compact integer set operations",
+      "shortDescription": "A dense integer set backed by a word array with O(1) amortised set-algebra and a counted variant.",
+      "longDescription": "BitSet stores integers as individual bits in a UInt64 word array. BitSet+Extras.swift adds convenience members such as ranges, count, and isEmpty. BitSet+SetAlgebra isEqualSet.swift implements the isEqualSet fast-path by comparing words in parallel, leveraging the _UniqueCollection protocol. BitSet.Counted.swift is the counted variant that also tracks the population count in O(1), enabling O(1) cardinality for set-algebra results. BitSet+CustomStringConvertible.swift formats the set as a bracketed integer list.",
+      "buildsOn": ["internal-utilities"],
+      "files": [
+        "Sources/BitCollections/BitSet/BitSet+CustomStringConvertible.swift",
+        "Sources/BitCollections/BitSet/BitSet+Extras.swift",
+        "Sources/BitCollections/BitSet/BitSet+SetAlgebra isEqualSet.swift",
+        "Sources/BitCollections/BitSet/BitSet.Counted.swift"
+      ]
+    },
+    {
+      "id": "rope-module-basics",
+      "name": "Rope data structure: summary, node, builder & unsafe handle",
+      "shortDescription": "The generic Rope<Element> B-tree for summarisable sequences: element protocol, node storage, builder, and unsafe handle.",
+      "longDescription": "The RopeModule underpins BigString. This bundle establishes the generic Rope infrastructure. RopeSummary.swift is the protocol every rope element type must implement: it defines a zero summary and how summaries merge. RopeElement.swift ties an element type to its summary. RopeMetric.swift is the protocol for querying the rope at a measured offset—e.g. character index, UTF-16 offset. _RopeItem.swift wraps a single element together with its cached summary. _RopePath.swift encodes a path from root to leaf as a compact integer. Rope+_Storage.swift implements the class-based COW buffer. Rope+_Node.swift is the central B-tree node with all insertion, removal, rebalancing, and split operations. Rope.swift declares the public Rope<Element> struct. Rope+Builder.swift accumulates elements into a balanced rope in O(n) time using a leaf stack. Rope+_UnsafeHandle.swift provides direct pointer access to a node's element slice for bulk mutations. BigString+Summary.swift shows how BigString plugs in its own Summary conformance. BigString+Metrics.swift implements the Unicode metric types (UTF-8 count, UTF-16 count, character count) as RopeMetric conformances. BigString+Chunk+RopeElement.swift implements the RopeElement conformance for the BigString chunk type.",
+      "buildsOn": [],
+      "files": [
+        "Sources/RopeModule/Rope/Basics/RopeSummary.swift",
+        "Sources/RopeModule/Rope/Basics/RopeElement.swift",
+        "Sources/RopeModule/Rope/Basics/RopeMetric.swift",
+        "Sources/RopeModule/Rope/Basics/_RopeItem.swift",
+        "Sources/RopeModule/Rope/Basics/_RopePath.swift",
+        "Sources/RopeModule/Rope/Basics/Rope+_Storage.swift",
+        "Sources/RopeModule/Rope/Basics/Rope+_Node.swift",
+        "Sources/RopeModule/Rope/Basics/Rope.swift",
+        "Sources/RopeModule/Rope/Basics/Rope+Builder.swift",
+        "Sources/RopeModule/Rope/Basics/Rope+_UnsafeHandle.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Summary.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Metrics.swift",
+        "Sources/RopeModule/BigString/Chunk/BigString+Chunk+RopeElement.swift"
+      ]
+    },
+    {
+      "id": "bigstring-chunk-and-operations",
+      "name": "BigString chunk operations, ingester & collection conformances",
+      "shortDescription": "BigString's chunk splitting/appending, character-boundary recognition, ingester, and BidirectionalCollection conformance.",
+      "longDescription": "_CharacterRecognizer.swift maintains a state machine that tracks Unicode extended grapheme cluster boundaries as text is appended, so that BigString can always split at valid character boundaries. BigString+Chunk+Breaks.swift queries the recogniser to decide where chunks may split. BigString+Chunk+Append and Insert.swift implements chunk-level append/insert, delegating to the recogniser. BigString+Chunk+Splitting.swift performs chunk splits during B-tree rebalancing. BigString+Chunk+Description.swift formats chunks for debugging. BigString+Ingester.swift is the high-level cursor that feeds UTF-8 data through the recogniser and appends chunks to the rope. BigString+Builder.swift builds a complete BigString from a Swift String. BigString+Invariants.swift asserts character-boundary invariants. BigString+Initializers.swift provides the public String → BigString constructors. BigString+Append.swift implements BigString += String. BigString+Contents.swift exposes the raw UTF-8 content as a sequence. BigString+BidirectionalCollection.swift and BigString+RangeReplaceableCollection.swift complete the Swift collection conformances. BigString+ReplaceSubrange.swift implements the core mutation primitive. BigSubstring.swift is the slice type, analogous to Swift's Substring. BigString+UTF8View.swift, +UTF16View.swift, and +UnicodeScalarView.swift expose the three standard string encoding views.",
+      "buildsOn": ["rope-module-basics"],
+      "files": [
+        "Sources/RopeModule/Utilities/_CharacterRecognizer.swift",
+        "Sources/RopeModule/BigString/Chunk/BigString+Chunk+Breaks.swift",
+        "Sources/RopeModule/BigString/Chunk/BigString+Chunk+Append and Insert.swift",
+        "Sources/RopeModule/BigString/Chunk/BigString+Chunk+Splitting.swift",
+        "Sources/RopeModule/BigString/Chunk/BigString+Chunk+Description.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Ingester.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Builder.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Invariants.swift",
+        "Sources/RopeModule/BigString/Operations/BigString+Initializers.swift",
+        "Sources/RopeModule/BigString/Operations/BigString+Append.swift",
+        "Sources/RopeModule/BigString/Basics/BigString+Contents.swift",
+        "Sources/RopeModule/BigString/Conformances/BigString+BidirectionalCollection.swift",
+        "Sources/RopeModule/BigString/Conformances/BigString+RangeReplaceableCollection.swift",
+        "Sources/RopeModule/BigString/Operations/BigString+ReplaceSubrange.swift",
+        "Sources/RopeModule/BigString/Views/BigSubstring.swift",
+        "Sources/RopeModule/BigString/Views/BigString+UTF8View.swift",
+        "Sources/RopeModule/BigString/Views/BigString+UTF16View.swift",
+        "Sources/RopeModule/BigString/Views/BigString+UnicodeScalarView.swift"
+      ]
+    }
+  ]
+}

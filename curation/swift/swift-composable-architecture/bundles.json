@@ -1,0 +1,250 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "swift-composable-architecture",
+  "commit": "e5a0b43a9d2b840953da56902030c34a6081306d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "reducer-core",
+      "name": "Reducer protocol, Effect, Store, and ReducerBuilder",
+      "shortDescription": "Learn TCA's foundational runtime: the Reducer protocol, Effect type, reactive relay, Store execution model, and result-builder DSL.",
+      "longDescription": "Everything in TCA flows through these files. EphemeralState marks one-shot state values that the Store clears after each action. Reducer.swift defines the Reducer protocol and the Reduce concrete type that wraps a closure. Effect.swift and its test cover the async-effect wrapper that reducers return to describe side effects. CurrentValueRelay is the internal Combine subject the Store uses to broadcast state changes; its test exercises send and subscription. Store.swift implements the runtime that holds state, sends actions, and drives the view layer; its test exercises the full send/receive cycle. ReducerBuilder and its test show the @resultBuilder DSL that lets reducers be composed inline with zero boilerplate. SignpostReducer wraps any reducer with os_signpost timing for profiling hot paths. Typing these files gives you a working mental model of how an action travels from a view button-tap through a reducer and back out as a state update.",
+      "buildsOn": [],
+      "files": [
+        "Sources/ComposableArchitecture/Internal/EphemeralState.swift",
+        "Sources/ComposableArchitecture/Reducer.swift",
+        "Sources/ComposableArchitecture/Effect.swift",
+        "Tests/ComposableArchitectureTests/EffectTests.swift",
+        "Sources/ComposableArchitecture/Internal/CurrentValueRelay.swift",
+        "Tests/ComposableArchitectureTests/CurrentValueRelayTests.swift",
+        "Sources/ComposableArchitecture/Reducer/ReducerBuilder.swift",
+        "Tests/ComposableArchitectureTests/ReducerBuilderTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/SignpostReducer.swift",
+        "Sources/ComposableArchitecture/Store.swift",
+        "Tests/ComposableArchitectureTests/StoreTests.swift"
+      ]
+    },
+    {
+      "id": "effects-cancellation",
+      "name": "Effects: Combine publisher wrapping and cancellation",
+      "shortDescription": "Learn how TCA wraps Combine publishers as Effects and cancels in-flight effects when actions arrive or state changes.",
+      "longDescription": "Side effects in TCA are always returned as Effect values from a reducer. Effects/Publisher.swift shows how an arbitrary Combine Publisher is lifted into an Effect so the Store can subscribe to it and feed its output back as actions. Effects/Cancellation.swift is equally important: it provides the CancellationID mechanism (cancel(id:), cancellable(id:)) that lets reducers cancel a running effect when a new one supersedes it or when the feature is torn down. EffectCancellationTests and EffectRunTests together verify the subscription lifecycle and cancellation semantics. These files explain why TCA effects are safe in the presence of concurrency and why the Store never leaks subscriptions.",
+      "buildsOn": ["reducer-core"],
+      "files": [
+        "Sources/ComposableArchitecture/Effects/Publisher.swift",
+        "Sources/ComposableArchitecture/Effects/Cancellation.swift",
+        "Tests/ComposableArchitectureTests/EffectCancellationTests.swift",
+        "Tests/ComposableArchitectureTests/EffectRunTests.swift"
+      ]
+    },
+    {
+      "id": "navigation-primitives",
+      "name": "Navigation IDs, PresentationReducer, and StackReducer",
+      "shortDescription": "Master TCA's navigation primitives: stable IDs for presented destinations, the presentation reducer, and the stack-based navigation reducer.",
+      "longDescription": "TCA models navigation as state changes. NavigationID assigns a stable, hashable identity to each presented destination so the Store can track it across state mutations. PresentationID is the companion type used internally by PresentationReducer. StackIDGenerator provides stable IDs for stack elements. PresentationReducer wraps a child reducer and manages the optional-state lifecycle for sheet/popover presentation; its test covers present, dismiss, and effect-cancellation on dismiss. StackReducer extends the same idea to NavigationStack, managing an IdentifiedArray of destination states; its test covers push, pop, and deep-linking. ForEachReducer scopes a child reducer over each element of an identified collection; its test covers element-level action routing.",
+      "buildsOn": ["reducer-core"],
+      "files": [
+        "Sources/ComposableArchitecture/Internal/NavigationID.swift",
+        "Sources/ComposableArchitecture/Internal/PresentationID.swift",
+        "Sources/ComposableArchitecture/Internal/StackIDGenerator.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/PresentationReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/PresentationReducerTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/StackReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/StackReducerTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/ForEachReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/ForEachReducerTests.swift"
+      ]
+    },
+    {
+      "id": "composition-reducers",
+      "name": "Scope, IfLetReducer, IfCaseLetReducer, EmptyReducer, and OnChange",
+      "shortDescription": "Learn the reducer combinators that let you compose large reducers from focused child pieces.",
+      "longDescription": "TCA's composition story is carried by a small set of combinator reducers. Scope.swift and its tests show how to focus a parent reducer down to a child domain (state + action sub-path) so child reducers don't need to know about the parent type. IfLetReducer and its test handle optional child state, running the child reducer only when the slice is non-nil. IfCaseLetReducer and its test do the same for enum-case child state. EmptyReducer is the identity reducer useful for leaf nodes and placeholders. CombineReducers composes multiple reducers into one that runs them all in sequence. OnChange.swift and its test add a side-effect hook that fires whenever a particular slice of state changes value. ReducerTests exercises the interaction between Reduce and Scope. Together these combinators are the building blocks every real TCA app uses to break apart large features into isolated, testable units.",
+      "buildsOn": ["reducer-core"],
+      "files": [
+        "Sources/ComposableArchitecture/Reducer/Reducers/Scope.swift",
+        "Tests/ComposableArchitectureTests/ScopeTests.swift",
+        "Tests/ComposableArchitectureTests/ScopeCacheTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/IfLetReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/IfLetReducerTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/IfCaseLetReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/IfCaseLetReducerTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/EmptyReducer.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/CombineReducers.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/OnChange.swift",
+        "Tests/ComposableArchitectureTests/Reducers/OnChangeReducerTests.swift",
+        "Tests/ComposableArchitectureTests/ReducerTests.swift"
+      ]
+    },
+    {
+      "id": "observation-layer",
+      "name": "Observation: ObservableState, Store+Observation, and bindings",
+      "shortDescription": "Learn how TCA integrates with Swift's Observation framework to drive SwiftUI views and produce two-way bindings.",
+      "longDescription": "Starting from iOS 17 / Swift 5.9, TCA uses the Observation framework instead of Combine for view updates. ObservableState.swift defines the @ObservableState macro-backed protocol that state types conform to. ObservationStateRegistrar.swift is the internal registrar injected by the macro to track which properties are observed. AreOrderedSetsDuplicates.swift is a small utility that prevents spurious re-renders when ordered-set state has not actually changed. Store+Observation.swift extends Store with the observe API that creates a minimal ObservableViewModel wrapping a scoped slice of state. IdentifiedArray+Observation.swift extends IdentifiedArray so forEach and list views can use the new Observation-backed access pattern. Binding+Observation.swift wires the Observation-based store to SwiftUI's Binding so text fields, toggles, and sliders work without boilerplate. ViewAction.swift defines the @ViewAction protocol used to distinguish view-local actions from business-logic actions in the Observation model. ObservableTests exercises the full view-update path end-to-end.",
+      "buildsOn": ["reducer-core"],
+      "files": [
+        "Sources/ComposableArchitecture/Observation/ObservableState.swift",
+        "Sources/ComposableArchitecture/Observation/ObservationStateRegistrar.swift",
+        "Sources/ComposableArchitecture/Internal/AreOrderedSetsDuplicates.swift",
+        "Sources/ComposableArchitecture/Observation/Store+Observation.swift",
+        "Sources/ComposableArchitecture/Observation/IdentifiedArray+Observation.swift",
+        "Sources/ComposableArchitecture/Observation/Binding+Observation.swift",
+        "Sources/ComposableArchitecture/Observation/ViewAction.swift",
+        "Tests/ComposableArchitectureTests/ObservableTests.swift"
+      ]
+    },
+    {
+      "id": "bindings-swiftui",
+      "name": "SwiftUI bindings and BindingReducer",
+      "shortDescription": "Learn how TCA exposes two-way SwiftUI Binding values and how BindingReducer handles form updates without individual action cases.",
+      "longDescription": "Forms in TCA traditionally required an action case per field, but BindingReducer solves this with a single .binding action. SwiftUI/Binding.swift defines the ViewStore.binding(_:) and Store.binding(_:) helpers that create SwiftUI Binding values driving reducer state directly. BindingReducer.swift implements the reducer that processes the synthesised binding actions from @BindingState properties. BindingReducerTests exercises the form-update lifecycle. BindingLocalTests and BindableStoreTests cover subtler binding edge cases. Together these files explain the full TCA binding story from @BindingState property annotation to a live SwiftUI TextField.",
+      "buildsOn": ["observation-layer"],
+      "files": [
+        "Sources/ComposableArchitecture/SwiftUI/Binding.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/BindingReducer.swift",
+        "Tests/ComposableArchitectureTests/Reducers/BindingReducerTests.swift",
+        "Tests/ComposableArchitectureTests/BindingLocalTests.swift",
+        "Tests/ComposableArchitectureTests/BindableStoreTests.swift"
+      ]
+    },
+    {
+      "id": "macro-plugin",
+      "name": "Swift macros: @Reducer, @ObservableState, and @ViewAction",
+      "shortDescription": "Learn the three macro implementations that automate TCA boilerplate — the Reducer macro, ObservableState macro, and ViewAction macro — plus the macro plugin entry point.",
+      "longDescription": "TCA ships three Swift macros implemented as a compiler plugin. Plugins.swift registers all three with the Swift macro system. Extensions.swift and Availability.swift provide shared utilities used by all three macro implementations. ReducerMacro.swift synthesises the Action enum, body property stubs, and CaseReducer conformance on any @Reducer-annotated type; its test enumerates the expected expansions including nesting, scoping, and error diagnostics. ObservableStateMacro.swift synthesises ObservationStateRegistrar storage and the per-property _$observe wrappers on any @ObservableState struct or class; its test covers basic, enum, and collection cases. ViewActionMacro.swift synthesises the send(_:) forwarding on a @ViewAction-annotated view; its test covers the generated code and error cases. Macros.swift re-exports all three macros as the public API surface. ReducerMacroTests is the most instructive test file in the macro suite — reading it clarifies exactly what code the macro writes on your behalf.",
+      "buildsOn": ["observation-layer", "composition-reducers"],
+      "files": [
+        "Sources/ComposableArchitectureMacros/Plugins.swift",
+        "Sources/ComposableArchitectureMacros/Extensions.swift",
+        "Sources/ComposableArchitectureMacros/Availability.swift",
+        "Sources/ComposableArchitectureMacros/ReducerMacro.swift",
+        "Tests/ComposableArchitectureMacrosTests/MacroBaseTestCase.swift",
+        "Tests/ComposableArchitectureMacrosTests/ReducerMacroTests.swift",
+        "Sources/ComposableArchitectureMacros/ObservableStateMacro.swift",
+        "Tests/ComposableArchitectureMacrosTests/ObservableStateMacroTests.swift",
+        "Sources/ComposableArchitectureMacros/ViewActionMacro.swift",
+        "Tests/ComposableArchitectureMacrosTests/ViewActionMacroTests.swift",
+        "Sources/ComposableArchitecture/Macros.swift"
+      ]
+    },
+    {
+      "id": "presents-macro",
+      "name": "Optional reducer and @Presents macro for optional presentation state",
+      "shortDescription": "Learn the Optional reducer that guards a child reducer behind an optional state slice, and the @Presents macro that synthesises PresentationState wrappers to remove presentation boilerplate.",
+      "longDescription": "The @Presents property wrapper (synthesised by the PresentsMacro) is the ergonomic entry point for optional-destination navigation in TCA, but it rests on a thin runtime foundation first. Optional.swift is the low-level Reducer conformance that guards a child reducer behind an optional state slice — it runs the child only when the slice is non-nil and no-ops otherwise. This is the building block that PresentationReducer uses internally, and understanding it clarifies exactly what cost @Presents eliminates. PresentsMacro.swift generates the PresentationState and PresentationAction wrappers on annotated properties so that features expose a single optional child-state property rather than a full enum case. Its test verifies the exact expansions and error diagnostics. Together these two files form the complete optional-presentation story: Optional provides the runtime guard, and PresentsMacro provides the syntactic sugar that makes it effectively boilerplate-free.",
+      "buildsOn": ["navigation-primitives", "macro-plugin"],
+      "files": [
+        "Sources/ComposableArchitecture/Reducer/Reducers/Optional.swift",
+        "Sources/ComposableArchitectureMacros/PresentsMacro.swift",
+        "Tests/ComposableArchitectureMacrosTests/PresentsMacroTests.swift"
+      ]
+    },
+    {
+      "id": "test-store",
+      "name": "TestStore: deterministic reducer testing and navigation stack observation",
+      "shortDescription": "Learn TCA's TestStore that lets you assert on the exact sequence of state mutations and effects produced by your reducer.",
+      "longDescription": "TestStore is TCA's killer feature for unit testing. TestStore.swift wraps a real Store and records every state mutation; test(action:) sends an action and asserts that state changed exactly as described, reporting any unexpected or missing change as a test failure. TestStore also tracks in-flight effects: receive(_:) asserts that an effect produced the expected action, and finish() asserts no effects are still in flight. TestStoreTests.swift exercises the core assert-on-mutation API. TestStoreNonExhaustiveTests.swift explores the non-exhaustive mode where only partial state mutations need to be asserted. TestStoreFailureTests.swift documents the error messages produced on failure so you know what to expect when tests break. NavigationStack+Observation.swift extends TCA's NavigationStackStore with the Observation-backed path binding used in modern SwiftUI NavigationStack views. After typing these files you can write reliable, fast, deterministic tests for any TCA feature.",
+      "buildsOn": ["navigation-primitives", "observation-layer"],
+      "files": [
+        "Sources/ComposableArchitecture/TestStore.swift",
+        "Tests/ComposableArchitectureTests/TestStoreTests.swift",
+        "Tests/ComposableArchitectureTests/TestStoreNonExhaustiveTests.swift",
+        "Tests/ComposableArchitectureTests/TestStoreFailureTests.swift",
+        "Sources/ComposableArchitecture/Observation/NavigationStack+Observation.swift"
+      ]
+    },
+    {
+      "id": "dependency-tools",
+      "name": "DependencyKeyWritingReducer, AppStorageKeyPathKey, and runtime diagnostics",
+      "shortDescription": "Learn how TCA lets you override dependencies inline in a reducer chain, persist state to AppStorage, and emit runtime warnings.",
+      "longDescription": "TCA builds on swift-dependencies for testable dependency injection. DependencyKeyWritingReducer.swift and its test show how to modify a dependency for just the child reducer in a composition chain, enabling per-subtree overrides without altering the test environment globally. AppStorageKeyPathKey.swift connects TCA's SharedState persistence strategy to UserDefaults via key-path-based AppStorage, making persisted shared state ergonomic to declare. RuntimeWarnings.swift provides the TCA-internal _runtimeWarn utility that emits purple Xcode runtime warnings when usage mistakes are detected, and RuntimeWarningTests verifies they fire at the right moments. DebugReducer.swift and its test let you print a description of every action and state change to the console. MemoryManagementTests verifies that the Store releases its state and effect subscriptions when deallocated.",
+      "buildsOn": ["reducer-core", "effects-cancellation"],
+      "files": [
+        "Sources/ComposableArchitecture/Reducer/Reducers/DependencyKeyWritingReducer.swift",
+        "Tests/ComposableArchitectureTests/DependencyKeyWritingReducerTests.swift",
+        "Sources/ComposableArchitecture/Sharing/AppStorageKeyPathKey.swift",
+        "Sources/ComposableArchitecture/Internal/RuntimeWarnings.swift",
+        "Tests/ComposableArchitectureTests/RuntimeWarningTests.swift",
+        "Sources/ComposableArchitecture/Reducer/Reducers/DebugReducer.swift",
+        "Tests/ComposableArchitectureTests/DebugTests.swift",
+        "Tests/ComposableArchitectureTests/MemoryManagementTests.swift"
+      ]
+    },
+    {
+      "id": "store-lifetime",
+      "name": "Store lifetime, scoped stores, and UIKit alert integration",
+      "shortDescription": "Learn how TCA's Store manages its lifetime through scoping, how ViewStore bridges Store to pre-Observation SwiftUI, and how UIKit surfaces are integrated.",
+      "longDescription": "A TCA application typically has one root Store that is scoped down to smaller child stores for individual features. Reduce.swift is the concrete type that wraps a pure reducer closure — it is the building block every @Reducer macro-generated type uses as its core body. StoreLifetimeTests verifies that child stores are released when the parent is and that effects don't outlive the feature. ScopeLoggerTests validates logging behaviour across scope boundaries. StorePerceptionTests exercises perception-based view updates (the iOS 16 fallback path for Observation). ViewStoreTests covers the legacy ViewStore wrapper that connects a Store to SwiftUI without the Observation framework. UIKit/AlertStateUIKit.swift maps TCA's AlertState type to a UIAlertController so UIKit features can present alerts driven by reducer state. CompatibilityTests checks that the public API surface hasn't regressed.",
+      "buildsOn": ["test-store", "bindings-swiftui"],
+      "files": [
+        "Sources/ComposableArchitecture/Reducer/Reducers/Reduce.swift",
+        "Tests/ComposableArchitectureTests/StoreLifetimeTests.swift",
+        "Tests/ComposableArchitectureTests/ScopeLoggerTests.swift",
+        "Tests/ComposableArchitectureTests/StorePerceptionTests.swift",
+        "Tests/ComposableArchitectureTests/ViewStoreTests.swift",
+        "Sources/ComposableArchitecture/UIKit/AlertStateUIKit.swift",
+        "Tests/ComposableArchitectureTests/CompatibilityTests.swift"
+      ]
+    },
+    {
+      "id": "macro-conformance",
+      "name": "Internal debug/logging helpers and macro-generated conformance tests",
+      "shortDescription": "Explore the small internal helpers that support runtime tracing and debug printing, then verify what the @Reducer, @ObservableState, and enum-reducer macros actually produce.",
+      "longDescription": "After studying the macro implementations, these test files verify that the generated conformances are correct at runtime, backed by two small internal infrastructure files. Debug.swift provides the _debugOutput helper used by DebugReducer and the _printChanges() Reducer method to produce human-readable action/state descriptions — understanding it shows exactly what information TCA surfaces when you add .debug() to a reducer chain. Logger.swift is TCA's internal structured-logging helper that wraps os_log calls behind a simple Logger abstraction used by the Store and TestStore to emit informational traces. MacroConformanceTests.swift checks that @Reducer types satisfy the expected protocols and that the synthesised Action conformances are Equatable, Sendable, and Codable where required. MacroTests.swift exercises the integration between the macro expansions and the Store's runtime. EnumReducerMacroTests.swift and ObservableStateEnumMacroTests.swift verify the enum-based patterns where @Reducer or @ObservableState is applied to enums with associated values representing multiple destinations or states. NestedEnumFeatureTests.swift exercises deeply nested enum features. These tests are the ground truth for what TCA's macro layer guarantees.",
+      "buildsOn": ["macro-plugin", "test-store"],
+      "files": [
+        "Sources/ComposableArchitecture/Internal/Debug.swift",
+        "Sources/ComposableArchitecture/Internal/Logger.swift",
+        "Tests/ComposableArchitectureTests/MacroConformanceTests.swift",
+        "Tests/ComposableArchitectureTests/MacroTests.swift",
+        "Tests/ComposableArchitectureTests/EnumReducerMacroTests.swift",
+        "Tests/ComposableArchitectureTests/ObservableStateEnumMacroTests.swift",
+        "Tests/ComposableArchitectureTests/NestedEnumFeatureTests.swift"
+      ]
+    },
+    {
+      "id": "effect-operators",
+      "name": "Effect operators: debounce, throttle, task cancellation, and compose",
+      "shortDescription": "Learn the higher-order Effect operators that debounce, throttle, and cancel async work coordinated by the Store.",
+      "longDescription": "Beyond basic cancellation, TCA provides several time-based effect operators built on scheduler abstractions. Internal/DispatchQueue.swift extends DispatchQueue to conform to the Combine Scheduler protocol, which is the concrete scheduler type used in the debounce and throttle operator tests — seeing this small conformance file first clarifies why DispatchQueue.main can be passed directly as the scheduler argument. Internal/EffectActions.swift defines the EffectAction protocol that the Store uses internally to dispatch effect outputs back into the reducer — understanding it clarifies why Effect is a value type wrapping an async sequence. EffectDebounceTests exercises .debounce(id:for:scheduler:) which cancels all previous emissions with the same ID before the interval elapses — the canonical search-as-you-type pattern. ThrottleTests exercises .throttle(id:for:scheduler:latest:) which limits emission rate while preserving the latest value. EffectOperationTests covers the composing operators (.map, .receive(on:), .merge). TaskCancellationTests exercises swift-concurrency cancellation propagation through a TCA effect. EffectCancellationIsolationTests verifies that cancellation of one feature's effects does not affect another feature's effects with different IDs. EffectFailureTests covers failure handling and error propagation. These files together show the full breadth of effect coordination tools available to a TCA reducer.",
+      "buildsOn": ["effects-cancellation"],
+      "files": [
+        "Sources/ComposableArchitecture/Internal/DispatchQueue.swift",
+        "Sources/ComposableArchitecture/Internal/EffectActions.swift",
+        "Tests/ComposableArchitectureTests/EffectDebounceTests.swift",
+        "Tests/ComposableArchitectureTests/ThrottleTests.swift",
+        "Tests/ComposableArchitectureTests/EffectOperationTests.swift",
+        "Tests/ComposableArchitectureTests/TaskCancellationTests.swift",
+        "Tests/ComposableArchitectureTests/EffectCancellationIsolationTests.swift",
+        "Tests/ComposableArchitectureTests/EffectFailureTests.swift"
+      ]
+    },
+    {
+      "id": "uikit-nav-internals",
+      "name": "UIKit NavigationStack controller and internal store helpers",
+      "shortDescription": "Learn the UIKit NavigationStack controller that mirrors SwiftUI's TCA navigation, and the internal helpers for Locking, OpenExistential, and Create.",
+      "longDescription": "TCA works on UIKit as well as SwiftUI. UIKit/NavigationStackControllerUIKit.swift is the UIKit analog of the SwiftUI NavigationStackStore: it maintains a UINavigationController whose view-controller stack stays in sync with the IdentifiedArray of stack state, enabling full TCA navigation in UIKit codebases. Internal/Locking.swift provides the LockIsolated and UncheckedSendable wrappers that make mutable references safe to pass across concurrency boundaries inside the Store. Internal/OpenExistential.swift provides a helper for opening existential values in Swift 5.7+ code paths used inside PresentationReducer. Internal/Create.swift provides a custom Publisher.create helper used by several Effect constructors. Internal/Box.swift is a reference-wrapper around a value used to break retain cycles in deep closure chains. Typing these internals demystifies the low-level machinery that makes TCA thread-safe.",
+      "buildsOn": ["navigation-primitives"],
+      "files": [
+        "Sources/ComposableArchitecture/UIKit/NavigationStackControllerUIKit.swift",
+        "Sources/ComposableArchitecture/Internal/Locking.swift",
+        "Sources/ComposableArchitecture/Internal/OpenExistential.swift",
+        "Sources/ComposableArchitecture/Internal/Create.swift",
+        "Sources/ComposableArchitecture/Internal/Box.swift"
+      ]
+    },
+    {
+      "id": "observation-alert-sharing",
+      "name": "Observation extras: Alert+Observation, AppStorage sharing, and key-path helpers",
+      "shortDescription": "Learn the peripheral observation-layer pieces: driving alerts from observation state, persisting shared state to AppStorage, and safe KeyPath Sendability.",
+      "longDescription": "Once you understand the core Observation integration, these peripheral pieces complete the picture. Alert+Observation.swift extends TCA's AlertState type with Observation-compatible view modifiers, so alert presentation driven from reducer state works in the Observation era without the legacy WithViewStore wrapper. AppStorageKeyPathKey.swift (already introduced in dependency-tools) connects SharedState to UserDefaults; this bundle shows how it integrates with the observation layer. Internal/KeyPath+Sendable.swift provides the _SendableKeyPath wrapper that makes KeyPath values Sendable for passing across actor boundaries — used heavily in the macro-generated code. Internal/HashableStaticString.swift gives static-string keys stable hash identity across KeyPath comparisons in the observation registrar.",
+      "buildsOn": ["observation-layer", "dependency-tools"],
+      "files": [
+        "Sources/ComposableArchitecture/Observation/Alert+Observation.swift",
+        "Sources/ComposableArchitecture/Internal/KeyPath+Sendable.swift",
+        "Sources/ComposableArchitecture/Internal/HashableStaticString.swift"
+      ]
+    }
+  ]
+}

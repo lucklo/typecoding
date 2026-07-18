@@ -1,0 +1,178 @@
+{
+  "version": 1,
+  "language": "java",
+  "codebase": "gson",
+  "commit": "004e7a4949e08b430e3c8996998ee5a17ff9423a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "streaming-json-io",
+      "name": "Streaming JSON reader & writer",
+      "shortDescription": "The low-level token-by-token JSON I/O layer that everything else in Gson builds on.",
+      "longDescription": "Gson's foundation is a streaming pull-parser/push-writer pair. JsonToken enumerates every token type the reader can emit. JsonWriter handles incremental JSON output, including indentation and formatting. MalformedJsonException is the checked exception surfaced when the byte stream is malformed. JsonReader is the core pull-parser: it lexes raw characters into a token stream, manages a value stack, and enforces strictness and nesting limits. Typing this bundle ingrains the low-level I/O contract that every higher-level adapter relies on.",
+      "buildsOn": [],
+      "files": [
+        "gson/src/main/java/com/google/gson/stream/JsonToken.java",
+        "gson/src/main/java/com/google/gson/stream/MalformedJsonException.java",
+        "gson/src/main/java/com/google/gson/stream/JsonWriter.java",
+        "gson/src/test/java/com/google/gson/stream/JsonWriterTest.java",
+        "gson/src/main/java/com/google/gson/stream/JsonReader.java",
+        "gson/src/test/java/com/google/gson/stream/JsonReaderTest.java"
+      ]
+    },
+    {
+      "id": "type-system-and-generics",
+      "name": "Type system, generics & internal utilities",
+      "shortDescription": "TypeToken, GsonTypes, and the internal helpers that resolve Java generic types at runtime.",
+      "longDescription": "Accurate generic-type resolution is Gson's key advantage over competing libraries. GsonTypes is the workhorse: it canonicalises parameterised, wildcard, and array Types, and implements the type-resolution logic that strips wildcards and substitutes type variables. TypeToken wraps a Type so callers can capture generic type information through anonymous subclassing, and delegates resolution to GsonTypes. The internal utilities (Primitives for boxing/unboxing, LazilyParsedNumber for deferred numeric parsing, NumberLimits for overflow guards, LinkedTreeMap for insertion-ordered JSON objects, NonNullElementWrapperList, ObjectConstructor, TroubleshootingGuide, GsonBuildConfig) are pure data-structure or metadata classes depended on by the whole library. Typing this bundle builds the mental model needed to understand every TypeAdapter generic signature.",
+      "buildsOn": ["streaming-json-io"],
+      "files": [
+        "gson/src/main/java/com/google/gson/internal/GsonTypes.java",
+        "gson/src/test/java/com/google/gson/internal/GsonTypesTest.java",
+        "gson/src/main/java/com/google/gson/reflect/TypeToken.java",
+        "gson/src/test/java/com/google/gson/reflect/TypeTokenTest.java",
+        "gson/src/main/java/com/google/gson/internal/Primitives.java",
+        "gson/src/main/java/com/google/gson/internal/LazilyParsedNumber.java",
+        "gson/src/test/java/com/google/gson/internal/LazilyParsedNumberTest.java",
+        "gson/src/main/java/com/google/gson/internal/NumberLimits.java",
+        "gson/src/main/java/com/google/gson/internal/LinkedTreeMap.java",
+        "gson/src/test/java/com/google/gson/internal/LinkedTreeMapTest.java",
+        "gson/src/main/java/com/google/gson/internal/NonNullElementWrapperList.java",
+        "gson/src/main/java/com/google/gson/internal/ObjectConstructor.java",
+        "gson/src/main/java/com/google/gson/internal/TroubleshootingGuide.java",
+        "gson/src/main/java-templates/com/google/gson/internal/GsonBuildConfig.java",
+        "gson/src/test/java/com/google/gson/internal/GsonBuildConfigTest.java"
+      ]
+    },
+    {
+      "id": "json-element-tree",
+      "name": "JsonElement tree model & parser",
+      "shortDescription": "The in-memory JSON tree (JsonElement hierarchy) and the parsers that build it from text.",
+      "longDescription": "Gson provides two programming models: streaming and tree. This bundle covers the tree model. JsonParseException and JsonSyntaxException are the runtime exceptions. JsonElement is the abstract root of the node hierarchy with helpers to convert to and from the writer. JsonNull, JsonPrimitive, JsonObject, and JsonArray complete the node types. Streams bridges the streaming and tree layers, reading a JsonElement from a JsonReader or writing one to a JsonWriter. JsonParser provides the static parse entry-points from a String, Reader, or JsonReader. JsonStreamParser wraps a Reader and lazily iterates over a sequence of top-level JSON values. FormattingStyle bundles indentation and newline options passed to GsonBuilder or JsonWriter. Typing this bundle teaches how structured JSON data is represented and navigated in memory.",
+      "buildsOn": ["streaming-json-io", "type-system-and-generics"],
+      "files": [
+        "gson/src/main/java/com/google/gson/JsonParseException.java",
+        "gson/src/main/java/com/google/gson/JsonIOException.java",
+        "gson/src/main/java/com/google/gson/JsonSyntaxException.java",
+        "gson/src/main/java/com/google/gson/JsonElement.java",
+        "gson/src/main/java/com/google/gson/JsonNull.java",
+        "gson/src/test/java/com/google/gson/JsonNullTest.java",
+        "gson/src/main/java/com/google/gson/JsonPrimitive.java",
+        "gson/src/test/java/com/google/gson/JsonPrimitiveTest.java",
+        "gson/src/main/java/com/google/gson/JsonArray.java",
+        "gson/src/test/java/com/google/gson/JsonArrayTest.java",
+        "gson/src/main/java/com/google/gson/JsonObject.java",
+        "gson/src/test/java/com/google/gson/JsonObjectTest.java",
+        "gson/src/main/java/com/google/gson/internal/Streams.java",
+        "gson/src/test/java/com/google/gson/internal/StreamsTest.java",
+        "gson/src/main/java/com/google/gson/JsonParser.java",
+        "gson/src/test/java/com/google/gson/JsonParserTest.java",
+        "gson/src/main/java/com/google/gson/JsonStreamParser.java",
+        "gson/src/test/java/com/google/gson/JsonStreamParserTest.java",
+        "gson/src/main/java/com/google/gson/FormattingStyle.java",
+        "gson/src/main/java/com/google/gson/Strictness.java"
+      ]
+    },
+    {
+      "id": "type-adapter-framework",
+      "name": "TypeAdapter framework & built-in adapters",
+      "shortDescription": "The TypeAdapter/TypeAdapterFactory contract and the full suite of built-in adapters registered by GsonBuilder.",
+      "longDescription": "TypeAdapterFactory is the factory interface: given a Gson instance and a TypeToken, produce a TypeAdapter<T> or return null to delegate. TypeAdapter<T> is the abstract read/write contract, plus convenience toJson/fromJson methods that bridge to the stream layer. SerializationDelegatingTypeAdapter marks adapters that delegate serialization so the runtime-type wrapper can optimise. TypeAdapterRuntimeTypeWrapper promotes declared types to runtime types during serialization when a more specific adapter exists. The built-in adapters cover every standard JSON mapping: TypeAdapters registers NULL, BOOLEAN, BYTE, SHORT, INTEGER, LONG, FLOAT, DOUBLE, STRING, CHARACTER, NUMBER, ATOMIC primitives, ENUM factory, and more. ArrayTypeAdapter handles Java arrays. CollectionTypeAdapterFactory handles Collection subtypes. MapTypeAdapterFactory handles Map subtypes with either string or non-string keys. ObjectTypeAdapter handles unknown Object fields and recursive maps. NumberTypeAdapter adapts bare Number. EnumTypeAdapter maps enum constants. TreeTypeAdapter allows a JsonSerializer/JsonDeserializer pair to back a TypeAdapter. JsonAdapterAnnotationTypeAdapterFactory processes @JsonAdapter. DefaultDateTypeAdapter handles java.util.Date and subclasses. JavaTimeTypeAdapters registers adapters for all java.time types.",
+      "buildsOn": [
+        "streaming-json-io",
+        "type-system-and-generics",
+        "json-element-tree"
+      ],
+      "files": [
+        "gson/src/main/java/com/google/gson/TypeAdapterFactory.java",
+        "gson/src/main/java/com/google/gson/TypeAdapter.java",
+        "gson/src/test/java/com/google/gson/TypeAdapterTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/SerializationDelegatingTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/internal/bind/TypeAdapterRuntimeTypeWrapper.java",
+        "gson/src/test/java/com/google/gson/functional/TypeAdapterRuntimeTypeWrapperTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/TypeAdapters.java",
+        "gson/src/main/java/com/google/gson/internal/bind/ArrayTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/internal/bind/CollectionTypeAdapterFactory.java",
+        "gson/src/main/java/com/google/gson/internal/bind/MapTypeAdapterFactory.java",
+        "gson/src/main/java/com/google/gson/internal/bind/ObjectTypeAdapter.java",
+        "gson/src/test/java/com/google/gson/ObjectTypeAdapterTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/NumberTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/internal/bind/EnumTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/internal/bind/TreeTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/annotations/JsonAdapter.java",
+        "gson/src/main/java/com/google/gson/internal/bind/JsonAdapterAnnotationTypeAdapterFactory.java",
+        "gson/src/main/java/com/google/gson/internal/bind/DefaultDateTypeAdapter.java",
+        "gson/src/test/java/com/google/gson/internal/bind/DefaultDateTypeAdapterTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/JavaTimeTypeAdapters.java"
+      ]
+    },
+    {
+      "id": "reflection-and-gson-core",
+      "name": "Reflection adapter, exclusion strategies & Gson/GsonBuilder core",
+      "shortDescription": "How Gson maps Java objects to JSON via reflection, and the GsonBuilder wiring that assembles the full system.",
+      "longDescription": "ConstructorConstructor chooses the right strategy for instantiating an arbitrary type (no-args constructor, Collection/Map special-cases, or Unsafe fallback). Excluder decides whether a field or class is skipped during serialization/deserialization, honouring modifiers, @Expose, version, and user-supplied ExclusionStrategy instances. ReflectiveTypeAdapterFactory is the most complex adapter: it uses ConstructorConstructor and reflection to enumerate all serialisable fields of a POJO, applies field-naming strategies (FieldNamingPolicy/FieldNamingStrategy), and reads/writes each field via per-field TypeAdapters. JsonTreeReader and JsonTreeWriter bridge the tree and streaming models so that JsonSerializer/JsonDeserializer implementations can read/write JsonElement nodes through the streaming API. JsonElementTypeAdapter adapts JsonElement itself. ReflectionAccessFilter and its helper control which packages are accessible via reflection. Gson is the public entry point: it lazily resolves TypeAdapters via a chain of TypeAdapterFactories and exposes toJson/fromJson/toJsonTree/fromJsonTree. GsonBuilder is the fluent builder that wires all factories, strategies, and policies together and constructs an immutable Gson. Typing these files teaches the complete serialisation pipeline from user-facing API down to reflective field access.",
+      "buildsOn": [
+        "streaming-json-io",
+        "type-system-and-generics",
+        "json-element-tree",
+        "type-adapter-framework"
+      ],
+      "files": [
+        "gson/src/main/java/com/google/gson/internal/ObjectConstructor.java",
+        "gson/src/main/java/com/google/gson/internal/ConstructorConstructor.java",
+        "gson/src/test/java/com/google/gson/internal/ConstructorConstructorTest.java",
+        "gson/src/main/java/com/google/gson/ExclusionStrategy.java",
+        "gson/src/main/java/com/google/gson/FieldAttributes.java",
+        "gson/src/test/java/com/google/gson/FieldAttributesTest.java",
+        "gson/src/main/java/com/google/gson/FieldNamingStrategy.java",
+        "gson/src/main/java/com/google/gson/FieldNamingPolicy.java",
+        "gson/src/test/java/com/google/gson/FieldNamingPolicyTest.java",
+        "gson/src/main/java/com/google/gson/internal/Excluder.java",
+        "gson/src/main/java/com/google/gson/internal/bind/JsonTreeReader.java",
+        "gson/src/test/java/com/google/gson/internal/bind/JsonTreeReaderTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/JsonTreeWriter.java",
+        "gson/src/test/java/com/google/gson/internal/bind/JsonTreeWriterTest.java",
+        "gson/src/main/java/com/google/gson/internal/bind/JsonElementTypeAdapter.java",
+        "gson/src/main/java/com/google/gson/ReflectionAccessFilter.java",
+        "gson/src/main/java/com/google/gson/internal/ReflectionAccessFilterHelper.java",
+        "gson/src/main/java/com/google/gson/internal/bind/ReflectiveTypeAdapterFactory.java",
+        "gson/src/main/java/com/google/gson/JsonDeserializationContext.java",
+        "gson/src/main/java/com/google/gson/JsonDeserializer.java",
+        "gson/src/main/java/com/google/gson/JsonSerializationContext.java",
+        "gson/src/main/java/com/google/gson/JsonSerializer.java",
+        "gson/src/main/java/com/google/gson/InstanceCreator.java",
+        "gson/src/main/java/com/google/gson/ToNumberStrategy.java",
+        "gson/src/main/java/com/google/gson/ToNumberPolicy.java",
+        "gson/src/test/java/com/google/gson/ToNumberPolicyTest.java",
+        "gson/src/main/java/com/google/gson/LongSerializationPolicy.java",
+        "gson/src/test/java/com/google/gson/LongSerializationPolicyTest.java",
+        "gson/src/main/java/com/google/gson/Gson.java",
+        "gson/src/test/java/com/google/gson/GsonTest.java",
+        "gson/src/main/java/com/google/gson/GsonBuilder.java",
+        "gson/src/test/java/com/google/gson/GsonBuilderTest.java"
+      ]
+    },
+    {
+      "id": "extras-and-extensions",
+      "name": "Extras: runtime polymorphism, interceptors & date adapters",
+      "shortDescription": "The extras module's ready-made TypeAdapterFactory implementations for common advanced use-cases.",
+      "longDescription": "The extras module ships three independent factory implementations that demonstrate real-world TypeAdapterFactory patterns. RuntimeTypeAdapterFactory enables polymorphic deserialization by writing a type discriminator field alongside each object; its test shows a complete Shape/Circle/Rectangle hierarchy round-tripped through JSON. PostConstructAdapterFactory wraps any reflective adapter so that a @PostConstruct-annotated method is called after deserialization completes. InterceptorFactory wraps another factory and fires pre/post-read and pre/post-write callbacks, useful for validation or auditing. UtcDateTypeAdapter is a self-contained Date serializer that formats dates as ISO-8601 UTC strings rather than locale-dependent defaults, demonstrating how to implement TypeAdapter directly against the streaming API. Typing this bundle teaches how to compose and extend the adapter chain in production code.",
+      "buildsOn": [
+        "streaming-json-io",
+        "type-system-and-generics",
+        "json-element-tree",
+        "type-adapter-framework",
+        "reflection-and-gson-core"
+      ],
+      "files": [
+        "extras/src/main/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactory.java",
+        "extras/src/test/java/com/google/gson/typeadapters/RuntimeTypeAdapterFactoryTest.java",
+        "extras/src/main/java/com/google/gson/typeadapters/PostConstructAdapterFactory.java",
+        "extras/src/test/java/com/google/gson/typeadapters/PostConstructAdapterFactoryTest.java",
+        "extras/src/main/java/com/google/gson/interceptors/InterceptorFactory.java",
+        "extras/src/main/java/com/google/gson/typeadapters/UtcDateTypeAdapter.java",
+        "extras/src/test/java/com/google/gson/typeadapters/UtcDateTypeAdapterTest.java"
+      ]
+    }
+  ]
+}

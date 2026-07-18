@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "snapkit",
+  "commit": "e27a338a03a5f388de759da63f9baf7988ed9e00",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "constraint-primitives",
+      "name": "Constraint primitives: attributes, relations & items",
+      "shortDescription": "The foundational value types that every SnapKit constraint is built from.",
+      "longDescription": "This bundle establishes SnapKit's lowest-level vocabulary. ConstraintRelation defines the three comparison operators (equal, lessThanOrEqual, greaterThanOrEqual). ConstraintAttributes is a large OptionSet encoding every layout attribute (left, right, top, bottom, width, height, centerX, centerY, baseline, edges, size, center, and their directional variants). LayoutConstraintItem is the protocol that UIView and UILayoutGuide conform to so they can appear on either side of a constraint. ConstraintItem pairs a layout item with a set of attributes and is the concrete 'left-hand side' value passed through the builder chain. LayoutConstraint subclasses NSLayoutConstraint to carry a backlink to the SnapKit Constraint wrapper. Finally, Constraint is the central model object that wraps one or more NSLayoutConstraints, owns activate/deactivate/update logic, and is what callers hold onto after makeConstraints returns. Typing these six files in dependency order gives you a complete mental map of what a SnapKit constraint actually is before you touch any DSL sugar.",
+      "buildsOn": [],
+      "files": [
+        "Sources/ConstraintRelation.swift",
+        "Sources/ConstraintAttributes.swift",
+        "Sources/LayoutConstraintItem.swift",
+        "Sources/ConstraintItem.swift",
+        "Sources/LayoutConstraint.swift",
+        "Sources/Constraint.swift"
+      ]
+    },
+    {
+      "id": "constraint-value-targets",
+      "name": "Constraint value targets: constants, offsets, insets & multipliers",
+      "shortDescription": "Protocol layer that lets literals, CGFloat, UIEdgeInsets and NSDirectionalEdgeInsets all be used as constraint values.",
+      "longDescription": "After understanding the core Constraint model, this bundle covers the value-target protocols that make SnapKit's DSL calls type-safe and ergonomic. ConstraintConfig holds the global snapkit configuration hook (e.g. custom constraint-creation callbacks). ConstraintConstantTarget is the umbrella protocol for anything that can supply a constant; it is extended by CGFloat, Double, Float, Int, and CGSize. ConstraintOffsetTarget allows a plain numeric value to be negated and applied as a constant offset. ConstraintInsets and ConstraintInsetTarget convert UIEdgeInsets into four individual constants. ConstraintDirectionalInsets and ConstraintDirectionalInsetTarget do the same for NSDirectionalEdgeInsets. ConstraintMultiplierTarget covers the multiplier slot (CGFloat, Double, Float, Int). ConstraintPriority is a type-safe wrapper around UILayoutPriority literals (.required, .high, .low, .fittingSizeLevel) and ConstraintPriorityTarget is the protocol extended by all numeric types and ConstraintPriority itself. Together these files explain exactly how SnapKit translates `.equalTo(20)` or `.equalTo(view).inset(8)` into concrete NSLayoutConstraint numbers.",
+      "buildsOn": ["constraint-primitives"],
+      "files": [
+        "Sources/ConstraintConfig.swift",
+        "Sources/ConstraintConstantTarget.swift",
+        "Sources/ConstraintOffsetTarget.swift",
+        "Sources/ConstraintInsets.swift",
+        "Sources/ConstraintInsetTarget.swift",
+        "Sources/ConstraintDirectionalInsets.swift",
+        "Sources/ConstraintDirectionalInsetTarget.swift",
+        "Sources/ConstraintMultiplierTarget.swift",
+        "Sources/ConstraintPriority.swift",
+        "Sources/ConstraintPriorityTarget.swift"
+      ]
+    },
+    {
+      "id": "constraint-description-maker",
+      "name": "ConstraintDescription & ConstraintMaker builder chain",
+      "shortDescription": "The mutable description object and the maker that accumulates constraint specs inside a makeConstraints closure.",
+      "longDescription": "This bundle covers the two-phase build process at the heart of SnapKit. ConstraintDescription is a mutable struct that accumulates all the parts of a single constraint as they are set through the builder chain: the from-item, to-item, relation, constant, multiplier, and priority. ConstraintMaker is the object passed as `make` inside `snp.makeConstraints { make in ... }` closures; it owns a list of ConstraintDescriptions, exposes attribute-named properties (make.top, make.left, make.edges, etc.) that each return a ConstraintMakerRelatable, and provides the static runMakeConstraints/runUpdateConstraints/runRemakeConstraints entry-points that the view extension calls. Typing these two files shows exactly how a declarative closure is translated into an array of finalized Constraint objects.",
+      "buildsOn": ["constraint-primitives", "constraint-value-targets"],
+      "files": [
+        "Sources/ConstraintDescription.swift",
+        "Sources/ConstraintMaker.swift"
+      ]
+    },
+    {
+      "id": "maker-chain-dsl",
+      "name": "Maker chain DSL: relatable, editable, prioritizable & finalizable",
+      "shortDescription": "The fluent builder objects returned at each step of a `make.top.equalTo(...).offset(8).priority(.high)` chain.",
+      "longDescription": "SnapKit's ergonomics come from a chain of builder objects, each returned by the previous call. ConstraintRelatableTarget is the protocol that UIView, UILayoutGuide, UILayoutSupport, and raw numeric values all conform to so they can appear as the argument to equalTo/lessThanOrEqualTo/greaterThanOrEqualTo. ConstraintMakerRelatable is returned from `make.top`; it implements the three relatable methods and returns a ConstraintMakerEditable. ConstraintMakerRelatable+Extensions adds the convenience overloads (equalToSuperview, equalTo for CGFloat literals, etc.). ConstraintMakerEditable is returned after the relation is set; it exposes `.offset()`, `.inset()`, `.multiplied(by:)`, and returns a ConstraintMakerPrioritizable. ConstraintMakerExtendable is the base that exposes all the attribute-combining properties (`.top.left`, `.edges`, `.size`, `.center`, etc.) available at every step in the chain. ConstraintMakerPrioritizable adds `.priority(...)` and returns a ConstraintMakerFinalizable. ConstraintMakerFinalizable is the leaf of the chain; it holds a reference back to the live Constraint so callers can store it. Typing through these files traces every method call in a typical constraint expression.",
+      "buildsOn": ["constraint-description-maker"],
+      "files": [
+        "Sources/ConstraintRelatableTarget.swift",
+        "Sources/ConstraintMakerRelatable.swift",
+        "Sources/ConstraintMakerRelatable+Extensions.swift",
+        "Sources/ConstraintMakerExtendable.swift",
+        "Sources/ConstraintMakerEditable.swift",
+        "Sources/ConstraintMakerPrioritizable.swift",
+        "Sources/ConstraintMakerFinalizable.swift"
+      ]
+    },
+    {
+      "id": "dsl-entry-points",
+      "name": "DSL entry points: .snp on views, guides & layout support",
+      "shortDescription": "The .snp proxy objects and the view/guide extensions that expose makeConstraints to callers.",
+      "longDescription": "This bundle shows how SnapKit attaches itself to UIKit/AppKit types with zero subclassing. Typealiases.swift defines platform-conditional type aliases (ConstraintView, ConstraintLayoutGuide, ConstraintLayoutSupport). ConstraintView.swift is the platform-conditional typealias for the view base class. ConstraintDSL is the core proxy struct that holds a weak reference to a ConstraintItem and exposes makeConstraints, updateConstraints, remakeConstraints, and removeConstraints as instance methods; it is the type of the `.snp` property on every view. ConstraintViewDSL subclasses ConstraintDSL with view-specific helpers (snp.left, snp.right etc. as ConstraintItem shortcuts). ConstraintView+Extensions adds the `.snp` computed property to UIView/NSView and the static `snp_translatesAutoresizingMaskIntoConstraints` helper. ConstraintLayoutGuide.swift provides the LayoutGuide platform alias. ConstraintLayoutGuideDSL is the DSL proxy for UILayoutGuide, analogous to ConstraintViewDSL. ConstraintLayoutGuide+Extensions attaches `.snp` to UILayoutGuide. ConstraintLayoutSupportDSL handles the deprecated UILayoutSupport (top/bottom layout guides on pre-safe-area iOS). UILayoutSupport+Extensions attaches `.snp` to UILayoutSupport objects. After typing this bundle you understand the complete public surface area through which app code enters SnapKit.",
+      "buildsOn": ["maker-chain-dsl"],
+      "files": [
+        "Sources/Typealiases.swift",
+        "Sources/ConstraintView.swift",
+        "Sources/ConstraintDSL.swift",
+        "Sources/ConstraintViewDSL.swift",
+        "Sources/ConstraintView+Extensions.swift",
+        "Sources/ConstraintLayoutGuide.swift",
+        "Sources/ConstraintLayoutGuideDSL.swift",
+        "Sources/ConstraintLayoutGuide+Extensions.swift",
+        "Sources/ConstraintLayoutSupport.swift",
+        "Sources/ConstraintLayoutSupportDSL.swift",
+        "Sources/UILayoutSupport+Extensions.swift"
+      ]
+    },
+    {
+      "id": "debugging-and-tests",
+      "name": "Package manifest, debugging utilities & test suite",
+      "shortDescription": "How SnapKit is packaged, human-readable constraint descriptions, and the full test suite validating every constraint flow.",
+      "longDescription": "Package.swift is the Swift Package Manager manifest that declares the SnapKit library target, its test target, and the minimum platform requirements; reading it first grounds you in exactly which files constitute the library and how the module boundary is drawn. Debugging.swift adds a custom description to Constraint and LayoutConstraint so that po constraint in lldb and print statements emit readable strings like `<SnapKit.LayoutConstraint:0x... UIView.top == UIView.bottom + 8.0 @ 750>` instead of pointer addresses; it also extends Array<Constraint> with a useful description. Tests.swift is the complete SnapKit test suite; it exercises makeConstraints, updateConstraints, remakeConstraints, priority setting, offset/inset/multiplier chaining, UILayoutGuide constraints, and constraint activation edge cases. Typing the test file after all the source bundles is the best way to see every public API exercised in a compact, readable form.",
+      "buildsOn": ["dsl-entry-points"],
+      "files": [
+        "Package.swift",
+        "Sources/Debugging.swift",
+        "Tests/SnapKitTests/Tests.swift"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,349 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "scrapy",
+  "commit": "13c1c1faf81100394cffc6cf088c18c315f09ede",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "scrapy-foundations",
+      "name": "Exceptions, core utils & data structures",
+      "shortDescription": "The leaf-level building blocks every other Scrapy module imports: exception hierarchy, Python helpers, data types, deprecation, and configuration loading.",
+      "longDescription": "Scrapy's entire import graph fans out from a handful of leaf modules that have no internal dependencies. Start with `exceptions.py` to learn the full exception hierarchy — IgnoreRequest, CloseSpider, NotConfigured and friends. `utils/python.py` follows with the general-purpose helpers (unique_list, to_unicode, is_listlike, MutableChain). `utils/datatypes.py` introduces the CaselessDict, LocalCache, and SequenceExclude structures used in headers and settings. `utils/deprecate.py` shows how Scrapy emits DeprecationWarnings and does attribute aliasing without breaking old code. Finally `utils/conf.py` ties configuration loading together: `build_component_list`, `closest_scrapy_cfg`, and the Settings-aware `get_config` helpers that every command and extension use to read user-defined values.",
+      "buildsOn": [],
+      "files": [
+        "scrapy/exceptions.py",
+        "scrapy/utils/python.py",
+        "scrapy/utils/datatypes.py",
+        "scrapy/utils/deprecate.py",
+        "scrapy/utils/conf.py"
+      ]
+    },
+    {
+      "id": "scrapy-async-primitives",
+      "name": "Async primitives: Deferred, asyncio bridge & decorators",
+      "shortDescription": "The Twisted/asyncio interoperability layer that underpins every network call and spider callback in Scrapy.",
+      "longDescription": "Scrapy runs on Twisted's reactor but must also support asyncio-native coroutines. `utils/defer.py` is the central piece: `deferred_from_coro`, `process_chain`, `parallel`, `mustbe_deferred`, and the `DeferredLock` abstraction. `utils/asyncio.py` implements the event-loop bridge — installing the asyncio reactor, wrapping awaitables into Deferreds, and the `AsyncioSelectorReactor` shim. `utils/asyncgen.py` provides the tiny but critical `as_async_generator` helper used by `CrawlSpider`. `utils/decorators.py` wraps these primitives into the `inthread` and `defers_to_thread` decorators and the `run_in_reactor` context manager that middleware authors use when calling blocking code. `utils/reactor.py` handles reactor selection, the `install_reactor` path, and the `ReactorNotRestartable` guard. Together these five files form the async spine that `crawler.py`, the engine, and every middleware depend on.",
+      "buildsOn": ["scrapy-foundations"],
+      "files": [
+        "scrapy/utils/defer.py",
+        "scrapy/utils/asyncgen.py",
+        "scrapy/utils/asyncio.py",
+        "scrapy/utils/reactorless.py",
+        "scrapy/utils/reactor.py",
+        "scrapy/utils/decorators.py"
+      ]
+    },
+    {
+      "id": "scrapy-logging-stats",
+      "name": "Logging, stats collection & signal bus",
+      "shortDescription": "How Scrapy emits structured logs, tracks per-crawl metrics, and dispatches events across loosely coupled components.",
+      "longDescription": "Before any network activity happens, Scrapy sets up observability infrastructure. `utils/log.py` configures the Python logging hierarchy — `configure_logging`, `LogFormatter` propagation, and the scrapy-specific `SpiderLogFormatter`. `utils/trackref.py` provides `object_ref` and `print_live_refs` for leak detection. `statscollectors.py` defines the `StatsCollector` base and `MemoryStatsCollector` / `DummyStatsCollector` implementations that the crawler injects into every component. `signalmanager.py` wraps Twisted's `ISignalSender` into Scrapy's `SignalManager`, which components query via `crawler.signals`. `logformatter.py` provides the `LogFormatter` protocol that the engine and scraper call to produce human-readable log lines for each request, response and item. `extensions/logcount.py` hooks the signal bus to count log messages per level. `extensions/logstats.py` periodically logs crawl stats via the scheduler signal. `tests/test_logstats.py` verifies that stat logging fires on the right interval.",
+      "buildsOn": ["scrapy-foundations", "scrapy-async-primitives"],
+      "files": [
+        "scrapy/utils/trackref.py",
+        "scrapy/utils/log.py",
+        "scrapy/statscollectors.py",
+        "scrapy/signalmanager.py",
+        "scrapy/logformatter.py",
+        "scrapy/extensions/logcount.py",
+        "scrapy/extensions/logstats.py",
+        "tests/test_logstats.py"
+      ]
+    },
+    {
+      "id": "scrapy-settings-crawler",
+      "name": "Settings system, addons & the Crawler/CrawlerProcess",
+      "shortDescription": "How a Scrapy project is configured and how the top-level Crawler and CrawlerProcess objects orchestrate a full crawl run.",
+      "longDescription": "`utils/misc.py` supplies `load_object`, `create_instance`, and `build_from_crawler` — the reflection primitives that every settings-driven component uses to instantiate itself. `utils/project.py` locates the active Scrapy project directory and exposes `get_project_settings`. `extension.py` is the tiny base class all extensions inherit from. `addons.py` implements Scrapy's addons mechanism, which lets third-party packages inject settings at startup. `crawler.py` is the centrepiece: the `Crawler` class manages the entire lifecycle of a single spider run — instantiating settings, signals, stats, extension manager, engine and spider — while `CrawlerRunner` and `CrawlerProcess` handle multi-spider concurrency and the reactor lifecycle. `tests/test_addons.py` and `tests/test_crawler.py` drive these flows end-to-end.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-logging-stats"
+      ],
+      "files": [
+        "scrapy/utils/misc.py",
+        "scrapy/utils/project.py",
+        "scrapy/extension.py",
+        "scrapy/addons.py",
+        "tests/test_addons.py",
+        "scrapy/crawler.py",
+        "tests/test_crawler.py"
+      ]
+    },
+    {
+      "id": "scrapy-item-exporters",
+      "name": "Items & exporters",
+      "shortDescription": "Scrapy's structured data model — Item/Field — and the exporters that serialize scraped items to JSON, CSV, XML and other formats.",
+      "longDescription": "`item.py` defines the `Item` metaclass and `Field` descriptor that give Scrapy its dict-like structured output object; `utils/iterators.py` provides `iterate_spider_output` and the XML/CSV source iterators that feed item pipelines and feed exporters. `exporters.py` implements the full exporter hierarchy: `BaseItemExporter`, `JsonLinesItemExporter`, `CsvItemExporter`, `XmlItemExporter`, `PickleItemExporter`, `MarshalItemExporter` and `PprintItemExporter`. `tests/test_item.py` verifies Item field access and copy semantics; `tests/test_exporters.py` exercises every exporter format.",
+      "buildsOn": ["scrapy-foundations"],
+      "files": [
+        "scrapy/utils/iterators.py",
+        "scrapy/item.py",
+        "tests/test_item.py",
+        "scrapy/exporters.py",
+        "tests/test_exporters.py"
+      ]
+    },
+    {
+      "id": "scrapy-http-layer",
+      "name": "HTTP request/response model & headers",
+      "shortDescription": "Scrapy's Request and Response class hierarchy, headers container, link abstraction, and response type registry.",
+      "longDescription": "`utils/httpobj.py` is the tiny utility that dereferences a Request or Response to get its URL — used by many middlewares without importing the concrete classes. `http/headers.py` implements the `Headers` class (a case-insensitive multi-value mapping backed by `CaselessDict`) that both Request and Response carry. `link.py` defines the lightweight `Link` namedtuple used by link extractors and `CrawlSpider`. `responsetypes.py` provides the `ResponseTypes` registry that maps MIME types and URL extensions to concrete Response subclasses. `utils/response.py` has helpers like `response_status_message` and `open_in_browser`. `http/response/text.py` implements `TextResponse` — encoding detection, XPath/CSS selector shortcut, `follow` link method, and `json()`. `http/request/form.py` extends `Request` with `FormRequest` and the `from_response` factory for HTML form submission. `utils/request.py` contains fingerprinting (`request_fingerprint`, `fingerprint`), `request_authenticate` and the `RequestSerializer`. `tests/test_link.py` and `tests/test_responsetypes.py` cover the data-model layer.",
+      "buildsOn": ["scrapy-foundations"],
+      "files": [
+        "scrapy/utils/httpobj.py",
+        "scrapy/http/headers.py",
+        "scrapy/link.py",
+        "tests/test_link.py",
+        "scrapy/responsetypes.py",
+        "tests/test_responsetypes.py",
+        "scrapy/utils/response.py",
+        "scrapy/http/response/text.py",
+        "scrapy/http/request/form.py",
+        "scrapy/utils/request.py"
+      ]
+    },
+    {
+      "id": "scrapy-middleware-manager",
+      "name": "Middleware manager & spider middleware",
+      "shortDescription": "The generic MiddlewareManager base class and the spider middleware layer that wraps every start_requests / parse output call.",
+      "longDescription": "`middleware.py` defines `MiddlewareManager` — the base class used by both the downloader and spider middleware managers. It handles `from_crawler` instantiation, per-method hook lists, and the `_add_middleware` chain-building logic. `core/spidermw.py` specialises this into `SpiderMiddlewareManager`, which wraps `process_spider_output`, `process_spider_exception`, `process_start_requests` and `process_start` into an async-safe Deferred pipeline. `spidermiddlewares/base.py` provides the abstract `BaseSpiderMiddleware` protocol. `spidermiddlewares/depth.py` tracks crawl depth and enforces `DEPTH_LIMIT`. `spidermiddlewares/httperror.py` filters non-2xx responses before they reach the spider. `spidermiddlewares/urllength.py` drops requests whose URL exceeds `URLLENGTH_LIMIT`. `spidermiddlewares/referer.py` automatically sets the `Referer` header following various policies. `tests/test_middleware.py` tests the generic manager.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-http-layer"
+      ],
+      "files": [
+        "scrapy/middleware.py",
+        "tests/test_middleware.py",
+        "scrapy/core/spidermw.py",
+        "scrapy/spidermiddlewares/base.py",
+        "scrapy/spidermiddlewares/depth.py",
+        "scrapy/spidermiddlewares/httperror.py",
+        "scrapy/spidermiddlewares/urllength.py",
+        "scrapy/spidermiddlewares/referer.py"
+      ]
+    },
+    {
+      "id": "scrapy-downloader",
+      "name": "Downloader: handlers, TLS, HTTP/1.1 & HTTP/2",
+      "shortDescription": "The full download stack — handler registry, TLS context factory, twisted HTTP/1.1 client, HTTP/2 protocol, and alternative httpx/FTP/S3 backends.",
+      "longDescription": "`utils/ssl.py` provides SSL certificate helpers used by the TLS layer. `core/downloader/handlers/base.py` defines the abstract `DownloadHandler` interface. `utils/_download_handlers.py` implements the lazy handler registry that maps URI schemes to concrete handlers. `core/downloader/tls.py` builds Twisted SSL context objects from Scrapy's TLS settings. `core/downloader/contextfactory.py` wraps TLS context creation into a Twisted `IOpenSSLContextFactory`. `core/downloader/handlers/http11.py` is the primary Twisted-based HTTP/1.1 handler; it drives `ScrapyAgent`, connection pooling, and response streaming. `core/downloader/handlers/http2.py` and `core/http2/protocol.py` plus `core/http2/stream.py` implement Scrapy's native HTTP/2 multiplexed connection handler. `core/downloader/handlers/_base_streaming.py` and `_httpx.py` provide the HTTPX-backed streaming backend. `core/downloader/handlers/file.py` handles `file://` URIs. `core/downloader/handlers/ftp.py` handles `ftp://` via Twisted. `core/downloader/handlers/s3.py` handles `s3://` via botocore.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer"
+      ],
+      "files": [
+        "scrapy/utils/ssl.py",
+        "scrapy/core/downloader/handlers/base.py",
+        "scrapy/utils/_download_handlers.py",
+        "scrapy/core/downloader/tls.py",
+        "scrapy/core/downloader/contextfactory.py",
+        "scrapy/core/downloader/handlers/http11.py",
+        "scrapy/core/http2/stream.py",
+        "scrapy/core/http2/protocol.py",
+        "scrapy/core/downloader/handlers/http2.py",
+        "scrapy/core/downloader/handlers/_base_streaming.py",
+        "scrapy/core/downloader/handlers/_httpx.py",
+        "scrapy/core/downloader/handlers/file.py",
+        "scrapy/core/downloader/handlers/ftp.py",
+        "scrapy/core/downloader/handlers/s3.py",
+        "scrapy/core/downloader/handlers/_base_http.py"
+      ]
+    },
+    {
+      "id": "scrapy-downloader-middlewares",
+      "name": "Downloader middleware suite",
+      "shortDescription": "All built-in downloader middlewares — cookies, compression, authentication, proxy, redirect, retry, robots.txt, stats, and request headers.",
+      "longDescription": "The downloader middleware manager `core/downloader/middleware.py` adapts `MiddlewareManager` to wrap `process_request`, `process_response`, and `process_exception` into Deferred chains. Each subsequent file is a focused middleware: `defaultheaders.py` injects configured default headers; `useragent.py` sets the User-Agent; `downloadtimeout.py` applies per-request timeouts; `httpauth.py` adds Basic/Digest authentication; `httpproxy.py` routes requests through a proxy with optional auth; `cookies.py` manages per-spider cookie jars; `httpcompression.py` negotiates and decompresses gzip/brotli/zstd responses; `redirect.py` follows HTTP redirects up to the configured limit; `retry.py` retries transient failures with exponential back-off; `httpcache.py` hooks the cache middleware into the request/response pipeline; `robotstxt.py` fetches and parses robots.txt and blocks disallowed URLs; `stats.py` records per-request download statistics; `offsite.py` discards URLs outside the spider's `allowed_domains`. `robotstxt.py` relies on `scrapy/robotstxt.py` for the robots.txt parser abstraction. `resolver.py` provides custom DNS resolution.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer",
+        "scrapy-middleware-manager",
+        "scrapy-downloader"
+      ],
+      "files": [
+        "scrapy/robotstxt.py",
+        "scrapy/resolver.py",
+        "scrapy/core/downloader/middleware.py",
+        "scrapy/downloadermiddlewares/defaultheaders.py",
+        "scrapy/downloadermiddlewares/useragent.py",
+        "scrapy/downloadermiddlewares/downloadtimeout.py",
+        "scrapy/downloadermiddlewares/httpauth.py",
+        "scrapy/downloadermiddlewares/httpproxy.py",
+        "scrapy/downloadermiddlewares/cookies.py",
+        "scrapy/downloadermiddlewares/httpcompression.py",
+        "scrapy/downloadermiddlewares/redirect.py",
+        "scrapy/downloadermiddlewares/retry.py",
+        "scrapy/downloadermiddlewares/httpcache.py",
+        "scrapy/downloadermiddlewares/robotstxt.py",
+        "scrapy/downloadermiddlewares/stats.py",
+        "tests/test_stats.py",
+        "scrapy/downloadermiddlewares/offsite.py"
+      ]
+    },
+    {
+      "id": "scrapy-scheduler-engine",
+      "name": "Scheduler, dupe filter, queues & crawl engine",
+      "shortDescription": "The request deduplication, priority queuing, scheduling, and the execution engine that drives the fetch/parse loop.",
+      "longDescription": "`dupefilters.py` defines `RFPDupeFilter` (Request Fingerprint-based deduplication) and the `BaseDupeFilter` interface. `tests/test_dupefilters.py` covers fingerprint hashing and state persistence. `squeues.py` implements the serialisable FIFO/LIFO queues used as the frontier storage. `tests/test_squeues.py` tests queue push/pop and disk persistence. `pqueues.py` wraps the queues into a priority queue (ScrapyPriorityQueue and DownloaderAwarePriorityQueue). `tests/test_pqueues.py` tests priority ordering. `core/scheduler.py` ties together dupe filter, priority queue, and request slot management; it implements `enqueue_request`, `next_request`, and the `from_crawler` factory. `tests/test_scheduler.py` drives full scheduler lifecycle tests. `core/scraper.py` manages the in-flight item pipeline — calling spider callbacks, running item pipelines via `ItemPipelineManager`, and emitting signals. `core/engine.py` is the event loop heart: it coordinates the scheduler, downloader, and scraper into the fetch/process cycle and drives start requests through `_next_request`. `tests/test_engine.py` tests the end-to-end fetch/parse/pipeline flow.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-logging-stats",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer",
+        "scrapy-middleware-manager",
+        "scrapy-downloader",
+        "scrapy-downloader-middlewares"
+      ],
+      "files": [
+        "scrapy/dupefilters.py",
+        "tests/test_dupefilters.py",
+        "scrapy/squeues.py",
+        "tests/test_squeues.py",
+        "scrapy/pqueues.py",
+        "tests/test_pqueues.py",
+        "scrapy/core/scheduler.py",
+        "tests/test_scheduler.py",
+        "scrapy/core/scraper.py",
+        "scrapy/core/engine.py",
+        "tests/test_engine.py"
+      ]
+    },
+    {
+      "id": "scrapy-spiders",
+      "name": "Spider base classes: utils, loader & built-in spiders",
+      "shortDescription": "Spider utility functions, the SpiderLoader registry, and the built-in Spider subclasses — CrawlSpider, FeedSpider, and SitemapSpider.",
+      "longDescription": "`utils/spider.py` provides `iterate_spider_output`, `create_spider_kwargs`, and the `init_request_cls` used by `CrawlerProcess`. `tests/test_spider.py` verifies iterator behaviour and the default spider start_requests logic. `spiderloader.py` implements `SpiderLoader` — project-wide discovery of spider classes by name, module scanning, and `from_crawler` instantiation. `spiders/crawl.py` implements `CrawlSpider` with its `Rule`/`LinkExtractor` API, `_parse_next` async generator, and the `follow_all` helper used for broad crawls. `tests/test_crawl.py` exercises rule-based following. `spiders/feed.py` implements `XMLFeedSpider` and `CSVFeedSpider` that iterate structured feeds. `spiders/sitemap.py` implements `SitemapSpider` which fetches and recursively processes sitemap index/sitemap XML documents via `utils/sitemap.py`.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer"
+      ],
+      "files": [
+        "scrapy/utils/spider.py",
+        "tests/test_spider.py",
+        "scrapy/spiderloader.py",
+        "scrapy/utils/sitemap.py",
+        "scrapy/selector/unified.py",
+        "scrapy/linkextractors/lxmlhtml.py",
+        "scrapy/spiders/crawl.py",
+        "tests/test_crawl.py",
+        "scrapy/spiders/feed.py",
+        "scrapy/spiders/sitemap.py"
+      ]
+    },
+    {
+      "id": "scrapy-extensions",
+      "name": "Extension suite: caching, throttling, telnet & monitoring",
+      "shortDescription": "Scrapy's optional extension layer — HTTP caching backends, autothrottle, spider state persistence, memory monitoring, telnet console, and stats mailer.",
+      "longDescription": "`extensions/httpcache.py` provides the full HTTP cache extension including `DbmCacheStorage`, `FilesystemCacheStorage`, and the RFC2616/dummy cache policies. `extensions/spiderstate.py` persists and restores spider state between runs. `tests/test_spiderstate.py` checks load/save round-trips. `extensions/closespider.py` shuts the spider down when configured thresholds (item count, error count, page count) are reached. `tests/test_closespider.py` tests threshold triggering. `extensions/throttle.py` implements AutoThrottle — adjusting download concurrency and delay based on latency. `extensions/corestats.py` tracks overall bytes, pages and items stats. `extensions/memusage.py` monitors RSS and sends an alert or shuts down on threshold breach. `extensions/memdebug.py` logs detailed memory snapshots. `extensions/periodic_log.py` logs stats on a regular interval. `extensions/statsmailer.py` emails stats at spider close. `extensions/telnet.py` opens a Twisted telnet server for live introspection. `extensions/debug.py` logs live tracked references for leak hunting.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-logging-stats",
+        "scrapy-settings-crawler"
+      ],
+      "files": [
+        "scrapy/extensions/httpcache.py",
+        "scrapy/extensions/spiderstate.py",
+        "tests/test_spiderstate.py",
+        "scrapy/extensions/closespider.py",
+        "tests/test_closespider.py",
+        "scrapy/extensions/throttle.py",
+        "scrapy/extensions/corestats.py",
+        "scrapy/extensions/memusage.py",
+        "scrapy/extensions/memdebug.py",
+        "scrapy/extensions/periodic_log.py",
+        "scrapy/extensions/statsmailer.py",
+        "scrapy/extensions/telnet.py",
+        "scrapy/extensions/debug.py"
+      ]
+    },
+    {
+      "id": "scrapy-item-pipelines",
+      "name": "Item pipelines: media, file & image download",
+      "shortDescription": "The media download pipeline that fetches files and images attached to scraped items, storing them and updating item fields with results.",
+      "longDescription": "`pipelines/media.py` is the base `MediaPipeline` that orchestrates async download of media URLs found in items: it deduplicates requests, calls `get_media_requests`, manages a download Deferred pool, and calls `item_completed`. `pipelines/files.py` specialises this into `FilesPipeline` — computing file paths, checking expiry, writing to storage backends (`FSFilesStore`, `S3FilesStore`, `GCSFilesStore`, `FTPFilesStore`), and attaching `files` metadata back to the item. `pipelines/images.py` further specialises into `ImagesPipeline` adding thumbnail generation and image format conversion via Pillow.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer",
+        "scrapy-item-exporters"
+      ],
+      "files": [
+        "scrapy/pipelines/media.py",
+        "scrapy/pipelines/files.py",
+        "scrapy/pipelines/images.py"
+      ]
+    },
+    {
+      "id": "scrapy-feed-export",
+      "name": "Feed export: writing scraped items to files & storages",
+      "shortDescription": "The FeedExporter extension that writes items to local files, FTP, S3, or GCS in JSON, CSV, XML, or JSONLines format, plus the PostProcessingManager that compresses or transforms output files on close.",
+      "longDescription": "`extensions/postprocessing.py` implements `PostProcessingManager` — the pluggable post-processing pipeline that `FeedExporter` invokes on each output file after the spider closes. It chains callable plugins (e.g. gzip compression, custom transforms) defined in `FEED_EXPORT_ENCODING` and the `FEEDS` per-feed `postprocessing` key, writing the final file through each stage in order. `tests/test_feedexport_postprocess.py` verifies plugin chaining, error handling, and the passthrough case. `extensions/feedexport.py` is the complete feed export subsystem. It chains `IFeedStorage` implementations (local file, FTP, S3, GCS, stdout) with `IFeedExporter` format adapters (JSON, JSONLines, CSV, XML, pickle, marshal) and the `FEEDS` settings DSL. The `FeedExporter` extension listens for `spider_opened`/`spider_closed` signals, opens output streams, serialises items via `exporters.py`, calls `PostProcessingManager` on close, and uploads the result. `tests/test_feedexport.py` exercises every combination of format and storage backend.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler",
+        "scrapy-item-exporters"
+      ],
+      "files": [
+        "scrapy/extensions/postprocessing.py",
+        "tests/test_feedexport_postprocess.py",
+        "scrapy/extensions/feedexport.py",
+        "tests/test_feedexport.py"
+      ]
+    },
+    {
+      "id": "scrapy-mail-signals",
+      "name": "Mail client & signal utilities",
+      "shortDescription": "Scrapy's SMTP mail client used by extensions to send alerts, and the signal utility helpers for fire-and-forget signal dispatch.",
+      "longDescription": "`mail.py` implements the `MailSender` class — SMTP connection management, TLS/AUTH support, `send` returning a Deferred, and the `from_settings` factory that reads `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER`, etc. `tests/test_mail.py` tests message construction and SMTP protocol interactions. `utils/signal.py` provides `send_catch_log` and `send_catch_log_deferred` — wrappers around `pydispatch` that catch and log exceptions so a single bad receiver does not abort the whole signal dispatch.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-settings-crawler"
+      ],
+      "files": [
+        "scrapy/utils/signal.py",
+        "scrapy/mail.py",
+        "tests/test_mail.py"
+      ]
+    },
+    {
+      "id": "scrapy-cli-commands",
+      "name": "CLI entry point & built-in commands",
+      "shortDescription": "The `scrapy` command-line tool — argument parsing, command dispatch, and the built-in commands: runspider, fetch, parse, view, check, and shell.",
+      "longDescription": "`cmdline.py` is the CLI entry point: it discovers built-in and project commands via `utils/misc.load_object`, parses arguments, configures logging, and delegates to the selected command. `commands/runspider.py` runs a spider directly from a Python file without a full project. `commands/fetch.py` fetches a single URL and prints the response, exercising the full downloader stack. `commands/parse.py` fetches a URL and runs the configured spider's parse callback, printing items and links. `commands/view.py` opens a response in the browser using `utils/response.open_in_browser`. `commands/check.py` runs spider contracts (DocTest-style inline test assertions). `commands/shell.py` launches the interactive Scrapy shell, delegating to `scrapy/shell.py`. `shell.py` itself creates a one-off crawler, fetches the given URL, and drops the user into an IPython/bpython/default Python REPL with pre-bound `response`, `request`, `spider` and selector objects. `utils/test.py` provides testing helpers like `get_crawler` used across all integration tests.",
+      "buildsOn": [
+        "scrapy-foundations",
+        "scrapy-async-primitives",
+        "scrapy-logging-stats",
+        "scrapy-settings-crawler",
+        "scrapy-http-layer",
+        "scrapy-scheduler-engine",
+        "scrapy-spiders"
+      ],
+      "files": [
+        "scrapy/utils/test.py",
+        "scrapy/cmdline.py",
+        "scrapy/commands/runspider.py",
+        "scrapy/commands/fetch.py",
+        "scrapy/commands/view.py",
+        "scrapy/commands/check.py",
+        "scrapy/commands/parse.py",
+        "scrapy/shell.py",
+        "scrapy/commands/shell.py"
+      ]
+    }
+  ]
+}

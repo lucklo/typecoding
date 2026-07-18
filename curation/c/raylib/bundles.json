@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "raylib",
+  "commit": "fd79b8191841a24ec60287b404edfb45b1936f38",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "raymath-camera",
+      "name": "Vector/matrix math & 3D camera system",
+      "shortDescription": "Type through raylib's complete math header and the camera module that builds on it.",
+      "longDescription": "raymath.h is the self-contained header that powers all geometry in raylib: Vector2, Vector3, Vector4, Matrix, and Quaternion types with dozens of operations including add, subtract, scale, dot, cross, normalize, lerp, and transform. The definitions appear first, followed by inline implementations grouped by type — a clean example of a header-only C math library. rcamera.h follows immediately because it depends on raymath and implements all four camera modes (free, orbital, first-person, third-person) on top of those primitives, showing how per-frame camera update logic translates math calls into view matrices.",
+      "buildsOn": [],
+      "files": ["src/raymath.h", "src/rcamera.h"]
+    },
+    {
+      "id": "gesture-recognition",
+      "name": "Touch gesture recognition & headless platform stub",
+      "shortDescription": "Type the gesture-detection engine and the minimal headless backend that shows the full platform contract.",
+      "longDescription": "rgestures.h is a standalone gesture recognizer included by every platform backend. It accumulates touch-point history in a fixed ring buffer and runs a state machine over each new event to emit gesture tokens: GESTURE_TAP, GESTURE_DOUBLETAP, GESTURE_HOLD, GESTURE_DRAG, GESTURE_SWIPE_*, GESTURE_PINCH_IN, and GESTURE_PINCH_OUT. The distance and angle thresholds that classify gestures and the bit-mask opt-in API are all visible in one file. rcore_memory.c is the headless stub backend — it fulfills every function that rcore.c expects from a platform implementation, mostly as no-ops or minimal stubs, making the platform contract completely explicit. Pairing these two files lets you see both what rgestures provides and what any real backend must implement around it.",
+      "buildsOn": [],
+      "files": ["src/rgestures.h", "src/platforms/rcore_memory.c"]
+    },
+    {
+      "id": "platform-desktop-glfw-rgfw",
+      "name": "Desktop platform backends: GLFW and RGFW",
+      "shortDescription": "Type two desktop backends side-by-side to see how GLFW and the lighter RGFW fulfill the same platform contract.",
+      "longDescription": "rcore_desktop_glfw.c is the primary desktop backend for Linux, macOS, and BSD. It sets up an OpenGL context via GLFW, registers GLFW callbacks for keyboard, mouse, gamepad, and file-drop events, maps them into raylib's own input state arrays, and integrates the gesture pipeline via rgestures.h. rcore_desktop_rgfw.c follows the exact same structure but uses RGFW, a single-header windowing library that is more explicit and minimal than GLFW. Because RGFW exposes less, this file makes more platform behavior visible directly in source. Typing both files back-to-back is a direct study in what the platform layer must do versus what a windowing library can hide.",
+      "buildsOn": ["gesture-recognition"],
+      "files": [
+        "src/platforms/rcore_desktop_glfw.c",
+        "src/platforms/rcore_desktop_rgfw.c"
+      ]
+    },
+    {
+      "id": "platform-desktop-sdl-win32",
+      "name": "Desktop platform backends: SDL and native Win32",
+      "shortDescription": "Type the SDL event-model backend and the raw Win32 backend to contrast cross-platform middleware with native API.",
+      "longDescription": "rcore_desktop_sdl.c adapts raylib's platform contract to the SDL2/SDL3 event model. It handles the SDL_Event loop, maps SDL keycodes to raylib key codes, manages the SDL_Window and OpenGL context, and also includes conditional compilation between SDL2 and SDL3 API differences. rcore_desktop_win32.c replaces all of that with direct Win32 API calls: it creates an HWND, registers a WNDCLASS, sets up a WGL OpenGL context, and processes the Windows message loop (WM_KEYDOWN, WM_MOUSEMOVE, WM_SIZE, WM_CHAR) through the Windows SDK. It also imports raymath.h for shared vector utilities. Together, these two files make concrete both the cross-platform SDL abstraction layer and what happens when you strip it away entirely.",
+      "buildsOn": ["raymath-camera", "platform-desktop-glfw-rgfw"],
+      "files": [
+        "src/platforms/rcore_desktop_sdl.c",
+        "src/platforms/rcore_desktop_win32.c"
+      ]
+    },
+    {
+      "id": "platform-mobile-web",
+      "name": "Web (WebAssembly) and Android mobile platform backends",
+      "shortDescription": "Type the three non-desktop backends that run raylib in the browser and on Android devices.",
+      "longDescription": "rcore_web.c is the newer minimal web backend, relying on the browser's native APIs through Emscripten stubs and keeping the platform layer thin. rcore_web_emscripten.c is the fuller legacy web backend: it integrates with emscripten_set_main_loop for the browser's callback-driven frame tick, registers canvas resize callbacks, uses the Pointer Lock API, and forwards touch events through rgestures.h. rcore_android.c takes a third approach: it implements the Android NDK ANativeActivity lifecycle (onCreate, onResume, onPause, onDestroy), receives AInputEvent touch and key events, and sets up an EGL OpenGL ES context on ANativeWindow. Typing all three reveals the shared pattern — no blocking main loop, event-driven input, mobile/embedded context setup — and the significant differences in how each platform delivers events to the application.",
+      "buildsOn": ["gesture-recognition", "platform-desktop-glfw-rgfw"],
+      "files": [
+        "src/platforms/rcore_web.c",
+        "src/platforms/rcore_web_emscripten.c",
+        "src/platforms/rcore_android.c"
+      ]
+    }
+  ]
+}

@@ -1,1 +1,916 @@
-{"languages":[{"code":"c","displayName":"C","codebases":[{"slug":"sqlite","repo":"sqlite/sqlite","available":true,"totals":{"tokens":875721,"codeLines":141650,"files":322}},{"slug":"curl","repo":"curl/curl","available":true,"totals":{"tokens":887816,"codeLines":168561,"files":977}},{"slug":"valkey","repo":"valkey-io/valkey","available":true,"totals":{"tokens":413503,"codeLines":61934,"files":257}},{"slug":"mimalloc","repo":"microsoft/mimalloc","available":true,"totals":{"tokens":104403,"codeLines":14867,"files":45}},{"slug":"nginx","repo":"nginx/nginx","available":true,"totals":{"tokens":739048,"codeLines":134856,"files":388}},{"slug":"libuv","repo":"libuv/libuv","available":true,"totals":{"tokens":368049,"codeLines":66860,"files":361}},{"slug":"zstd","repo":"facebook/zstd","available":true,"totals":{"tokens":297204,"codeLines":46075,"files":220}},{"slug":"raylib","repo":"raysan5/raylib","available":true,"totals":{"tokens":282501,"codeLines":36582,"files":247}},{"slug":"tmux","repo":"tmux/tmux","available":true,"totals":{"tokens":372928,"codeLines":61841,"files":195}},{"slug":"jq","repo":"jqlang/jq","available":true,"totals":{"tokens":79611,"codeLines":12992,"files":40}}]},{"code":"cpp","displayName":"C++","codebases":[{"slug":"nlohmann-json","repo":"nlohmann/json","available":true,"totals":{"tokens":285615,"codeLines":46300,"files":369}},{"slug":"godot","repo":"godotengine/godot","available":true,"totals":{"tokens":5450201,"codeLines":795511,"files":3485}},{"slug":"fmt","repo":"fmtlib/fmt","available":true,"totals":{"tokens":112272,"codeLines":15970,"files":59}},{"slug":"imgui","repo":"ocornut/imgui","available":true,"totals":{"tokens":109700,"codeLines":16199,"files":70}},{"slug":"abseil-cpp","repo":"abseil/abseil-cpp","available":true,"totals":{"tokens":1107891,"codeLines":167235,"files":858}},{"slug":"leveldb","repo":"google/leveldb","available":true,"totals":{"tokens":124481,"codeLines":20557,"files":131}},{"slug":"re2","repo":"google/re2","available":true,"totals":{"tokens":132968,"codeLines":20682,"files":74}},{"slug":"duckdb","repo":"duckdb/duckdb","available":true,"totals":{"tokens":3192099,"codeLines":484164,"files":3564}},{"slug":"mold","repo":"rui314/mold","available":true,"totals":{"tokens":144169,"codeLines":20733,"files":61}},{"slug":"ninja","repo":"ninja-build/ninja","available":true,"totals":{"tokens":100911,"codeLines":17585,"files":118}}]},{"code":"csharp","displayName":"C#","codebases":[{"slug":"efcore","repo":"dotnet/efcore","available":true,"totals":{"tokens":3631181,"codeLines":656491,"files":5189}},{"slug":"polly","repo":"App-vNext/Polly","available":true,"totals":{"tokens":408911,"codeLines":65440,"files":784}},{"slug":"avalonia","repo":"AvaloniaUI/Avalonia","available":true,"totals":{"tokens":2231766,"codeLines":413835,"files":3799}},{"slug":"dapper","repo":"DapperLib/Dapper","available":true,"totals":{"tokens":101373,"codeLines":15257,"files":152}},{"slug":"aspire","repo":"dotnet/aspire","available":true,"totals":{"tokens":3097650,"codeLines":514003,"files":4149}},{"slug":"garnet","repo":"microsoft/garnet","available":true,"totals":{"tokens":1314700,"codeLines":201997,"files":1214}},{"slug":"spectre-console","repo":"spectreconsole/spectre.console","available":true,"totals":{"tokens":149679,"codeLines":28109,"files":424}},{"slug":"benchmarkdotnet","repo":"dotnet/BenchmarkDotNet","available":true,"totals":{"tokens":424634,"codeLines":74947,"files":1034}},{"slug":"serilog","repo":"serilog/serilog","available":true,"totals":{"tokens":87796,"codeLines":15542,"files":213}},{"slug":"opentelemetry-dotnet","repo":"open-telemetry/opentelemetry-dotnet","available":true,"totals":{"tokens":453187,"codeLines":76540,"files":739}}]},{"code":"go","displayName":"Go","codebases":[{"slug":"prometheus","repo":"prometheus/prometheus","available":true,"totals":{"tokens":1204849,"codeLines":201697,"files":652}},{"slug":"hugo","repo":"gohugoio/hugo","available":true,"totals":{"tokens":783949,"codeLines":149912,"files":822}},{"slug":"etcd","repo":"etcd-io/etcd","available":true,"totals":{"tokens":963956,"codeLines":152162,"files":1064}},{"slug":"caddy","repo":"caddyserver/caddy","available":true,"totals":{"tokens":369847,"codeLines":69491,"files":305}},{"slug":"gin","repo":"gin-gonic/gin","available":true,"totals":{"tokens":98241,"codeLines":14710,"files":90}},{"slug":"fzf","repo":"junegunn/fzf","available":true,"totals":{"tokens":88170,"codeLines":13698,"files":75}},{"slug":"traefik","repo":"traefik/traefik","available":true,"totals":{"tokens":701180,"codeLines":127033,"files":609}},{"slug":"gh-cli","repo":"cli/cli","available":true,"totals":{"tokens":1017365,"codeLines":200459,"files":820}},{"slug":"bubbletea","repo":"charmbracelet/bubbletea","available":true,"totals":{"tokens":54991,"codeLines":10119,"files":111}},{"slug":"lazygit","repo":"jesseduffield/lazygit","available":true,"totals":{"tokens":535115,"codeLines":102039,"files":982}}]},{"code":"java","displayName":"Java","codebases":[{"slug":"netty","repo":"netty/netty","available":true,"totals":{"tokens":2389921,"codeLines":384471,"files":3490}},{"slug":"guava","repo":"google/guava","available":true,"totals":{"tokens":1620041,"codeLines":242138,"files":1586}},{"slug":"lucene","repo":"apache/lucene","available":true,"totals":{"tokens":5453192,"codeLines":831402,"files":5540}},{"slug":"rxjava","repo":"ReactiveX/RxJava","available":true,"totals":{"tokens":1785366,"codeLines":297905,"files":1917}},{"slug":"gson","repo":"google/gson","available":true,"totals":{"tokens":225870,"codeLines":35986,"files":235}},{"slug":"libgdx","repo":"libgdx/libgdx","available":true,"totals":{"tokens":2050021,"codeLines":284780,"files":2438}},{"slug":"mockito","repo":"mockito/mockito","available":true,"totals":{"tokens":361096,"codeLines":63038,"files":941}},{"slug":"caffeine","repo":"ben-manes/caffeine","available":true,"totals":{"tokens":517899,"codeLines":70131,"files":604}},{"slug":"graphhopper","repo":"graphhopper/graphhopper","available":true,"totals":{"tokens":814843,"codeLines":100368,"files":944}},{"slug":"jsoup","repo":"jhy/jsoup","available":true,"totals":{"tokens":226488,"codeLines":34412,"files":183}}]},{"code":"javascript","displayName":"JavaScript","codebases":[{"slug":"react","repo":"facebook/react","available":true,"totals":{"tokens":1781534,"codeLines":386358,"files":2189}},{"slug":"preact","repo":"preactjs/preact","available":true,"totals":{"tokens":195717,"codeLines":36260,"files":200}},{"slug":"express","repo":"expressjs/express","available":true,"totals":{"tokens":96181,"codeLines":15682,"files":140}},{"slug":"fastify","repo":"fastify/fastify","available":true,"totals":{"tokens":336670,"codeLines":55426,"files":258}},{"slug":"axios","repo":"axios/axios","available":true,"totals":{"tokens":119572,"codeLines":20522,"files":212}},{"slug":"validatorjs","repo":"validatorjs/validator.js","available":true,"totals":{"tokens":25950,"codeLines":4702,"files":125}},{"slug":"alpinejs","repo":"alpinejs/alpine","available":true,"totals":{"tokens":103152,"codeLines":21662,"files":152}},{"slug":"date-fns","repo":"date-fns/date-fns","available":true,"totals":{"tokens":415867,"codeLines":82681,"files":1208}},{"slug":"cheerio","repo":"cheeriojs/cheerio","available":true,"totals":{"tokens":63931,"codeLines":9051,"files":34}},{"slug":"commander","repo":"tj/commander.js","available":true,"totals":{"tokens":92899,"codeLines":14805,"files":155}}]},{"code":"kotlin","displayName":"Kotlin","codebases":[{"slug":"ktor","repo":"ktorio/ktor","available":true,"totals":{"tokens":1024649,"codeLines":184515,"files":2447}},{"slug":"okhttp","repo":"square/okhttp","available":true,"totals":{"tokens":434148,"codeLines":85792,"files":564}},{"slug":"kotlinx-coroutines","repo":"Kotlin/kotlinx.coroutines","available":true,"totals":{"tokens":410450,"codeLines":78912,"files":1080}},{"slug":"kotlinx-serialization","repo":"Kotlin/kotlinx.serialization","available":true,"totals":{"tokens":280597,"codeLines":47261,"files":702}},{"slug":"exposed","repo":"JetBrains/Exposed","available":true,"totals":{"tokens":635907,"codeLines":96523,"files":736}},{"slug":"coil","repo":"coil-kt/coil","available":true,"totals":{"tokens":165416,"codeLines":30783,"files":466}},{"slug":"arrow","repo":"arrow-kt/arrow","available":true,"totals":{"tokens":329450,"codeLines":45096,"files":770}},{"slug":"kotlinx-datetime","repo":"Kotlin/kotlinx-datetime","available":true,"totals":{"tokens":151808,"codeLines":20701,"files":201}},{"slug":"clikt","repo":"ajalt/clikt","available":true,"totals":{"tokens":79515,"codeLines":14190,"files":132}},{"slug":"koin","repo":"InsertKoinIO/koin","available":true,"totals":{"tokens":138472,"codeLines":22169,"files":499}}]},{"code":"php","displayName":"PHP","codebases":[{"slug":"composer","repo":"composer/composer","available":true,"totals":{"tokens":470746,"codeLines":83279,"files":570}},{"slug":"guzzle","repo":"guzzle/guzzle","available":true,"totals":{"tokens":67647,"codeLines":12682,"files":76}},{"slug":"monolog","repo":"Seldaek/monolog","available":true,"totals":{"tokens":88699,"codeLines":17165,"files":215}},{"slug":"carbon","repo":"briannesbitt/Carbon","available":true,"totals":{"tokens":279242,"codeLines":43233,"files":340}},{"slug":"slim","repo":"slimphp/Slim","available":true,"totals":{"tokens":51101,"codeLines":10065,"files":105}},{"slug":"filament","repo":"filamentphp/filament","available":true,"totals":{"tokens":929769,"codeLines":198820,"files":2185}},{"slug":"pest","repo":"pestphp/pest","available":true,"totals":{"tokens":122277,"codeLines":23966,"files":465}},{"slug":"livewire","repo":"livewire/livewire","available":true,"totals":{"tokens":265940,"codeLines":64554,"files":716}},{"slug":"flysystem","repo":"thephpleague/flysystem","available":true,"totals":{"tokens":71817,"codeLines":13942,"files":159}},{"slug":"ramsey-uuid","repo":"ramsey/uuid","available":true,"totals":{"tokens":60045,"codeLines":13369,"files":190}}]},{"code":"python","displayName":"Python","codebases":[{"slug":"fastapi","repo":"fastapi/fastapi","available":true,"totals":{"tokens":326462,"codeLines":76096,"files":931}},{"slug":"flask","repo":"pallets/flask","available":true,"totals":{"tokens":62025,"codeLines":10363,"files":79}},{"slug":"pydantic","repo":"pydantic/pydantic","available":true,"totals":{"tokens":476268,"codeLines":82299,"files":323}},{"slug":"loguru","repo":"Delgan/loguru","available":true,"totals":{"tokens":73880,"codeLines":12449,"files":167}},{"slug":"typer","repo":"fastapi/typer","available":true,"totals":{"tokens":132503,"codeLines":25618,"files":517}},{"slug":"scrapy","repo":"scrapy/scrapy","available":true,"totals":{"tokens":322480,"codeLines":56283,"files":405}},{"slug":"sqlalchemy","repo":"sqlalchemy/sqlalchemy","available":true,"totals":{"tokens":1339589,"codeLines":247615,"files":564}},{"slug":"celery","repo":"celery/celery","available":true,"totals":{"tokens":423643,"codeLines":65570,"files":341}},{"slug":"httpx","repo":"encode/httpx","available":true,"totals":{"tokens":72259,"codeLines":12127,"files":53}},{"slug":"textual","repo":"Textualize/textual","available":true,"totals":{"tokens":451694,"codeLines":80610,"files":972}}]},{"code":"rust","displayName":"Rust","codebases":[{"slug":"ripgrep","repo":"BurntSushi/ripgrep","available":true,"totals":{"tokens":130627,"codeLines":27206,"files":96}},{"slug":"tokio","repo":"tokio-rs/tokio","available":true,"totals":{"tokens":483376,"codeLines":95919,"files":771}},{"slug":"serde","repo":"serde-rs/serde","available":true,"totals":{"tokens":133947,"codeLines":30332,"files":207}},{"slug":"starship","repo":"starship/starship","available":true,"totals":{"tokens":186453,"codeLines":42872,"files":245}},{"slug":"uv","repo":"astral-sh/uv","available":true,"totals":{"tokens":755195,"codeLines":192025,"files":556}},{"slug":"axum","repo":"tokio-rs/axum","available":true,"totals":{"tokens":145131,"codeLines":30371,"files":296}},{"slug":"zellij","repo":"zellij-org/zellij","available":true,"totals":{"tokens":440047,"codeLines":100612,"files":257}},{"slug":"nushell","repo":"nushell/nushell","available":true,"totals":{"tokens":1209295,"codeLines":285512,"files":1702}},{"slug":"qdrant","repo":"qdrant/qdrant","available":true,"totals":{"tokens":1212515,"codeLines":264891,"files":1357}},{"slug":"bevy","repo":"bevyengine/bevy","available":true,"totals":{"tokens":1744869,"codeLines":372434,"files":1772}}]},{"code":"swift","displayName":"Swift","codebases":[{"slug":"alamofire","repo":"Alamofire/Alamofire","available":true,"totals":{"tokens":185044,"codeLines":26679,"files":98}},{"slug":"vapor","repo":"vapor/vapor","available":true,"totals":{"tokens":219925,"codeLines":28203,"files":294}},{"slug":"swift-collections","repo":"apple/swift-collections","available":true,"totals":{"tokens":522068,"codeLines":83730,"files":691}},{"slug":"snapkit","repo":"SnapKit/SnapKit","available":true,"totals":{"tokens":18547,"codeLines":2801,"files":43}},{"slug":"kingfisher","repo":"onevcat/Kingfisher","available":true,"totals":{"tokens":130230,"codeLines":20991,"files":146}},{"slug":"swift-composable-architecture","repo":"pointfreeco/swift-composable-architecture","available":true,"totals":{"tokens":329286,"codeLines":67478,"files":794}},{"slug":"swift-algorithms","repo":"apple/swift-algorithms","available":true,"totals":{"tokens":60745,"codeLines":8446,"files":56}},{"slug":"swift-argument-parser","repo":"apple/swift-argument-parser","available":true,"totals":{"tokens":129567,"codeLines":22601,"files":165}},{"slug":"rectangle","repo":"rxhanson/Rectangle","available":true,"totals":{"tokens":86527,"codeLines":12332,"files":170}},{"slug":"grdb","repo":"groue/GRDB.swift","available":true,"totals":{"tokens":847368,"codeLines":112654,"files":470}}]},{"code":"typescript","displayName":"TypeScript","codebases":[{"slug":"excalidraw","repo":"excalidraw/excalidraw","available":true,"totals":{"tokens":623739,"codeLines":121338,"files":606}},{"slug":"playwright","repo":"microsoft/playwright","available":true,"totals":{"tokens":1688260,"codeLines":252344,"files":1519}},{"slug":"vite","repo":"vitejs/vite","available":true,"totals":{"tokens":350184,"codeLines":73677,"files":1230}},{"slug":"zod","repo":"colinhacks/zod","available":true,"totals":{"tokens":338775,"codeLines":51672,"files":399}},{"slug":"trpc","repo":"trpc/trpc","available":true,"totals":{"tokens":442737,"codeLines":87336,"files":826}},{"slug":"hono","repo":"honojs/hono","available":true,"totals":{"tokens":357903,"codeLines":59061,"files":375}},{"slug":"drizzle-orm","repo":"drizzle-team/drizzle-orm","available":true,"totals":{"tokens":1016556,"codeLines":175100,"files":933}},{"slug":"astro","repo":"withastro/astro","available":true,"totals":{"tokens":926528,"codeLines":165583,"files":1745}},{"slug":"nest","repo":"nestjs/nest","available":true,"totals":{"tokens":487360,"codeLines":92990,"files":1707}},{"slug":"tanstack-query","repo":"TanStack/query","available":true,"totals":{"tokens":581759,"codeLines":117887,"files":885}}]}]}
+{
+  "languages": [
+    {
+      "code": "c",
+      "displayName": "C",
+      "codebases": [
+        {
+          "slug": "sqlite",
+          "repo": "sqlite/sqlite",
+          "available": true,
+          "totals": { "tokens": 875721, "codeLines": 141650, "files": 322 },
+          "bundles": 12
+        },
+        {
+          "slug": "curl",
+          "repo": "curl/curl",
+          "available": true,
+          "totals": { "tokens": 887816, "codeLines": 168561, "files": 977 },
+          "bundles": 19
+        },
+        {
+          "slug": "valkey",
+          "repo": "valkey-io/valkey",
+          "available": true,
+          "totals": { "tokens": 413503, "codeLines": 61934, "files": 257 },
+          "bundles": 14
+        },
+        {
+          "slug": "mimalloc",
+          "repo": "microsoft/mimalloc",
+          "available": true,
+          "totals": { "tokens": 104403, "codeLines": 14867, "files": 45 },
+          "bundles": 8
+        },
+        {
+          "slug": "nginx",
+          "repo": "nginx/nginx",
+          "available": true,
+          "totals": { "tokens": 739048, "codeLines": 134856, "files": 388 },
+          "bundles": 35
+        },
+        {
+          "slug": "libuv",
+          "repo": "libuv/libuv",
+          "available": true,
+          "totals": { "tokens": 368049, "codeLines": 66860, "files": 361 },
+          "bundles": 16
+        },
+        {
+          "slug": "zstd",
+          "repo": "facebook/zstd",
+          "available": true,
+          "totals": { "tokens": 297204, "codeLines": 46075, "files": 220 },
+          "bundles": 14
+        },
+        {
+          "slug": "raylib",
+          "repo": "raysan5/raylib",
+          "available": true,
+          "totals": { "tokens": 282501, "codeLines": 36582, "files": 247 },
+          "bundles": 5
+        },
+        {
+          "slug": "tmux",
+          "repo": "tmux/tmux",
+          "available": true,
+          "totals": { "tokens": 372928, "codeLines": 61841, "files": 195 },
+          "bundles": 22
+        },
+        {
+          "slug": "jq",
+          "repo": "jqlang/jq",
+          "available": true,
+          "totals": { "tokens": 79611, "codeLines": 12992, "files": 40 },
+          "bundles": 5
+        }
+      ]
+    },
+    {
+      "code": "cpp",
+      "displayName": "C++",
+      "codebases": [
+        {
+          "slug": "nlohmann-json",
+          "repo": "nlohmann/json",
+          "available": true,
+          "totals": { "tokens": 285615, "codeLines": 46300, "files": 369 },
+          "bundles": 3
+        },
+        {
+          "slug": "godot",
+          "repo": "godotengine/godot",
+          "available": true,
+          "totals": { "tokens": 5450201, "codeLines": 795511, "files": 3485 },
+          "bundles": 31
+        },
+        {
+          "slug": "fmt",
+          "repo": "fmtlib/fmt",
+          "available": true,
+          "totals": { "tokens": 112272, "codeLines": 15970, "files": 59 },
+          "bundles": 5
+        },
+        {
+          "slug": "imgui",
+          "repo": "ocornut/imgui",
+          "available": true,
+          "totals": { "tokens": 109700, "codeLines": 16199, "files": 70 },
+          "bundles": 19
+        },
+        {
+          "slug": "abseil-cpp",
+          "repo": "abseil/abseil-cpp",
+          "available": true,
+          "totals": { "tokens": 1107891, "codeLines": 167235, "files": 858 },
+          "bundles": 23
+        },
+        {
+          "slug": "leveldb",
+          "repo": "google/leveldb",
+          "available": true,
+          "totals": { "tokens": 124481, "codeLines": 20557, "files": 131 },
+          "bundles": 13
+        },
+        {
+          "slug": "re2",
+          "repo": "google/re2",
+          "available": true,
+          "totals": { "tokens": 132968, "codeLines": 20682, "files": 74 },
+          "bundles": 11
+        },
+        {
+          "slug": "duckdb",
+          "repo": "duckdb/duckdb",
+          "available": true,
+          "totals": { "tokens": 3192099, "codeLines": 484164, "files": 3564 },
+          "bundles": 9
+        },
+        {
+          "slug": "mold",
+          "repo": "rui314/mold",
+          "available": true,
+          "totals": { "tokens": 144169, "codeLines": 20733, "files": 61 },
+          "bundles": 3
+        },
+        {
+          "slug": "ninja",
+          "repo": "ninja-build/ninja",
+          "available": true,
+          "totals": { "tokens": 100911, "codeLines": 17585, "files": 118 },
+          "bundles": 9
+        }
+      ]
+    },
+    {
+      "code": "csharp",
+      "displayName": "C#",
+      "codebases": [
+        {
+          "slug": "efcore",
+          "repo": "dotnet/efcore",
+          "available": true,
+          "totals": { "tokens": 3631181, "codeLines": 656491, "files": 5189 },
+          "bundles": 29
+        },
+        {
+          "slug": "polly",
+          "repo": "App-vNext/Polly",
+          "available": true,
+          "totals": { "tokens": 408911, "codeLines": 65440, "files": 784 },
+          "bundles": 15
+        },
+        {
+          "slug": "avalonia",
+          "repo": "AvaloniaUI/Avalonia",
+          "available": true,
+          "totals": { "tokens": 2231766, "codeLines": 413835, "files": 3799 },
+          "bundles": 49
+        },
+        {
+          "slug": "dapper",
+          "repo": "DapperLib/Dapper",
+          "available": true,
+          "totals": { "tokens": 101373, "codeLines": 15257, "files": 152 },
+          "bundles": 5
+        },
+        {
+          "slug": "aspire",
+          "repo": "dotnet/aspire",
+          "available": true,
+          "totals": { "tokens": 3097650, "codeLines": 514003, "files": 4149 },
+          "bundles": 18
+        },
+        {
+          "slug": "garnet",
+          "repo": "microsoft/garnet",
+          "available": true,
+          "totals": { "tokens": 1314700, "codeLines": 201997, "files": 1214 },
+          "bundles": 25
+        },
+        {
+          "slug": "spectre-console",
+          "repo": "spectreconsole/spectre.console",
+          "available": true,
+          "totals": { "tokens": 149679, "codeLines": 28109, "files": 424 },
+          "bundles": 17
+        },
+        {
+          "slug": "benchmarkdotnet",
+          "repo": "dotnet/BenchmarkDotNet",
+          "available": true,
+          "totals": { "tokens": 424634, "codeLines": 74947, "files": 1034 },
+          "bundles": 25
+        },
+        {
+          "slug": "serilog",
+          "repo": "serilog/serilog",
+          "available": true,
+          "totals": { "tokens": 87796, "codeLines": 15542, "files": 213 },
+          "bundles": 13
+        },
+        {
+          "slug": "opentelemetry-dotnet",
+          "repo": "open-telemetry/opentelemetry-dotnet",
+          "available": true,
+          "totals": { "tokens": 453187, "codeLines": 76540, "files": 739 },
+          "bundles": 18
+        }
+      ]
+    },
+    {
+      "code": "go",
+      "displayName": "Go",
+      "codebases": [
+        {
+          "slug": "prometheus",
+          "repo": "prometheus/prometheus",
+          "available": true,
+          "totals": { "tokens": 1204849, "codeLines": 201697, "files": 652 },
+          "bundles": 21
+        },
+        {
+          "slug": "hugo",
+          "repo": "gohugoio/hugo",
+          "available": true,
+          "totals": { "tokens": 783949, "codeLines": 149912, "files": 822 },
+          "bundles": 28
+        },
+        {
+          "slug": "etcd",
+          "repo": "etcd-io/etcd",
+          "available": true,
+          "totals": { "tokens": 963956, "codeLines": 152162, "files": 1064 },
+          "bundles": 14
+        },
+        {
+          "slug": "caddy",
+          "repo": "caddyserver/caddy",
+          "available": true,
+          "totals": { "tokens": 369847, "codeLines": 69491, "files": 305 },
+          "bundles": 21
+        },
+        {
+          "slug": "gin",
+          "repo": "gin-gonic/gin",
+          "available": true,
+          "totals": { "tokens": 98241, "codeLines": 14710, "files": 90 },
+          "bundles": 7
+        },
+        {
+          "slug": "fzf",
+          "repo": "junegunn/fzf",
+          "available": true,
+          "totals": { "tokens": 88170, "codeLines": 13698, "files": 75 },
+          "bundles": 4
+        },
+        {
+          "slug": "traefik",
+          "repo": "traefik/traefik",
+          "available": true,
+          "totals": { "tokens": 701180, "codeLines": 127033, "files": 609 },
+          "bundles": 27
+        },
+        {
+          "slug": "gh-cli",
+          "repo": "cli/cli",
+          "available": true,
+          "totals": { "tokens": 1017365, "codeLines": 200459, "files": 820 },
+          "bundles": 35
+        },
+        {
+          "slug": "bubbletea",
+          "repo": "charmbracelet/bubbletea",
+          "available": true,
+          "totals": { "tokens": 54991, "codeLines": 10119, "files": 111 },
+          "bundles": 4
+        },
+        {
+          "slug": "lazygit",
+          "repo": "jesseduffield/lazygit",
+          "available": true,
+          "totals": { "tokens": 535115, "codeLines": 102039, "files": 982 },
+          "bundles": 27
+        }
+      ]
+    },
+    {
+      "code": "java",
+      "displayName": "Java",
+      "codebases": [
+        {
+          "slug": "netty",
+          "repo": "netty/netty",
+          "available": true,
+          "totals": { "tokens": 2389921, "codeLines": 384471, "files": 3490 },
+          "bundles": 29
+        },
+        {
+          "slug": "guava",
+          "repo": "google/guava",
+          "available": true,
+          "totals": { "tokens": 1620041, "codeLines": 242138, "files": 1586 },
+          "bundles": 25
+        },
+        {
+          "slug": "lucene",
+          "repo": "apache/lucene",
+          "available": true,
+          "totals": { "tokens": 5453192, "codeLines": 831402, "files": 5540 },
+          "bundles": 27
+        },
+        {
+          "slug": "rxjava",
+          "repo": "ReactiveX/RxJava",
+          "available": true,
+          "totals": { "tokens": 1785366, "codeLines": 297905, "files": 1917 },
+          "bundles": 29
+        },
+        {
+          "slug": "gson",
+          "repo": "google/gson",
+          "available": true,
+          "totals": { "tokens": 225870, "codeLines": 35986, "files": 235 },
+          "bundles": 6
+        },
+        {
+          "slug": "libgdx",
+          "repo": "libgdx/libgdx",
+          "available": true,
+          "totals": { "tokens": 2050021, "codeLines": 284780, "files": 2438 },
+          "bundles": 22
+        },
+        {
+          "slug": "mockito",
+          "repo": "mockito/mockito",
+          "available": true,
+          "totals": { "tokens": 361096, "codeLines": 63038, "files": 941 },
+          "bundles": 16
+        },
+        {
+          "slug": "caffeine",
+          "repo": "ben-manes/caffeine",
+          "available": true,
+          "totals": { "tokens": 517899, "codeLines": 70131, "files": 604 },
+          "bundles": 15
+        },
+        {
+          "slug": "graphhopper",
+          "repo": "graphhopper/graphhopper",
+          "available": true,
+          "totals": { "tokens": 814843, "codeLines": 100368, "files": 944 },
+          "bundles": 22
+        },
+        {
+          "slug": "jsoup",
+          "repo": "jhy/jsoup",
+          "available": true,
+          "totals": { "tokens": 226488, "codeLines": 34412, "files": 183 },
+          "bundles": 6
+        }
+      ]
+    },
+    {
+      "code": "javascript",
+      "displayName": "JavaScript",
+      "codebases": [
+        {
+          "slug": "react",
+          "repo": "facebook/react",
+          "available": true,
+          "totals": { "tokens": 1781534, "codeLines": 386358, "files": 2189 },
+          "bundles": 38
+        },
+        {
+          "slug": "preact",
+          "repo": "preactjs/preact",
+          "available": true,
+          "totals": { "tokens": 195717, "codeLines": 36260, "files": 200 },
+          "bundles": 7
+        },
+        {
+          "slug": "express",
+          "repo": "expressjs/express",
+          "available": true,
+          "totals": { "tokens": 96181, "codeLines": 15682, "files": 140 },
+          "bundles": 2
+        },
+        {
+          "slug": "fastify",
+          "repo": "fastify/fastify",
+          "available": true,
+          "totals": { "tokens": 336670, "codeLines": 55426, "files": 258 },
+          "bundles": 5
+        },
+        {
+          "slug": "axios",
+          "repo": "axios/axios",
+          "available": true,
+          "totals": { "tokens": 119572, "codeLines": 20522, "files": 212 },
+          "bundles": 6
+        },
+        {
+          "slug": "validatorjs",
+          "repo": "validatorjs/validator.js",
+          "available": true,
+          "totals": { "tokens": 25950, "codeLines": 4702, "files": 125 },
+          "bundles": 13
+        },
+        {
+          "slug": "alpinejs",
+          "repo": "alpinejs/alpine",
+          "available": true,
+          "totals": { "tokens": 103152, "codeLines": 21662, "files": 152 },
+          "bundles": 12
+        },
+        {
+          "slug": "date-fns",
+          "repo": "date-fns/date-fns",
+          "available": true,
+          "totals": { "tokens": 415867, "codeLines": 82681, "files": 1208 },
+          "bundles": 10
+        },
+        {
+          "slug": "cheerio",
+          "repo": "cheeriojs/cheerio",
+          "available": true,
+          "totals": { "tokens": 63931, "codeLines": 9051, "files": 34 },
+          "bundles": 7
+        },
+        {
+          "slug": "commander",
+          "repo": "tj/commander.js",
+          "available": true,
+          "totals": { "tokens": 92899, "codeLines": 14805, "files": 155 },
+          "bundles": 3
+        }
+      ]
+    },
+    {
+      "code": "kotlin",
+      "displayName": "Kotlin",
+      "codebases": [
+        {
+          "slug": "ktor",
+          "repo": "ktorio/ktor",
+          "available": true,
+          "totals": { "tokens": 1024649, "codeLines": 184515, "files": 2447 },
+          "bundles": 26
+        },
+        {
+          "slug": "okhttp",
+          "repo": "square/okhttp",
+          "available": true,
+          "totals": { "tokens": 434148, "codeLines": 85792, "files": 564 },
+          "bundles": 21
+        },
+        {
+          "slug": "kotlinx-coroutines",
+          "repo": "Kotlin/kotlinx.coroutines",
+          "available": true,
+          "totals": { "tokens": 410450, "codeLines": 78912, "files": 1080 },
+          "bundles": 12
+        },
+        {
+          "slug": "kotlinx-serialization",
+          "repo": "Kotlin/kotlinx.serialization",
+          "available": true,
+          "totals": { "tokens": 280597, "codeLines": 47261, "files": 702 },
+          "bundles": 6
+        },
+        {
+          "slug": "exposed",
+          "repo": "JetBrains/Exposed",
+          "available": true,
+          "totals": { "tokens": 635907, "codeLines": 96523, "files": 736 },
+          "bundles": 12
+        },
+        {
+          "slug": "coil",
+          "repo": "coil-kt/coil",
+          "available": true,
+          "totals": { "tokens": 165416, "codeLines": 30783, "files": 466 },
+          "bundles": 19
+        },
+        {
+          "slug": "arrow",
+          "repo": "arrow-kt/arrow",
+          "available": true,
+          "totals": { "tokens": 329450, "codeLines": 45096, "files": 770 },
+          "bundles": 18
+        },
+        {
+          "slug": "kotlinx-datetime",
+          "repo": "Kotlin/kotlinx-datetime",
+          "available": true,
+          "totals": { "tokens": 151808, "codeLines": 20701, "files": 201 },
+          "bundles": 10
+        },
+        {
+          "slug": "clikt",
+          "repo": "ajalt/clikt",
+          "available": true,
+          "totals": { "tokens": 79515, "codeLines": 14190, "files": 132 },
+          "bundles": 10
+        },
+        {
+          "slug": "koin",
+          "repo": "InsertKoinIO/koin",
+          "available": true,
+          "totals": { "tokens": 138472, "codeLines": 22169, "files": 499 },
+          "bundles": 13
+        }
+      ]
+    },
+    {
+      "code": "php",
+      "displayName": "PHP",
+      "codebases": [
+        {
+          "slug": "composer",
+          "repo": "composer/composer",
+          "available": true,
+          "totals": { "tokens": 470746, "codeLines": 83279, "files": 570 },
+          "bundles": 11
+        },
+        {
+          "slug": "guzzle",
+          "repo": "guzzle/guzzle",
+          "available": true,
+          "totals": { "tokens": 67647, "codeLines": 12682, "files": 76 },
+          "bundles": 5
+        },
+        {
+          "slug": "monolog",
+          "repo": "Seldaek/monolog",
+          "available": true,
+          "totals": { "tokens": 88699, "codeLines": 17165, "files": 215 },
+          "bundles": 18
+        },
+        {
+          "slug": "carbon",
+          "repo": "briannesbitt/Carbon",
+          "available": true,
+          "totals": { "tokens": 279242, "codeLines": 43233, "files": 340 },
+          "bundles": 7
+        },
+        {
+          "slug": "slim",
+          "repo": "slimphp/Slim",
+          "available": true,
+          "totals": { "tokens": 51101, "codeLines": 10065, "files": 105 },
+          "bundles": 5
+        },
+        {
+          "slug": "filament",
+          "repo": "filamentphp/filament",
+          "available": true,
+          "totals": { "tokens": 929769, "codeLines": 198820, "files": 2185 },
+          "bundles": 25
+        },
+        {
+          "slug": "pest",
+          "repo": "pestphp/pest",
+          "available": true,
+          "totals": { "tokens": 122277, "codeLines": 23966, "files": 465 },
+          "bundles": 11
+        },
+        {
+          "slug": "livewire",
+          "repo": "livewire/livewire",
+          "available": true,
+          "totals": { "tokens": 265940, "codeLines": 64554, "files": 716 },
+          "bundles": 26
+        },
+        {
+          "slug": "flysystem",
+          "repo": "thephpleague/flysystem",
+          "available": true,
+          "totals": { "tokens": 71817, "codeLines": 13942, "files": 159 },
+          "bundles": 10
+        },
+        {
+          "slug": "ramsey-uuid",
+          "repo": "ramsey/uuid",
+          "available": true,
+          "totals": { "tokens": 60045, "codeLines": 13369, "files": 190 },
+          "bundles": 6
+        }
+      ]
+    },
+    {
+      "code": "python",
+      "displayName": "Python",
+      "codebases": [
+        {
+          "slug": "fastapi",
+          "repo": "fastapi/fastapi",
+          "available": true,
+          "totals": { "tokens": 326462, "codeLines": 76096, "files": 931 },
+          "bundles": 6
+        },
+        {
+          "slug": "flask",
+          "repo": "pallets/flask",
+          "available": true,
+          "totals": { "tokens": 62025, "codeLines": 10363, "files": 79 },
+          "bundles": 11
+        },
+        {
+          "slug": "pydantic",
+          "repo": "pydantic/pydantic",
+          "available": true,
+          "totals": { "tokens": 476268, "codeLines": 82299, "files": 323 },
+          "bundles": 6
+        },
+        {
+          "slug": "loguru",
+          "repo": "Delgan/loguru",
+          "available": true,
+          "totals": { "tokens": 73880, "codeLines": 12449, "files": 167 },
+          "bundles": 5
+        },
+        {
+          "slug": "typer",
+          "repo": "fastapi/typer",
+          "available": true,
+          "totals": { "tokens": 132503, "codeLines": 25618, "files": 517 },
+          "bundles": 6
+        },
+        {
+          "slug": "scrapy",
+          "repo": "scrapy/scrapy",
+          "available": true,
+          "totals": { "tokens": 322480, "codeLines": 56283, "files": 405 },
+          "bundles": 16
+        },
+        {
+          "slug": "sqlalchemy",
+          "repo": "sqlalchemy/sqlalchemy",
+          "available": true,
+          "totals": { "tokens": 1339589, "codeLines": 247615, "files": 564 },
+          "bundles": 21
+        },
+        {
+          "slug": "celery",
+          "repo": "celery/celery",
+          "available": true,
+          "totals": { "tokens": 423643, "codeLines": 65570, "files": 341 },
+          "bundles": 24
+        },
+        {
+          "slug": "httpx",
+          "repo": "encode/httpx",
+          "available": true,
+          "totals": { "tokens": 72259, "codeLines": 12127, "files": 53 },
+          "bundles": 6
+        },
+        {
+          "slug": "textual",
+          "repo": "Textualize/textual",
+          "available": true,
+          "totals": { "tokens": 451694, "codeLines": 80610, "files": 972 },
+          "bundles": 27
+        }
+      ]
+    },
+    {
+      "code": "rust",
+      "displayName": "Rust",
+      "codebases": [
+        {
+          "slug": "ripgrep",
+          "repo": "BurntSushi/ripgrep",
+          "available": true,
+          "totals": { "tokens": 130627, "codeLines": 27206, "files": 96 },
+          "bundles": 7
+        },
+        {
+          "slug": "tokio",
+          "repo": "tokio-rs/tokio",
+          "available": true,
+          "totals": { "tokens": 483376, "codeLines": 95919, "files": 771 },
+          "bundles": 26
+        },
+        {
+          "slug": "serde",
+          "repo": "serde-rs/serde",
+          "available": true,
+          "totals": { "tokens": 133947, "codeLines": 30332, "files": 207 },
+          "bundles": 7
+        },
+        {
+          "slug": "starship",
+          "repo": "starship/starship",
+          "available": true,
+          "totals": { "tokens": 186453, "codeLines": 42872, "files": 245 },
+          "bundles": 10
+        },
+        {
+          "slug": "uv",
+          "repo": "astral-sh/uv",
+          "available": true,
+          "totals": { "tokens": 755195, "codeLines": 192025, "files": 556 },
+          "bundles": 29
+        },
+        {
+          "slug": "axum",
+          "repo": "tokio-rs/axum",
+          "available": true,
+          "totals": { "tokens": 145131, "codeLines": 30371, "files": 296 },
+          "bundles": 8
+        },
+        {
+          "slug": "zellij",
+          "repo": "zellij-org/zellij",
+          "available": true,
+          "totals": { "tokens": 440047, "codeLines": 100612, "files": 257 },
+          "bundles": 29
+        },
+        {
+          "slug": "nushell",
+          "repo": "nushell/nushell",
+          "available": true,
+          "totals": { "tokens": 1209295, "codeLines": 285512, "files": 1702 },
+          "bundles": 29
+        },
+        {
+          "slug": "qdrant",
+          "repo": "qdrant/qdrant",
+          "available": true,
+          "totals": { "tokens": 1212515, "codeLines": 264891, "files": 1357 },
+          "bundles": 28
+        },
+        {
+          "slug": "bevy",
+          "repo": "bevyengine/bevy",
+          "available": true,
+          "totals": { "tokens": 1744869, "codeLines": 372434, "files": 1772 },
+          "bundles": 52
+        }
+      ]
+    },
+    {
+      "code": "swift",
+      "displayName": "Swift",
+      "codebases": [
+        {
+          "slug": "alamofire",
+          "repo": "Alamofire/Alamofire",
+          "available": true,
+          "totals": { "tokens": 185044, "codeLines": 26679, "files": 98 },
+          "bundles": 11
+        },
+        {
+          "slug": "vapor",
+          "repo": "vapor/vapor",
+          "available": true,
+          "totals": { "tokens": 219925, "codeLines": 28203, "files": 294 },
+          "bundles": 13
+        },
+        {
+          "slug": "swift-collections",
+          "repo": "apple/swift-collections",
+          "available": true,
+          "totals": { "tokens": 522068, "codeLines": 83730, "files": 691 },
+          "bundles": 20
+        },
+        {
+          "slug": "snapkit",
+          "repo": "SnapKit/SnapKit",
+          "available": true,
+          "totals": { "tokens": 18547, "codeLines": 2801, "files": 43 },
+          "bundles": 6
+        },
+        {
+          "slug": "kingfisher",
+          "repo": "onevcat/Kingfisher",
+          "available": true,
+          "totals": { "tokens": 130230, "codeLines": 20991, "files": 146 },
+          "bundles": 13
+        },
+        {
+          "slug": "swift-composable-architecture",
+          "repo": "pointfreeco/swift-composable-architecture",
+          "available": true,
+          "totals": { "tokens": 329286, "codeLines": 67478, "files": 794 },
+          "bundles": 15
+        },
+        {
+          "slug": "swift-algorithms",
+          "repo": "apple/swift-algorithms",
+          "available": true,
+          "totals": { "tokens": 60745, "codeLines": 8446, "files": 56 },
+          "bundles": 11
+        },
+        {
+          "slug": "swift-argument-parser",
+          "repo": "apple/swift-argument-parser",
+          "available": true,
+          "totals": { "tokens": 129567, "codeLines": 22601, "files": 165 },
+          "bundles": 8
+        },
+        {
+          "slug": "rectangle",
+          "repo": "rxhanson/Rectangle",
+          "available": true,
+          "totals": { "tokens": 86527, "codeLines": 12332, "files": 170 },
+          "bundles": 12
+        },
+        {
+          "slug": "grdb",
+          "repo": "groue/GRDB.swift",
+          "available": true,
+          "totals": { "tokens": 847368, "codeLines": 112654, "files": 470 },
+          "bundles": 10
+        }
+      ]
+    },
+    {
+      "code": "typescript",
+      "displayName": "TypeScript",
+      "codebases": [
+        {
+          "slug": "excalidraw",
+          "repo": "excalidraw/excalidraw",
+          "available": true,
+          "totals": { "tokens": 623739, "codeLines": 121338, "files": 606 },
+          "bundles": 17
+        },
+        {
+          "slug": "playwright",
+          "repo": "microsoft/playwright",
+          "available": true,
+          "totals": { "tokens": 1688260, "codeLines": 252344, "files": 1519 },
+          "bundles": 22
+        },
+        {
+          "slug": "vite",
+          "repo": "vitejs/vite",
+          "available": true,
+          "totals": { "tokens": 350184, "codeLines": 73677, "files": 1230 },
+          "bundles": 16
+        },
+        {
+          "slug": "zod",
+          "repo": "colinhacks/zod",
+          "available": true,
+          "totals": { "tokens": 338775, "codeLines": 51672, "files": 399 },
+          "bundles": 13
+        },
+        {
+          "slug": "trpc",
+          "repo": "trpc/trpc",
+          "available": true,
+          "totals": { "tokens": 442737, "codeLines": 87336, "files": 826 },
+          "bundles": 17
+        },
+        {
+          "slug": "hono",
+          "repo": "honojs/hono",
+          "available": true,
+          "totals": { "tokens": 357903, "codeLines": 59061, "files": 375 },
+          "bundles": 25
+        },
+        {
+          "slug": "drizzle-orm",
+          "repo": "drizzle-team/drizzle-orm",
+          "available": true,
+          "totals": { "tokens": 1016556, "codeLines": 175100, "files": 933 },
+          "bundles": 14
+        },
+        {
+          "slug": "astro",
+          "repo": "withastro/astro",
+          "available": true,
+          "totals": { "tokens": 926528, "codeLines": 165583, "files": 1745 },
+          "bundles": 20
+        },
+        {
+          "slug": "nest",
+          "repo": "nestjs/nest",
+          "available": true,
+          "totals": { "tokens": 487360, "codeLines": 92990, "files": 1707 },
+          "bundles": 21
+        },
+        {
+          "slug": "tanstack-query",
+          "repo": "TanStack/query",
+          "available": true,
+          "totals": { "tokens": 581759, "codeLines": 117887, "files": 885 },
+          "bundles": 20
+        }
+      ]
+    }
+  ]
+}

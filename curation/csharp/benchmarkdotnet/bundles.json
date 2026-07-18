@@ -1,0 +1,521 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "benchmarkdotnet",
+  "commit": "bcdcc98407faf392179fb76ee96a187ca7b1e591",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "benchmark-attributes-and-template",
+      "name": "Benchmark attributes & project template",
+      "shortDescription": "The user-facing annotation attributes that decorate benchmark methods and the starter project template.",
+      "longDescription": "BenchmarkDotNet's public API starts with a handful of attributes in the Annotations assembly. BenchmarkAttribute marks a method as a benchmark; GlobalSetupAttribute and GlobalCleanupAttribute bracket the warm-up/teardown lifecycle; IterationSetupAttribute and IterationCleanupAttribute hook per-iteration phases; ParamsAttribute / ArgumentsAttribute / ArgumentsSourceAttribute supply parameterized inputs; BenchmarkCategoryAttribute and BenchmarkCancellationAttribute round out the API. AsyncCallerTypeAttribute and GenericTypeArgumentsAttribute cover async and generic scenarios. AggressivelyOptimizeMethods is the compiler-hint attribute that ensures benchmark code stays hot. RuntimeMoniker enumerates the supported .NET runtimes. The bundle ends with the two files in the starter project template — the annotated sample class and the minimal Program.cs entry point — which show how all these attributes compose in practice.",
+      "buildsOn": [],
+      "files": [
+        "src/BenchmarkDotNet.Annotations/Attributes/BenchmarkAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/GlobalSetupAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/GlobalCleanupAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/IterationSetupAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/IterationCleanupAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/ArgumentsAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/ArgumentsSourceAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/BenchmarkCategoryAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/BenchmarkCancellationAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/AsyncCallerTypeAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/GenericTypeArgumentsAttribute.cs",
+        "src/BenchmarkDotNet.Annotations/Attributes/CompilerServices/AggressivelyOptimizeMethods.cs",
+        "src/BenchmarkDotNet.Annotations/Jobs/RuntimeMoniker.cs",
+        "templates/templates/BenchmarkDotNet.BenchmarkProjectTemplate.CSharp/_BenchmarkName_.cs",
+        "templates/templates/BenchmarkDotNet.BenchmarkProjectTemplate.CSharp/Program.cs"
+      ]
+    },
+    {
+      "id": "config-system-core",
+      "name": "Configuration system: IConfig, ManualConfig & ImmutableConfig",
+      "shortDescription": "How benchmark runs are configured — the config interface, mutable builder, and the frozen immutable snapshot.",
+      "longDescription": "Every BenchmarkDotNet run is driven by a config object. IConfig is the central contract listing jobs, exporters, loggers, diagnosers, analyzers, validators, columns, filters and orderers. ManualConfig is the user-facing mutable builder that accumulates those items; its fluent API merges duplicate components and resolves conflicts before the run starts. ImmutableConfig is the frozen snapshot that the runner actually consumes — constructed by ImmutableConfigBuilder, which validates and deduplicates everything in ManualConfig. ConfigOptions is a flags enum that fine-tunes runner behaviour (e.g. JoinSummary, StopOnFirstError). BenchmarkLogicalGroupRule controls how benchmarks are clustered into execution groups, and CategoryComparer provides the sort key for category-ordered runs. DefaultConfig shows the production defaults wired up out of the box, and DebugConfig provides a fast, unoptimised variant for development. ConfigExtensions adds LINQ-style helpers that derive useful views from any IConfig. The tests (ImmutableConfigTests, ConfigOptionsTests) confirm the merge and validation logic.",
+      "buildsOn": ["benchmark-attributes-and-template"],
+      "files": [
+        "src/BenchmarkDotNet/Configs/ConfigOptions.cs",
+        "tests/BenchmarkDotNet.Tests/Configs/ConfigOptionsTests.cs",
+        "src/BenchmarkDotNet/Configs/IConfig.cs",
+        "src/BenchmarkDotNet/Configs/BenchmarkLogicalGroupRule.cs",
+        "src/BenchmarkDotNet/Order/IOrderer.cs",
+        "src/BenchmarkDotNet/Order/CategoryComparer.cs",
+        "src/BenchmarkDotNet/Order/DefaultOrderer.cs",
+        "tests/BenchmarkDotNet.Tests/Order/DefaultOrdererTests.cs",
+        "src/BenchmarkDotNet/Configs/ManualConfig.cs",
+        "src/BenchmarkDotNet/Configs/ImmutableConfig.cs",
+        "tests/BenchmarkDotNet.Tests/Configs/ImmutableConfigTests.cs",
+        "src/BenchmarkDotNet/Configs/ImmutableConfigBuilder.cs",
+        "src/BenchmarkDotNet/Configs/DefaultConfig.cs",
+        "src/BenchmarkDotNet/Configs/DebugConfig.cs",
+        "src/BenchmarkDotNet/Configs/ConfigExtensions.cs"
+      ]
+    },
+    {
+      "id": "benchmark-discovery-and-conversion",
+      "name": "Benchmark discovery & type conversion",
+      "shortDescription": "How BenchmarkDotNet reflects over user types to discover benchmark cases and converts them into runnable descriptors.",
+      "longDescription": "Before any measurement happens, BenchmarkDotNet must find all benchmark methods in a type hierarchy. BenchmarkConverter is the reflection engine: it walks types, reads [Benchmark] attributes, resolves parameters, and emits BenchmarkCase descriptors. ReflectionExtensions houses the low-level helpers (attribute scanning, generic instantiation, accessibility checks) that BenchmarkConverter depends on. BenchmarkId provides each case a stable identity tuple used for de-duplication and result matching. BenchmarkSwitcher is the CLI entry-point that calls BenchmarkConverter and dispatches to the runner or filter. DefaultCategoryDiscoverer resolves the effective category list for a case by merging class-level and method-level [BenchmarkCategory] attributes. The bundle closes with BenchmarkConverterTests, which exercises the full discovery flow.",
+      "buildsOn": ["benchmark-attributes-and-template", "config-system-core"],
+      "files": [
+        "src/BenchmarkDotNet/Extensions/ReflectionExtensions.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkId.cs",
+        "src/BenchmarkDotNet/Running/DefaultCategoryDiscoverer.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkConverter.cs",
+        "tests/BenchmarkDotNet.Tests/Running/BenchmarkConverterTests.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkSwitcher.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/BenchmarkSwitcherTest.cs"
+      ]
+    },
+    {
+      "id": "parameters-and-code-generation",
+      "name": "Parameter instances & source-code generation",
+      "shortDescription": "How benchmark parameters are represented and how BenchmarkDotNet generates the C# source for each benchmark case.",
+      "longDescription": "BenchmarkDotNet runs each benchmark case in a freshly compiled assembly. The parameter pipeline starts with ParameterDefinitions and ParameterInstances, which hold the cartesian product of [Params] values; ParameterInstance wraps a single value and knows how to serialize it to source. EnumParam and ArrayParam produce the literal C# source text for those special types; IParam is the interface both implement. SmartParamBuilder constructs the parameter matrix from reflection. On the code-generation side, IParam and CodeGenerator consume the parameter instances to emit the runnable benchmark class — the complete C# source that the toolchain will compile. DeclarationsProvider generates the prologue declarations. CodeGenEntryPointType and CodeGenBenchmarkRunCallType are the enums that control the generated structure. FullNameProvider builds the benchmark display name. The tests (ParameterInstanceTests, CodeGeneratorTests, FullNameProviderTests) verify serialization and generation correctness.",
+      "buildsOn": [
+        "benchmark-attributes-and-template",
+        "benchmark-discovery-and-conversion"
+      ],
+      "files": [
+        "src/BenchmarkDotNet/Parameters/ParameterDefinitions.cs",
+        "src/BenchmarkDotNet/Parameters/ParameterInstance.cs",
+        "tests/BenchmarkDotNet.Tests/ParameterInstanceTests.cs",
+        "src/BenchmarkDotNet/Parameters/ParameterInstances.cs",
+        "src/BenchmarkDotNet/Parameters/DeepEqualityComparer.cs",
+        "src/BenchmarkDotNet/Parameters/SmartParamBuilder.cs",
+        "src/BenchmarkDotNet/Code/IParam.cs",
+        "src/BenchmarkDotNet/Code/EnumParam.cs",
+        "src/BenchmarkDotNet/Code/ArrayParam.cs",
+        "src/BenchmarkDotNet/Code/DeclarationsProvider.cs",
+        "src/BenchmarkDotNet/Code/CodeGenEntryPointType.cs",
+        "src/BenchmarkDotNet/Code/CodeGenBenchmarkRunCallType.cs",
+        "src/BenchmarkDotNet/Code/CodeGenerator.cs",
+        "tests/BenchmarkDotNet.Tests/CodeGeneratorTests.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/CodeGenTests.cs",
+        "src/BenchmarkDotNet/Exporters/FullNameProvider.cs",
+        "tests/BenchmarkDotNet.Tests/FullNameProviderTests.cs"
+      ]
+    },
+    {
+      "id": "filters-and-validators",
+      "name": "Filters, validators & attribute-based filter config",
+      "shortDescription": "The filter pipeline that limits which benchmark cases run, plus the validators that catch bad benchmark designs.",
+      "longDescription": "IFilter is the simple predicate interface that every filter implements. GlobFilter, NameFilter, and SimpleFilter match cases by glob pattern, exact name, or arbitrary predicate. AllCategoriesFilter and AnyCategoriesFilter select by category membership; DisjunctionFilter and UnionFilter combine filters with OR logic. Attribute-based filters (AllCategoriesFilterAttribute, AnyCategoriesFilterAttribute, OperatingSystemsFilterAttribute, OperatingSystemsArchitectureFilterAttribute, AotFilterAttribute) let users annotate benchmark classes to bake in constraints. FilterConfigBaseAttribute is their common base. ReturnValueValidator and ExecutionValidator check that benchmark return types are consistent and that the method actually runs without throwing. GlobFilterTests and ReturnValueValidatorTests validate the matching and error-detection logic.",
+      "buildsOn": [
+        "benchmark-attributes-and-template",
+        "benchmark-discovery-and-conversion"
+      ],
+      "files": [
+        "src/BenchmarkDotNet/Filters/IFilter.cs",
+        "src/BenchmarkDotNet/Filters/NameFilter.cs",
+        "src/BenchmarkDotNet/Filters/GlobFilter.cs",
+        "tests/BenchmarkDotNet.Tests/GlobFilterTests.cs",
+        "src/BenchmarkDotNet/Filters/SimpleFilter.cs",
+        "src/BenchmarkDotNet/Filters/AllCategoriesFilter.cs",
+        "src/BenchmarkDotNet/Filters/AnyCategoriesFilter.cs",
+        "src/BenchmarkDotNet/Filters/DisjunctionFilter.cs",
+        "src/BenchmarkDotNet/Filters/UnionFilter.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/FilterConfigBaseAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/AllCategoriesFilterAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/AnyCategoriesFilterAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/OperatingSystemsFilterAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/OperatingSystemsArchitectureFilterAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Filters/AotFilterAttribute.cs",
+        "src/BenchmarkDotNet/Validators/ReturnValueValidator.cs",
+        "tests/BenchmarkDotNet.Tests/Validators/ReturnValueValidatorTests.cs",
+        "src/BenchmarkDotNet/Validators/ExecutionValidator.cs",
+        "tests/BenchmarkDotNet.Tests/Validators/ExecutionValidatorTests.cs"
+      ]
+    },
+    {
+      "id": "jobs-and-environment",
+      "name": "Jobs, environment modes & runtime information",
+      "shortDescription": "The Job abstraction that describes how to run a benchmark — runtime, iteration counts, affinity, JIT settings — and how environment info is captured.",
+      "longDescription": "A Job is BenchmarkDotNet's unit of configuration for a single execution context. EnvironmentMode holds the CPU affinity, runtime, jit, platform and PowerPlan settings. RunMode controls iteration counts, launch count, warmup count, and timing thresholds. InfrastructureMode selects the toolchain and clock. JobExtensions adds fluent helpers for building job variants. Characteristics is the generic Characteristic<T> property system that underpins all job fields. CharacteristicPresenter and CharacteristicSetPresenter format Characteristic values for display and diagnostics. On the environment-detection side, BenchmarkDotNetInfo exposes the library version; HostEnvironmentInfo and BenchmarkEnvironmentInfo collect runtime, OS, CPU, and GC information at the start of each run. HyperV detects virtualised environments. BdnEnvironment and BdnBenchmark are the lightweight model types used by the REST/serialisation layer. Tests cover the version info, host info and HyperV detection.",
+      "buildsOn": ["benchmark-attributes-and-template", "config-system-core"],
+      "files": [
+        "src/BenchmarkDotNet/Characteristics/Characteristic.cs",
+        "src/BenchmarkDotNet/Characteristics/CharacteristicPresenter.cs",
+        "tests/BenchmarkDotNet.Tests/CharacteristicPresenterTests.cs",
+        "src/BenchmarkDotNet/Characteristics/CharacteristicSetPresenter.cs",
+        "src/BenchmarkDotNet/Jobs/EnvironmentMode.cs",
+        "src/BenchmarkDotNet/Jobs/RunMode.cs",
+        "src/BenchmarkDotNet/Jobs/InfrastructureMode.cs",
+        "src/BenchmarkDotNet/Jobs/JobExtensions.cs",
+        "src/BenchmarkDotNet/Attributes/Jobs/JobConfigbaseAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Jobs/SimpleJobAttribute.cs",
+        "src/BenchmarkDotNet/Attributes/Jobs/MonoJobAttribute.cs",
+        "src/BenchmarkDotNet/Properties/BenchmarkDotNetInfo.cs",
+        "tests/BenchmarkDotNet.Tests/BenchmarkDotNetInfoTests.cs",
+        "tests/BenchmarkDotNet.Tests/Properties/BenchmarkDotNetInfoTests.cs",
+        "src/BenchmarkDotNet/Portability/HyperV.cs",
+        "tests/BenchmarkDotNet.Tests/Portability/HyperVTests.cs",
+        "src/BenchmarkDotNet/Environments/BenchmarkEnvironmentInfo.cs",
+        "src/BenchmarkDotNet/Environments/HostEnvironmentInfo.cs",
+        "tests/BenchmarkDotNet.Tests/Environments/HostEnvironmentInfoTests.cs",
+        "src/BenchmarkDotNet/Models/BdnEnvironment.cs",
+        "src/BenchmarkDotNet/Models/BdnBenchmark.cs"
+      ]
+    },
+    {
+      "id": "cpu-os-detection",
+      "name": "CPU & OS detection",
+      "shortDescription": "Platform-detection utilities that identify the CPU microarchitecture, OS, and hardware intrinsics at run time.",
+      "longDescription": "Accurate performance results require knowledge of the host hardware. CpuDetector probes the OS APIs (CPUID on Windows, /proc/cpuinfo on Linux, sysctl on macOS) and parses the results into a structured Cpu descriptor. OsDetector reads the OS version and build number through multiple sources and normalises them into a comparable form. HardwareIntrinsics detects which SIMD ISA extensions are available via reflection over System.Runtime.Intrinsics. PortabilityRuntimeInformation is a higher-level facade that combines OS, CPU, runtime, and architecture into a single object consumed by environment info and the runner. Antivirus and CodeGen detect environmental factors that can skew results. ProcessExtensions adds helpers to spawn and monitor child processes reliably. CpuDetectorTests exercises the parsing logic against real fixture strings.",
+      "buildsOn": ["jobs-and-environment"],
+      "files": [
+        "src/BenchmarkDotNet/Detectors/Cpu/HardwareIntrinsics.cs",
+        "src/BenchmarkDotNet/Detectors/CpuDetector.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/Detectors/CpuDetectorTests.cs",
+        "src/BenchmarkDotNet/Detectors/OsDetector.cs",
+        "src/BenchmarkDotNet/Portability/RuntimeInformation.cs",
+        "src/BenchmarkDotNet/Portability/Antivirus.cs",
+        "src/BenchmarkDotNet/Portability/CodeGen.cs",
+        "src/BenchmarkDotNet/Extensions/ProcessExtensions.cs"
+      ]
+    },
+    {
+      "id": "toolchain-build-execute",
+      "name": "Toolchain: generate, build & execute",
+      "shortDescription": "The toolchain pipeline that generates C# source, compiles it with the .NET CLI, and executes the resulting assembly.",
+      "longDescription": "Each benchmark case flows through a three-stage toolchain. IToolchain is the interface binding the three stages; Toolchain is the concrete base. GeneratorBase provides the shared template-expansion logic; DotNetCli/CsProjClassicNetToolchain and R2R/Generator implement runtime-specific overrides, with R2RGenerator producing ReadyToRun pre-compiled binaries. GenerateResult, BuildResult, and ExecuteResult are the typed outcome objects for each stage — BuildResult carries build logs and a success flag, ExecuteResult carries raw measurement lines. DotNetCliBuilder compiles the generated project using `dotnet build`; DotNetCliCommandExecutor is the process launcher. IExecutor / DotNetCliExecutor run the child process and stream measurement data back via standard IO. Executor is the retry wrapper. ExecuteParameters bundles everything the executor needs. AppConfigGenerator writes the app.config for full-framework targets. The tests (BuildResultTests, AppConfigGeneratorTests, ToolchainTest) cover each stage.",
+      "buildsOn": [
+        "parameters-and-code-generation",
+        "jobs-and-environment",
+        "cpu-os-detection"
+      ],
+      "files": [
+        "src/BenchmarkDotNet/Toolchains/Results/GenerateResult.cs",
+        "src/BenchmarkDotNet/Toolchains/Results/BuildResult.cs",
+        "tests/BenchmarkDotNet.Tests/BuildResultTests.cs",
+        "src/BenchmarkDotNet/Toolchains/Results/ExecuteResult.cs",
+        "src/BenchmarkDotNet/Toolchains/IToolchain.cs",
+        "src/BenchmarkDotNet/Toolchains/Toolchain.cs",
+        "src/BenchmarkDotNet/Toolchains/GeneratorBase.cs",
+        "src/BenchmarkDotNet/Toolchains/Parameters/ExecuteParameters.cs",
+        "src/BenchmarkDotNet/Toolchains/IExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/Executor.cs",
+        "src/BenchmarkDotNet/Toolchains/DotNetCli/DotNetCliCommandExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/DotNetCli/DotNetCliBuilder.cs",
+        "src/BenchmarkDotNet/Toolchains/DotNetCli/DotNetCliExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/DotNetCli/CustomDotNetCliToolchainBuilder.cs",
+        "src/BenchmarkDotNet/Toolchains/CsProj/CsProjClassicNetToolchain.cs",
+        "src/BenchmarkDotNet/Toolchains/AppConfigGenerator.cs",
+        "tests/BenchmarkDotNet.Tests/AppConfigGeneratorTests.cs",
+        "src/BenchmarkDotNet/Toolchains/R2R/R2RGenerator.cs",
+        "src/BenchmarkDotNet/Toolchains/ToolchainExtensions.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/ToolchainTest.cs"
+      ]
+    },
+    {
+      "id": "inprocess-toolchain",
+      "name": "In-process toolchain: NoEmit & Emit executors",
+      "shortDescription": "The in-process toolchain variants that run benchmarks inside the host process without spawning a child process.",
+      "longDescription": "While the default toolchain spawns a fresh process per benchmark, the in-process toolchains run inside the host process — useful for quick iteration and environments where forking is undesirable. InProcessNoEmitExecutor uses reflection to invoke benchmark methods directly without emitting IL; InProcessNoEmitRunner orchestrates the measurement loop. InProcessEmitExecutor emits a dynamic delegate via Reflection.Emit for near-native call performance; InProcessEmitRunner drives that loop. BenchmarkActionImpl is the shared action type that both variants wrap around the benchmark method to handle setup/cleanup phases. InProcessHost connects the in-process runner to the diagnoser system. RoslynGenerator is the fallback that compiles benchmarks with the Roslyn API for scenarios where the DotNetCLI toolchain is unavailable.",
+      "buildsOn": ["toolchain-build-execute"],
+      "files": [
+        "src/BenchmarkDotNet/Toolchains/InProcess/InProcessHost.cs",
+        "src/BenchmarkDotNet/Toolchains/InProcess/NoEmit/BenchmarkActionImpl.cs",
+        "src/BenchmarkDotNet/Toolchains/InProcess/NoEmit/InProcessNoEmitExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/InProcess/NoEmit/InProcessNoEmitRunner.cs",
+        "src/BenchmarkDotNet/Toolchains/InProcess/Emit/InProcessEmitExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/InProcess/Emit/InProcessEmitRunner.cs",
+        "src/BenchmarkDotNet/Toolchains/Roslyn/Generator.cs"
+      ]
+    },
+    {
+      "id": "wasm-and-nativeaot-toolchains",
+      "name": "WASM & NativeAOT toolchains",
+      "shortDescription": "Specialised toolchain generators for WebAssembly and NativeAOT compilation targets.",
+      "longDescription": "BenchmarkDotNet supports cross-compiled and AOT-compiled runtimes. WasmExecutor handles the wasm-tools execution pipeline — it serialises measurement data through a file-based channel rather than standard IO because the WASM runtime does not support pipes. NativeAot/Generator extends GeneratorBase to emit a csproj with NativeAOT publish properties and reference the interop shims. MonoAotLLVM/MonoAotLLVMGenerator targets the Mono LLVM AOT path and injects the cross-compiler toolchain. ClrRuntime models the classic .NET Framework/CoreCLR runtime in the Environments namespace; it is referenced by both the NativeAOT and Mono toolchains when constructing the target runtime descriptor.",
+      "buildsOn": ["toolchain-build-execute"],
+      "files": [
+        "src/BenchmarkDotNet/Environments/Runtimes/ClrRuntime.cs",
+        "src/BenchmarkDotNet/Toolchains/MonoWasm/WasmExecutor.cs",
+        "src/BenchmarkDotNet/Toolchains/NativeAot/Generator.cs",
+        "src/BenchmarkDotNet/Toolchains/MonoAotLLVM/MonoAotLLVMGenerator.cs"
+      ]
+    },
+    {
+      "id": "measurement-engine",
+      "name": "Measurement engine & host communication",
+      "shortDescription": "The in-process measurement loop that drives warmup, pilot, actual iterations, and communicates results back to the host.",
+      "longDescription": "Once an assembly is compiled and launched, the Engine drives the measurement loop. It performs a jitting phase (to ensure the JIT has compiled all methods), a pilot phase (to determine the appropriate number of invocations per iteration), warmup iterations, and then the actual measurement iterations. Engine talks to the host process through an IHost implementation: TcpHost communicates over a TCP loopback socket (the default for out-of-process runs), JsHost serialises over standard IO for WASM, NoAcknowledgementConsoleHost is used for in-process runs where no ack is needed. TaskExtensions and MethodInfoExtensions are low-level helpers for async benchmark support. CompositeDiagnoser aggregates multiple diagnosers and is invoked at each engine lifecycle hook. The polyfill extensions (ArgumentExceptionExtensions, ArgumentNullExceptionExtensions, EnumExtensions) keep the engine compatible across .NET targets. EngineTests validates warmup convergence behaviour.",
+      "buildsOn": ["toolchain-build-execute"],
+      "files": [
+        "src/BenchmarkDotNet/Extensions/Polyfills/ArgumentExceptionExtensions.cs",
+        "src/BenchmarkDotNet/Extensions/Polyfills/ArgumentNullExceptionExtensions.cs",
+        "src/BenchmarkDotNet/Extensions/Polyfills/EnumExtensions.cs",
+        "src/BenchmarkDotNet/Extensions/MethodInfoExtensions.cs",
+        "src/BenchmarkDotNet/Extensions/TaskExtensions.cs",
+        "src/BenchmarkDotNet/Diagnosers/CompositeDiagnoser.cs",
+        "src/BenchmarkDotNet/Engines/NoAcknowledgementConsoleHost.cs",
+        "src/BenchmarkDotNet/Engines/TcpHost.cs",
+        "src/BenchmarkDotNet/Engines/JsHost.cs",
+        "src/BenchmarkDotNet/Engines/Engine.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/EngineTests.cs"
+      ]
+    },
+    {
+      "id": "benchmark-runner-pipeline",
+      "name": "Benchmark runner: build partitions, run info & clean runner",
+      "shortDescription": "The orchestration layer that schedules benchmark cases into build partitions and drives the generate–build–execute cycle.",
+      "longDescription": "BenchmarkRunnerClean is the centrepiece of BenchmarkDotNet — it orchestrates the entire benchmark session. It starts by grouping BenchmarkCase objects into BuildPartitions (sets of cases that share a toolchain and can be compiled in one build step). BenchmarkRunInfo holds the set of cases discovered from a single type together with the effective config. BenchmarkBuildInfo pairs a partition entry with its build result. BuildPartition is a contiguous slice of cases destined for the same build. BenchmarkPartitioner creates the partitions from the full case list. For each partition, BenchmarkRunnerClean calls the toolchain generate→build→execute pipeline, collects ExecuteResults, and streams progress to the loggers. ArtifactFileNameHelper generates stable artifact file names. The Configs/IConfigSource and Configs/ConfigUnionRule files define how assembly-level and type-level configs are merged. WakeLockType prevents the OS from sleeping during long runs.",
+      "buildsOn": [
+        "config-system-core",
+        "benchmark-discovery-and-conversion",
+        "toolchain-build-execute"
+      ],
+      "files": [
+        "src/BenchmarkDotNet/Configs/WakeLockType.cs",
+        "src/BenchmarkDotNet/Configs/ConfigUnionRule.cs",
+        "src/BenchmarkDotNet/Configs/IConfigSource.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkRunInfo.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkBuildInfo.cs",
+        "src/BenchmarkDotNet/Running/BuildPartition.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkPartitioner.cs",
+        "src/BenchmarkDotNet/Helpers/ArtifactFileNameHelper.cs",
+        "tests/BenchmarkDotNet.Tests/ArtifactFileNameHelperTests.cs",
+        "src/BenchmarkDotNet/Running/BenchmarkRunnerClean.cs"
+      ]
+    },
+    {
+      "id": "mathematics-and-statistics",
+      "name": "Mathematics: statistics & measurement precision",
+      "shortDescription": "The statistical engine that turns raw timing measurements into mean, standard deviation, confidence intervals, and display precision.",
+      "longDescription": "Raw iteration timings are meaningless without statistical analysis. Statistics wraps perfolizer's distribution computations: it calculates mean, median, standard deviation, min, max, percentiles, and confidence intervals from a list of double-precision nanosecond measurements. MeasurementsStatistics applies outlier removal and computes the final statistics used in the report. DisplayPrecisionManager determines how many decimal places to show for each metric so that values remain readable regardless of magnitude — a benchmark that runs in nanoseconds and one that runs in seconds both need different precision. ReportExtensions contains the formatting helpers that consume DisplayPrecisionManager. StatisticsTests verifies the statistical calculations; DisplayPrecisionManagerTests covers the precision-selection logic.",
+      "buildsOn": ["benchmark-runner-pipeline"],
+      "files": [
+        "src/BenchmarkDotNet/Mathematics/Statistics.cs",
+        "tests/BenchmarkDotNet.Tests/Mathematics/StatisticsTests.cs",
+        "src/BenchmarkDotNet/Mathematics/MeasurementsStatistics.cs",
+        "src/BenchmarkDotNet/Reports/DisplayPrecisionManager.cs",
+        "tests/BenchmarkDotNet.Tests/Reports/DisplayPrecisionManagerTests.cs",
+        "src/BenchmarkDotNet/Extensions/ReportExtensions.cs"
+      ]
+    },
+    {
+      "id": "reports-and-summary",
+      "name": "Reports: measurements, benchmark report & summary",
+      "shortDescription": "The report object model — individual measurements, per-benchmark reports, and the session-wide Summary table.",
+      "longDescription": "After the runner collects all execution results it assembles a report hierarchy. Measurement holds a single iteration's nanosecond timestamp and iteration mode. BenchmarkReport aggregates all measurements for one benchmark case together with the build result, diagnoser results, and GC allocation data. BaseliningStrategy determines which benchmark case is the baseline used to compute ratio columns. SummaryExtensions provides helpers for filtering and aggregating across a set of reports. Summary is the top-level container for an entire session — it holds the list of BenchmarkReports, the effective config, the host environment info, and the total elapsed time. SummaryTable transforms the Summary into a two-dimensional string matrix (rows = cases, columns = metrics) suitable for rendering. CommonExtensions contains the general-purpose collection helpers used throughout this layer. SummaryTableExtensions and SummaryTests cover table generation and edge cases.",
+      "buildsOn": ["mathematics-and-statistics"],
+      "files": [
+        "src/BenchmarkDotNet/Reports/Measurement.cs",
+        "src/BenchmarkDotNet/Reports/BenchmarkReport.cs",
+        "src/BenchmarkDotNet/Reports/BaseliningStrategy.cs",
+        "src/BenchmarkDotNet/Reports/SummaryExtensions.cs",
+        "src/BenchmarkDotNet/Reports/Summary.cs",
+        "tests/BenchmarkDotNet.Tests/Reports/SummaryTests.cs",
+        "src/BenchmarkDotNet/Extensions/CommonExtensions.cs",
+        "src/BenchmarkDotNet/Reports/SummaryTable.cs",
+        "tests/BenchmarkDotNet.Tests/Reports/SummaryTableTests.cs",
+        "src/BenchmarkDotNet/Reports/SummaryTableExtensions.cs"
+      ]
+    },
+    {
+      "id": "columns-and-metrics",
+      "name": "Columns & metrics",
+      "shortDescription": "The column system that computes and formats per-benchmark metrics (mean, ratio, rank, allocations, custom metrics) in the summary table.",
+      "longDescription": "BenchmarkDotNet's tabular output is built from pluggable columns. TargetMethodColumn provides the benchmark name and category columns. RankColumn sorts and ranks benchmarks by their mean. BaselineAllocationRatioColumn computes the allocation ratio relative to the baseline. MetricColumn is the generic column type for diagnoser-produced metrics (GC collections, hardware counters, etc.). CategoriesColumn renders the effective categories. DefaultColumnProvider wires up the default set of columns (statistics, memory, etc.) and is consumed by DefaultConfig. AllocatedMemoryMetricDescriptor is the metric descriptor for managed-memory allocation, consumed by the memory diagnoser. MetricColumnTests verifies column formatting.",
+      "buildsOn": ["reports-and-summary"],
+      "files": [
+        "src/BenchmarkDotNet/Columns/TargetMethodColumn.cs",
+        "src/BenchmarkDotNet/Columns/RankColumn.cs",
+        "src/BenchmarkDotNet/Columns/BaselineAllocationRatioColumn.cs",
+        "src/BenchmarkDotNet/Diagnosers/AllocatedMemoryMetricDescriptor.cs",
+        "src/BenchmarkDotNet/Columns/MetricColumn.cs",
+        "tests/BenchmarkDotNet.Tests/Columns/MetricColumnTests.cs",
+        "src/BenchmarkDotNet/Columns/CategoriesColumn.cs",
+        "src/BenchmarkDotNet/Columns/DefaultColumnProvider.cs"
+      ]
+    },
+    {
+      "id": "exporters-core",
+      "name": "Exporters: markdown, ASCII, HTML, CSV & JSON",
+      "shortDescription": "The exporter pipeline that serialises benchmark results to markdown tables, CSV, JSON, AsciiDoc, and plain text.",
+      "longDescription": "Exporters transform a Summary into persisted result files. BenchmarkReportExporter is the plain-text exporter that renders the summary table to the console and to a .txt file. CsvHelper and CsvSeparator handle delimiter detection and escaping; CsvExporter writes one row per benchmark case while CsvMeasurementsExporter writes one row per iteration. CsvMeasurementsExporterAttribute and CsvExporterAttribute let users opt in to CSV output from attributes. The attribute-configured BenchmarkConfig template file in the project template shows how these are composed. JsonExporterBase and JsonExporter produce machine-readable JSON; OpenMetricsExporter outputs Prometheus-compatible exposition format. DefaultExporters is the registry of exporter singletons. AsciiDocExporter targets AsciiDoc documentation systems. ConfigParser parses the full set of command-line arguments into a ManualConfig, connecting the CLI to the exporter registry. The tests (CsvHelperTests, OpenMetricsExporterTests, ConfigParserTests) verify format correctness.",
+      "buildsOn": ["reports-and-summary", "columns-and-metrics"],
+      "files": [
+        "src/BenchmarkDotNet/Exporters/BenchmarkReportExporter.cs",
+        "src/BenchmarkDotNet/Exporters/Csv/CsvSeparator.cs",
+        "src/BenchmarkDotNet/Exporters/Csv/CsvSeparatorExtensions.cs",
+        "src/BenchmarkDotNet/Exporters/Csv/CsvHelper.cs",
+        "tests/BenchmarkDotNet.Tests/CsvHelperTests.cs",
+        "src/BenchmarkDotNet/Exporters/Csv/CsvExporter.cs",
+        "src/BenchmarkDotNet/Attributes/Exporters/CsvExporterAttribute.cs",
+        "src/BenchmarkDotNet/Exporters/Csv/CsvMeasurementsExporter.cs",
+        "src/BenchmarkDotNet/Attributes/Exporters/CsvMeasurementsExporterAttribute.cs",
+        "templates/templates/BenchmarkDotNet.BenchmarkProjectTemplate.CSharp/BenchmarkConfig.cs",
+        "src/BenchmarkDotNet/Exporters/Json/JsonExporterBase.cs",
+        "src/BenchmarkDotNet/Exporters/Json/JsonExporter.cs",
+        "src/BenchmarkDotNet/Attributes/Exporters/JsonExporterAttribute.cs",
+        "src/BenchmarkDotNet/Exporters/OpenMetrics/OpenMetricsExporter.cs",
+        "tests/BenchmarkDotNet.Tests/Exporters/OpenMetricsExporterTests.cs",
+        "src/BenchmarkDotNet/Exporters/DefaultExporters.cs",
+        "src/BenchmarkDotNet/Exporters/AsciiDocExporter.cs",
+        "src/BenchmarkDotNet/ConsoleArguments/ConfigParser.cs",
+        "tests/BenchmarkDotNet.Tests/ConfigParserTests.cs"
+      ]
+    },
+    {
+      "id": "loggers-and-console-args",
+      "name": "Loggers, console arguments & interactive UI",
+      "shortDescription": "The logging infrastructure, CLI option parsing, and the interactive benchmark selector shown when running without filters.",
+      "longDescription": "BenchmarkDotNet writes progress and results through the ILogger abstraction. ConsoleLogger writes coloured output to the terminal. AccumulationLogger buffers all output in memory (used for capturing output in tests and for the VS Test Adapter). AsyncProcessOutputReader drains stdout/stderr of child processes asynchronously to prevent deadlocks. VSTestLogger bridges the BenchmarkDotNet logging API to the VSTest message sink. CommandLineOptions is the CommandLineParser model class that defines every CLI flag. CorrectionsSuggesterTests tests the Levenshtein-based suggestion engine. BenchmarkCasesPrinter pretty-prints the available benchmark list. UserInteraction handles the interactive mode where the user selects which benchmarks to run from a numbered menu. BenchmarkSwitcher.Main is the top-level entry point that ties CLI parsing, discovery, filtering, and running together. Broker is the multiplexing logger that routes messages to multiple destinations. Helpers/GenericBenchmarksBuilder handles generic benchmark instantiation for multi-type parameterisation. ProcessHelper wraps process launch with timeout and retry logic.",
+      "buildsOn": ["filters-and-validators", "benchmark-runner-pipeline"],
+      "files": [
+        "src/BenchmarkDotNet/Loggers/ConsoleLogger.cs",
+        "src/BenchmarkDotNet/Loggers/AccumulationLogger.cs",
+        "src/BenchmarkDotNet/Loggers/AsyncProcessOutputReader.cs",
+        "src/BenchmarkDotNet/Loggers/Broker.cs",
+        "src/BenchmarkDotNet/Helpers/ProcessHelper.cs",
+        "src/BenchmarkDotNet/Helpers/GenericBenchmarksBuilder.cs",
+        "src/BenchmarkDotNet/ConsoleArguments/CommandLineOptions.cs",
+        "src/BenchmarkDotNet/ConsoleArguments/CorrectionsSuggester.cs",
+        "tests/BenchmarkDotNet.Tests/CorrectionsSuggesterTests.cs",
+        "src/BenchmarkDotNet/ConsoleArguments/ListBenchmarks/BenchmarkCasesPrinter.cs",
+        "src/BenchmarkDotNet/Running/UserInteraction.cs"
+      ]
+    },
+    {
+      "id": "diagnosers-core",
+      "name": "Diagnosers: exception, threading & EventPipe profiler",
+      "shortDescription": "The diagnoser infrastructure and the cross-platform diagnosers for exceptions, thread counts, and EventPipe-based profiling.",
+      "longDescription": "Diagnosers attach to the benchmark lifecycle hooks to collect out-of-band measurements. DiagnoserActionParameters carries the BenchmarkCase, process ID, and config into each hook. DiagnoserResults holds the key-value metric map produced by a diagnoser for one benchmark case. ExceptionDiagnoser intercepts unhandled exceptions thrown by benchmark code and records them as metrics. ThreadingDiagnoser uses Environment.WorkingSet and GC thread counts to measure threading overhead. EventPipeProfiler instruments the .NET runtime's EventPipe infrastructure to capture GC, JIT, and threading events. CompositeDiagnoser multiplexes calls to a list of diagnosers. EventProcessors/EventProcessor is the base class for processing EventPipe events; CompositeEventProcessor aggregates multiple event processors. VSTestEventProcessor bridges EventPipe events to the VS Test adapter. The tests cover EventPipeProfiler configuration and ExceptionDiagnoser detection.",
+      "buildsOn": ["benchmark-runner-pipeline"],
+      "files": [
+        "src/BenchmarkDotNet/Diagnosers/DiagnoserActionParameters.cs",
+        "src/BenchmarkDotNet/Diagnosers/DiagnoserResults.cs",
+        "src/BenchmarkDotNet/Diagnosers/ExceptionDiagnoser.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/ExceptionDiagnoserTests.cs",
+        "src/BenchmarkDotNet/Diagnosers/ThreadingDiagnoser.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/ThreadingDiagnoserTests.cs",
+        "src/BenchmarkDotNet/EventProcessors/EventProcessor.cs",
+        "src/BenchmarkDotNet/EventProcessors/CompositeEventProcessor.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/EventProcessorTests.cs",
+        "src/BenchmarkDotNet.TestAdapter/VSTestEventProcessor.cs",
+        "src/BenchmarkDotNet/Diagnosers/EventPipeProfiler.cs",
+        "tests/BenchmarkDotNet.Tests/EventPipeProfilerTests.cs",
+        "src/BenchmarkDotNet/Diagnosers/PerfCollectProfiler.cs"
+      ]
+    },
+    {
+      "id": "disassembly-diagnoser",
+      "name": "Disassembly diagnoser & instruction-pointer exporter",
+      "shortDescription": "JIT-disassembly integration that captures native assembly output for benchmark methods and maps it back to source.",
+      "longDescription": "The DisassemblyDiagnoser attaches to the benchmark runner and, after a run, extracts the JIT-compiled native code for each benchmark method. ClrMdDisassembler uses the ClrMD library to walk the CLR data structures and retrieve the native instruction bytes, decoding them into human-readable assembly. InstructionPointerExporter converts the disassembly results into an annotated export file that maps instruction addresses back to source lines. DisassemblyDiagnoserTests verifies that the diagnoser produces well-formed output for a sample benchmark.",
+      "buildsOn": ["diagnosers-core"],
+      "files": [
+        "src/BenchmarkDotNet/Disassemblers/ClrMdDisassembler.cs",
+        "src/BenchmarkDotNet/Disassemblers/DisassemblyDiagnoser.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/DisassemblyDiagnoserTests.cs",
+        "src/BenchmarkDotNet/Exporters/InstructionPointerExporter.cs"
+      ]
+    },
+    {
+      "id": "windows-etw-diagnostics",
+      "name": "Windows ETW diagnostics: ETW profiler, JIT, inlining & tail calls",
+      "shortDescription": "Windows-only ETW-based diagnosers for CPU profiling, JIT stats, inlining decisions, and tail-call optimisation traces.",
+      "longDescription": "On Windows, BenchmarkDotNet can tap into Event Tracing for Windows (ETW) to collect high-fidelity profiling data. EtwProfiler is the main ETW profiler that starts and stops a trace session around each benchmark run; EtwProfilerConfig holds its session parameters. EtwDiagnoser is the abstract base that manages session lifecycle for all ETW-based diagnosers. Sessions encapsulates the native ETW session handles. The Tracing sub-namespace contains the TraceLogParser that reads the resulting .etl file, EngineEventLogParser that extracts BenchmarkDotNet-specific events, and the BenchmarkEvent / IterationEvent types that carry timing boundaries. NativeMemoryLogParser extracts native heap allocations from the trace. NativeMemoryProfiler builds on these parsers to report native-memory allocations per benchmark. ConcurrencyVisualizerProfiler records thread-timing data for display in the VS Concurrency Visualizer. JitStatsDiagnoser reports JIT compilation statistics; InliningDiagnoser reports inlining decisions; TailCallDiagnoser detects tail-call optimisation opportunities. HardwareCounters configures CPU performance counter collection. The config attributes (EtwProfilerAttribute, InliningDiagnoserAttribute, etc.) allow opting in from code.",
+      "buildsOn": ["diagnosers-core"],
+      "files": [
+        "src/BenchmarkDotNet.Diagnostics.Windows/Tracing/BenchmarkEvent.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Tracing/IterationEvent.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Tracing/EngineEventLogParser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Tracing/NativeMemoryLogParser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Tracing/TraceLogParser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Sessions.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/EtwProfilerConfig.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/EtwDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/EtwProfiler.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/NativeMemoryProfiler.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/HardwareCounters.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/ConcurrencyVisualizerProfiler.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/JitStatsDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/JitDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/InliningDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/TailCallDiagnoser.cs",
+        "tests/BenchmarkDotNet.IntegrationTests/TailCallDiagnoserTests.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/EtwProfilerAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/ConcurrencyVisualizerProfilerAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/InliningDiagnoserAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/JitStatsDiagnoserAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/NativeMemoryProfilerAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.Windows/Configs/TailCallDiagnoserAttribute.cs"
+      ]
+    },
+    {
+      "id": "dotmemory-dottrace-diagnostics",
+      "name": "dotMemory & dotTrace diagnostics",
+      "shortDescription": "JetBrains dotMemory and dotTrace profiler integrations as BenchmarkDotNet diagnosers.",
+      "longDescription": "The JetBrains diagnostic packages wrap the dotMemory and dotTrace profiler SDKs as BenchmarkDotNet diagnosers. DotMemoryDiagnoser starts a dotMemory profiling session around each benchmark run and writes a workspace file; DotMemoryDiagnoserAttribute enables it from code. DotTraceDiagnoser does the same for dotTrace CPU profiling snapshots; DotTraceDiagnoserAttribute is its config attribute. Both diagnosers implement the standard IDiagnoser interface, hooking into BeforeGlobalSetup and AfterAll lifecycle events.",
+      "buildsOn": ["diagnosers-core"],
+      "files": [
+        "src/BenchmarkDotNet.Diagnostics.dotMemory/DotMemoryDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.dotMemory/DotMemoryDiagnoserAttribute.cs",
+        "src/BenchmarkDotNet.Diagnostics.dotTrace/DotTraceDiagnoser.cs",
+        "src/BenchmarkDotNet.Diagnostics.dotTrace/DotTraceDiagnoserAttribute.cs"
+      ]
+    },
+    {
+      "id": "analysers-and-environment-analyser",
+      "name": "Analysers & environment analyser",
+      "shortDescription": "Post-run analysers that inspect results and environment to surface warnings about benchmarking mistakes.",
+      "longDescription": "After the runner collects measurements it passes the Summary through a chain of IAnalyser implementations. EnvironmentAnalyser inspects the host environment for common hazards: running under a debugger, non-server GC, Hyper-V CPU throttling, antivirus interference, and slow clocks. Each detected issue becomes a Conclusion with a severity level (Hint, Warning, Error). The conclusions are printed below the summary table to guide the user toward reliable results. AttributesFilter rounds out this bundle as the IFilter implementation that selects benchmark cases by arbitrary attribute presence — it is how EnvironmentAnalyser conditions its warnings on opt-in user attributes.",
+      "buildsOn": ["reports-and-summary", "cpu-os-detection"],
+      "files": [
+        "src/BenchmarkDotNet/Filters/AttributesFilter.cs",
+        "src/BenchmarkDotNet/Analysers/EnvironmentAnalyser.cs"
+      ]
+    },
+    {
+      "id": "plotting-exporters",
+      "name": "Plotting exporters: R plots & ScottPlot",
+      "shortDescription": "Exporters that generate publication-quality charts from benchmark results using R and ScottPlot.",
+      "longDescription": "BenchmarkDotNet can produce result charts alongside the tabular output. RPlotExporter invokes an external R script that reads the CSV measurements file and produces violin plots and box plots per benchmark method. ScottPlotExporter uses the managed ScottPlot library to draw the same charts without requiring R to be installed; it writes PNG files alongside the results. ScottPlotExporterTests verifies that the exporter produces non-empty PNG output for a small fixture dataset.",
+      "buildsOn": ["exporters-core"],
+      "files": [
+        "src/BenchmarkDotNet/Exporters/RPlotExporter.cs",
+        "src/BenchmarkDotNet.Exporters.Plotting/ScottPlotExporter.cs",
+        "tests/BenchmarkDotNet.Exporters.Plotting.Tests/ScottPlotExporterTests.cs"
+      ]
+    },
+    {
+      "id": "vstest-adapter",
+      "name": "VSTest adapter: enumerator, executor & remoting",
+      "shortDescription": "The Visual Studio / dotnet test adapter that exposes benchmark cases as test cases and runs them through the VSTest protocol.",
+      "longDescription": "The TestAdapter project bridges BenchmarkDotNet and the VSTest execution platform. BenchmarkEnumerator discovers benchmark types in the test assembly and maps each BenchmarkCase to a TestCase. BenchmarkExecutor receives a list of TestCases from the runner and orchestrates a BenchmarkDotNet run, routing results back through the ITestExecutionRecorder. BenchmarkCaseExtensions maps Characteristic values to VSTest properties. BenchmarkDotNet.TestAdapter/entrypoints/EntryPoint.cs is the assembly-level entry point for in-process execution. The Remoting sub-namespace provides cross-AppDomain wrappers for .NET Framework: BenchmarkEnumeratorWrapper, BenchmarkExecutorWrapper, MessageLoggerWrapper, TestExecutionRecorderWrapper, and SerializationHelpers enable the adapter to load the test assembly in a separate AppDomain to avoid version conflicts. VSTestAdapter is the ITestDiscoverer / ITestExecutor implementation that VSTest discovers via MEF.",
+      "buildsOn": ["benchmark-runner-pipeline", "exporters-core"],
+      "files": [
+        "src/BenchmarkDotNet.TestAdapter/BenchmarkCaseExtensions.cs",
+        "src/BenchmarkDotNet.TestAdapter/BenchmarkEnumerator.cs",
+        "src/BenchmarkDotNet.TestAdapter/BenchmarkExecutor.cs",
+        "src/BenchmarkDotNet.TestAdapter/entrypoints/EntryPoint.cs",
+        "src/BenchmarkDotNet.TestAdapter/Remoting/SerializationHelpers.cs",
+        "src/BenchmarkDotNet.TestAdapter/Remoting/MessageLoggerWrapper.cs",
+        "src/BenchmarkDotNet.TestAdapter/Remoting/TestExecutionRecorderWrapper.cs",
+        "src/BenchmarkDotNet.TestAdapter/Remoting/BenchmarkEnumeratorWrapper.cs",
+        "src/BenchmarkDotNet.TestAdapter/Remoting/BenchmarkExecutorWrapper.cs",
+        "src/BenchmarkDotNet.TestAdapter/VSTestLogger.cs",
+        "src/BenchmarkDotNet.TestAdapter/VSTestAdapter.cs"
+      ]
+    },
+    {
+      "id": "roslyn-analyzers",
+      "name": "Roslyn analyzers & code fixers",
+      "shortDescription": "Compile-time Roslyn analysers that catch common benchmark authoring mistakes, with an automatic code fixer.",
+      "longDescription": "BenchmarkDotNet ships Roslyn diagnostic analysers that flag problems at compile time rather than at run time. DiagnosticIds is the registry of diagnostic rule IDs. AnalyzerHelper provides shared utility methods (e.g. checking whether a type implements IBenchmark). AsyncTypeShapes detects async benchmark method patterns that require special handling. AsyncBenchmarkCodeFixProvider is the corresponding code fixer that rewrites async void benchmark methods into the correct pattern using a code-action. AsyncBenchmarkCodeFixProviderTests verifies that the fixer produces the expected transformed source.",
+      "buildsOn": ["benchmark-attributes-and-template"],
+      "files": [
+        "src/BenchmarkDotNet.Analyzers/DiagnosticIds.cs",
+        "src/BenchmarkDotNet.Analyzers/AsyncTypeShapes.cs",
+        "src/BenchmarkDotNet.Analyzers/AnalyzerHelper.cs",
+        "src/BenchmarkDotNet.CodeFixers/AsyncBenchmarkCodeFixProvider.cs",
+        "tests/BenchmarkDotNet.Analyzers.Tests/CodeFixTests/AsyncBenchmarkCodeFixProviderTests.cs"
+      ]
+    }
+  ]
+}

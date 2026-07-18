@@ -1,0 +1,189 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "axum",
+  "commit": "4a72e063b916f39e0698a345a99a755deb8f345b",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "axum-core-primitives",
+      "name": "axum-core: body, error & extractor traits",
+      "shortDescription": "The foundational crate defining the Body type, BoxError, and the FromRequest/FromRequestParts/IntoResponse traits that every axum component builds on.",
+      "longDescription": "Everything in axum rests on a small set of primitives defined in axum-core. You start with the crate root (lib.rs) to see how it wires together its modules. The error type (error.rs) is a thin newtype around Box<dyn Error> that threads through rejection and response types. Body (body.rs) wraps axum's byte-stream type, with body/unknown.rs handling the opaque variant. The extract module (extract/mod.rs) declares the FromRequest and FromRequestParts async traits, the linchpin of every extractor in the codebase. From there you work through the concrete blanket impls: request_parts.rs wires State and Parts, tuple.rs provides tuple-based combinators, option.rs makes extraction fallible, from_ref.rs enables sub-state extraction, rejection.rs defines standard rejection types, and default_body_limit.rs enforces configurable body size limits. Finally the ext_traits layer (ext_traits/mod.rs, request.rs, request_parts.rs) adds convenience methods to http::Request and http::request::Parts so callers can call .extract::<T>().await inline.",
+      "buildsOn": [],
+      "files": [
+        "axum-core/src/lib.rs",
+        "axum-core/src/error.rs",
+        "axum-core/src/body.rs",
+        "axum-core/src/body/unknown.rs",
+        "axum-core/src/extract/mod.rs",
+        "axum-core/src/extract/request_parts.rs",
+        "axum-core/src/extract/tuple.rs",
+        "axum-core/src/extract/option.rs",
+        "axum-core/src/extract/from_ref.rs",
+        "axum-core/src/extract/rejection.rs",
+        "axum-core/src/extract/default_body_limit.rs",
+        "axum-core/src/ext_traits/mod.rs",
+        "axum-core/src/ext_traits/request.rs",
+        "axum-core/src/ext_traits/request_parts.rs"
+      ]
+    },
+    {
+      "id": "axum-core-response",
+      "name": "axum-core: IntoResponse & response composition",
+      "shortDescription": "The IntoResponse and IntoResponseParts traits that let any type be converted into an HTTP response, plus the AppendHeaders helper.",
+      "longDescription": "Having learned how requests are extracted, this bundle covers the other half of the round-trip. The response module root (response/mod.rs) re-exports the three main traits and types. IntoResponse (into_response.rs) is the trait every handler return type must implement; the file contains blanket impls for tuples, StatusCode, strings, bytes, and more, making it clear how axum's 'return anything' ergonomics work. IntoResponseParts (into_response_parts.rs) handles the incremental composition pattern where a tuple of response parts—status, headers, body—gets folded into the final Response. AppendHeaders (append_headers.rs) rounds out the picture as a convenience wrapper for adding header key–value pairs to an existing response.",
+      "buildsOn": ["axum-core-primitives"],
+      "files": [
+        "axum-core/src/response/mod.rs",
+        "axum-core/src/response/into_response.rs",
+        "axum-core/src/response/into_response_parts.rs",
+        "axum-core/src/response/append_headers.rs"
+      ]
+    },
+    {
+      "id": "axum-router-and-serve",
+      "name": "Router construction & HTTP server startup",
+      "shortDescription": "How axum builds a Router, dispatches requests through method-matched routes, and drives an HTTP server with tokio::net::TcpListener.",
+      "longDescription": "This bundle traces the path from `Router::new()` to a running server. Start with the crate root (axum/src/lib.rs) which declares all public modules. The body module (body/mod.rs) exposes the re-exported Body type used by handlers. The routing module (routing/mod.rs) is the heart of the system: it implements Router<S>, .route(), .nest(), .merge(), .layer(), and .with_state(). route.rs wraps a single route endpoint as a tower::Service. method_filter.rs implements the bitflag-based HTTP method filter powering .get()/.post()/etc. future.rs is the tiny Poll shim for router futures. not_found.rs is the fallback service returned when no route matches. path_router.rs manages the matchit-based radix tree of registered paths, while strip_prefix.rs handles the prefix-stripping needed for nested routers. into_make_service.rs wraps the router as a MakeService for hyper compatibility. boxed.rs type-erases a router into a BoxedIntoRoute for storage. service_ext.rs adds a .handle_error() convenience method on arbitrary tower Services. On the serve side, serve/listener.rs abstracts over tokio TcpListener and Unix socket listeners via the Listener trait. serve/mod.rs implements the top-level axum::serve() function, graceful shutdown, and the per-connection IncomingStream plumbing.",
+      "buildsOn": ["axum-core-primitives", "axum-core-response"],
+      "files": [
+        "axum/src/lib.rs",
+        "axum/src/body/mod.rs",
+        "axum/src/routing/mod.rs",
+        "axum/src/routing/route.rs",
+        "axum/src/routing/method_filter.rs",
+        "axum/src/routing/future.rs",
+        "axum/src/routing/not_found.rs",
+        "axum/src/routing/path_router.rs",
+        "axum/src/routing/strip_prefix.rs",
+        "axum/src/routing/into_make_service.rs",
+        "axum/src/boxed.rs",
+        "axum/src/service_ext.rs",
+        "axum/src/serve/listener.rs",
+        "axum/src/serve/mod.rs"
+      ]
+    },
+    {
+      "id": "axum-extractors",
+      "name": "Request extractors: path, query, form, JSON & multipart",
+      "shortDescription": "The full suite of built-in extractors that parse path segments, query strings, URL-encoded forms, JSON bodies, multipart uploads, and request metadata.",
+      "longDescription": "This bundle builds on the abstract FromRequest/FromRequestParts traits from axum-core and shows how axum implements them concretely. The extract module root (extract/mod.rs) registers all extractors. rejection.rs centralises common rejection types used across extractors. connect_info.rs adds the ConnectInfo<T> extractor for accessing the peer address injected by serve(). original_uri.rs and nested_path.rs extract routing-level URI metadata. matched_path.rs exposes which route template was matched. The Path extractor pair (extract/path/mod.rs + extract/path/de.rs) is the most complex: path/mod.rs defines Path<T> and its FromRequestParts impl; path/de.rs implements a full custom Serde deserializer that maps the matchit capture map into typed Rust values. raw_query.rs and raw_form.rs give access to the raw bytes before deserialization. query.rs wraps serde_urlencoded for typed Query<T> extraction. json.rs and form.rs are the symmetric JSON and form-body extractors that also implement IntoResponse to complete the request/response symmetry. extension.rs extracts and inserts tower Extension<T> values. multipart.rs streams multipart/form-data fields via multer. Finally ws.rs implements the WebSocket upgrade flow: the WebSocketUpgrade extractor negotiates the protocol switch and hands a WebSocket back to the handler.",
+      "buildsOn": [
+        "axum-core-primitives",
+        "axum-core-response",
+        "axum-router-and-serve"
+      ],
+      "files": [
+        "axum/src/extract/mod.rs",
+        "axum/src/extract/rejection.rs",
+        "axum/src/extract/connect_info.rs",
+        "axum/src/extract/original_uri.rs",
+        "axum/src/extract/nested_path.rs",
+        "axum/src/extract/matched_path.rs",
+        "axum/src/extract/path/mod.rs",
+        "axum/src/extract/path/de.rs",
+        "axum/src/extract/raw_query.rs",
+        "axum/src/extract/raw_form.rs",
+        "axum/src/extract/query.rs",
+        "axum/src/json.rs",
+        "axum/src/form.rs",
+        "axum/src/extension.rs",
+        "axum/src/extract/multipart.rs",
+        "axum/src/extract/ws.rs"
+      ]
+    },
+    {
+      "id": "axum-responses-and-errors",
+      "name": "Response types & error handling",
+      "shortDescription": "The built-in response types (redirect, SSE, JSON, form) and the error-handling layer that maps service errors into HTTP responses.",
+      "longDescription": "Having seen how extractors produce values from requests, this bundle examines the response side in depth. response/mod.rs is the module root that re-exports all built-in response types and brings in the Response type alias. response/redirect.rs implements the Redirect response with constructors for the various 3xx status codes. response/sse.rs is the richest file here: it implements Server-Sent Events streaming via a tower::Service that wraps an async stream, including keep-alive logic and the SSE wire-format serialization. error_handling/mod.rs implements HandleError and HandleErrorLayer, the bridge that translates a tower::Service returning Err(E) into an HTTP response by calling a user-supplied async closure—this is the key pattern for integrating non-axum middleware into the router.",
+      "buildsOn": [
+        "axum-core-primitives",
+        "axum-core-response",
+        "axum-router-and-serve"
+      ],
+      "files": [
+        "axum/src/response/mod.rs",
+        "axum/src/response/redirect.rs",
+        "axum/src/response/sse.rs",
+        "axum/src/error_handling/mod.rs"
+      ]
+    },
+    {
+      "id": "axum-handlers-and-middleware",
+      "name": "Handler trait, method routing & middleware system",
+      "shortDescription": "How async functions become tower Services via the Handler trait, how method routing is wired, and axum's built-in middleware helpers.",
+      "longDescription": "The Handler trait is what lets plain async functions serve as route endpoints. handler/mod.rs defines the Handler<T, S> trait and the IntoResponse-driven blanket impl that wraps any async fn into a tower::Service. handler/service.rs is the concrete tower::Service that stores the handler function and its extracted state. routing/method_routing.rs is the largest file in the codebase: it implements MethodRouter—the object returned by axum::routing::get()/post()/etc.—including per-method handler storage, fallback logic, and the chaining API. The middleware module then shows how to intercept the request/response pipeline. middleware/mod.rs is the module root. middleware/from_fn.rs adapts a plain async fn(req, next) -> Response into a tower Layer—the most common way to write middleware in axum. middleware/from_extractor.rs builds a middleware layer from a FromRequestParts impl so that extraction failure short-circuits the request. middleware/map_request.rs and middleware/map_response.rs are symmetric transform layers for modifying requests before dispatch or responses after dispatch. middleware/response_axum_body.rs is a helper that maps a generic response body into axum's concrete Body type, used internally by map_response.",
+      "buildsOn": [
+        "axum-core-primitives",
+        "axum-core-response",
+        "axum-router-and-serve",
+        "axum-extractors"
+      ],
+      "files": [
+        "axum/src/handler/mod.rs",
+        "axum/src/handler/service.rs",
+        "axum/src/routing/method_routing.rs",
+        "axum/src/middleware/mod.rs",
+        "axum/src/middleware/from_fn.rs",
+        "axum/src/middleware/from_extractor.rs",
+        "axum/src/middleware/map_request.rs",
+        "axum/src/middleware/map_response.rs",
+        "axum/src/middleware/response_axum_body.rs"
+      ]
+    },
+    {
+      "id": "axum-extra-extensions",
+      "name": "axum-extra: typed routing, cookies, advanced extractors & responses",
+      "shortDescription": "The axum-extra crate's typed routing, RESTful resource router, cookie management, protobuf, JSON-lines, file streaming, and other production-grade extras.",
+      "longDescription": "axum-extra provides high-quality optional features that didn't land in the core crate. Start with the crate root (axum-extra/src/lib.rs) which feature-gates each module. typed_header.rs implements TypedHeader<T> extraction using the headers crate, allowing strongly-typed access to standard HTTP headers. The extract module root (extract/mod.rs) assembles all extra extractors. query.rs adds QsQuery<T> for nested query-string deserialization via serde_qs. form.rs adds a more permissive form extractor. json_deserializer.rs gives access to the raw JSON deserializer for zero-copy use cases. cached.rs memoises an expensive extractor within the same request. with_rejection.rs wraps any extractor and customises its rejection response. The cookie sub-module (extract/cookie/mod.rs, signed.rs, private.rs) implements typed cookie jars for plain, HMAC-signed, and AES-encrypted cookies. middleware.rs exposes a map_response_with_state middleware for use with shared state. The routing module (routing/mod.rs) adds two higher-level routers: resource.rs implements a Rails-style ResourceRouter that wires index/create/show/update/destroy to conventional paths; typed.rs implements TypedPath-based routing where path templates are encoded in the type system via a derive macro, eliminating string-based route registration. handler/mod.rs and handler/or.rs extend the base Handler trait with an .or() combinator that falls through to a second handler on rejection. The response module (response/mod.rs, multiple.rs, file_stream.rs) adds ErasedJson, multiple content-type negotiation, and file streaming with range-request support. json_lines.rs provides a streaming newline-delimited JSON body extractor/response type. protobuf.rs adds prost-based Protobuf extraction and response.",
+      "buildsOn": [
+        "axum-core-primitives",
+        "axum-core-response",
+        "axum-router-and-serve",
+        "axum-extractors",
+        "axum-responses-and-errors",
+        "axum-handlers-and-middleware"
+      ],
+      "files": [
+        "axum-extra/src/lib.rs",
+        "axum-extra/src/typed_header.rs",
+        "axum-extra/src/extract/mod.rs",
+        "axum-extra/src/extract/query.rs",
+        "axum-extra/src/extract/form.rs",
+        "axum-extra/src/extract/json_deserializer.rs",
+        "axum-extra/src/extract/cached.rs",
+        "axum-extra/src/extract/with_rejection.rs",
+        "axum-extra/src/extract/cookie/mod.rs",
+        "axum-extra/src/extract/cookie/signed.rs",
+        "axum-extra/src/extract/cookie/private.rs",
+        "axum-extra/src/middleware.rs",
+        "axum-extra/src/routing/mod.rs",
+        "axum-extra/src/routing/resource.rs",
+        "axum-extra/src/routing/typed.rs",
+        "axum-extra/src/handler/mod.rs",
+        "axum-extra/src/handler/or.rs",
+        "axum-extra/src/response/mod.rs",
+        "axum-extra/src/response/multiple.rs",
+        "axum-extra/src/response/file_stream.rs",
+        "axum-extra/src/json_lines.rs",
+        "axum-extra/src/protobuf.rs"
+      ]
+    },
+    {
+      "id": "axum-macros",
+      "name": "Proc-macro tooling: #[debug_handler] & derive macros",
+      "shortDescription": "The axum-macros crate providing #[debug_handler] for clear handler compile errors, #[derive(FromRef)] for sub-state, and typed-path derive support.",
+      "longDescription": "axum-macros adds compile-time ergonomics on top of the runtime crate. The crate root (lib.rs) is also the proc-macro entry point; it defines the public macro attributes and derive macros exposed to users, with extensive doc-tests. attr_parsing.rs contains shared helpers for parsing syn attribute arguments used across multiple macros. debug_handler.rs implements the #[debug_handler] attribute macro, which generates a compile-time check ensuring the annotated async function satisfies all Handler constraints—its lengthy implementation rewrites the function to produce human-readable errors instead of the trait-bound avalanche you'd otherwise see. from_ref.rs implements #[derive(FromRef)], which auto-generates FromRef<AppState> impls for each field of a state struct, enabling sub-state extraction. axum_test.rs provides internal test helpers used by the macro test suite.",
+      "buildsOn": ["axum-core-primitives"],
+      "files": [
+        "axum-macros/src/lib.rs",
+        "axum-macros/src/attr_parsing.rs",
+        "axum-macros/src/debug_handler.rs",
+        "axum-macros/src/from_ref.rs",
+        "axum-macros/src/axum_test.rs"
+      ]
+    }
+  ]
+}

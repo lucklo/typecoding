@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "koin",
+  "commit": "b6003c1fb3afaf61d78028129cf9411492b94452",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "koin-core-foundation",
+      "name": "Core DI foundation: qualifiers, definitions & KoinApplication bootstrap",
+      "shortDescription": "Learn how Koin's fundamental types — Qualifier, BeanDefinition, Logger, and KoinApplication — wire the DI container together.",
+      "longDescription": "This bundle walks through the absolute ground floor of Koin. You start with the error types (KoinApplicationAlreadyStartedException, MissingScopeValueException, NoDefinitionFoundException) that appear in every stack trace, then type the Logger abstraction that all components use for diagnostics. Next come the Qualifier types — the string/type markers that distinguish one binding from another — followed by BeanDefinition, which packages the factory lambda together with its qualifier and scope metadata. KoinDefinition is the thin type alias that the DSL returns. KoinPlatformTools and its JVM/Native/JS/wasmJs actuals round out the platform layer. Finally KoinApplication is the builder façade — the object you configure with modules — and Koin is the live container instance you get back. After this bundle you understand what Koin IS before learning how it resolves things.",
+      "buildsOn": [],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/error/KoinApplicationAlreadyStartedException.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/error/MissingScopeValueException.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/error/NoDefinitionFoundException.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/logger/Logger.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/qualifier/Qualifier.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/qualifier/TypeQualifier.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/definition/BeanDefinition.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/definition/KoinDefinition.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/mp/ThreadLocal.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/mp/KoinPlatformTools.kt",
+        "projects/core/koin-core/src/jvmMain/kotlin/org/koin/mp/ThreadLocal.kt",
+        "projects/core/koin-core/src/jvmMain/kotlin/org/koin/mp/KoinPlatformTools.kt",
+        "projects/core/koin-core/src/nativeMain/kotlin/org/koin/mp/ThreadLocal.kt",
+        "projects/core/koin-core/src/nativeMain/kotlin/org/koin/mp/KoinPlatformTools.kt",
+        "projects/core/koin-core/src/jsMain/kotlin/org/koin/mp/ThreadLocal.kt",
+        "projects/core/koin-core/src/jsMain/kotlin/org/koin/mp/PlatformTools.kt",
+        "projects/core/koin-core/src/wasmJsMain/kotlin/org/koin/mp/ThreadLocal.kt",
+        "projects/core/koin-core/src/wasmJsMain/kotlin/org/koin/mp/PlatformTools.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/mp/KoinPlatform.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/KoinApplication.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/Koin.kt"
+      ]
+    },
+    {
+      "id": "koin-instance-lifecycle",
+      "name": "Instance lifecycle: factory, singleton & scoped instance factories",
+      "shortDescription": "Understand how Koin creates, caches, and disposes instances through InstanceFactory and its three concrete strategies.",
+      "longDescription": "With the container established, this bundle digs into how instances are actually manufactured and stored. ResolutionContext is typed first — it is the ephemeral call-site context passed through every resolution chain. InstanceFactory is the abstract base that owns a BeanDefinition and the get/create contract. SingleInstanceFactory extends it with a double-checked lock that makes the first call the last call. FactoryInstanceFactory skips caching entirely, producing a fresh instance on every call. ScopedInstanceFactory adds retention inside a named scope, releasing instances when the scope closes. The nativeMain Module extension closes the set by showing how Native applies locking differently. After this bundle you can trace any Koin resolution from call site to instance creation.",
+      "buildsOn": ["koin-core-foundation"],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/instance/ResolutionContext.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/instance/InstanceFactory.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/instance/SingleInstanceFactory.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/instance/FactoryInstanceFactory.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/instance/ScopedInstanceFactory.kt",
+        "projects/core/koin-core/src/nativeMain/kotlin/org/koin/core/module/ModuleExt.kt"
+      ]
+    },
+    {
+      "id": "koin-scope-registry",
+      "name": "Scope & registry: Scope, InstanceRegistry, ScopeRegistry & resolution",
+      "shortDescription": "Trace how Koin stores all definitions and how Scope drives dependency resolution through registries and resolvers.",
+      "longDescription": "This bundle covers the heart of Koin's runtime. InstanceRegistry is the flat map of all registered factories, keyed by type+qualifier; it drives the canonical lookup path. ScopeRegistry manages the universe of open Scope instances and is responsible for creating and closing them. Scope itself is the richest file in the codebase: it holds a link to its parent, lazy-resolves injected properties, and performs the actual get/inject calls that user code calls. CoreResolver and CoreResolverV2 implement the recursive graph-walk algorithm that finds the right factory for a requested type — V2 is the newer compile-safe path. InstanceResolver is the thin decision layer that picks which resolver to delegate to. KoinContext is the interface for the global context handle; its JS/JVM/Native/wasmJs GlobalContext actuals follow. After this bundle you understand the complete resolution path from `get<Foo>()` to a live instance.",
+      "buildsOn": ["koin-core-foundation", "koin-instance-lifecycle"],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/PropertyRegistry.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/InstanceRegistry.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/registry/ScopeRegistry.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/resolution/InstanceResolver.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/resolution/CoreResolver.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/resolution/CoreResolverV2.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/scope/Scope.kt",
+        "projects/core/koin-core/src/commonTest/kotlin/org/koin/core/ScopeTest.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/KoinContext.kt",
+        "projects/core/koin-core/src/jsMain/kotlin/org/koin/core/context/GlobalContext.kt",
+        "projects/core/koin-core/src/jvmMain/kotlin/org/koin/core/context/GlobalContext.kt",
+        "projects/core/koin-core/src/nativeMain/kotlin/org/koin/core/context/GlobalContext.kt",
+        "projects/core/koin-core/src/wasmJsMain/kotlin/org/koin/core/context/GlobalContext.kt"
+      ]
+    },
+    {
+      "id": "koin-module-dsl",
+      "name": "Module DSL: defining bindings with single, factory, scoped & option DSL",
+      "shortDescription": "Learn how to declare bindings in a Module using the Koin DSL, ScopeDSL, OptionDSL, and the KoinConfiguration/DefaultContextExt helpers.",
+      "longDescription": "This bundle covers the author-facing API for registering definitions. Module is the central builder: it exposes single/factory/scoped builders, nested modules, and the include mechanism. ScopeDSL is the receiver inside a `scope { }` block and exposes the same builders scoped to a named qualifier. OptionDSL provides the fluent option-setting extension functions (binds, named, createdAtStart) used after a definition declaration. KoinDefinition is the type alias returned by these builders. KoinConfiguration is the interface implemented by DSL blocks passed to startKoin. DefaultContextExt provides the top-level startKoin/stopKoin/loadKoinModules helpers. InjectProperty brings property-injection delegate support. After this bundle you can write complete module declarations and bootstrap a Koin application.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-instance-lifecycle",
+        "koin-scope-registry"
+      ],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/Module.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/dsl/ScopeDSL.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/module/dsl/OptionDSL.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/dsl/KoinConfiguration.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/context/DefaultContextExt.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/ext/InjectProperty.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/extension/KoinExtension.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/extension/ExtensionManager.kt"
+      ]
+    },
+    {
+      "id": "koin-component-test",
+      "name": "KoinComponent & KoinTest: out-of-graph injection & test helpers",
+      "shortDescription": "Learn how to inject Koin dependencies into non-Koin-managed classes via KoinComponent and how to set up tests with KoinTest.",
+      "longDescription": "KoinScopeComponent introduces the pattern of a class that owns a Koin scope — the receiver calls into the global Koin instance via the component interface. KoinComponent is the lighter interface for classes that merely need inject/get access without owning a scope; its extension functions expose by/inject lazily and get eagerly. KoinComponentTest verifies the full component resolution path. On the test side, KoinTest is the base test interface that starts a fresh Koin for each test and provides the same inject/get helpers; KoinJavaComponent exposes the same API as static methods for Java interop. After this bundle you can integrate Koin into existing classes and write idiomatic Koin tests.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-instance-lifecycle",
+        "koin-scope-registry",
+        "koin-module-dsl"
+      ],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/component/KoinScopeComponent.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/component/KoinComponent.kt",
+        "projects/core/koin-core/src/commonTest/kotlin/org/koin/koincomponent/KoinComponentTest.kt",
+        "projects/core/koin-test/src/commonMain/kotlin/org/koin/test/KoinTest.kt",
+        "projects/core/koin-core/src/jvmMain/kotlin/org/koin/java/KoinJavaComponent.kt",
+        "projects/core/koin-core/src/jvmTest/kotlin/org/koin/java/KoinJavaComponentTest.kt"
+      ]
+    },
+    {
+      "id": "koin-plugin-dsl",
+      "name": "Plugin module DSL: ApplicationDSLExt, BaseDSLExt & typed binding helpers",
+      "shortDescription": "Discover the plugin-layer DSL extensions that simplify binding declarations with typed constructors and option builders.",
+      "longDescription": "The plugin DSL sits above the core Module API and provides convenient factory wrappers that extract constructor parameters automatically. BaseDSLExt provides the low-level `bind` / `withOptions` primitives shared by all plugin extensions. ApplicationDSLExt exposes top-level helpers (single, factory, scoped with typed parameters) that plug into module blocks. ModuleExt (plugin layer) and the core ParametersHolder complete the set — ParametersHolder is the object passed into factory lambdas to access dynamic parameters. ParametersHolderTest shows the parametrized injection flow. This bundle teaches the 'happy path' DSL a developer reaches for first when declaring all but the most unusual bindings.",
+      "buildsOn": ["koin-core-foundation", "koin-module-dsl"],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/parameter/ParametersHolder.kt",
+        "projects/core/koin-core/src/commonTest/kotlin/org/koin/core/ParametersHolderTest.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/plugin/module/dsl/BaseDSLExt.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/plugin/module/dsl/ModuleExt.kt",
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/plugin/module/dsl/ApplicationDSLExt.kt"
+      ]
+    },
+    {
+      "id": "koin-coroutines",
+      "name": "Coroutines extension: async startup, lazy modules & await helpers",
+      "shortDescription": "Explore how koin-core-coroutines adds coroutine-aware startup, lazy module loading, and suspend-based awaiting of dependencies.",
+      "longDescription": "This bundle covers the optional coroutines layer. KoinPlatformCoroutinesTools (common + JS/JVM/Native actuals) provides the platform-specific coroutine dispatcher and mutex used throughout the module. KoinCoroutinesEngine is the extension that plugs into the KoinExtension mechanism and manages a CoroutineScope tied to the Koin lifecycle. KoinCoroutinesExtension registers that engine when `useCoroutines()` is called during app setup. LoadLazyModules provides the suspending `loadKoinModules` overload that defers module loading until a coroutine is available. KoinWaitExt adds `await` helpers that suspend until a definition becomes available — useful when modules load asynchronously. After this bundle you understand the full async startup and lazy-loading story.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-module-dsl"
+      ],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/core/extension/KoinExtension.kt",
+        "projects/core/koin-core-coroutines/src/commonMain/kotlin/org/koin/mp/KoinPlatformCoroutinesTools.kt",
+        "projects/core/koin-core-coroutines/src/jsMain/kotlin/org.koin.mp/KoinPlatformCoroutinesTools.kt",
+        "projects/core/koin-core-coroutines/src/jvmMain/kotlin/org/koin/mp/KoinPlatformCoroutinesTools.kt",
+        "projects/core/koin-core-coroutines/src/nativeMain/kotlin/org/koin/mp/KoinPlatformCoroutinesTools.kt",
+        "projects/core/koin-core-coroutines/src/commonMain/kotlin/org/koin/core/coroutine/KoinCoroutinesEngine.kt",
+        "projects/core/koin-core-coroutines/src/commonMain/kotlin/org/koin/core/extension/KoinCoroutinesExtension.kt",
+        "projects/core/koin-core-coroutines/src/commonMain/kotlin/org/koin/core/context/LoadLazyModules.kt",
+        "projects/core/koin-core-coroutines/src/commonMain/kotlin/org/koin/core/KoinWaitExt.kt"
+      ]
+    },
+    {
+      "id": "koin-ktor",
+      "name": "Ktor integration: KoinPlugin, request-scoped DI & Ktor DI extension",
+      "shortDescription": "See how Koin plugs into a Ktor server as an ApplicationPlugin, providing request-scoped injection and a Ktor-native DI API.",
+      "longDescription": "This bundle covers the complete Ktor integration. KoinPlugin is the Ktor ApplicationPlugin that installs Koin into the application pipeline, registering the default Koin scope and forwarding lifecycle events. RequestScope creates a new Koin scope per HTTP call and closes it when the call completes — enabling true per-request instances. KoinKtorApplication is the Ktor Application extension holder that bridges the Ktor and Koin application lifecycles. KtorDIExtension is an alternative thin binding layer targeting Ktor's native DI API rather than Koin scopes. KoinDependencyMap is the low-level mapping type backing that extension. After this bundle you can wire a production Ktor server with Koin and understand the request-scope lifetime.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-module-dsl"
+      ],
+      "files": [
+        "projects/ktor/koin-ktor/src/commonMain/kotlin/org/koin/ktor/plugin/KoinPlugin.kt",
+        "projects/ktor/koin-ktor/src/commonMain/kotlin/org/koin/ktor/plugin/RequestScope.kt",
+        "projects/ktor/koin-ktor/src/commonMain/kotlin/org/koin/core/KoinKtorApplication.kt",
+        "projects/ktor/koin-ktor/src/commonMain/kotlin/org/koin/ktor/di/KtorDIExtension.kt",
+        "projects/ktor/koin-ktor/src/commonMain/kotlin/org/koin/ktor/di/KoinDependencyMap.kt"
+      ]
+    },
+    {
+      "id": "koin-android-core",
+      "name": "Android core: logger, KoinExt, ComponentCallbackExt & module extensions",
+      "shortDescription": "Learn how Koin integrates with the Android platform through AndroidLogger, application-level extensions, and component-callback injection.",
+      "longDescription": "This bundle covers the foundational Android layer. AndroidLogger adapts Koin's Logger to Android's Logcat via `android.util.Log`. KoinExt on the KoinApplication adds Android-specific configuration helpers (androidLogger, androidContext). KoinAndroidApplication is a convenience base class for Application subclasses that bootstrap Koin. ModuleExt (Android) adds the `setAndroidContext` helper for late-binding the Android context into an already-running Koin instance. ComponentCallbackExt provides `inject`/`get` extension functions on any `ComponentCallbacks` receiver (Activity, Fragment, Service). AndroidKoinScopeExt gives `getOrCreateScope` and `currentScope` on the same receivers. All the paired test files follow directly after their source files. After this bundle you can set up Koin in an Android application and inject from any Android component.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-module-dsl",
+        "koin-component-test"
+      ],
+      "files": [
+        "projects/android/koin-android/src/main/java/org/koin/android/logger/AndroidLogger.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/android/logger/AndroidLoggerTest.kt",
+        "projects/android/koin-android/src/main/java/org/koin/android/ext/koin/KoinExt.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/android/ext/koin/KoinExtTest.kt",
+        "projects/android/koin-android/src/main/java/org/koin/android/java/KoinAndroidApplication.kt",
+        "projects/android/koin-android/src/main/java/org/koin/android/ext/koin/ModuleExt.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/android/ext/koin/ModuleExtTest.kt",
+        "projects/android/koin-android/src/main/java/org/koin/android/ext/android/ComponentCallbackExt.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/android/ext/android/ComponentCallbackExtTest.kt",
+        "projects/android/koin-android/src/main/java/org/koin/android/ext/android/AndroidKoinScopeExt.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/android/ext/android/AndroidKoinScopeExtTest.kt",
+        "projects/android/koin-androidx-startup/src/main/java/org/koin/androix/startup/KoinStartup.kt"
+      ]
+    },
+    {
+      "id": "koin-android-scope",
+      "name": "Android lifecycle scopes: Activity & Fragment scope components",
+      "shortDescription": "Understand how Koin binds dependency scopes to Android Activity and Fragment lifecycles through AndroidScopeComponent and its extensions.",
+      "longDescription": "This bundle shows the Android-lifecycle-aware scope tier. AndroidScopeComponent is the interface that Activities and Fragments implement to get a Koin Scope automatically created and destroyed with the Android component. ComponentActivityExt provides createScope/closeScope/currentScope extension functions on ComponentActivity, wiring the Koin scope to the Activity lifecycle. FragmentExt mirrors that for Fragment. ScopeActivity and ScopeFragment are pre-built base classes that combine AndroidScopeComponent and the standard Android base class into a single drop-in — the most common way developers use this layer. RetainedScopeActivity extends ScopeActivity by retaining the scope across configuration changes using a ViewModel. KoinActivityInject (Compose) wires the same AndroidScopeComponent mechanism into Compose UI. After this bundle you can give every Activity and Fragment its own isolated dependency scope.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-android-core"
+      ],
+      "files": [
+        "projects/android/koin-android/src/main/java/org/koin/android/scope/AndroidScopeComponent.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/scope/ComponentActivityExt.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/scope/FragmentExt.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/scope/ScopeActivity.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/scope/ScopeFragment.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/scope/RetainedScopeActivity.kt",
+        "projects/compose/koin-compose/src/androidMain/kotlin/org/koin/compose/activity/KoinActivityInject.kt"
+      ]
+    },
+    {
+      "id": "koin-viewmodel",
+      "name": "ViewModel DI: KoinViewModelFactory, GetViewModel & Android ViewModel extensions",
+      "shortDescription": "Learn how Koin creates and injects Android ViewModels through KoinViewModelFactory, GetViewModel, and the Activity/Fragment extension functions.",
+      "longDescription": "This bundle covers Koin's ViewModel integration. KoinViewModelFactory implements Android's ViewModelProvider.Factory by delegating instance creation to a Koin Scope — supporting constructor injection transparently. GetViewModel is the common-source function that resolves a ViewModel class from a given Scope using the factory. ActivityVM, FragmentActivityVM, and FragmentVM provide the by-delegate `viewModel<T>()` extension properties that are the day-to-day API for Android developers; each calls GetViewModel under the hood. ViewModelLazy wraps the lazy pattern needed for property delegate syntax. The ViewModelDSL extension (koin-core-viewmodel module) adds `viewModel { }` as a first-class builder inside Module. ViewModelModuleExt and ViewModelDSLExt (plugin layer) add further shorthand. GetViewModelTest demonstrates the full injection chain. After this bundle you can inject ViewModels idiomatically into Activities and Fragments.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-module-dsl",
+        "koin-android-core"
+      ],
+      "files": [
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/viewmodel/factory/KoinViewModelFactory.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/viewmodel/GetViewModel.kt",
+        "projects/android/koin-android/src/test/java/org/koin/test/androidx/viewmodel/GetViewModelTest.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/ext/android/ViewModelLazy.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/ext/android/ActivityVM.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/ext/android/FragmentActivityVM.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/ext/android/FragmentVM.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/core/module/dsl/ModuleExt.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/plugin/module/dsl/ViewModelDSLExt.kt",
+        "projects/core/koin-core-viewmodel/src/commonMain/kotlin/org/koin/plugin/module/dsl/ViewModelModuleExt.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/dsl/ModuleExt.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/viewmodel/dsl/ScopeSetExt.kt",
+        "projects/android/koin-android-compat/src/main/java/org/koin/android/compat/ViewModelCompat.kt",
+        "projects/android/koin-android-compat/src/main/java/org/koin/android/compat/SharedViewModelCompat.kt"
+      ]
+    },
+    {
+      "id": "koin-compose",
+      "name": "Compose integration: KoinApplication composable, scope helpers & inject",
+      "shortDescription": "Explore how Koin integrates with Compose Multiplatform through the KoinApplication composable, Compose scopes, and the koinInject family.",
+      "longDescription": "This bundle covers the Compose Multiplatform integration from entry point to injection. KoinApplication (commonMain) is the top-level composable that creates and provides a Koin instance to the composition tree. Its platform actuals (Android, JVM, JS, Native, wasmJs) each handle context propagation differently. CompositionKoinApplicationLoader and RememberKoinApplication are the lower-level helpers that manage Koin lifecycle inside the Compose lifecycle. ComposeContextWrapper is the composition-local wrapper that propagates the Koin instance down the tree. KoinScope provides a composable that opens a Koin scope and makes it the ambient for its subtree; UnboundKoinScope does the same without binding to a qualifier. RememberScopes contains the `rememberKoinScope` helper. Inject.kt provides `koinInject<T>()` — the primary injection entry point for Compose. KoinNavigationScope wires the scope lifetime to Compose Navigation. The Compose ViewModel DSL extensions and NavGraph navigation extensions complete the picture. After this bundle you can integrate Koin end-to-end into a Compose Multiplatform application.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-scope-registry",
+        "koin-module-dsl",
+        "koin-component-test"
+      ],
+      "files": [
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/application/RememberKoinApplication.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/application/CompositionKoinApplicationLoader.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/KoinApplication.kt",
+        "projects/compose/koin-compose/src/androidMain/kotlin/org/koin/compose/KoinApplication.android.kt",
+        "projects/compose/koin-compose/src/jsMain/kotlin/org/koin/compose/KoinApplication.js.kt",
+        "projects/compose/koin-compose/src/jvmMain/kotlin/org/koin/compose/KoinApplication.jvm.kt",
+        "projects/compose/koin-compose/src/nativeMain/kotlin/org/koin/compose/KoinApplication.native.kt",
+        "projects/compose/koin-compose/src/wasmJsMain/kotlin/org/koin/compose/KoinApplication.wasmJS.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/ComposeContextWrapper.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/Inject.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/scope/KoinScope.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/scope/UnboundKoinScope.kt",
+        "projects/compose/koin-compose/src/commonMain/kotlin/org/koin/compose/scope/RememberScopes.kt",
+        "projects/compose/koin-compose-viewmodel-navigation/src/commonMain/kotlin/org/koin/compose/scope/KoinNavigationScope.kt",
+        "projects/android/koin-androidx-navigation/src/main/java/org/koin/androidx/navigation/NavGraphExt.kt",
+        "projects/compose/koin-compose-viewmodel/src/commonMain/kotlin/org/koin/compose/viewmodel/dsl/ModuleExt.kt",
+        "projects/compose/koin-compose-viewmodel/src/commonMain/kotlin/org/koin/compose/viewmodel/dsl/ScopeSetExt.kt"
+      ]
+    },
+    {
+      "id": "koin-platform-dsl-extensions",
+      "name": "Platform DSL extensions: Fragment, WorkManager & Navigation3 module builders",
+      "shortDescription": "Learn the platform-specific DSL extensions that register Fragments, Workers, and Navigation3 entries as first-class Koin definitions.",
+      "longDescription": "This bundle gathers the DSL extension files for platform-specific component types that extend the core Module + ScopeDSL API. The Android Fragment DSL (ModuleExt + ScopeSetExt) exposes `fragment<T>()` builders so that Fragments can be provided by Koin and injected by the FragmentFactory. The WorkManager DSL (ModuleExt + ScopeDSLExt, WorkerDSLExt, WorkerModuleExt) does the same for WorkManager workers, registering them in a scope tied to the Worker lifecycle. The Compose Navigation3 ModuleExt provides `navigation3ViewModel<T>()` to declare screen-scoped ViewModels in the new Navigation 3 API. The fragment/viewmodel DSL bridges for scopes (ScopeSetExt files in the Android module) and the Navigation3 entry round out the picture. After this bundle you know every DSL hook available for platform-specific component registration.",
+      "buildsOn": [
+        "koin-core-foundation",
+        "koin-module-dsl",
+        "koin-plugin-dsl",
+        "koin-viewmodel"
+      ],
+      "files": [
+        "projects/core/koin-core/src/commonMain/kotlin/org/koin/dsl/ScopeDSL.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/fragment/dsl/ModuleExt.kt",
+        "projects/android/koin-android/src/main/java/org/koin/androidx/fragment/dsl/ScopeSetExt.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/androidx/workmanager/dsl/ModuleExt.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/androidx/workmanager/dsl/ScopeDSLExt.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/plugin/module/dsl/WorkerDSLExt.kt",
+        "projects/android/koin-androidx-workmanager/src/main/java/org/koin/plugin/module/dsl/WorkerModuleExt.kt",
+        "projects/compose/koin-compose-navigation3/src/commonMain/kotlin/org/koin/dsl/navigation3/ModuleExt.kt"
+      ]
+    }
+  ]
+}

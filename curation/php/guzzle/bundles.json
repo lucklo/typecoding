@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "guzzle",
+  "commit": "2b58257ecb619e462db4160adeae81471dc0579a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "exception-and-stats",
+      "name": "Exception hierarchy, transfer stats & shared utilities",
+      "shortDescription": "Builds the error model and utility foundation that every Guzzle transport layer relies on.",
+      "longDescription": "GuzzleException is the root marker interface. RequestException extends it with the originating Request, optional Response, and body-summariser — it is the exception every handler throws on failure. ConnectException specialises RequestException for network-level errors that never produce an HTTP response. InvalidArgumentException covers programmer errors in option passing. TransferStats is the immutable value object attached to every completed request: elapsed time, effective URI, and raw handler statistics. TransportSharing is the tiny interface cURL handlers implement to signal connection-pool reuse eligibility. Utils.php rounds out the foundation with handler resolution, header normalisation, URI manipulation, and promise helpers. Typing these files first gives you the full vocabulary before touching any transport or client code.",
+      "buildsOn": [],
+      "files": [
+        "src/Exception/GuzzleException.php",
+        "src/Exception/RequestException.php",
+        "tests/Exception/RequestExceptionTest.php",
+        "src/Exception/ConnectException.php",
+        "tests/Exception/ConnectExceptionTest.php",
+        "src/Exception/InvalidArgumentException.php",
+        "tests/Exception/InvalidArgumentExceptionTest.php",
+        "src/TransferStats.php",
+        "tests/TransferStatsTest.php",
+        "src/TransportSharing.php",
+        "src/Utils.php",
+        "tests/UtilsTest.php"
+      ]
+    },
+    {
+      "id": "curl-transport-layer",
+      "name": "cURL transport layer: factory, single & multi handlers",
+      "shortDescription": "The cURL execution engine: maps PSR-7 requests to CURLOPT options and drives single and concurrent async execution.",
+      "longDescription": "CurlFactory is the heavyweight piece: it maps every Guzzle RequestOptions key to the correct CURLOPT_* constant, sets up streaming write/read callbacks, handles proxy auth, SSL, and redirect settings, and recycles handles back to the pool after use. CurlHandler drives a single synchronous easy-handle execution — it leases a handle from the factory, executes curl_exec, and releases it back. CurlMultiHandler drives the event loop for concurrent async requests using curl_multi_*: it ticks the multi handle in a loop, resolving promises as each transfer completes. CurlShareHandleState manages a shared cURL connection pool mountable across multiple handlers, enabling keep-alive reuse between requests. Typing factory before the handlers lets you absorb the CURLOPT mapping once, then trace exactly how each handler drives it.",
+      "buildsOn": ["exception-and-stats"],
+      "files": [
+        "src/Handler/CurlFactory.php",
+        "tests/Handler/CurlFactoryTest.php",
+        "src/Handler/CurlHandler.php",
+        "tests/Handler/CurlHandlerTest.php",
+        "src/Handler/CurlMultiHandler.php",
+        "tests/Handler/CurlMultiHandlerTest.php",
+        "src/Handler/CurlShareHandleState.php",
+        "tests/Handler/CurlShareHandleStateTest.php"
+      ]
+    },
+    {
+      "id": "stream-handler",
+      "name": "PHP stream handler & header processor",
+      "shortDescription": "The pure-PHP alternative transport that drives requests through PHP stream contexts instead of cURL, plus the shared header-parsing utility both backends rely on.",
+      "longDescription": "HeaderProcessor is the shared utility that turns the raw array of HTTP header strings returned by stream_get_meta_data (or written by cURL's CURLOPT_HEADERFUNCTION) into a structured status line and associative headers map. Typing it first gives you the parsing contract both backends depend on. StreamHandler then builds the full picture: a cURL-free transport layer using PHP's built-in stream_socket_client and stream context options. It maps the same RequestOptions (SSL, proxy, timeout, body streaming) to the correct stream context keys, calls HeaderProcessor to parse the response headers, and follows redirects natively. The unit test suite covers error cases, SSL certificate handling, proxy auth, gzip decoding, and large-body streaming. A separate network integration test exercises StreamHandler against a live server. Typing this pair after the cURL layer makes the contrast between the two backends concrete — you see the same logical steps (including shared header parsing) executed through a completely different PHP API.",
+      "buildsOn": ["exception-and-stats"],
+      "files": [
+        "src/Handler/HeaderProcessor.php",
+        "tests/Handler/HeaderProcessorTest.php",
+        "src/Handler/StreamHandler.php",
+        "tests/Handler/StreamHandlerTest.php",
+        "tests/Handler/Network/StreamHandlerTest.php"
+      ]
+    },
+    {
+      "id": "client-and-options",
+      "name": "Client, request options, handler proxy & cookie persistence",
+      "shortDescription": "The public HTTP client: interface, convenience trait, full options catalogue, and the cookie file-persistence backend.",
+      "longDescription": "ClientInterface declares the two core methods — send() and sendAsync() — plus PSR-18's sendRequest(). ClientTrait provides the convenience shortcuts (get, post, put, patch, delete, head, request) that delegate to sendAsync, giving any class a full HTTP verb API by composition. RequestOptions is the annotated catalogue of every option key Guzzle understands: auth, headers, query, form_params, json, body, cookies, timeout, allow_redirects, verify, and more. Handler/Proxy is a combinator that routes synchronous requests to one handler and async to another, used by Utils::chooseHandler when both cURL and stream are available. FileCookieJar rounds out the cluster: it persists the cookie jar to a JSON file on disk and reloads it on construction, integrating with the cookies option documented in RequestOptions. Client.php itself merges per-request options with constructor defaults, resolves the handler stack, and dispatches both sync and async requests through the full middleware chain.",
+      "buildsOn": ["exception-and-stats", "curl-transport-layer"],
+      "files": [
+        "src/ClientInterface.php",
+        "src/ClientTrait.php",
+        "src/RequestOptions.php",
+        "src/Handler/Proxy.php",
+        "tests/Handler/ProxyTest.php",
+        "src/Cookie/FileCookieJar.php",
+        "tests/Cookie/FileCookieJarTest.php",
+        "src/Client.php",
+        "tests/ClientTest.php"
+      ]
+    },
+    {
+      "id": "mock-handler",
+      "name": "Handler stack & mock handler for testing",
+      "shortDescription": "HandlerStack — the middleware composition layer — plus the queue-based test double that replaces real transports in unit tests.",
+      "longDescription": "HandlerStack is the middleware composition mechanism that wraps any handler (real or fake) in an ordered pipeline of callables. It is how Guzzle's default Client wires together redirect following, cookie injection, body preparation, and retry logic before the final transport is invoked. Understanding HandlerStack is a prerequisite to using MockHandler correctly in tests. MockHandler is the test double for the transport layer: it accepts a queue of Response objects, Exceptions, or callable factories and dispatches them in order, recording every Request for later assertion. It plugs directly into a HandlerStack just like a real handler, so middleware still runs in tests. The MockHandler test suite covers queue exhaustion, exception propagation, async promise resolution, and the history-recording middleware pattern. The HandlerStack test suite shows push/before/after/remove ordering and the named-middleware API. Typing these two together after the real cURL/stream transports gives you the full picture: what a handler contract requires, how middleware wraps it, and why tests can substitute MockHandler transparently.",
+      "buildsOn": ["client-and-options"],
+      "files": [
+        "src/HandlerStack.php",
+        "tests/HandlerStackTest.php",
+        "src/Handler/MockHandler.php",
+        "tests/Handler/MockHandlerTest.php"
+      ]
+    }
+  ]
+}

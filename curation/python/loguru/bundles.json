@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "loguru",
+  "commit": "9df5c033771a94fd150a42f19dbda69093fd542d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-logger-api",
+      "name": "Core logger & public API",
+      "shortDescription": "The package entry point, default configuration, call-frame introspection, and level filtering that form loguru's public surface.",
+      "longDescription": "Every interaction with loguru starts at `loguru/__init__.py`, which re-exports the pre-built `logger` singleton and exposes `__version__` — the only file users ever import. `_defaults.py` defines the built-in format string, the default minimum level, and all environment-variable overrides (`LOGURU_FORMAT`, `LOGURU_LEVEL`, etc.) that let operators reconfigure the logger without touching code. `_get_frame.py` is a tiny but load-bearing utility: it retrieves the correct calling-site frame across CPython and PyPy, essential for accurate `{file}`, `{line}`, and `{function}` fields. `_filters.py` encodes the level-comparison helpers consulted on every `add()` call to decide whether a record passes through to a given handler.",
+      "buildsOn": [],
+      "files": [
+        "loguru/__init__.py",
+        "loguru/_defaults.py",
+        "loguru/_get_frame.py",
+        "loguru/_filters.py"
+      ]
+    },
+    {
+      "id": "handler-and-output",
+      "name": "Handler dispatch, colorization & simple sinks",
+      "shortDescription": "How a log record travels from the logger through a thread-safe handler to a colored output sink.",
+      "longDescription": "`_locks_machinery.py` creates the reentrant-safe lock objects that serialise concurrent writes; understanding it first clarifies the threading model assumed throughout. `_handler.py` is the dispatcher: it receives a formatted record dict, applies the level/filter check, formats the message, runs colour-stripping when needed, and calls the underlying sink — all under the lock. `_simple_sinks.py` implements the three built-in callable sinks: `StreamSink` (stdout/stderr), `CallableSink` (arbitrary callable), and `StandardSink` (stdlib logging bridge). `_colorama.py` conditionally loads colorama on Windows for ANSI support. `_colorizer.py` is the full ANSI/markup parser: it parses `<red>`, `<bold>`, and all other tags, builds colour-stripped and colour-applied variants, and validates user-supplied format strings — the most complex formatting component in the library.",
+      "buildsOn": ["core-logger-api"],
+      "files": [
+        "loguru/_locks_machinery.py",
+        "loguru/_handler.py",
+        "loguru/_simple_sinks.py",
+        "loguru/_colorama.py",
+        "loguru/_colorizer.py"
+      ]
+    },
+    {
+      "id": "file-sink-rotation",
+      "name": "File sink with rotation, retention & compression",
+      "shortDescription": "The file-logging subsystem: parsing size/time strings, tracking file creation time, and managing rotation, retention, and compression.",
+      "longDescription": "`_string_parsers.py` converts human-readable size strings (`\"10 MB\"`) and duration strings (`\"1 week\"`) into bytes and timedeltas — the raw inputs that configure rotation and retention rules. `_datetime.py` provides a timezone-aware datetime class and a custom strftime engine that supports loguru's extended format directives (e.g. `{time:YYYY-MM-DD}`). `_ctime_functions.py` wraps platform-specific calls (stat, Windows GetFileTime) to read a file's actual creation time, needed for time-based rotation. `_file_sink.py` is the file sink itself: it opens the log file, decides when to rotate (by size, time, or a custom predicate), applies retention rules (keep last N files or files younger than a duration), compresses old files with gzip/zip/bz2, and integrates with the handler's flush/close lifecycle.",
+      "buildsOn": ["handler-and-output"],
+      "files": [
+        "loguru/_string_parsers.py",
+        "loguru/_datetime.py",
+        "loguru/_ctime_functions.py",
+        "loguru/_file_sink.py"
+      ]
+    },
+    {
+      "id": "exception-formatting",
+      "name": "Rich exception formatting & record attributes",
+      "shortDescription": "How loguru renders enhanced tracebacks with variable values, ownership highlighting, and chained exception chains.",
+      "longDescription": "`_recattrs.py` defines the lazy-evaluated record attribute classes (`RecordFile`, `RecordThread`, `RecordProcess`, etc.) that populate the structured log record dict passed to every sink — understanding these objects is essential before reading the formatter. `_error_interceptor.py` is a small context manager that catches and suppresses (or re-raises) errors thrown inside sink callables, keeping the logger from crashing user code. `_better_exceptions.py` is the centrepiece of loguru's `diagnose` and `backtrace` features: it walks the traceback frame-by-frame, extracts local variable values, applies syntax highlighting, marks which frames belong to \"user\" code vs library code, handles chained exceptions and exception groups, and assembles the final multi-line string that makes loguru tracebacks dramatically more readable than the stdlib.",
+      "buildsOn": ["handler-and-output"],
+      "files": [
+        "loguru/_recattrs.py",
+        "loguru/_error_interceptor.py",
+        "loguru/_better_exceptions.py"
+      ]
+    },
+    {
+      "id": "async-and-context",
+      "name": "Async support & context-variable propagation",
+      "shortDescription": "Async-safe logging via a dedicated event loop and per-coroutine context binding via contextvars.",
+      "longDescription": "`_asyncio_loop.py` manages a background thread that owns a dedicated `asyncio` event loop, allowing the `enqueue=True` handler to safely `await` coroutine sinks from synchronous calling code without blocking the caller. `_contextvars.py` wraps Python 3.7+ `contextvars.ContextVar` to propagate `logger.contextualize()` bindings across `async` tasks and threads without data races — ensuring that request-scoped fields like a trace ID appear in every log line emitted within that context, even across `await` boundaries.",
+      "buildsOn": ["core-logger-api", "handler-and-output"],
+      "files": ["loguru/_asyncio_loop.py", "loguru/_contextvars.py"]
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "carbon",
+  "commit": "0b00a0d45860c5c778b156348e195c5c31afdf8e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "exception-hierarchy",
+      "name": "Exception hierarchy & error contracts",
+      "shortDescription": "Carbon's typed exception classes that signal bad format, interval, and date input.",
+      "longDescription": "Carbon uses specific exception classes rather than bare RuntimeException to give callers precise error handling. This bundle opens with the two simplest leaf exceptions — InvalidFormatException and InvalidIntervalException — each a one-liner that extends the base chain. Their unit tests follow immediately to show the expected inheritance and message contract. Next comes InvalidDateException, a richer class that captures the failing field name and value alongside the message; its test cements the full construction API. Typing this trio gives you the vocabulary that nearly every other trait and class in Carbon references when it rejects bad input.",
+      "buildsOn": [],
+      "files": [
+        "src/Carbon/Exceptions/InvalidFormatException.php",
+        "tests/Carbon/Exceptions/InvalidFormatExceptionTest.php",
+        "src/Carbon/Exceptions/InvalidIntervalException.php",
+        "tests/Carbon/Exceptions/InvalidIntervalExceptionTest.php",
+        "src/Carbon/Exceptions/InvalidDateException.php",
+        "tests/Carbon/Exceptions/InvalidDateExceptionTest.php"
+      ]
+    },
+    {
+      "id": "calendar-enums",
+      "name": "Month & WeekDay enum types",
+      "shortDescription": "PHP 8.1 backed enums for months and weekdays, with Carbon-aware factory helpers.",
+      "longDescription": "Before Carbon parses or compares dates it needs canonical named constants for months and weekdays. Month and WeekDay are PHP 8.1 backed enums that wrap integer values and provide static factory methods (fromName, fromCarbonValue) that throw InvalidFormatException on bad input — making the exception bundle a prerequisite. Both enums expose iteration helpers and locale-agnostic canonical names. The tests for each follow their source file and cover the factory methods, comparison, and the full enumeration of cases. Typing these two small but dense enums teaches how PHP 8.1 enums integrate with Carbon's exception contracts.",
+      "buildsOn": ["exception-hierarchy"],
+      "files": [
+        "src/Carbon/WeekDay.php",
+        "tests/Unit/WeekDayTest.php",
+        "src/Carbon/Month.php",
+        "tests/Unit/MonthTest.php"
+      ]
+    },
+    {
+      "id": "date-creation",
+      "name": "Date creation & static factory methods (Creator trait)",
+      "shortDescription": "The Creator trait that backs all of Carbon's static constructors and parse helpers.",
+      "longDescription": "Every Carbon instance starts life through a static factory: now(), today(), create(), createFromDate(), createFromTimestamp(), parse(), and many more. These are all implemented in the Creator trait, which this bundle covers. Creator coordinates with Month and WeekDay enums to accept named values, validates field ranges, throws InvalidDateException and InvalidFormatException where appropriate, and ultimately delegates to PHP's DateTime constructor. The CarbonConverterInterface defines the contract for objects that can be passed as a date source to these factories. Typing Creator in full teaches both the breadth of Carbon's creation API and how PHP traits enable clean separation of a large class's concerns.",
+      "buildsOn": ["exception-hierarchy", "calendar-enums"],
+      "files": [
+        "src/Carbon/CarbonConverterInterface.php",
+        "src/Carbon/Traits/Creator.php"
+      ]
+    },
+    {
+      "id": "date-comparison",
+      "name": "Date comparison operators (Comparison trait)",
+      "shortDescription": "The full suite of Carbon comparison methods: eq, lt, gt, between, isSameDay, and more.",
+      "longDescription": "Carbon's Comparison trait is one of its most-used surfaces: methods like eq(), lt(), lte(), gt(), gte(), between(), isSameUnit(), isSameDay(), isWeekend(), isFuture(), and many more. This bundle opens with BadComparisonUnitException — the small, focused exception that the Comparison trait throws when an unrecognised unit name is passed to isSameUnit() or similar methods — followed immediately by its test to establish the error contract. The Comparison trait itself comes next, along with the four test suites that exercise it across Carbon, CarbonImmutable, CarbonInterval, and CarbonPeriod contexts. The trait also depends on Month and WeekDay enums (for isSameMonth, isSameWeekday, etc.) and on the exception types from the exception-hierarchy bundle for out-of-range field values. Reading the tests in order after the source shows exactly how each comparison maps to real calendar semantics. The tiny CarbonPeriodImmutable comparison test shim is included last to complete the picture.",
+      "buildsOn": ["exception-hierarchy", "calendar-enums"],
+      "files": [
+        "src/Carbon/Exceptions/BadComparisonUnitException.php",
+        "tests/Carbon/Exceptions/BadComparisonUnitExceptionTest.php",
+        "src/Carbon/Traits/Comparison.php",
+        "tests/Carbon/ComparisonTest.php",
+        "tests/CarbonImmutable/ComparisonTest.php",
+        "tests/CarbonInterval/ComparisonTest.php",
+        "tests/CarbonPeriod/ComparisonTest.php",
+        "tests/CarbonPeriodImmutable/ComparisonTest.php"
+      ]
+    },
+    {
+      "id": "unit-manipulation",
+      "name": "Unit values, interval rounding & arithmetic (Units trait)",
+      "shortDescription": "UnitValue constants, IntervalRounding helpers, and the Units trait for add/sub/round operations.",
+      "longDescription": "Carbon's arithmetic layer rests on three cooperating files. UnitValue is a constants class that maps unit names to their second-equivalents (e.g. YEAR = 31536000), providing a single source of truth for conversion math. IntervalRounding is a focused trait that normalises a period to the nearest named interval, throwing InvalidIntervalException on unrecognised units. The Units trait ties everything together: it implements addUnit(), subUnit(), addYears(), subMonths(), and the full family of add/subtract helpers, using CarbonConverterInterface to accept foreign date-like values and InvalidFormatException to reject unrecognised unit strings. Typing these three files in dependency order shows how Carbon builds calendar arithmetic on top of clean primitive constants.",
+      "buildsOn": ["exception-hierarchy", "date-creation"],
+      "files": [
+        "src/Carbon/Constants/UnitValue.php",
+        "src/Carbon/Traits/IntervalRounding.php",
+        "src/Carbon/Traits/Units.php"
+      ]
+    },
+    {
+      "id": "factory-immutable",
+      "name": "Factory, immutability & toString formatting",
+      "shortDescription": "FactoryImmutable, LocalFactory, and ToStringFormat that enable scoped Carbon factory instances.",
+      "longDescription": "Carbon supports factory objects — instances of Factory or FactoryImmutable — that carry local defaults (locale, timezone, test-now override) so different parts of an application can use different contexts without global state. ToStringFormat is a tiny but important trait: it holds the per-instance format string used when Carbon is cast to string, and is used by both the main classes and by Period. LocalFactory plugs into both CarbonPeriod and the main Carbon classes so they can resolve new instances through the current factory rather than through static calls. FactoryImmutable provides the immutable variant of the factory, exposing a create() method that returns CarbonImmutable instances. Typing these three files illustrates how Carbon achieves thread-safe, testable date construction at scale.",
+      "buildsOn": ["exception-hierarchy", "date-creation"],
+      "files": [
+        "src/Carbon/Traits/ToStringFormat.php",
+        "src/Carbon/Traits/LocalFactory.php",
+        "src/Carbon/FactoryImmutable.php"
+      ]
+    },
+    {
+      "id": "period-date-range",
+      "name": "Period & date-range iteration (CarbonPeriod)",
+      "shortDescription": "CarbonPeriod: iterable date ranges with start, end, interval, filters, and recurrence limits.",
+      "longDescription": "CarbonPeriod is Carbon's largest and most feature-rich class. It implements the full ISO 8601 recurrence-interval model: a period has a start date, an optional end date or recurrence count, and a step interval. The class is also a PHP Iterator, so foreach over a period yields each Carbon date in the sequence. This bundle opens with EndLessPeriodException, the exception thrown when you try to iterate an open-ended period without a recurrence cap. CarbonPeriod itself follows: construction from ISO strings and fluent builders, filter callbacks, date exclusion helpers, the Mixin trait integration (loaded next) for macro/extension support, and all the LocalFactory and IntervalRounding wiring from earlier bundles. Typing this file in full is the capstone exercise for understanding how Carbon's subsystems compose into a coherent, production-grade date library.",
+      "buildsOn": [
+        "exception-hierarchy",
+        "unit-manipulation",
+        "factory-immutable"
+      ],
+      "files": [
+        "src/Carbon/Exceptions/EndLessPeriodException.php",
+        "src/Carbon/Traits/Mixin.php",
+        "src/Carbon/CarbonPeriod.php"
+      ]
+    }
+  ]
+}

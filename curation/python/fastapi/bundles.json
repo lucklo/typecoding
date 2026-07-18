@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "fastapi",
+  "commit": "5cdf820c8046edaf83c306ebd7435f038fc4a75a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-types-compat",
+      "name": "Core types, Pydantic compat layer & data structures",
+      "shortDescription": "Foundation layer: custom type aliases, the Pydantic-version abstraction shim, file/upload data structures, and the JSON encoder.",
+      "longDescription": "FastAPI supports both Pydantic v1 and v2 through a unified compat shim. The flow starts with `fastapi/types.py`, which defines the handful of type aliases (DecoratedCallable, Annotated, etc.) used throughout the framework. `fastapi/_compat/shared.py` then builds the version-neutral helpers and Pydantic-independent model utilities that both branches share. `fastapi/_compat/__init__.py` is the switchboard that detects the installed Pydantic version and re-exports the right symbols, while `fastapi/_compat/v2.py` implements the full Pydantic-v2 side of that contract. `fastapi/datastructures.py` uses the compat layer to expose UploadFile and its test (`tests/test_datastructures.py`) verifies the file-like contract. Finally `fastapi/encoders.py` provides `jsonable_encoder`, the recursive serializer that converts Pydantic models, dataclasses, and native Python objects into JSON-safe dicts — the universal exit point for response serialization.",
+      "buildsOn": [],
+      "files": [
+        "fastapi/types.py",
+        "fastapi/_compat/shared.py",
+        "fastapi/_compat/__init__.py",
+        "fastapi/_compat/v2.py",
+        "fastapi/datastructures.py",
+        "tests/test_datastructures.py",
+        "fastapi/encoders.py"
+      ]
+    },
+    {
+      "id": "params-dependency-injection",
+      "name": "Parameter declaration & dependency injection engine",
+      "shortDescription": "How FastAPI extracts path, query, header, cookie, body, and form parameters from requests and wires up the dependency injection graph.",
+      "longDescription": "This is the heart of FastAPI's declarative API. `fastapi/params.py` defines the `FieldInfo` subclasses — `Path`, `Query`, `Header`, `Cookie`, `Body`, `Form`, `File` — that annotate function signatures. `fastapi/dependencies/models.py` defines `Dependant`, the data structure that represents a resolved dependency tree node, holding lists of path/query/header/cookie/body params plus sub-dependencies and security requirements. `fastapi/dependencies/utils.py` is the largest file in the codebase: it walks the function signature at startup to build the full `Dependant` tree, and at request time runs each node's callable, injects values, and handles async/generator dependencies including context-manager cleanup. `fastapi/param_functions.py` provides the user-facing `Query()`, `Path()`, `Header()`, `Body()`, `Depends()`, `Security()` factories — the ergonomic API that delegates into the params and dependencies machinery. `fastapi/__init__.py` re-exports everything a user imports from `fastapi` as a public surface. `fastapi/utils.py` contributes small utilities (generate_unique_id, get_model_fields) used across routing and DI.",
+      "buildsOn": ["core-types-compat"],
+      "files": [
+        "fastapi/params.py",
+        "fastapi/dependencies/models.py",
+        "fastapi/dependencies/utils.py",
+        "fastapi/param_functions.py",
+        "fastapi/utils.py",
+        "fastapi/__init__.py"
+      ]
+    },
+    {
+      "id": "exceptions-error-handling",
+      "name": "Exception hierarchy & default error handlers",
+      "shortDescription": "FastAPI's typed exception classes and the default handlers that turn validation errors and HTTP exceptions into structured JSON responses.",
+      "longDescription": "`fastapi/exceptions.py` defines the exception hierarchy: `HTTPException` (with status code, detail, and headers), `WebSocketException`, and `RequestValidationError` / `ResponseValidationError` that wrap Pydantic's `ValidationError` and carry the raw errors list. `fastapi/exception_handlers.py` provides the two default handlers FastAPI registers at startup — `http_exception_handler` (returning a JSON body with the detail) and `request_validation_exception_handler` (returning a 422 with the full Pydantic error structure). `tests/test_exception_handlers.py` exercises both paths, confirming the response shape and that custom handlers can override the defaults.",
+      "buildsOn": ["core-types-compat"],
+      "files": [
+        "fastapi/exceptions.py",
+        "fastapi/exception_handlers.py",
+        "tests/test_exception_handlers.py"
+      ]
+    },
+    {
+      "id": "openapi-schema-generation",
+      "name": "OpenAPI schema generation",
+      "shortDescription": "How FastAPI builds the complete OpenAPI 3.x document from route definitions, Pydantic models, and parameter metadata.",
+      "longDescription": "`fastapi/openapi/models.py` is a faithful Pydantic encoding of the OpenAPI 3.x specification — Contact, License, Info, ServerVariable, Server, ExternalDocumentation, Tag, Reference, Schema, Discriminator, XML, all the response/parameter/request-body objects, PathItem, Operation, and the root OpenAPI model. This file is the schema vocabulary. `fastapi/openapi/utils.py` then traverses the registered routes and their resolved `Dependant` trees to emit that vocabulary: it collects parameters, request bodies, response schemas, security requirements, and tags, flattening Pydantic model schemas into the `components/schemas` section. The result is the JSON document served at `/openapi.json` and consumed by the interactive docs UI.",
+      "buildsOn": ["params-dependency-injection", "exceptions-error-handling"],
+      "files": ["fastapi/openapi/models.py", "fastapi/openapi/utils.py"]
+    },
+    {
+      "id": "security-schemes",
+      "name": "Security schemes: API key, HTTP, OAuth2 & OpenID Connect",
+      "shortDescription": "FastAPI's built-in security dependency classes covering every OAuth2 flow, HTTP Basic/Bearer, API key in header/query/cookie, and OpenID Connect.",
+      "longDescription": "`fastapi/security/base.py` defines the `SecurityBase` marker class that all security schemes inherit from; it signals to the DI engine that a dependency carries security metadata. `fastapi/security/__init__.py` re-exports the full security surface. `fastapi/security/api_key.py` implements `APIKeyHeader`, `APIKeyQuery`, and `APIKeyCookie` — each a `SecurityBase` subclass whose `__call__` extracts the key from the appropriate location and raises `HTTPException(403)` on failure. `fastapi/security/http.py` covers `HTTPBasic` (returning `HTTPBasicCredentials`) and `HTTPBearer` / `HTTPDigest` (returning `HTTPAuthorizationCredentials`) parsed from the `Authorization` header. `fastapi/security/oauth2.py` is the richest file: it models `OAuth2` itself plus every standardised flow — `OAuth2PasswordBearer`, `OAuth2AuthorizationCodeBearer`, `OAuth2PasswordRequestForm` and its strict variant, each integrating with the OpenAPI models to emit the correct `securitySchemes` entry. `fastapi/security/open_id_connect_url.py` closes the set with `OpenIdConnect`, which simply points to a discovery URL.",
+      "buildsOn": ["openapi-schema-generation"],
+      "files": [
+        "fastapi/security/base.py",
+        "fastapi/security/__init__.py",
+        "fastapi/security/api_key.py",
+        "fastapi/security/http.py",
+        "fastapi/security/oauth2.py",
+        "fastapi/security/open_id_connect_url.py"
+      ]
+    },
+    {
+      "id": "responses-websockets-background",
+      "name": "Responses, WebSockets & background tasks",
+      "shortDescription": "The runtime primitives for sending responses: typed response classes, WebSocket re-export, and background task scheduling.",
+      "longDescription": "`fastapi/responses.py` re-exports Starlette's response classes under the FastAPI namespace — `JSONResponse`, `HTMLResponse`, `PlainTextResponse`, `RedirectResponse`, `StreamingResponse`, `FileResponse` — adding `ORJSONResponse` and `UJSONResponse` (faster JSON serialisers) and `Response` itself, giving route handlers a typed menu of return types. `fastapi/websockets.py` is a thin re-export of Starlette's `WebSocket` and `WebSocketDisconnect`, making them importable directly from `fastapi`. `fastapi/background.py` wraps Starlette's `BackgroundTasks` with a thin Pydantic-aware subclass and exposes `BackgroundTask`, letting route handlers schedule work to run after the response is sent without blocking the client.",
+      "buildsOn": ["exceptions-error-handling"],
+      "files": [
+        "fastapi/responses.py",
+        "fastapi/websockets.py",
+        "fastapi/background.py"
+      ]
+    }
+  ]
+}

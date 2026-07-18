@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "serilog",
+  "commit": "2ef63645cf0d0edd4b187510b238754249c4348f",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "log-event-model",
+      "name": "Log event model & property value hierarchy",
+      "shortDescription": "Defines LogEvent, log levels, and the sealed property-value type hierarchy (Scalar, Sequence, Structure, Dictionary).",
+      "longDescription": "The foundation every other bundle depends on. LogEventLevel defines the six severity levels plus the LevelAlias shorthands. LogEventPropertyValue is the abstract root of the value tree; ScalarValue holds primitives, SequenceValue an ordered list, StructureValue named properties of an object, and DictionaryValue a keyed map. LogEventProperty ties a string name to a value, and EventProperty is the compact struct counterpart. MessageTemplate holds a parsed template ready for rendering. LogEvent is the complete, immutable record emitted by the pipeline — timestamp, level, rendered message, exception, and the property bag. With these types in hand, the reader can follow any data path through the library.",
+      "buildsOn": [],
+      "files": [
+        "src/Serilog/Events/LogEventLevel.cs",
+        "src/Serilog/Events/LevelAlias.cs",
+        "src/Serilog/Events/LogEventPropertyValue.cs",
+        "src/Serilog/Events/ScalarValue.cs",
+        "src/Serilog/Events/SequenceValue.cs",
+        "src/Serilog/Events/StructureValue.cs",
+        "src/Serilog/Events/DictionaryValue.cs",
+        "src/Serilog/Events/LogEventProperty.cs",
+        "src/Serilog/Events/EventProperty.cs",
+        "src/Serilog/Events/MessageTemplate.cs",
+        "src/Serilog/Events/LogEvent.cs",
+        "test/Serilog.Tests/Events/LogEventPropertyValueTests.cs",
+        "test/Serilog.Tests/Events/DictionaryValueTests.cs",
+        "test/Serilog.Tests/Events/LogEventTests.cs"
+      ]
+    },
+    {
+      "id": "message-template-parsing",
+      "name": "Message template parsing & token model",
+      "shortDescription": "Tokenises structured message templates into text and property tokens with alignment and destructuring hints.",
+      "longDescription": "Serilog's structured logging starts by parsing a template string like \"Processed {@Position} in {Elapsed:0} ms\". AlignmentDirection and Alignment describe optional column padding. Destructuring captures whether a property should be serialised (@) or stringified ($) or left as-is. MessageTemplateToken is the abstract base; TextToken holds a literal run of characters while PropertyToken represents a named capture with optional alignment, format, and destructuring. MessageTemplateParser walks the raw string and emits a sequence of these tokens, caching via IMessageTemplateParser for reuse. The tests in MessageTemplateParserTests cover edge cases from positional to named parameters. After this bundle, the reader understands everything about how a template string becomes a structured capture plan.",
+      "buildsOn": ["log-event-model"],
+      "files": [
+        "src/Serilog/Parsing/AlignmentDirection.cs",
+        "src/Serilog/Parsing/Alignment.cs",
+        "src/Serilog/Parsing/Destructuring.cs",
+        "src/Serilog/Parsing/MessageTemplateToken.cs",
+        "src/Serilog/Parsing/TextToken.cs",
+        "src/Serilog/Parsing/PropertyToken.cs",
+        "src/Serilog/Parsing/MessageTemplateParser.cs",
+        "src/Serilog/Core/IMessageTemplateParser.cs",
+        "test/Serilog.Tests/Parsing/MessageTemplateParserTests.cs",
+        "test/Serilog.Tests/Core/MessageTemplateTests.cs"
+      ]
+    },
+    {
+      "id": "property-capturing",
+      "name": "Property value capturing & destructuring policies",
+      "shortDescription": "Converts CLR objects into the structured LogEventPropertyValue tree via conversion and destructuring policies.",
+      "longDescription": "When a caller writes Log.Information(\"Result: {@Obj}\", myObj), the capturing layer decides how to represent myObj as a structured value. IScalarConversionPolicy and IDestructuringPolicy are the two extension points. The built-in policies live in Policies/: PrimitiveScalarConversionPolicy handles string/int/bool etc., EnumScalarConversionPolicy wraps enums, ByteArrayScalarConversionPolicy and ByteMemoryScalarConversionPolicy base64-encode byte spans, SimpleScalarConversionPolicy wraps URI/TimeSpan etc., ReflectionTypesScalarDestructuringPolicy handles Type and MethodInfo, DelegateDestructuringPolicy and ProjectedDestructuringPolicy are user-facing extension points. TrimConfiguration enforces maximum string length and collection size. DepthLimiter prevents infinite recursion during deep object graphs. PropertyBinder matches parsed PropertyTokens to positional or named call-site arguments and calls PropertyValueConverter. PropertyValueConverter orchestrates the full conversion, choosing scalar conversion, destructuring, or reflection-based structure building. PropertyValueConverterTests exercises this whole path.",
+      "buildsOn": ["message-template-parsing"],
+      "files": [
+        "src/Serilog/Core/IScalarConversionPolicy.cs",
+        "src/Serilog/Core/IDestructuringPolicy.cs",
+        "src/Serilog/Core/ILogEventPropertyFactory.cs",
+        "src/Serilog/Core/ILogEventPropertyValueFactory.cs",
+        "src/Serilog/Policies/PrimitiveScalarConversionPolicy.cs",
+        "src/Serilog/Policies/EnumScalarConversionPolicy.cs",
+        "src/Serilog/Policies/ByteArrayScalarConversionPolicy.cs",
+        "src/Serilog/Policies/ByteMemoryScalarConversionPolicy.cs",
+        "src/Serilog/Policies/SimpleScalarConversionPolicy.cs",
+        "src/Serilog/Policies/ReflectionTypesScalarDestructuringPolicy.cs",
+        "src/Serilog/Policies/DelegateDestructuringPolicy.cs",
+        "src/Serilog/Policies/ProjectedDestructuringPolicy.cs",
+        "src/Serilog/Capturing/TrimConfiguration.cs",
+        "src/Serilog/Capturing/DepthLimiter.cs",
+        "src/Serilog/Capturing/PropertyValueConverter.cs",
+        "src/Serilog/Capturing/PropertyBinder.cs",
+        "src/Serilog/Capturing/MessageTemplateProcessor.cs",
+        "test/Serilog.Tests/Capturing/PropertyValueConverterTests.cs",
+        "test/Serilog.Tests/Core/LogEventPropertyCapturingTests.cs"
+      ]
+    },
+    {
+      "id": "core-logger-pipeline",
+      "name": "Core logger & static Log entry point",
+      "shortDescription": "The Logger class wires capturing, enrichment, filtering, and sink dispatch; Log exposes the global static API.",
+      "longDescription": "ILogger defines the public logging contract — IsEnabled, Write, and the six level-specific overloads including BindMessageTemplate and BindProperty for deferred evaluation. LoggerExtensions provides the verbose overload family. SilentLogger is the no-op implementation used when the level gate is closed. ByReferenceStringComparer deduplicates message template strings by reference to feed MessageTemplateCache, which avoids re-parsing hot-path templates. PropertiesInlineArray is the stack-allocated small-buffer optimisation for the common ≤4-property case. Constants houses reserved property names. Guard is the internal null-check helper. Logger is the real implementation: it constructs the pipeline from a LoggerConfiguration, performs level checking, calls MessageTemplateProcessor to capture properties, runs enrichers, applies filters, and dispatches to sinks. Log wires a static global instance and delegates every call to it; LogTests verifies the static surface.",
+      "buildsOn": ["property-capturing"],
+      "files": [
+        "src/Serilog/ILogger.cs",
+        "src/Serilog/LoggerExtensions.cs",
+        "src/Serilog/Core/Constants.cs",
+        "src/Serilog/Core/CustomDefaultMethodImplementationAttribute.cs",
+        "src/Serilog/Core/MessageTemplateFormatMethodAttribute.cs",
+        "src/Serilog/Core/ILogEventSink.cs",
+        "src/Serilog/Core/ILogEventEnricher.cs",
+        "src/Serilog/Core/ILogEventFilter.cs",
+        "src/Serilog/Guard.cs",
+        "src/Serilog/Core/Pipeline/ByReferenceStringComparer.cs",
+        "src/Serilog/Core/Pipeline/MessageTemplateCache.cs",
+        "src/Serilog/Core/Pipeline/SilentLogger.cs",
+        "src/Serilog/Core/PropertiesInlineArray.cs",
+        "src/Serilog/Core/Logger.cs",
+        "src/Serilog/Log.cs",
+        "test/Serilog.Tests/Core/LoggerTests.cs",
+        "test/Serilog.Tests/Core/LoggerExtensionsTests.cs",
+        "test/Serilog.Tests/LogTests.cs"
+      ]
+    },
+    {
+      "id": "logger-configuration",
+      "name": "Logger configuration & builder API",
+      "shortDescription": "LoggerConfiguration and its fluent sub-configurators assemble the logger pipeline before CreateLogger() is called.",
+      "longDescription": "LoggerConfiguration is the entry point users interact with: new LoggerConfiguration().WriteTo.Console().CreateLogger(). The sub-configurators each handle one pipeline concern. LoggerMinimumLevelConfiguration sets the global floor level and per-source-context overrides (LevelOverrideMap). LoggerSinkConfiguration is the WriteTo surface — it accepts ILogEventSink implementations or creates wrapping sinks for restricted levels, sub-loggers, and audit trails. LoggerAuditSinkConfiguration wraps the audit path. LoggerEnrichmentConfiguration wires ILogEventEnricher instances. LoggerFilterConfiguration registers ILogEventFilter instances. LoggerDestructuringConfiguration registers IDestructuringPolicy and IScalarConversionPolicy. LoggerSettingsConfiguration applies ILoggerSettings (e.g. key-value settings). ILoggerSettings is the minimal settings abstraction. GlobalUsings gathers the shared using directives. LoggerConfigurationTests and LoggerSinkConfigurationTests exercise the builder API end to end.",
+      "buildsOn": ["core-logger-pipeline"],
+      "files": [
+        "src/Serilog/GlobalUsings.cs",
+        "src/Serilog/Core/LevelOverrideMap.cs",
+        "src/Serilog/Core/LoggingLevelSwitch.cs",
+        "src/Serilog/Core/LoggingLevelSwitchChangedEventArgs.cs",
+        "src/Serilog/Core/LoggingFailureKind.cs",
+        "src/Serilog/Core/ILoggingFailureListener.cs",
+        "src/Serilog/Core/ISetLoggingFailureListener.cs",
+        "src/Serilog/Configuration/ILoggerSettings.cs",
+        "src/Serilog/Configuration/LoggerMinimumLevelConfiguration.cs",
+        "src/Serilog/Configuration/LoggerSinkConfiguration.cs",
+        "src/Serilog/Configuration/LoggerAuditSinkConfiguration.cs",
+        "src/Serilog/Configuration/LoggerEnrichmentConfiguration.cs",
+        "src/Serilog/Configuration/LoggerFilterConfiguration.cs",
+        "src/Serilog/Configuration/LoggerDestructuringConfiguration.cs",
+        "src/Serilog/Configuration/LoggerSettingsConfiguration.cs",
+        "src/Serilog/LoggerConfiguration.cs",
+        "test/Serilog.Tests/Configuration/LoggerConfigurationTests.cs",
+        "test/Serilog.Tests/Configuration/LoggerSinkConfigurationTests.cs",
+        "test/Serilog.Tests/Core/LevelOverrideMapTests.cs",
+        "test/Serilog.Tests/Core/LoggingLevekSwitchTests.cs"
+      ]
+    },
+    {
+      "id": "sink-pipeline",
+      "name": "Sink pipeline: aggregate, filter, restrict & sub-logger",
+      "shortDescription": "The concrete sink wrappers that compose into a directed event pipeline inside Logger.",
+      "longDescription": "After Logger dispatches a LogEvent to a sink, the real work happens through composable sink wrappers. AggregateSink fans out a single event to multiple downstream sinks in order; DisposingAggregateSink adds IDisposable propagation. SafeAggregateSink wraps each child call in a try/catch so one failing sink can't kill the others. FilteringSink gates events through an ILogEventFilter before forwarding. ConditionalSink applies a predicate lambda as a filter. RestrictedSink enforces a minimum level, discarding events below it. SecondaryLoggerSink embeds a sub-logger, useful for log.ForContext() child loggers. OptionalInterfaceForwardingSink and IBatchedLogEventSink support the batched-sink interface. The test files SafeAggregateSinkTests and SecondaryLoggerSinkTests verify the delegation and error-isolation contracts, while ChildLoggerTests, ChildLoggerDisposalTests, and ChildLoggerKnownLimitationsTests cover the ForContext() sub-logger lifetime semantics.",
+      "buildsOn": ["logger-configuration"],
+      "files": [
+        "src/Serilog/Core/IBatchedLogEventSink.cs",
+        "src/Serilog/Core/Sinks/AggregateSink.cs",
+        "src/Serilog/Core/Sinks/DisposingAggregateSink.cs",
+        "src/Serilog/Core/Sinks/SafeAggregateSink.cs",
+        "src/Serilog/Core/Sinks/FilteringSink.cs",
+        "src/Serilog/Core/Sinks/ConditionalSink.cs",
+        "src/Serilog/Core/Sinks/RestrictedSink.cs",
+        "src/Serilog/Core/Sinks/SecondaryLoggerSink.cs",
+        "src/Serilog/Core/Sinks/OptionalInterfaceForwardingSink.cs",
+        "test/Serilog.Tests/Core/SafeAggregateSinkTests.cs",
+        "test/Serilog.Tests/Core/SecondaryLoggerSinkTests.cs",
+        "test/Serilog.Tests/Core/ChildLoggerTests.cs",
+        "test/Serilog.Tests/Core/ChildLoggerDisposalTests.cs",
+        "test/Serilog.Tests/Core/ChildLoggerKnownLimitationsTests.cs"
+      ]
+    },
+    {
+      "id": "log-context-enrichment",
+      "name": "Log context enrichment & enricher implementations",
+      "shortDescription": "AsyncLocal-backed LogContext and the built-in enricher types that attach ambient properties to every log event.",
+      "longDescription": "Enrichers add properties to LogEvents after capture but before sink dispatch, letting ambient context (request-id, user, correlation-id) flow into logs without touching call sites. EnricherStack is the immutable linked list stored in AsyncLocal, enabling correct async/await scoping. LogContextEnricher copies the current stack onto a log event. LogContext is the public API: Push() returns an IDisposable scope that pops on Dispose, Clone() snapshots the stack for passing across thread boundaries, and Reset() clears it. The built-in enrichers: FixedPropertyEnricher attaches a static name/value pair; PropertyEnricher computes the value lazily; SafeAggregateEnricher runs multiple enrichers in one go, swallowing exceptions; EmptyEnricher is the no-op; ConditionalEnricher applies an enricher only when a predicate passes. LogContextTests and LogContextEnrichmentBenchmark verify both correctness and the AsyncLocal performance characteristics.",
+      "buildsOn": ["core-logger-pipeline"],
+      "files": [
+        "src/Serilog/Context/EnricherStack.cs",
+        "src/Serilog/Context/LogContextEnricher.cs",
+        "src/Serilog/Context/LogContext.cs",
+        "src/Serilog/Core/Enrichers/EmptyEnricher.cs",
+        "src/Serilog/Core/Enrichers/FixedPropertyEnricher.cs",
+        "src/Serilog/Core/Enrichers/PropertyEnricher.cs",
+        "src/Serilog/Core/Enrichers/SafeAggregateEnricher.cs",
+        "src/Serilog/Core/Enrichers/ConditionalEnricher.cs",
+        "test/Serilog.Tests/Context/LogContextTests.cs"
+      ]
+    },
+    {
+      "id": "batching-sink",
+      "name": "Batching sink & failure-aware scheduler",
+      "shortDescription": "Buffers log events and flushes them to IBatchedLogEventSink implementations on a configurable schedule with back-off on failure.",
+      "longDescription": "Some sinks (Elasticsearch, Seq, HTTP) need events delivered in batches rather than one at a time. BatchingOptions configures the queue limit, batch size, and flush interval. FailureAwareBatchScheduler wraps the timer-based flush loop: on success it resets to the normal interval; on failure it exponentially backs off up to a configurable maximum, preventing log storms from hammering a degraded backend. BatchingSink is the main engine: it holds an in-memory bounded queue, accepts events from the pipeline on the hot path, and runs a background loop that dequeues a batch and calls IBatchedLogEventSink.EmitBatchAsync(). The tests BatchingSinkTests and FailureAwareBatchSchedulerTests verify queue overflow behaviour, back-off timing, and clean shutdown semantics. LoggerSinkConfiguration (from the logger-configuration bundle) exposes WriteTo.Sink(IBatchedLogEventSink) to wire this up.",
+      "buildsOn": ["logger-configuration"],
+      "files": [
+        "src/Serilog/Configuration/BatchingOptions.cs",
+        "src/Serilog/Core/Sinks/Batching/FailureAwareBatchScheduler.cs",
+        "src/Serilog/Core/Sinks/Batching/BatchingSink.cs",
+        "test/Serilog.Tests/Core/BatchingSinkTests.cs",
+        "test/Serilog.Tests/Core/FailureAwareBatchSchedulerTests.cs"
+      ]
+    },
+    {
+      "id": "fallback-failure-handling",
+      "name": "Failure handling, fallback sinks & SelfLog",
+      "shortDescription": "Captures sink exceptions, routes them to a fallback sink or failure listener, and exposes the SelfLog diagnostics channel.",
+      "longDescription": "When a sink throws, Serilog must not silently swallow the event or crash the application. SelfLog is the internal diagnostics channel: callers register a TextWriter and any internal error is written there. LoggingFailedException is the structured exception type wrapping sink failures. LoggingFailureKind (from logger-configuration) classifies failures. ILoggingFailureListener and ISetLoggingFailureListener are the extension points for custom failure handlers. DelegatingLoggingFailureListener wraps a delegate for inline listener registration. FailureListenerSink intercepts exceptions from its inner sink and notifies the registered listener. SelfLogTests and FailureListenerTests verify error isolation and the listener callback contract. AuditSinkTests checks that exceptions from audit sinks bubble up rather than being swallowed.",
+      "buildsOn": ["sink-pipeline"],
+      "files": [
+        "src/Serilog/Debugging/SelfLog.cs",
+        "src/Serilog/Debugging/LoggingFailedException.cs",
+        "src/Serilog/Core/Sinks/Fallback/DelegatingLoggingFailureListener.cs",
+        "src/Serilog/Core/Sinks/Fallback/FailureListenerSink.cs",
+        "test/Serilog.Tests/Debugging/SelfLogTests.cs",
+        "test/Serilog.Tests/Core/FailureListenerTests.cs",
+        "test/Serilog.Tests/Core/AuditSinkTests.cs"
+      ]
+    },
+    {
+      "id": "rendering-formatting",
+      "name": "Rendering: text output & JSON formatting",
+      "shortDescription": "Renders structured log events to human-readable text templates and compact JSON.",
+      "longDescription": "Once a LogEvent is captured, sinks need to serialise it. This bundle covers every rendering path. ReusableStringWriter is a pooled StringWriter that avoids allocation on the hot render path. Padding applies alignment to rendered property tokens. Casing applies upper/lower transformations to values when the format spec requests them. MessageTemplateRenderer walks a MessageTemplate and renders each TextToken or PropertyToken into a TextWriter, calling property formatting helpers. On the display side: OutputProperties defines the standard property names injected during text rendering (Timestamp, Level, Message, Exception, Properties). LevelOutputFormat maps LogEventLevel to short strings like \"INF\". PropertiesOutputFormat renders the leftover structured properties as a key=value block. MessageTemplateTextFormatter uses all of the above to produce the familiar \"{Timestamp:HH:mm:ss} [{Level}] {Message}{NewLine}{Exception}\" output. For JSON: JsonValueFormatter converts each LogEventPropertyValue to valid JSON, handling escaping and .NET-specific types. JsonFormatter assembles the full event JSON document. The associated test files validate round-trip fidelity.",
+      "buildsOn": ["log-context-enrichment"],
+      "files": [
+        "src/Serilog/Rendering/ReusableStringWriter.cs",
+        "src/Serilog/Rendering/Padding.cs",
+        "src/Serilog/Rendering/Casing.cs",
+        "src/Serilog/Rendering/MessageTemplateRenderer.cs",
+        "src/Serilog/Formatting/ITextFormatter.cs",
+        "src/Serilog/Formatting/Display/OutputProperties.cs",
+        "src/Serilog/Formatting/Display/LevelOutputFormat.cs",
+        "src/Serilog/Formatting/Display/PropertiesOutputFormat.cs",
+        "src/Serilog/Formatting/Display/MessageTemplateTextFormatter.cs",
+        "src/Serilog/Formatting/Json/JsonValueFormatter.cs",
+        "src/Serilog/Formatting/Json/JsonFormatter.cs",
+        "test/Serilog.Tests/Rendering/ReusableStringWriterTests.cs",
+        "test/Serilog.Tests/Rendering/MessageTemplateRendererTests.cs",
+        "test/Serilog.Tests/Formatting/Display/MessageTemplateTextFormatterTests.cs",
+        "test/Serilog.Tests/Formatting/Json/JsonValueFormatterTests.cs",
+        "test/Serilog.Tests/Formatting/Json/JsonFormatterTests.cs"
+      ]
+    },
+    {
+      "id": "filters-matching",
+      "name": "Event filtering & source-context matching",
+      "shortDescription": "Predicate-based event filtering with the Matching helper for common filter patterns like BySourceContext.",
+      "longDescription": "Serilog provides first-class event filtering both at the pipeline level and per-sink. ILogEventFilter is the core interface (from core-logger-pipeline). DelegateFilter wraps a Func<LogEvent,bool> as an ILogEventFilter for inline filter lambdas. Matching is the fluent helper class exposing named predicates: FromSource<T>() and FromSource(string) match by SourceContext, ByExcluding() inverts a predicate, and WithProperty() matches by property presence/value. These combine with LoggerFilterConfiguration.With() and LoggerSinkConfiguration's restrictedToMinimumLevel to implement selective routing. MatchingTests and Filters DelegateFilter verify the predicate logic.",
+      "buildsOn": ["logger-configuration"],
+      "files": [
+        "src/Serilog/Core/Filters/DelegateFilter.cs",
+        "src/Serilog/Filters/Matching.cs",
+        "test/Serilog.Tests/Filters/MatchingTests.cs"
+      ]
+    },
+    {
+      "id": "data-visitor-rewriter",
+      "name": "Property value visitor & rewriter pattern",
+      "shortDescription": "Abstract visitor and mutating rewriter over the LogEventPropertyValue tree, used to transform structured properties.",
+      "longDescription": "Serilog exposes a formal visitor pattern for traversing the LogEventPropertyValue hierarchy without casting. LogEventPropertyValueVisitor<TState> is the abstract base with overridable Visit* methods for Scalar, Sequence, Structure, and Dictionary values. LogEventPropertyValueRewriter<TState> extends it by reconstructing each node during visitation, enabling property mutation or redaction without cloning the entire tree manually. This is the foundation for masking middleware and test-assertion helpers. LogEventPropertyValueRewriterTests exercises that rewriting produces structurally equal output and that mutations are reflected correctly.",
+      "buildsOn": ["log-event-model"],
+      "files": [
+        "src/Serilog/Data/LogEventPropertyValueVisitor.cs",
+        "src/Serilog/Data/LogEventPropertyValueRewriter.cs",
+        "test/Serilog.Tests/Data/LogEventPropertyValueRewriterTests.cs"
+      ]
+    },
+    {
+      "id": "key-value-settings",
+      "name": "Key-value pair settings provider",
+      "shortDescription": "Configures a LoggerConfiguration from a flat string dictionary, enabling appsettings-style configuration.",
+      "longDescription": "ILoggerSettings (from logger-configuration) is the extension point; this bundle implements it for a flat key-value dictionary. SettingValueConversions maps string values to CLR types: booleans, log levels, LoggingLevelSwitch, enum values, and sink types discovered via reflection. CallableConfigurationMethodFinder locates extension methods on LoggerConfiguration sub-configurators by name and parameter types. SurrogateConfigurationMethods provides fallback methods for sinks that have no direct configuration parameter (e.g. WriteTo.Sink). KeyValuePairSettings ties everything together: it reads the dictionary, groups keys by prefix (serilog:using, serilog:write-to, serilog:minimum-level etc.) and calls the matching configuration methods. The test files CallableConfigurationMethodFinderTests, SettingValueConversionsTests, and KeyValuePairSettingsTests exercise method discovery, type conversion, and end-to-end configuration from a dictionary.",
+      "buildsOn": ["logger-configuration"],
+      "files": [
+        "src/Serilog/Settings/KeyValuePairs/SettingValueConversions.cs",
+        "src/Serilog/Settings/KeyValuePairs/CallableConfigurationMethodFinder.cs",
+        "src/Serilog/Settings/KeyValuePairs/SurrogateConfigurationMethods.cs",
+        "src/Serilog/Settings/KeyValuePairs/KeyValuePairSettings.cs",
+        "test/Serilog.Tests/Settings/SettingValueConversionsTests.cs",
+        "test/Serilog.Tests/Settings/CallableConfigurationMethodFinderTests.cs",
+        "test/Serilog.Tests/Settings/KeyValuePairSettingsTests.cs"
+      ]
+    }
+  ]
+}

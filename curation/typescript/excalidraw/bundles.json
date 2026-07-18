@@ -1,0 +1,417 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "excalidraw",
+  "commit": "b6d80e4256e718d14b2dc173315fb524f473320c",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "math-primitives",
+      "name": "Math Primitives",
+      "shortDescription": "Core geometric types and pure math utilities used by every element",
+      "longDescription": "The packages/math package provides all fundamental geometric abstractions: typed point/vector/angle/line/segment/curve/ellipse/polygon, a numeric range helper, and a triangle utility. Also includes the common emitter and colors modules that have no upstream dependencies. Understanding these primitives is the prerequisite for every element calculation in Excalidraw.",
+      "buildsOn": [],
+      "files": [
+        "packages/math/src/types.ts",
+        "packages/math/src/utils.ts",
+        "packages/math/src/angle.ts",
+        "packages/math/src/vector.ts",
+        "packages/math/tests/vector.test.ts",
+        "packages/math/src/point.ts",
+        "packages/math/tests/point.test.ts",
+        "packages/math/src/line.ts",
+        "packages/math/tests/line.test.ts",
+        "packages/math/src/segment.ts",
+        "packages/math/tests/segment.test.ts",
+        "packages/math/src/polygon.ts",
+        "packages/math/src/rectangle.ts",
+        "packages/math/src/curve.ts",
+        "packages/math/tests/curve.test.ts",
+        "packages/math/src/ellipse.ts",
+        "packages/math/tests/ellipse.test.ts",
+        "packages/math/src/range.ts",
+        "packages/math/tests/range.test.ts",
+        "packages/math/src/triangle.ts",
+        "packages/math/src/index.ts",
+        "packages/common/src/colors.ts",
+        "packages/common/src/colors.test.ts",
+        "packages/common/src/emitter.ts",
+        "packages/common/src/appEventBus.ts",
+        "packages/common/src/appEventBus.test.ts"
+      ]
+    },
+    {
+      "id": "element-types-scene",
+      "name": "Element Types & Scene",
+      "shortDescription": "Element type definitions, type-guards, Scene registry, and mutation helpers",
+      "longDescription": "Defines every ExcalidrawElement variant and their discriminated-union types (packages/element/src/types.ts), the type-guard predicates that narrow them (typeChecks.ts), the Scene class that indexes elements and tracks state, atomic mutation via mutateElement, and the element-package barrel index. These are the load-bearing type contracts that all higher layers depend on.",
+      "buildsOn": ["math-primitives"],
+      "files": [
+        "packages/common/src/index.ts",
+        "packages/element/src/types.ts",
+        "packages/element/src/typeChecks.ts",
+        "packages/element/tests/typeChecks.test.ts",
+        "packages/element/src/mutateElement.ts",
+        "packages/element/src/Scene.ts",
+        "packages/element/src/groups.ts",
+        "packages/element/src/selection.ts",
+        "packages/element/src/distance.ts",
+        "packages/element/src/zindex.ts",
+        "packages/element/src/index.ts"
+      ]
+    },
+    {
+      "id": "element-geometry",
+      "name": "Element Geometry",
+      "shortDescription": "Bounding-box math, shape rasterization, hit-testing, and arrow routing",
+      "longDescription": "The geometry core of Excalidraw: bounds.ts computes axis-aligned bounding boxes for every shape; shape.ts builds rough.js path descriptors; heading.ts resolves compass heading for connectors; collision.ts tests cursor-to-element intersection; linearElementEditor.ts manages editable polyline/arrow point state; and binding.ts implements the full arrow-to-element binding system.",
+      "buildsOn": ["math-primitives", "element-types-scene"],
+      "files": [
+        "packages/element/src/heading.ts",
+        "packages/element/src/shape.ts",
+        "packages/element/src/bounds.ts",
+        "packages/element/tests/bounds.test.ts",
+        "packages/element/src/utils.ts",
+        "packages/common/src/utils.test.ts",
+        "packages/element/src/collision.ts",
+        "packages/element/tests/collision.test.tsx",
+        "packages/element/src/linearElementEditor.ts",
+        "packages/element/tests/linearElementEditor.test.tsx",
+        "packages/element/src/binding.ts",
+        "packages/element/tests/binding.test.tsx"
+      ]
+    },
+    {
+      "id": "element-text",
+      "name": "Element Text",
+      "shortDescription": "Text measurement, wrapping, alignment, and in-canvas text element helpers",
+      "longDescription": "Covers everything needed to lay out text inside Excalidraw shapes: textMeasurements.ts wraps the font-metrics canvas API; textWrapping.ts implements word-wrap at a given width; textElement.ts handles container-binding and auto-resize; align.ts snaps text to anchors; sizeHelpers.ts and newElement.ts provide dimension defaults for freshly-created text elements.",
+      "buildsOn": ["math-primitives", "element-types-scene"],
+      "files": [
+        "packages/element/src/textMeasurements.ts",
+        "packages/element/src/textWrapping.ts",
+        "packages/element/src/align.ts",
+        "packages/element/src/textElement.ts",
+        "packages/element/tests/textElement.test.ts",
+        "packages/element/src/sizeHelpers.ts",
+        "packages/element/tests/sizeHelpers.test.ts",
+        "packages/element/src/newElement.ts"
+      ]
+    },
+    {
+      "id": "element-advanced",
+      "name": "Advanced Element Logic",
+      "shortDescription": "Elbow arrows, flowchart connectors, frame containment, history delta, and fractional ordering",
+      "longDescription": "The most algorithmically dense part of the element package: elbowArrow.ts routes self-avoiding orthogonal arrows; flowchart.ts auto-generates connected diagrams; frame.ts tracks frame/child containment; delta.ts implements a typed diff used for undo history and collaborative sync; fractionalIndex.ts maintains fractional-indexing order for z-ordering; arrows/focus.ts finds arrow focal points on shapes.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "element-text"
+      ],
+      "files": [
+        "packages/fractional-indexing/src/index.ts",
+        "packages/element/src/fractionalIndex.ts",
+        "packages/element/tests/fractionalIndex.test.ts",
+        "packages/element/src/arrows/focus.ts",
+        "packages/element/src/elbowArrow.ts",
+        "packages/element/tests/elbowArrow.test.tsx",
+        "packages/element/src/flowchart.ts",
+        "packages/element/tests/flowchart.test.tsx",
+        "packages/element/src/frame.ts",
+        "packages/element/tests/frame.test.tsx",
+        "packages/element/src/delta.ts",
+        "packages/element/tests/delta.test.tsx"
+      ]
+    },
+    {
+      "id": "element-transform",
+      "name": "Element Transform",
+      "shortDescription": "Resize, rotate, drag, and transform-handle geometry for element manipulation",
+      "longDescription": "Everything that makes elements interactive: transformHandles.ts renders and positions the eight resize handles; resizeTest.ts hit-tests which handle the pointer is over; sizeHelpers.ts constrains proportional resize; resizeElements.ts applies the final scale/rotation math; dragElements.ts handles multi-element drag; transform.ts applies arbitrary affine transforms; renderElement.ts draws element paths onto the canvas.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "element-text"
+      ],
+      "files": [
+        "packages/element/src/transformHandles.ts",
+        "packages/element/src/resizeTest.ts",
+        "packages/element/src/dragElements.ts",
+        "packages/element/src/resizeElements.ts",
+        "packages/element/src/transform.ts",
+        "packages/element/src/__tests__/transform.test.ts",
+        "packages/element/src/renderElement.ts"
+      ]
+    },
+    {
+      "id": "excalidraw-core",
+      "name": "Excalidraw Core Package",
+      "shortDescription": "Public types, i18n, action registry, and the package entry point",
+      "longDescription": "The heart of the published npm package: types.ts centralises AppState and all public interfaces; i18n.ts loads localised strings; actions/register.ts is the action registry that ties keyboard shortcuts to handlers; index.tsx is the main component entry point and public API surface; editor-jotai.ts holds editor-scoped atom state; context/ui-appState.ts derives read-only UI slices from AppState.",
+      "buildsOn": ["math-primitives", "element-types-scene"],
+      "files": [
+        "packages/excalidraw/types.ts",
+        "packages/excalidraw/i18n.ts",
+        "packages/excalidraw/actions/register.ts",
+        "packages/excalidraw/editor-jotai.ts",
+        "packages/excalidraw/context/ui-appState.ts",
+        "packages/excalidraw/components/ToolButton.tsx",
+        "packages/excalidraw/fonts/Fonts.ts",
+        "packages/excalidraw/index.tsx"
+      ]
+    },
+    {
+      "id": "excalidraw-data",
+      "name": "Excalidraw Data Layer",
+      "shortDescription": "Serialisation, blob handling, JSON import/export, and restore utilities",
+      "longDescription": "The persistence layer: blob.ts handles image embed/extract and base64 encoding; json.ts serialises/deserialises .excalidraw files; data/index.ts re-exports the public data API; restore.ts migrates older file versions to the current schema; library.ts manages the element library (load/save/merge); clipboard.ts serialises elements to the OS clipboard.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "element-text",
+        "excalidraw-core"
+      ],
+      "files": [
+        "packages/excalidraw/data/blob.ts",
+        "packages/excalidraw/data/json.ts",
+        "packages/excalidraw/data/restore.ts",
+        "packages/excalidraw/data/index.ts",
+        "packages/excalidraw/data/library.ts",
+        "packages/excalidraw/data/library.test.ts",
+        "packages/excalidraw/tests/library.test.tsx",
+        "packages/excalidraw/clipboard.ts",
+        "packages/excalidraw/clipboard.test.ts",
+        "packages/excalidraw/tests/clipboard.test.tsx"
+      ]
+    },
+    {
+      "id": "scene-render",
+      "name": "Scene & Renderer",
+      "shortDescription": "Canvas rendering pipeline, static/interactive scene renderers, and scroll/zoom math",
+      "longDescription": "The rendering pipeline: staticScene.ts draws all non-interactive elements to the backing canvas; staticSvgScene.ts produces an SVG representation; interactiveScene.ts draws selection handles, cursors, and overlays on the UI layer; scene/scroll.ts converts between scroll/zoom and viewport coordinates; scene/export.ts renders to a standalone image; snapping.ts computes guide-line snapping positions.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "element-text",
+        "element-advanced",
+        "element-transform",
+        "excalidraw-core"
+      ],
+      "files": [
+        "packages/excalidraw/scene/scroll.ts",
+        "packages/excalidraw/scene/index.ts",
+        "packages/excalidraw/scene/export.ts",
+        "packages/excalidraw/snapping.ts",
+        "packages/excalidraw/renderer/staticScene.ts",
+        "packages/excalidraw/renderer/staticSvgScene.ts",
+        "packages/excalidraw/renderer/interactiveScene.ts"
+      ]
+    },
+    {
+      "id": "actions-suite",
+      "name": "Actions Suite",
+      "shortDescription": "The full palette of editor actions: align, group, flip, frame, duplicate, and more",
+      "longDescription": "Actions are discrete, undoable editor commands. This bundle covers the most instructive ones: actionAlign.tsx distributes elements along axes; actionGroup.tsx groups/ungroups selections; actionFlip.ts mirrors elements; actionFrame.ts manages frame membership; actionBoundText.tsx attaches labels to arrows; actionDuplicateSelection.tsx clones; actionDeleteSelected.tsx deletes; actionSelectAll.ts selects all; plus the actions/index.ts barrel.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "element-text",
+        "element-advanced",
+        "element-transform",
+        "excalidraw-core",
+        "excalidraw-data"
+      ],
+      "files": [
+        "packages/excalidraw/actions/actionAlign.tsx",
+        "packages/excalidraw/actions/actionBoundText.tsx",
+        "packages/excalidraw/actions/actionFlip.ts",
+        "packages/excalidraw/actions/actionFrame.ts",
+        "packages/excalidraw/actions/actionGroup.tsx",
+        "packages/excalidraw/actions/actionDeleteSelected.tsx",
+        "packages/excalidraw/actions/actionDuplicateSelection.tsx",
+        "packages/excalidraw/actions/actionDistribute.tsx",
+        "packages/excalidraw/actions/actionSelectAll.ts",
+        "packages/excalidraw/actions/actionAddToLibrary.ts",
+        "packages/excalidraw/actions/actionStyles.ts",
+        "packages/excalidraw/actions/actionClipboard.tsx",
+        "packages/excalidraw/actions/actionLinearEditor.tsx",
+        "packages/excalidraw/actions/actionExport.tsx",
+        "packages/excalidraw/actions/actionCanvas.tsx",
+        "packages/excalidraw/actions/actionProperties.tsx",
+        "packages/excalidraw/actions/actionFinalize.tsx",
+        "packages/excalidraw/actions/actionCropEditor.tsx",
+        "packages/excalidraw/actions/actionTextAutoResize.ts",
+        "packages/excalidraw/actions/index.ts"
+      ]
+    },
+    {
+      "id": "color-picker",
+      "name": "Color Picker",
+      "shortDescription": "The complete color-picker component: shade grid, hex input, keyboard nav, and eye-dropper",
+      "longDescription": "A self-contained color-selection subsystem: colorPickerUtils.ts derives shades from a base hue; keyboardNavHandlers.ts manages arrow-key focus within the grid; ColorInput.tsx is the hex/named input; PickerColorList.tsx and ShadeList.tsx render the swatches; Picker.tsx assembles the popover; ColorPicker.tsx is the exported wrapper component; EyeDropper.tsx implements canvas-sampling.",
+      "buildsOn": ["math-primitives", "element-types-scene", "excalidraw-core"],
+      "files": [
+        "packages/common/src/constants.ts",
+        "packages/common/src/utils.ts",
+        "packages/common/src/queue.ts",
+        "packages/excalidraw/components/ColorPicker/colorPickerUtils.ts",
+        "packages/excalidraw/components/ColorPicker/keyboardNavHandlers.ts",
+        "packages/excalidraw/components/ColorPicker/ColorInput.tsx",
+        "packages/excalidraw/components/ColorPicker/PickerColorList.tsx",
+        "packages/excalidraw/components/ColorPicker/ShadeList.tsx",
+        "packages/excalidraw/components/ColorPicker/Picker.tsx",
+        "packages/excalidraw/components/ColorPicker/ColorPicker.tsx",
+        "packages/excalidraw/components/EyeDropper.tsx"
+      ]
+    },
+    {
+      "id": "stats-panel",
+      "name": "Stats Panel",
+      "shortDescription": "The element-properties inspector: position, dimension, angle, font-size, and drag inputs",
+      "longDescription": "The Stats panel lets users numerically edit element properties. utils.ts derives panel values from selected elements; DragInput.tsx is the scrubbing number input; Position.tsx, Dimension.tsx, Angle.tsx, FontSize.tsx (and their Multi variants) are the field rows; index.tsx assembles the whole panel. Seeing how each numeric field dispatches an action back through the action system is a good lesson in Excalidraw's MVC pattern.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "element-geometry",
+        "excalidraw-core"
+      ],
+      "files": [
+        "packages/excalidraw/components/Stats/utils.ts",
+        "packages/excalidraw/components/Stats/DragInput.tsx",
+        "packages/excalidraw/components/Stats/Position.tsx",
+        "packages/excalidraw/components/Stats/MultiPosition.tsx",
+        "packages/excalidraw/components/Stats/Dimension.tsx",
+        "packages/excalidraw/components/Stats/MultiDimension.tsx",
+        "packages/excalidraw/components/Stats/Angle.tsx",
+        "packages/excalidraw/components/Stats/MultiAngle.tsx",
+        "packages/excalidraw/components/Stats/FontSize.tsx",
+        "packages/excalidraw/components/Stats/MultiFontSize.tsx",
+        "packages/excalidraw/components/Stats/index.tsx"
+      ]
+    },
+    {
+      "id": "ui-dialogs",
+      "name": "UI Dialogs & Menus",
+      "shortDescription": "Modal dialogs, main-menu items, hyperlink popover, and the command palette",
+      "longDescription": "The UI shell components: Dialog.tsx is the accessible modal wrapper; ConfirmDialog.tsx and ActiveConfirmDialog.tsx build confirmation prompts; main-menu/DefaultItems.tsx renders the hamburger-menu items; ImageExportDialog.tsx drives PNG/SVG export; Hyperlink.tsx handles the URL-attachment popover; CommandPalette.tsx powers the ⌘K command palette; LayerUI.tsx is the toolbar and panel container.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "excalidraw-core",
+        "excalidraw-data",
+        "color-picker",
+        "stats-panel"
+      ],
+      "files": [
+        "packages/excalidraw/components/Dialog.tsx",
+        "packages/excalidraw/components/ConfirmDialog.tsx",
+        "packages/excalidraw/components/ActiveConfirmDialog.tsx",
+        "packages/excalidraw/components/main-menu/DefaultItems.tsx",
+        "packages/excalidraw/components/ImageExportDialog.tsx",
+        "packages/excalidraw/components/hyperlink/Hyperlink.tsx",
+        "packages/excalidraw/components/Actions.tsx",
+        "packages/excalidraw/components/CommandPalette/CommandPalette.tsx",
+        "packages/excalidraw/components/HintViewer.tsx",
+        "packages/excalidraw/wysiwyg/textWysiwyg.tsx",
+        "packages/excalidraw/eraser/index.ts",
+        "packages/excalidraw/lasso/index.ts",
+        "packages/excalidraw/components/SearchMenu.tsx",
+        "packages/excalidraw/components/LayerUI.tsx"
+      ]
+    },
+    {
+      "id": "library-ui",
+      "name": "Library UI",
+      "shortDescription": "Element-library browser: sidebar, header, item grid, and DefaultSidebar wrapper",
+      "longDescription": "The component tree for Excalidraw's element library panel: LibraryMenuItems.tsx renders the scrollable grid of library items; LibraryMenuHeaderContent.tsx has search, import, and publish controls; LibraryMenu.tsx assembles them and connects to the library data store; DefaultSidebar.tsx wraps the library in the dockable sidebar container. Together they illustrate Excalidraw's sidebar extension pattern.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "excalidraw-core",
+        "excalidraw-data"
+      ],
+      "files": [
+        "packages/excalidraw/components/LibraryMenuItems.tsx",
+        "packages/excalidraw/components/LibraryMenuHeaderContent.tsx",
+        "packages/excalidraw/components/LibraryMenu.tsx",
+        "packages/excalidraw/components/DefaultSidebar.tsx"
+      ]
+    },
+    {
+      "id": "ttd-dialog",
+      "name": "Text-to-Diagram Dialog",
+      "shortDescription": "The AI-powered text-to-diagram chat dialog: history, messages, and the chat interface",
+      "longDescription": "The TTDDialog subsystem lets users type natural-language prompts to generate diagrams. TTDDialog/types.ts defines the message schema; Chat/ChatHistoryMenu.tsx shows past conversations; ChatMessage.tsx renders individual messages; ChatInterface.tsx is the main panel; TTDChatPanel.tsx wraps the chat in the draggable dialog frame.",
+      "buildsOn": ["math-primitives", "element-types-scene", "excalidraw-core"],
+      "files": [
+        "packages/excalidraw/components/TTDDialog/types.ts",
+        "packages/excalidraw/components/TTDDialog/Chat/ChatHistoryMenu.tsx",
+        "packages/excalidraw/components/TTDDialog/Chat/ChatMessage.tsx",
+        "packages/excalidraw/components/TTDDialog/Chat/ChatInterface.tsx",
+        "packages/excalidraw/components/TTDDialog/Chat/TTDChatPanel.tsx"
+      ]
+    },
+    {
+      "id": "app-layer",
+      "name": "Excalidraw App Layer",
+      "shortDescription": "excalidraw-app shell: local storage, language picker, app-level jotai atoms, and menu wrappers",
+      "longDescription": "The excalidraw.com application layer that wraps the published npm package: app_constants.ts holds environment constants; app-jotai.ts declares app-scoped atoms; LocalData.ts orchestrates IndexedDB and localStorage persistence; tabSync.ts keeps multi-tab state in sync; localStorage.ts and TTDStorage.ts are thin storage adapters; LanguageList.tsx and language-state.ts drive the language picker; AppMainMenu.tsx and AppWelcomeScreen.tsx provide app-specific menu items.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "excalidraw-core",
+        "excalidraw-data"
+      ],
+      "files": [
+        "excalidraw-app/app_constants.ts",
+        "excalidraw-app/app-jotai.ts",
+        "excalidraw-app/data/localStorage.ts",
+        "excalidraw-app/data/TTDStorage.ts",
+        "excalidraw-app/data/tabSync.ts",
+        "excalidraw-app/data/LocalData.ts",
+        "excalidraw-app/data/fileStatusStore.ts",
+        "excalidraw-app/data/FileManager.ts",
+        "excalidraw-app/app-language/language-state.ts",
+        "excalidraw-app/app-language/LanguageList.tsx",
+        "excalidraw-app/tests/LanguageList.test.tsx",
+        "excalidraw-app/components/EncryptedIcon.tsx",
+        "excalidraw-app/components/AppFooter.tsx",
+        "excalidraw-app/components/AppMainMenu.tsx",
+        "excalidraw-app/components/AppWelcomeScreen.tsx",
+        "excalidraw-app/components/AI.tsx",
+        "excalidraw-app/CustomStats.tsx",
+        "excalidraw-app/ExcalidrawPlusIframeExport.tsx",
+        "excalidraw-app/components/ExportToExcalidrawPlus.tsx"
+      ]
+    },
+    {
+      "id": "collab-share",
+      "name": "Collaboration & Sharing",
+      "shortDescription": "Real-time collab via Firebase, the Collab component, share dialog, and QR code",
+      "longDescription": "The end-to-end encrypted collaboration layer: data/index.ts is the app-level data entry point; firebase.ts implements the Firestore transport for sharing scene data; Portal.tsx is a thin WebSocket/messaging wrapper; Collab.tsx is the main collaboration controller component (room join, presence, sync); share/ShareDialog.tsx drives the share UI; QRCode.tsx renders a QR code; qrcode.chunk.ts is the lazily-loaded QR library; random.ts generates collision-resistant room IDs.",
+      "buildsOn": [
+        "math-primitives",
+        "element-types-scene",
+        "excalidraw-core",
+        "excalidraw-data",
+        "app-layer"
+      ],
+      "files": [
+        "packages/common/src/random.ts",
+        "excalidraw-app/data/index.ts",
+        "excalidraw-app/data/firebase.ts",
+        "excalidraw-app/collab/Portal.tsx",
+        "excalidraw-app/collab/Collab.tsx",
+        "excalidraw-app/tests/collab.test.tsx",
+        "excalidraw-app/share/qrcode.chunk.ts",
+        "excalidraw-app/share/QRCode.tsx",
+        "excalidraw-app/share/ShareDialog.tsx"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "httpx",
+  "commit": "b5addb64f0161ff6bfe94c124ef76f6a1fba5254",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "url-parsing-types",
+      "name": "URL parsing & type aliases",
+      "shortDescription": "Learn how httpx parses, normalises, and models URLs from raw strings through typed wrappers.",
+      "longDescription": "This bundle walks the URL subsystem from the ground up. `_types.py` opens with all the primitive type aliases that flow through every other module — understanding these first prevents confusion later. `_utils.py` follows with encoding helpers, timeout arithmetic, and slug utilities that both URL layers depend on. `_urlparse.py` is the RFC-3986 parser that tokenises raw strings into authority, path, query, and fragment components, handling percent-encoding and IDNA at the lowest level. Finally `_urls.py` wraps that parser in the user-facing `URL` class — an immutable, composable value with a rich property API and merge/copy semantics. Together these four files cover the entire URL surface a caller ever touches.",
+      "buildsOn": [],
+      "files": [
+        "httpx/_types.py",
+        "httpx/_utils.py",
+        "httpx/_urlparse.py",
+        "httpx/_urls.py"
+      ]
+    },
+    {
+      "id": "exceptions-config",
+      "name": "Exception hierarchy & client configuration",
+      "shortDescription": "Understand how httpx classifies every failure and how client-level SSL, timeout, and proxy settings are validated.",
+      "longDescription": "Two orthogonal but foundational modules form this bundle. `_exceptions.py` defines the full exception hierarchy — from the top-level `HTTPStatusError` and `RequestError` down to fine-grained network faults like `ConnectTimeout`, `RemoteProtocolError`, and `ProxyError`. Reading the hierarchy makes every `except` block in later bundles legible. `_config.py` then covers the data classes that govern client behaviour: `Timeout` (connect/read/write/pool timeouts), `Limits` (connection pool sizing), `Proxy`, and `create_ssl_context`. These are the knobs a caller sets when constructing a `Client`, so internalising them before the client itself smooths the learning curve considerably.",
+      "buildsOn": ["url-parsing-types"],
+      "files": ["httpx/_exceptions.py", "httpx/_config.py"]
+    },
+    {
+      "id": "request-response-models",
+      "name": "Request/Response models, content encoding & multipart",
+      "shortDescription": "Trace how raw bytes become a typed Response and how bodies — including streaming and multipart uploads — are encoded and decoded.",
+      "longDescription": "This bundle covers the full request-body and response-body pipeline. `_content.py` defines the content abstraction: plain bytes, text, JSON, URL-encoded forms, and async iterables — each returning the correct Content-Type and a sync or async byte-stream. `_multipart.py` builds on that for file uploads: it encodes `DataField` and `FileField` parts into a MIME multipart stream with boundary generation and streaming-safe iteration. `_decoders.py` handles the response side: identity, gzip, deflate, brotli, and zstd decompressors that wrap raw byte streams transparently. `_models.py` ties everything together in the `Request` and `Response` classes — headers, cookies, content negotiation, redirect history, streaming `.aiter_bytes()`, and convenience accessors like `.json()` and `.text`. After this bundle you can construct any request body and read any response without surprises.",
+      "buildsOn": ["url-parsing-types", "exceptions-config"],
+      "files": [
+        "httpx/_content.py",
+        "httpx/_multipart.py",
+        "httpx/_decoders.py",
+        "httpx/_models.py"
+      ]
+    },
+    {
+      "id": "transport-layer",
+      "name": "Transport layer: base ABCs, default HTTP transport & mock",
+      "shortDescription": "See how httpx abstracts network I/O behind a clean interface and implements real HTTP/1.1+2 connections plus an in-process mock.",
+      "longDescription": "The transport layer is the seam between httpx's high-level API and actual network bytes. `_transports/base.py` defines the two abstract base classes — `BaseTransport` and `AsyncBaseTransport` — each with a single `handle_request` method that receives an `httpx.Request` and must return an `httpx.Response`. This tiny contract is what lets the mock, WSGI, ASGI, and real HTTP transports be swapped interchangeably. `_transports/default.py` implements the production transport backed by `httpcore`: it manages connection pools, enforces timeouts, maps `httpcore` errors to `httpx` exceptions, and handles both sync and async execution. `_transports/mock.py` rounds the bundle out with the simplest possible implementation — a handler function or a static response — used throughout the test suite and documentation examples. After this bundle you understand every transport that can be plugged into a `Client`.",
+      "buildsOn": ["request-response-models"],
+      "files": [
+        "httpx/_transports/base.py",
+        "httpx/_transports/default.py",
+        "httpx/_transports/mock.py"
+      ]
+    },
+    {
+      "id": "auth-client-api",
+      "name": "Auth flows, Client, top-level API & CLI",
+      "shortDescription": "Learn the full client lifecycle: authentication schemes, the sync/async Client, convenience one-liners, and the command-line tool.",
+      "longDescription": "This is the core of what users interact with day-to-day. `_auth.py` comes first because the client delegates to it early: it defines the `Auth` protocol, then `BasicAuth`, `DigestAuth`, and `NetRCAuth`, each as a generator that can inspect a 401 challenge and re-send a credentialled request — a clean two-phase flow worth internalising. `_client.py` is the centrepiece of the codebase: `Client` and `AsyncClient` orchestrate every request — building request objects, running auth flows, following redirects, managing cookie jars, dispatching to the transport, and decoding responses. Both sync and async paths live here, making the symmetry explicit. `_api.py` wraps the client in module-level convenience functions (`httpx.get`, `httpx.post`, `httpx.request`, etc.) that open and close a short-lived client per call. `__init__.py` maps the full public API surface. Finally, `_main.py` layers a `click`-and-`rich` CLI on top — defining argument parsing for method, URL, headers, body, and auth, then formatting responses with syntax highlighting and streaming output, showing how the library extends naturally to a terminal tool.",
+      "buildsOn": [
+        "exceptions-config",
+        "request-response-models",
+        "transport-layer"
+      ],
+      "files": [
+        "httpx/_auth.py",
+        "httpx/_client.py",
+        "httpx/_api.py",
+        "httpx/__init__.py",
+        "httpx/_main.py"
+      ]
+    },
+    {
+      "id": "wsgi-asgi-transports",
+      "name": "WSGI & ASGI in-process transports",
+      "shortDescription": "Learn how httpx can drive WSGI and ASGI apps directly without a real server, enabling fast integration tests.",
+      "longDescription": "These two transports let you point an httpx client directly at a WSGI or ASGI application object, bypassing the network entirely. `_transports/wsgi.py` wraps any PEP 3333-compliant app: it converts an `httpx.Request` into a WSGI environ dict, invokes the app, and assembles the response from the `start_response` callback and the iterable body. `tests/test_wsgi.py` exercises the full range of status codes, streaming bodies, and exception propagation. `_transports/asgi.py` does the same for ASGI (both HTTP and lifespan scopes): it drives the three-phase `receive`/`send` protocol asynchronously and surfaces the response. `tests/test_asgi.py` then validates streaming, WebSocket-style connections, and error paths. Together these four files show the elegance of the transport abstraction — the same `Client` API works against real servers, WSGI apps, and ASGI apps without any changes to calling code.",
+      "buildsOn": ["transport-layer", "auth-client-api"],
+      "files": [
+        "httpx/_transports/wsgi.py",
+        "tests/test_wsgi.py",
+        "httpx/_transports/asgi.py",
+        "tests/test_asgi.py"
+      ]
+    }
+  ]
+}

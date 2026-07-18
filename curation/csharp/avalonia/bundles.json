@@ -1,0 +1,1041 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "avalonia",
+  "commit": "392e3a4459df2872339ae9d4a153340861eefe5a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "avalonia-base-compat-utilities",
+      "name": "Base compatibility shims & core utilities",
+      "shortDescription": "The foundational compatibility polyfills and utilities that the entire codebase depends on.",
+      "longDescription": "Avalonia targets a wide range of .NET versions, so a thin compatibility layer is baked into the base. NullableAttributes.cs and TrimmingAttributes.cs bring nullable-reference and trim-safe annotations to older TFMs. ReferenceEqualityComparer.cs polyfills the .NET 5 comparer. HashCode.cs backports the modern hash-combining API. SpanCompat.cs and StreamCompatibilityExtensions.cs fill span- and stream-API gaps across runtimes. StringCompatibilityExtensions.cs adds missing string helpers. Together these files form the invisible substrate that every other assembly silently pulls in, so typing them first lets you recognise the pattern wherever it appears later.",
+      "buildsOn": [],
+      "files": [
+        "src/Avalonia.Base/Compatibility/NullableAttributes.cs",
+        "src/Avalonia.Base/Compatibility/ReferenceEqualityComparer.cs",
+        "src/Avalonia.Base/Utilities/HashCode.cs",
+        "src/Avalonia.Build.Tasks/SpanCompat.cs",
+        "src/Shared/StreamCompatibilityExtensions.cs",
+        "src/Shared/StringCompatibilityExtensions.cs"
+      ]
+    },
+    {
+      "id": "avalonia-asset-loader",
+      "name": "Asset loading & resource index",
+      "shortDescription": "How Avalonia locates and streams embedded assets at runtime across all platforms.",
+      "longDescription": "Applications embed images, XAML files, fonts, and other resources as assembly assets. IAssetLoader.cs defines the contract; AssetLoader.cs holds the global accessor; StandardAssetLoader.cs is the full implementation that resolves assembly resources by URI, with AvaloniaResourcesIndex.cs providing the fast binary index that makes URI → stream lookups O(log n). AssetLoaderTests.cs and AvaloniaResourcesIndexTests.cs confirm the edge cases. The SlicedStream helper exposes a sub-range of a larger stream without copying, while AssetDescriptor captures per-asset metadata. This flow underlies every font load, every bitmap load, and every XAML include.",
+      "buildsOn": ["avalonia-base-compat-utilities"],
+      "files": [
+        "src/Avalonia.Base/Platform/IAssetLoader.cs",
+        "src/Avalonia.Base/Platform/AssetLoader.cs",
+        "src/Avalonia.Base/Utilities/AvaloniaResourcesIndex.cs",
+        "tests/Avalonia.Base.UnitTests/Utilities/AvaloniaResourcesIndexTests.cs",
+        "src/Avalonia.Base/Platform/StandardAssetLoader.cs",
+        "tests/Avalonia.Base.UnitTests/AssetLoaderTests.cs",
+        "src/Avalonia.Base/Platform/Internal/AssetDescriptor.cs",
+        "src/Avalonia.Base/Platform/Internal/SlicedStream.cs",
+        "tests/Avalonia.Base.UnitTests/Platform/SlicedStreamTests.cs",
+        "src/Avalonia.Base/Platform/Internal/AssemblyDescriptorResolver.cs"
+      ]
+    },
+    {
+      "id": "avalonia-avaloniaobject-property-system",
+      "name": "AvaloniaObject & property system",
+      "shortDescription": "The dependency-property backbone: AvaloniaProperty, AvaloniaObject, and the property registry.",
+      "longDescription": "AvaloniaProperty.cs is the central descriptor for every styled, attached, or direct property. AvaloniaProperty<T>.cs adds the generic typed layer; DirectPropertyBase.cs covers non-inherited direct values. AvaloniaPropertyRegistry.cs maps owner types to their registered properties. AvaloniaObjectExtensions.cs provides the fluent binding helpers used in real application code. AvaloniaPropertyTests.cs and AvaloniaPropertyRegistryTests.cs exercise the invariants that the rest of the UI system depends on. Typing these files teaches the pattern that bindings, styles, and animations all talk to.",
+      "buildsOn": ["avalonia-base-compat-utilities"],
+      "files": [
+        "src/Avalonia.Base/AvaloniaProperty.cs",
+        "src/Avalonia.Base/AvaloniaProperty`1.cs",
+        "src/Avalonia.Base/DirectPropertyBase.cs",
+        "src/Avalonia.Base/AvaloniaPropertyRegistry.cs",
+        "tests/Avalonia.Base.UnitTests/AvaloniaPropertyRegistryTests.cs",
+        "src/Avalonia.Base/AvaloniaObjectExtensions.cs",
+        "tests/Avalonia.Base.UnitTests/AvaloniaPropertyTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-property-store",
+      "name": "Property store & binding entry pipeline",
+      "shortDescription": "How property values are stored, prioritised, and applied through the property-value stack.",
+      "longDescription": "Every AvaloniaObject holds a property store that tracks multiple competing value sources. AvaloniaPropertyDictionaryPool.cs provides pooled dictionaries to avoid per-object allocation. BindingEntryBase.cs is the abstract base for all binding subscriptions that feed values into the store. EffectiveValue<T>.cs tracks the current winning value together with its priority. ImmediateValueFrame.cs represents a local-value frame. ValueFrameDiagnostic.cs exposes the frame stack to diagnostic tools. Together these classes implement the layered precedence system—local > style > animation > default—that makes Avalonia property resolution predictable.",
+      "buildsOn": ["avalonia-avaloniaobject-property-system"],
+      "files": [
+        "src/Avalonia.Base/PropertyStore/AvaloniaPropertyDictionaryPool.cs",
+        "src/Avalonia.Base/PropertyStore/BindingEntryBase.cs",
+        "src/Avalonia.Base/PropertyStore/EffectiveValue`1.cs",
+        "src/Avalonia.Base/PropertyStore/ImmediateValueFrame.cs",
+        "src/Avalonia.Base/Diagnostics/ValueFrameDiagnostic.cs"
+      ]
+    },
+    {
+      "id": "avalonia-collections",
+      "name": "Avalonia observable collections",
+      "shortDescription": "AvaloniaList and AvaloniaDictionary — the observable collections that power data binding.",
+      "longDescription": "AvaloniaList.cs is the main observable list used throughout Avalonia: it fires CollectionChanged events and integrates with the binding system. AvaloniaDictionary.cs is the parallel dictionary variant. The extension helpers AvaloniaDictionaryExtensions.cs and AvaloniaListExtensions.cs add LINQ-friendly utilities. Classes.cs wraps the CSS-like pseudo-class strings on controls into an observable set. Controls.cs is the typed children collection. AvaloniaListTests.cs and AvaloniaDictionaryTests.cs validate the contract; ClassesTests.cs exercises toggle/add/remove semantics. Pooled variants live in PooledList.cs and PooledStack.cs for hot paths, with ThrowHelper.cs providing the shared throw helpers, and WeakHashList.cs offering a weak-reference-keyed list for memory-sensitive subscriber tracking.",
+      "buildsOn": ["avalonia-base-compat-utilities"],
+      "files": [
+        "src/Avalonia.Base/Collections/AvaloniaList.cs",
+        "tests/Avalonia.Base.UnitTests/Collections/AvaloniaListTests.cs",
+        "src/Avalonia.Base/Collections/AvaloniaDictionary.cs",
+        "tests/Avalonia.Base.UnitTests/Collections/AvaloniaDictionaryTests.cs",
+        "src/Avalonia.Base/Collections/AvaloniaDictionaryExtensions.cs",
+        "src/Avalonia.Base/Collections/AvaloniaListExtensions.cs",
+        "src/Avalonia.Base/Controls/Classes.cs",
+        "tests/Avalonia.Controls.UnitTests/ClassesTests.cs",
+        "src/Avalonia.Controls/Controls.cs",
+        "src/Avalonia.Base/Collections/Pooled/IReadOnlyPooledList.cs",
+        "src/Avalonia.Base/Collections/Pooled/ICollectionDebugView.cs",
+        "src/Avalonia.Base/Collections/Pooled/PooledList.cs",
+        "src/Avalonia.Base/Collections/Pooled/PooledStack.cs",
+        "src/Avalonia.Base/Collections/Pooled/ThrowHelper.cs",
+        "src/Avalonia.Base/Utilities/WeakHashList.cs",
+        "tests/Avalonia.Base.UnitTests/Utilities/WeakHashListTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-reactive-observables",
+      "name": "Reactive observables & composite disposables",
+      "shortDescription": "Avalonia's lightweight Rx-like observable infrastructure used throughout the binding system.",
+      "longDescription": "Rather than depending on System.Reactive, Avalonia ships its own minimal observable layer. LightweightObservableBase.cs is the abstract base class used for single-observer scenarios. AvaloniaPropertyObservable.cs wraps a property as an IObservable<T>. AvaloniaPropertyBindingObservable.cs adds binding-specific lifecycle to that wrapper. CompositeDisposable.cs batches multiple IDisposable tear-downs together. AnonymousObserver.cs and its non-generic helper round out the set for lambda-based subscriptions. DisposableMixin.cs adds idiomatic Dispose patterns to arbitrary objects. Understanding this layer is essential before working with binding expressions and style triggers.",
+      "buildsOn": ["avalonia-avaloniaobject-property-system"],
+      "files": [
+        "src/Avalonia.Base/Reactive/LightweightObservableBase.cs",
+        "src/Avalonia.Base/Reactive/AvaloniaPropertyObservable.cs",
+        "src/Avalonia.Base/Reactive/AvaloniaPropertyBindingObservable.cs",
+        "src/Avalonia.Base/Reactive/CompositeDisposable.cs",
+        "src/Avalonia.Base/Reactive/AnonymousObserver.cs",
+        "src/Avalonia.Base/Reactive/AnonymousObserverNonGenericHelper.cs",
+        "src/Avalonia.Base/Reactive/DisposableMixin.cs"
+      ]
+    },
+    {
+      "id": "avalonia-data-binding-core",
+      "name": "Data binding core: binding expressions & converters",
+      "shortDescription": "The binding expression parser, compiled binding path, and the built-in value converter set.",
+      "longDescription": "BindingExpressionGrammar.cs parses the string path 'Foo.Bar[0]' into a token stream; ExpressionNodeFactory.cs turns those tokens into expression-node objects. CompiledBindingPath.cs stores a fully compiled path. CompiledBinding.cs and ReflectionBinding.cs are the two runtime binding modes. IndexerBinding.cs handles indexer access. MultiBinding.cs and MultiBindingExpression.cs coordinate multiple sources. IValueConverter.cs and FuncValueConverter.cs are the converter interfaces and default implementation; BoolConverters.cs and StringFormatValueConverter.cs are canonical built-in converters. DefaultValueConverter.cs converts primitives automatically. TemplateBinding.cs and TemplateBindingExpression.cs handle in-template value propagation. Tests confirm parse and round-trip behaviour.",
+      "buildsOn": [
+        "avalonia-avaloniaobject-property-system",
+        "avalonia-reactive-observables"
+      ],
+      "files": [
+        "src/Avalonia.Base/Data/Core/Parsers/BindingExpressionGrammar.cs",
+        "tests/Avalonia.Base.UnitTests/Data/Core/Parsers/BindingExpressionGrammarTests.cs",
+        "src/Avalonia.Base/Data/Core/Parsers/ExpressionNodeFactory.cs",
+        "tests/Avalonia.Markup.UnitTests/Parsers/ExpressionNodeFactoryTests.cs",
+        "src/Avalonia.Base/Data/Core/BindingError.cs",
+        "src/Avalonia.Base/Data/Core/IPropertyInfo.cs",
+        "src/Avalonia.Base/Data/Core/ClrPropertyInfo.cs",
+        "src/Avalonia.Base/Data/Core/UntypedBindingExpressionBase.cs",
+        "src/Avalonia.Base/Data/Core/ExpressionParseException.cs",
+        "src/Avalonia.Base/Data/Core/IndexerBindingExpression.cs",
+        "src/Avalonia.Base/Data/CompiledBindingPath.cs",
+        "src/Avalonia.Base/Data/CompiledBinding.cs",
+        "src/Avalonia.Base/Data/ReflectionBinding.cs",
+        "src/Avalonia.Base/Data/BindingBase.cs",
+        "src/Avalonia.Base/Data/IndexerBinding.cs",
+        "src/Avalonia.Base/Data/MultiBinding.cs",
+        "src/Avalonia.Base/Data/Core/MultiBindingExpression.cs",
+        "tests/Avalonia.Markup.UnitTests/Data/MultiBindingTests.cs",
+        "src/Avalonia.Base/Data/Converters/IValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/IMultiValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/FuncValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/FuncMultiValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/BoolConverters.cs",
+        "tests/Avalonia.Base.UnitTests/Data/BoolConvertersTests.cs",
+        "src/Avalonia.Base/Data/Converters/StringFormatValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/StringFormatMultiValueConverter.cs",
+        "src/Avalonia.Base/Data/Converters/DefaultValueConverter.cs",
+        "tests/Avalonia.Base.UnitTests/Data/DefaultValueConverterTests.cs",
+        "src/Avalonia.Base/Data/Converters/MethodToCommandConverter.cs",
+        "src/Avalonia.Base/Data/TemplateBinding.cs",
+        "tests/Avalonia.Markup.UnitTests/Data/TemplateBindingTests.cs",
+        "src/Avalonia.Base/Data/TemplateBindingExpression.cs"
+      ]
+    },
+    {
+      "id": "avalonia-styling",
+      "name": "Styling system: StyleBase, StyledElement, and resource dictionaries",
+      "shortDescription": "How CSS-inspired styles are defined, matched, and applied to the visual tree.",
+      "longDescription": "StyledElement.cs is the base class for everything that can be styled: it owns classes, manages pseudo-classes, participates in the logical tree, and orchestrates style application. StyleBase.cs is the base class shared by Style and ControlTheme; StyleInstance.cs represents a live style match. Container.cs implements CSS container queries. Styles.cs is the collection that holds and applies multiple styles in order. ResourceDictionary.cs holds keyed resources used by DynamicResource and StaticResource. Tests confirm container query matching, style application order, and resource lookup semantics.",
+      "buildsOn": [
+        "avalonia-avaloniaobject-property-system",
+        "avalonia-collections"
+      ],
+      "files": [
+        "src/Avalonia.Base/StyledElement.cs",
+        "tests/Avalonia.Base.UnitTests/Styling/StyledElementTests.cs",
+        "src/Avalonia.Base/Styling/StyleBase.cs",
+        "src/Avalonia.Base/Styling/StyleInstance.cs",
+        "src/Avalonia.Base/Styling/Styles.cs",
+        "tests/Avalonia.Base.UnitTests/Styling/StylesTests.cs",
+        "src/Avalonia.Base/Styling/Container.cs",
+        "tests/Avalonia.Base.UnitTests/Styling/ContainerTests.cs",
+        "src/Avalonia.Base/Controls/ResourceDictionary.cs",
+        "tests/Avalonia.Base.UnitTests/Styling/ResourceDictionaryTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-visual-tree",
+      "name": "Visual tree & logical tree traversal",
+      "shortDescription": "The visual and logical trees that form the hierarchy of rendered elements.",
+      "longDescription": "VisualExtensions.cs is the utility class for walking the visual tree — finding ancestors, descendants, and hit-testable elements. IVisualWithRoundRectClip.cs marks visuals that supply a round-rect clip. TransformedBounds.cs carries the axis-aligned bounding box after transforms. LogicalExtensions.cs mirrors these helpers for the logical tree which tracks parent-child relationships independent of rendering. VisualExtensionsTests.cs verifies tree traversal edge cases. These utilities are called by the layout pass, the input pipeline, and the automation peer tree, making them among the most frequently invoked code in the framework.",
+      "buildsOn": ["avalonia-styling"],
+      "files": [
+        "src/Avalonia.Base/VisualTree/IVisualWithRoundRectClip.cs",
+        "src/Avalonia.Base/VisualTree/TransformedBounds.cs",
+        "src/Avalonia.Base/VisualTree/VisualExtensions.cs",
+        "tests/Avalonia.Base.UnitTests/VisualExtensionsTests.cs",
+        "src/Avalonia.Base/LogicalTree/LogicalExtensions.cs",
+        "src/Avalonia.Base/LogicalTree/ChildIndexChangedEventArgs.cs",
+        "src/Avalonia.Base/VisualTree/VisualLocator.cs"
+      ]
+    },
+    {
+      "id": "avalonia-layout-system",
+      "name": "Layout system: measure/arrange pass",
+      "shortDescription": "The two-pass measure/arrange layout engine that sizes and positions every element on screen.",
+      "longDescription": "LayoutManager.cs drives the layout pass: it maintains separate queues for measure and arrange work, schedules deferred layout from the media context, and coordinates dirty-region tracking. LayoutQueue.cs is the bounded priority queue used internally. MediaContext.cs integrates layout scheduling with the rendering clock — layout always runs before the next frame renders. LayoutManagerTests.cs and LayoutQueueTests.cs confirm invariants under re-entrancy and incremental invalidation. Typing through this code reveals why layout invalidation is deferred, why the manager must be re-entrant, and how Avalonia keeps the UI responsive even during heavy tree mutations.",
+      "buildsOn": ["avalonia-visual-tree"],
+      "files": [
+        "src/Avalonia.Base/Layout/LayoutQueue.cs",
+        "tests/Avalonia.Base.UnitTests/Layout/LayoutQueueTests.cs",
+        "src/Avalonia.Base/Layout/LayoutManager.cs",
+        "tests/Avalonia.Base.UnitTests/Layout/LayoutManagerTests.cs",
+        "src/Avalonia.Base/Media/MediaContext.cs",
+        "src/Avalonia.Base/Media/MediaContext.Clock.cs"
+      ]
+    },
+    {
+      "id": "avalonia-interactivity-routed-events",
+      "name": "Interactivity & routed events",
+      "shortDescription": "The routed event system that bubbles and tunnels input events through the visual tree.",
+      "longDescription": "Interactive.cs is the base class for all elements that participate in event routing: it owns the routed event handlers and dispatches events through the tree. InteractiveExtensions.cs exposes helper methods for common listener patterns. EventRoute.cs carries an event as it travels up or down the tree, calling handlers at each node. RoutedEventRegistry.cs maintains the global registry of routed event descriptors. InteractiveTests.cs and RoutedEventRegistryTests.cs verify that bubbling, tunnelling, and handled-event suppression work correctly. Understanding this flow is essential before tackling input, gestures, or the focus subsystem.",
+      "buildsOn": ["avalonia-visual-tree"],
+      "files": [
+        "src/Avalonia.Base/Interactivity/Interactive.cs",
+        "tests/Avalonia.Base.UnitTests/Interactivity/InteractiveTests.cs",
+        "src/Avalonia.Base/Interactivity/InteractiveExtensions.cs",
+        "src/Avalonia.Base/Interactivity/EventRoute.cs",
+        "src/Avalonia.Base/Interactivity/RoutedEventRegistry.cs",
+        "tests/Avalonia.Base.UnitTests/Interactivity/RoutedEventRegistryTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-input-system",
+      "name": "Input system: keyboard, pointer, focus, & gestures",
+      "shortDescription": "How raw hardware events are converted into high-level pointer, keyboard, and gesture events.",
+      "longDescription": "IInputManager.cs and InputManager.cs sit at the top: they receive raw events from the platform and dispatch them to the focused or hovered element. Raw event types (RawPointerEventArgs.cs, RawInputEventArgs.cs, RawSizeEventArgs.cs) carry platform-specific data into the abstract layer. IInputElement.cs is the contract that any focusable element implements. KeyboardDevice.cs manages focus traversal; IInputRoot.cs marks top-level focus roots. KeyGesture.cs parses keyboard shortcut strings. FocusHelpers.cs and FocusChangingEventArgs.cs orchestrate focus changes. Pointer.cs models a single pointer contact; PenDevice.cs adds stylus semantics. InputExtensions.cs exposes hit-testing helpers. Gestures.cs composes pointer events into higher-level tap/double-tap/hold signals. Tests cover focus traversal, gesture recognition, and pointer state machines.",
+      "buildsOn": ["avalonia-interactivity-routed-events"],
+      "files": [
+        "src/Avalonia.Base/Input/Raw/RawInputEventArgs.cs",
+        "src/Avalonia.Base/Input/Raw/RawPointerEventArgs.cs",
+        "src/Avalonia.Base/Input/Raw/RawSizeEventArgs.cs",
+        "src/Avalonia.Base/Input/IInputElement.cs",
+        "src/Avalonia.Base/Input/IInputRoot.cs",
+        "src/Avalonia.Base/Input/IInputManager.cs",
+        "src/Avalonia.Base/Input/InputManager.cs",
+        "src/Avalonia.Base/Input/Platform/KeyGestureFormatInfo.cs",
+        "src/Avalonia.Base/Input/KeyGesture.cs",
+        "tests/Avalonia.Base.UnitTests/Input/KeyGestureTests.cs",
+        "src/Avalonia.Base/Input/KeyboardDevice.cs",
+        "tests/Avalonia.Base.UnitTests/Input/KeyboardDeviceTests.cs",
+        "src/Avalonia.Base/Input/FocusHelpers.cs",
+        "src/Avalonia.Base/Input/FocusChangingEventArgs.cs",
+        "src/Avalonia.Base/Input/Pointer.cs",
+        "tests/Avalonia.Base.UnitTests/Input/PointerTests.cs",
+        "src/Avalonia.Base/Input/PenDevice.cs",
+        "src/Avalonia.Base/Input/TouchDevice.cs",
+        "tests/Avalonia.Base.UnitTests/Input/TouchDeviceTests.cs",
+        "src/Avalonia.Base/Input/InputExtensions.cs",
+        "tests/Avalonia.Base.UnitTests/Input/InputExtensionsTests.cs",
+        "src/Avalonia.Base/Input/Gestures.cs",
+        "tests/Avalonia.Base.UnitTests/Input/GesturesTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-text-input-ime",
+      "name": "Text input & IME client protocol",
+      "shortDescription": "The text input method client interface and IME integration layer used by TextBox and editors.",
+      "longDescription": "ITextInputMethodImpl.cs is the platform-side IME contract; TextInputOptions.cs carries caret position, content type, and autocorrect flags to the platform. TextInputMethodClient.cs is the control-side client that an editor implements to receive IME composition events. InputMethodManager.cs routes between the focused client and the active platform method. InputMethod.cs is the attached property that sets an IME override on a subtree. TextBoxTextInputMethodClient.cs is the TextBox's concrete implementation. AdornerLayer.cs hosts the IME composition decorator above the editing surface. The Android AvaloniaInputConnection.cs shows how a platform adapter wraps Android's InputConnection API to feed this pipeline.",
+      "buildsOn": ["avalonia-input-system"],
+      "files": [
+        "src/Avalonia.Base/Input/TextInput/ITextInputMethodImpl.cs",
+        "src/Avalonia.Base/Input/TextInput/TextInputContentType.cs",
+        "src/Avalonia.Base/Input/TextInput/TextInputOptions.cs",
+        "src/Avalonia.Base/Input/TextInput/TextInputMethodClientRequeryRequestedEventArgs.cs",
+        "src/Avalonia.Base/Input/TextInput/TextInputMethodClientRequestedEventArgs.cs",
+        "src/Avalonia.Base/Input/TextInput/TextInputMethodClient.cs",
+        "src/Avalonia.Base/Input/TextInput/InputMethodManager.cs",
+        "src/Avalonia.Base/Input/InputMethod.cs",
+        "src/Avalonia.Controls/TextBoxTextInputMethodClient.cs",
+        "src/Avalonia.Controls/Primitives/AdornerLayer.cs"
+      ]
+    },
+    {
+      "id": "avalonia-platform-clipboard-drag-drop",
+      "name": "Clipboard & drag-drop data transfer",
+      "shortDescription": "Cross-platform clipboard and drag-drop using an async data transfer abstraction.",
+      "longDescription": "IAsyncDataTransfer.cs is the async clipboard/drag-drop contract. AsyncToSyncDataTransfer.cs bridges async callers to synchronous platform clipboard APIs. DataTransfer.cs and DataTransferItem.cs model MIME-typed data items. DataTransferExtensions.cs adds typed getter helpers. ClipboardExtensions.cs simplifies text/image clipboard shortcuts. Platform adapters PlatformAsyncDataTransferItem.cs and PlatformDataTransferItem.cs wrap platform-native objects. PlatformDataTransferItemTests.cs validates serialisation. The flow teaches how Avalonia abstracts system clipboard and drag-drop across Windows, macOS, Linux, Android, and iOS.",
+      "buildsOn": ["avalonia-input-system"],
+      "files": [
+        "src/Avalonia.Base/Input/IAsyncDataTransfer.cs",
+        "src/Avalonia.Base/Input/AsyncToSyncDataTransfer.cs",
+        "src/Avalonia.Base/Input/DataTransfer.cs",
+        "src/Avalonia.Base/Input/DataTransferItem.cs",
+        "src/Avalonia.Base/Input/DataTransferExtensions.cs",
+        "src/Avalonia.Base/Input/Platform/ClipboardExtensions.cs",
+        "src/Avalonia.Base/Input/Platform/PlatformAsyncDataTransfer.cs",
+        "src/Avalonia.Base/Input/Platform/PlatformDataTransfer.cs",
+        "src/Avalonia.Base/Input/Platform/PlatformAsyncDataTransferItem.cs",
+        "src/Avalonia.Base/Input/Platform/PlatformDataTransferItem.cs",
+        "tests/Avalonia.Base.UnitTests/Input/PlatformDataTransferItemTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-threading-dispatcher",
+      "name": "Threading & Dispatcher",
+      "shortDescription": "Avalonia's UI thread dispatcher: priority queues, the main loop, and cross-thread posting.",
+      "longDescription": "Dispatcher.cs is the public API surface for marshalling work to the UI thread and querying whether the current thread is the UI thread. Dispatcher.Queue.cs implements the internal priority queue integration; Dispatcher.MainLoop.cs runs the platform event loop until shutdown. Dispatcher.ThreadStorage.cs stores per-thread dispatcher instances. DispatcherPriorityQueue.cs is the sorted work queue that orders background, normal, and render-priority items. ManagedDispatcherImpl.cs is a pure-managed fallback used by headless and custom platforms. DispatcherTests.cs covers re-entry, unhandled-exception propagation, and priority ordering. DispatcherUnhandledExceptionEventArgs.cs shapes the error-surface.",
+      "buildsOn": ["avalonia-base-compat-utilities"],
+      "files": [
+        "src/Avalonia.Base/Threading/Dispatcher.cs",
+        "src/Avalonia.Base/Threading/Dispatcher.Queue.cs",
+        "src/Avalonia.Base/Threading/Dispatcher.MainLoop.cs",
+        "src/Avalonia.Base/Threading/Dispatcher.ThreadStorage.cs",
+        "src/Avalonia.Base/Threading/DispatcherPriorityQueue.cs",
+        "src/Avalonia.Base/Platform/ManagedDispatcherImpl.cs",
+        "src/Avalonia.Base/Threading/DispatcherUnhandledExceptionEventArgs.cs",
+        "tests/Avalonia.Base.UnitTests/DispatcherTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-platform-render-interface",
+      "name": "Platform render interface & surfaces",
+      "shortDescription": "The abstract rendering contract and platform surface types bridging Avalonia to GPU back-ends.",
+      "longDescription": "IPlatformRenderInterface.cs is the factory that creates bitmaps, render targets, and geometry objects for a given back-end. IPlatformRenderSurface.cs is the minimal marker interface for anything a renderer can paint onto. IFramebufferPlatformSurface.cs extends that with a lockable framebuffer for software rendering. IExternalObjectsRenderInterfaceContextFeature.cs enables cross-API resource sharing (OpenGL textures to Vulkan, etc.). PlatformRenderInterfaceContextManager.cs manages context creation and disposal across threads. ITopLevelImpl.cs is the platform window/surface contract that exposes input, resizing, and rendering to the higher layers.",
+      "buildsOn": ["avalonia-asset-loader", "avalonia-threading-dispatcher"],
+      "files": [
+        "src/Avalonia.Base/Platform/IPlatformRenderInterface.cs",
+        "src/Avalonia.Base/Platform/Surfaces/IPlatformRenderSurface.cs",
+        "src/Avalonia.Base/Platform/Surfaces/IFramebufferPlatformSurface.cs",
+        "src/Avalonia.Base/Platform/IExternalObjectsRenderInterfaceContextFeature.cs",
+        "src/Avalonia.Base/Rendering/PlatformRenderInterfaceContextManager.cs",
+        "src/Avalonia.Controls/Platform/ITopLevelImpl.cs"
+      ]
+    },
+    {
+      "id": "avalonia-render-composition",
+      "name": "Composition renderer & server-side compositor",
+      "shortDescription": "The off-thread compositor that batches draw commands and blits frames to platform surfaces.",
+      "longDescription": "ServerCompositor.cs runs on a dedicated render thread and drains the batch stream that the UI thread produces. ServerCompositionTarget.cs represents a single window's render target on the server side; it receives invalidation signals and schedules repaints. ServerObject.cs is the base for all compositor-side object mirrors. CompositingRenderer.cs is the UI-thread-side renderer that produces the batch. Compositor.cs and Compositor.Factories.cs are the public-facing compositor entry points. Transport classes BatchStream.cs and BatchStreamArrayPool.cs implement the lock-free ring buffer used to transfer commands. CompositionInterop.cs, CompositionPropertySet.cs, and CompositionCustomVisualHandler.cs expose the WinUI-style composition API for custom visuals. BatchStreamTests.cs validates the streaming protocol.",
+      "buildsOn": ["avalonia-platform-render-interface"],
+      "files": [
+        "src/Avalonia.Base/Rendering/Composition/Transport/BatchStreamArrayPool.cs",
+        "src/Avalonia.Base/Rendering/Composition/Transport/BatchStream.cs",
+        "tests/Avalonia.Base.UnitTests/Composition/BatchStreamTests.cs",
+        "src/Avalonia.Base/Rendering/Composition/Server/ServerObject.cs",
+        "src/Avalonia.Base/Rendering/Composition/Server/ServerCompositionTarget.cs",
+        "src/Avalonia.Base/Rendering/Composition/Server/ServerCompositor.cs",
+        "src/Avalonia.Base/Rendering/Composition/Compositor.cs",
+        "src/Avalonia.Base/Rendering/Composition/Compositor.Factories.cs",
+        "src/Avalonia.Base/Rendering/Composition/CompositingRenderer.cs",
+        "src/Avalonia.Base/Rendering/Composition/CompositionInterop.cs",
+        "src/Avalonia.Base/Rendering/Composition/CompositionPropertySet.cs",
+        "src/Avalonia.Base/Rendering/Composition/CompositionCustomVisualHandler.cs",
+        "src/Avalonia.Base/Rendering/Composition/CompositionExternalMemory.cs",
+        "src/Avalonia.Base/Rendering/RenderLoop.cs"
+      ]
+    },
+    {
+      "id": "avalonia-media-drawing",
+      "name": "Media drawing context & geometry",
+      "shortDescription": "DrawingContext, DrawingGroup, ImmediateDrawingContext and the geometry primitives used by rendering.",
+      "longDescription": "DrawingContext.cs is the public drawing API that controls call to paint themselves; it records commands into a drawing group. ImmediateDrawingContext.cs is the low-level immediate-mode counterpart used by Skia. DrawingGroup.cs holds a recorded command list and supports opacity/clip/transform. CombinedGeometry.cs combines two geometries with set operations. IGlyphRunImpl.cs is the platform contract for shaped glyph clusters. PlatformDrawingContext.cs adapts platform render calls to the abstract context. DrawingContextTests.cs and DrawingGroupTests.cs verify command recording and playback.",
+      "buildsOn": ["avalonia-render-composition"],
+      "files": [
+        "src/Avalonia.Base/Media/DrawingContext.cs",
+        "tests/Avalonia.RenderTests/Media/DrawingContextTests.cs",
+        "src/Avalonia.Base/Media/ImmediateDrawingContext.cs",
+        "src/Avalonia.Base/Media/DrawingGroup.cs",
+        "tests/Avalonia.Base.UnitTests/Media/DrawingGroupTests.cs",
+        "src/Avalonia.Base/Media/PlatformDrawingContext.cs",
+        "src/Avalonia.Base/CombinedGeometry.cs",
+        "src/Avalonia.Base/Platform/IGlyphRunImpl.cs"
+      ]
+    },
+    {
+      "id": "avalonia-media-brushes-pens",
+      "name": "Media model: brushes, pens, gradients, and transforms",
+      "shortDescription": "The visual property types — brushes, pens, gradients, and transforms — consumed by the drawing context.",
+      "longDescription": "Pen.cs models a stroke style combining brush, thickness, dash, and cap. ImmutablePen.cs is its frozen snapshot used by the renderer. DashStyle.cs and ImmutableDashStyle.cs handle dash patterns. GradientBrush.cs and GradientStops.cs define gradient stops. ImmutableConicGradientBrush.cs covers conic gradients. ImmutableDashStyle.cs and the immutable brush hierarchy ensure thread-safe rendering. TransformOperations.cs packs CSS-compatible transform operations into a struct. Animation.AnimatorRegistry.cs maps property types to their animators; GradientBrushAnimator.cs is the concrete brush-interpolation animator. PenTests.cs and TransformOperationsTests.cs validate the value semantics.",
+      "buildsOn": ["avalonia-media-drawing"],
+      "files": [
+        "src/Avalonia.Base/Media/Immutable/ImmutableDashStyle.cs",
+        "src/Avalonia.Base/Media/Immutable/ImmutablePen.cs",
+        "src/Avalonia.Base/Media/Immutable/ImmutableConicGradientBrush.cs",
+        "src/Avalonia.Base/Media/DashStyle.cs",
+        "src/Avalonia.Base/Media/GradientBrush.cs",
+        "src/Avalonia.Base/Media/GradientStops.cs",
+        "src/Avalonia.Base/Media/Pen.cs",
+        "tests/Avalonia.Base.UnitTests/Media/PenTests.cs",
+        "src/Avalonia.Base/Media/Transformation/TransformOperations.cs",
+        "tests/Avalonia.Base.UnitTests/Media/TransformOperationsTests.cs",
+        "src/Avalonia.Base/Media/AcrylicBackgroundSource.cs",
+        "src/Avalonia.Base/Animation/Animation.AnimatorRegistry.cs",
+        "src/Avalonia.Base/Animation/Animators/GradientBrushAnimator.cs"
+      ]
+    },
+    {
+      "id": "avalonia-media-imaging",
+      "name": "Bitmap & image loading pipeline",
+      "shortDescription": "How bitmaps are loaded from assets, rendered, and written back to disk or memory.",
+      "longDescription": "IBitmap.cs is the common bitmap interface. Bitmap.cs wraps a platform bitmap handle and provides load-from-stream, load-from-file, and save operations. WriteableBitmap.cs extends that with lock/unlock semantics for direct pixel access. On the Skia back-end, ImmutableBitmap.cs decodes images using SkiaSharp and SurfaceRenderTarget.cs blits them. WriteableBitmapImpl.cs handles the write path. ImageSavingHelper.cs abstracts encoding to PNG/JPEG/WebP. SlicedStream.cs reappears here as it is used to return sub-ranges of resource streams. BitmapTests.cs covers load/save round-trips at the render-test level.",
+      "buildsOn": [
+        "avalonia-asset-loader",
+        "avalonia-platform-render-interface"
+      ],
+      "files": [
+        "src/Avalonia.Base/Media/Imaging/IBitmap.cs",
+        "src/Avalonia.Base/Media/Imaging/Bitmap.cs",
+        "src/Avalonia.Base/Media/Imaging/WriteableBitmap.cs",
+        "tests/Avalonia.RenderTests/Media/BitmapTests.cs",
+        "src/Skia/Avalonia.Skia/ImmutableBitmap.cs",
+        "src/Skia/Avalonia.Skia/SurfaceRenderTarget.cs",
+        "src/Skia/Avalonia.Skia/WriteableBitmapImpl.cs",
+        "src/Skia/Avalonia.Skia/Helpers/ImageSavingHelper.cs"
+      ]
+    },
+    {
+      "id": "avalonia-fonts-font-manager",
+      "name": "Font management, font families, and glyph typefaces",
+      "shortDescription": "How Avalonia discovers, loads, and caches fonts and exposes them as typed typeface handles.",
+      "longDescription": "IFontManagerImpl.cs is the platform contract for font discovery and typeface creation. FontManager.cs is the singleton that routes requests through the platform implementation, handling family fallback and default typefaces. FontFamily.cs and FamilyNameCollection.cs model font-family CSS names with fallback stacks. Bcp47ScriptResolver.cs resolves script tags for multilingual fallback. FontFamilyLoader.cs loads custom font families from asset URIs. IFontCollection.cs and FontCollectionBase.cs represent ordered collections of custom fonts; CompositeFontFamilyKey.cs identifies a collection entry. GlyphTypeface.cs wraps the platform glyph handle. FontManagerTests.cs and GlyphTypefaceTests.cs cover basic load and metric queries; FontFamilyTests.cs validates the URI parsing rules.",
+      "buildsOn": ["avalonia-asset-loader"],
+      "files": [
+        "src/Avalonia.Base/Platform/IFontManagerImpl.cs",
+        "src/Avalonia.Base/Media/FontFamily.cs",
+        "tests/Avalonia.Base.UnitTests/Media/FontFamilyTests.cs",
+        "src/Avalonia.Base/Media/Fonts/FamilyNameCollection.cs",
+        "tests/Avalonia.Base.UnitTests/Media/Fonts/FamilyNameCollectionTests.cs",
+        "src/Avalonia.Base/Media/Fonts/Bcp47ScriptResolver.cs",
+        "tests/Avalonia.Base.UnitTests/Media/Fonts/Bcp47ScriptResolverTests.cs",
+        "src/Avalonia.Base/Media/Fonts/FontFamilyLoader.cs",
+        "tests/Avalonia.Base.UnitTests/Media/Fonts/FontFamilyLoaderTests.cs",
+        "src/Avalonia.Base/Media/Fonts/IFontCollection.cs",
+        "src/Avalonia.Base/Media/Fonts/FontCollectionBase.cs",
+        "src/Avalonia.Base/Media/CompositeFontFamilyKey.cs",
+        "src/Avalonia.Base/Media/GlyphTypeface.cs",
+        "tests/Avalonia.Base.UnitTests/Media/GlyphTypefaceTests.cs",
+        "src/Avalonia.Base/Media/FontManager.cs",
+        "tests/Avalonia.Base.UnitTests/Media/FontManagerTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-text-formatting",
+      "name": "Text formatting, shaping, and BiDi algorithm",
+      "shortDescription": "Unicode text layout: shaping buffers, glyph runs, bidirectional text, and HarfBuzz integration.",
+      "longDescription": "ShapedBuffer.cs holds the output of text shaping: a sequence of glyph IDs with cluster information for a single run. GlyphRun.cs wraps a shaped buffer with geometric positioning and exposes hit-testing and advance-width APIs. FormattedTextSource.cs feeds the text formatter with styled spans. FormattingBufferHelper.cs provides internal reusable buffers. BiDiAlgorithm.cs is the full Unicode bidirectional algorithm (UAX#9) used for RTL/LTR text mixing. HarfBuzzTextShaper.cs calls HarfBuzz through P/Invoke to shape a run of code points into glyphs. HeadlessPlatformRenderInterface.cs is used in test rendering to verify glyph metrics without a GPU. Tests exercise shaping, BiDi reordering, and glyph run hit testing.",
+      "buildsOn": ["avalonia-fonts-font-manager"],
+      "files": [
+        "src/Avalonia.Base/Media/TextFormatting/ShapedBuffer.cs",
+        "src/Avalonia.Base/Media/TextFormatting/FormattedTextSource.cs",
+        "tests/Avalonia.Base.UnitTests/Media/TextFormatting/FormattedTextSourceTests.cs",
+        "src/Avalonia.Base/Media/TextFormatting/FormattingBufferHelper.cs",
+        "tests/Avalonia.Base.UnitTests/Media/TextFormatting/FormattingBufferHelperTests.cs",
+        "src/Avalonia.Base/Utilities/BidiDictionary.cs",
+        "src/Avalonia.Base/Media/GlyphRun.cs",
+        "tests/Avalonia.Base.UnitTests/Media/GlyphRunTests.cs",
+        "src/Avalonia.Base/Media/TextFormatting/Unicode/BiDiAlgorithm.cs",
+        "tests/Avalonia.Base.UnitTests/Media/TextFormatting/BiDiAlgorithmTests.cs",
+        "src/HarfBuzz/Avalonia.HarfBuzz/HarfBuzzTypeface.cs",
+        "src/HarfBuzz/Avalonia.HarfBuzz/HarfBuzzTextShaper.cs",
+        "tests/Avalonia.Base.UnitTests/Media/TextFormatting/HarfbuzzTextShaperTests.cs",
+        "src/HarfBuzz/Avalonia.HarfBuzz/HarfBuzzApplicationExtensions.cs",
+        "src/Headless/Avalonia.Headless/HeadlessPlatformRenderInterface.cs"
+      ]
+    },
+    {
+      "id": "avalonia-animation-core",
+      "name": "Animation core: KeySpline, Easing, and Animatable",
+      "shortDescription": "The animation engine: easing curves, animatable base class, transitions, and animation clock.",
+      "longDescription": "Easing.cs is the base for all easing functions and maps [0,1] → [0,1]. KeySpline.cs implements a cubic-bezier easing curve (the same model as CSS cubic-bezier()). TransitionBase.cs is the base class for property transitions. Animatable.cs adds the animation clock subscription and value production to any AvaloniaObject that wants to animate. Animation.cs is the storyboard-style animation object that targets one property over a duration. AnimatableTests.cs and KeySplineTests.cs verify clock integration and cubic-bezier precision.",
+      "buildsOn": ["avalonia-property-store"],
+      "files": [
+        "src/Avalonia.Base/Animation/Easings/Easing.cs",
+        "src/Avalonia.Base/Animation/KeySpline.cs",
+        "tests/Avalonia.Base.UnitTests/Animation/KeySplineTests.cs",
+        "src/Avalonia.Base/Animation/TransitionBase.cs",
+        "src/Avalonia.Base/Animation/Animatable.cs",
+        "tests/Avalonia.Base.UnitTests/Animation/AnimatableTests.cs",
+        "src/Avalonia.Base/Animation/Animation.cs"
+      ]
+    },
+    {
+      "id": "avalonia-animation-brush-animators",
+      "name": "Animation animators & brush interpolation",
+      "shortDescription": "Concrete animator implementations that interpolate property values across keyframes.",
+      "longDescription": "BaseBrushAnimator.cs is the abstract base for all brush animators; GradientBrushAnimator.cs (from the media bundle) handles gradient interpolation. Animation.AnimatorRegistry.cs maps target property types to their animator. Animation.cs orchestrates keyframe playback, calling animators to produce interpolated values at each clock tick. CrossFade.cs and PageSlide.cs are two built-in IPageTransition implementations that compose multiple animations. CompositePageTransition.cs chains transitions sequentially. IProgressPageTransition.cs exposes progress-based control for gesture-driven transitions.",
+      "buildsOn": ["avalonia-animation-core", "avalonia-media-brushes-pens"],
+      "files": [
+        "src/Avalonia.Base/Animation/Animators/BaseBrushAnimator.cs",
+        "src/Avalonia.Base/Animation/CrossFade.cs",
+        "src/Avalonia.Base/Animation/PageSlide.cs",
+        "src/Avalonia.Base/Animation/CompositePageTransition.cs",
+        "src/Avalonia.Base/Animation/IProgressPageTransition.cs"
+      ]
+    },
+    {
+      "id": "avalonia-composition-animations",
+      "name": "Composition animations & expression evaluator",
+      "shortDescription": "WinUI-style composition animations: keyframe, expression, and animation groups targeting visual properties.",
+      "longDescription": "KeyFrameAnimationInstance.cs runs a keyframe animation against a composition visual property. CompositionAnimationGroup.cs batches multiple animations that start and stop together. BuiltInExpressionFfi.cs implements the expression language evaluator — the same expression strings used by WinUI's ExpressionAnimation. BatchStreamArrayPool.cs (seen earlier) also feeds into the composition system. CompositePageTransition.cs (from the animation bundle) closes the loop by orchestrating transition sequences. These classes teach you how Avalonia's WinUI-compatible composition layer works underneath page transitions and parallax effects.",
+      "buildsOn": [
+        "avalonia-animation-brush-animators",
+        "avalonia-render-composition"
+      ],
+      "files": [
+        "src/Avalonia.Base/Rendering/Composition/Animations/KeyFrameAnimationInstance.cs",
+        "src/Avalonia.Base/Rendering/Composition/Animations/CompositionAnimationGroup.cs",
+        "src/Avalonia.Base/Rendering/Composition/Expressions/BuiltInExpressionFfi.cs"
+      ]
+    },
+    {
+      "id": "avalonia-control-and-application",
+      "name": "Control, Application, and AppBuilder",
+      "shortDescription": "The Control base class, the Application singleton, and the AppBuilder startup chain.",
+      "longDescription": "Control.cs is the class that almost every UI element inherits from: it wires templates, applies styles, and exposes the ContextMenu/ContextFlyout attached properties. Application.cs is the singleton that holds resources and application-level lifetime events; it initialises the service locator. AppBuilder.cs provides the fluent configuration API that sets up platform, renderer, and fonts before the app loop starts. AvaloniaLocator.cs is the lightweight IoC container used throughout the framework. PlatformManager.cs is the helper that registers platform implementations at startup. ApplicationTests.cs exercises the static initialisation edge cases.",
+      "buildsOn": ["avalonia-styling", "avalonia-threading-dispatcher"],
+      "files": [
+        "src/Avalonia.Base/AvaloniaLocator.cs",
+        "src/Avalonia.Controls/Application.cs",
+        "tests/Avalonia.Controls.UnitTests/ApplicationTests.cs",
+        "src/Avalonia.Controls/Control.cs",
+        "src/Avalonia.Controls/Platform/PlatformManager.cs",
+        "src/Avalonia.Controls/AppBuilder.cs"
+      ]
+    },
+    {
+      "id": "avalonia-application-lifetimes",
+      "name": "Application lifetimes: desktop, single-view, and controlled shutdown",
+      "shortDescription": "The lifetime models that govern window management, activation events, and graceful shutdown.",
+      "longDescription": "IControlledApplicationLifetime.cs, IClassicDesktopStyleApplicationLifetime.cs, IActivatableApplicationLifetime.cs, IActivityApplicationLifetime.cs together define the lifecycle contracts. ActivatableLifetimeBase.cs implements common activation event plumbing. StartupEventArgs.cs, ActivatedEventArgs.cs, FileActivatedEventArgs.cs, ProtocolActivatedEventArgs.cs, and ControlledApplicationLifetimeExitEventArgs.cs carry event data. ClassicDesktopStyleApplicationLifetime.cs is the full desktop implementation that manages the main window and shutdown. BrowserSingleViewLifetime.cs is the minimal single-view variant for WASM. AvaloniaMainActivity.cs is the Android entry point. IPlatformLifetimeEventsImpl.cs bridges platform-specific events (e.g. system sleep) to the application lifetime.",
+      "buildsOn": ["avalonia-control-and-application"],
+      "files": [
+        "src/Avalonia.Controls/ApplicationLifetimes/IControlledApplicationLifetime.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/IClassicDesktopStyleApplicationLifetime.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/IActivatableApplicationLifetime.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/IActivityApplicationLifetime.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/ActivatableLifetimeBase.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/StartupEventArgs.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/ActivatedEventArgs.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/FileActivatedEventArgs.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/ProtocolActivatedEventArgs.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/ControlledApplicationLifetimeExitEventArgs.cs",
+        "src/Avalonia.Controls/ApplicationLifetimes/ClassicDesktopStyleApplicationLifetime.cs",
+        "src/Avalonia.Controls/Platform/IPlatformLifetimeEventsImpl.cs",
+        "src/Browser/Avalonia.Browser/BrowserSingleViewLifetime.cs"
+      ]
+    },
+    {
+      "id": "avalonia-xaml-runtime",
+      "name": "XAML runtime loader & XamlIL runtime helpers",
+      "shortDescription": "How XAML files are parsed, compiled by XamlIL, and connected to live control instances at runtime.",
+      "longDescription": "AvaloniaRuntimeXamlLoader.cs is the public entry point for runtime XAML loading; it delegates compilation to AvaloniaXamlIlRuntimeCompiler.cs which runs XamlIL to produce a factory method. XamlIlRuntimeHelpers.cs provides the in-XAML extension helpers (OnPlatform, OnFormFactor). The runtime interface contracts IAvaloniaXamlIlControlTemplateProvider.cs, IAvaloniaXamlIlParentStackProvider.cs, and XamlIlParentStackProviderWrapper.cs enable template instantiation. Extensions.cs and EagerParentStackEnumerator.cs are XAML-infrastructure utilities. StaticResourceExtension.cs and DynamicResourceExtension.cs are the markup extensions used in XAML files; their tests cover resource-scope resolution semantics. FluentTheme.xaml.cs and SimpleTheme.xaml.cs show how themes load themselves.",
+      "buildsOn": ["avalonia-asset-loader", "avalonia-styling"],
+      "files": [
+        "src/Markup/Avalonia.Markup.Xaml/XamlIl/Runtime/IAvaloniaXamlIlControlTemplateProvider.cs",
+        "src/Markup/Avalonia.Markup.Xaml/XamlIl/Runtime/IAvaloniaXamlIlParentStackProvider.cs",
+        "src/Markup/Avalonia.Markup.Xaml/XamlIl/Runtime/IAvaloniaXamlIlXmlNamespaceInfoProviderV1.cs",
+        "src/Markup/Avalonia.Markup.Xaml/XamlIl/Runtime/XamlIlParentStackProviderWrapper.cs",
+        "src/Markup/Avalonia.Markup.Xaml/XamlIl/Runtime/XamlIlRuntimeHelpers.cs",
+        "src/Markup/Avalonia.Markup.Xaml/EagerParentStackEnumerator.cs",
+        "src/Markup/Avalonia.Markup.Xaml/Extensions.cs",
+        "src/Markup/Avalonia.Markup/Markup/Data/DelayedBinding.cs",
+        "src/Markup/Avalonia.Markup.Xaml/MarkupExtensions/StaticResourceExtension.cs",
+        "tests/Avalonia.Markup.Xaml.UnitTests/MarkupExtensions/StaticResourceExtensionTests.cs",
+        "src/Markup/Avalonia.Markup.Xaml/MarkupExtensions/DynamicResourceExtension.cs",
+        "tests/Avalonia.Markup.Xaml.UnitTests/MarkupExtensions/DynamicResourceExtensionTests.cs",
+        "src/Markup/Avalonia.Markup.Xaml/MarkupExtensions/CompiledBindingExtension.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/AvaloniaRuntimeXamlLoader.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/AvaloniaXamlIlRuntimeCompiler.cs",
+        "src/Avalonia.Themes.Fluent/FluentTheme.xaml.cs",
+        "src/Avalonia.Themes.Simple/SimpleTheme.xaml.cs"
+      ]
+    },
+    {
+      "id": "avalonia-xaml-compiler-extensions",
+      "name": "XAML compiler extensions & XamlIL language integration",
+      "shortDescription": "The XamlIL compiler plug-ins that teach Avalonia idioms — bindings, properties, well-known types.",
+      "longDescription": "AvaloniaXamlIlLanguage.cs registers custom transformers and emit helpers for the XamlIL pipeline. AvaloniaXamlIlLanguageParseIntrinsics.cs handles intrinsic XAML keywords unique to Avalonia. XamlIlAvaloniaPropertyHelper.cs maps XAML attributes to AvaloniaProperty instances so the compiler can emit static property references. AvaloniaXamlIlCompiler.cs assembles the full compiler pipeline. XamlIlBindingPathHelper.cs parses binding-path DSL strings at compile time; AvaloniaXamlIlBindingPathParser.cs is its parser front-end. Transformer plug-ins (AstNodes, GroupTransformers) extend the IL emission with Avalonia-specific rewrites. XamlCompilerTaskExecutor.cs is the MSBuild task entry point that drives the whole compile-time pass.",
+      "buildsOn": ["avalonia-xaml-runtime"],
+      "files": [
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AvaloniaXamlIlLanguage.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AvaloniaXamlIlLanguageParseIntrinsics.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/XamlIlAvaloniaPropertyHelper.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AvaloniaXamlIlCompiler.cs",
+        "src/Avalonia.Base/Data/Core/Parsers/ArgumentListParser.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/XamlIlBindingPathHelper.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/Transformers/AvaloniaXamlIlBindingPathParser.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AstNodes/AvaloniaXamlIlArrayConstantAstNode.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AstNodes/AvaloniaXamlIlAvaloniaListConstantAstNode.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/AstNodes/AvaloniaXamlIlFontFamilyAstNode.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/GroupTransformers/IXamlAstGroupTransformer.cs",
+        "src/Markup/Avalonia.Markup.Xaml.Loader/CompilerExtensions/GroupTransformers/XamlIncludeGroupTransformer.cs",
+        "src/Markup/Avalonia.Markup.Xaml/PortableXaml/AvaloniaResourceXamlInfo.cs",
+        "src/Avalonia.Build.Tasks/GenerateAvaloniaResourcesTask.cs",
+        "src/Avalonia.Build.Tasks/XamlCompilerTaskExecutor.cs"
+      ]
+    },
+    {
+      "id": "avalonia-source-generators",
+      "name": "Source generators: x:Name and InitializeComponent",
+      "shortDescription": "The Roslyn incremental generator that emits typed field references and InitializeComponent for XAML views.",
+      "longDescription": "AvaloniaNameIncrementalGenerator.cs is the Roslyn IIncrementalGenerator entry point that discovers XAML views in the compilation. RoslynTypeSystem.cs adapts Roslyn symbols to the XamlX type-system interface. NoopTypeSystem.cs provides a no-op fallback for test scenarios. XamlXViewResolver.cs finds the code-behind class for a XAML file. XamlXNameResolver.cs extracts x:Name attributes from XAML without running the full compiler. GlobPatternGroup.cs and EquatableList.cs handle include/exclude glob patterns. InitializeComponentCodeGenerator.cs emits the InitializeComponent() method body; OnlyPropertiesCodeGenerator.cs emits only the typed property fields when requested. MiniCompiler.cs is a minimal XamlX driver used by generators and its tests confirm the output shape.",
+      "buildsOn": ["avalonia-xaml-runtime"],
+      "files": [
+        "src/Shared/SourceGeneratorAttributes.cs",
+        "src/tools/Avalonia.Generators/Common/Domain/ICodeGenerator.cs",
+        "src/tools/Avalonia.Generators/Common/Domain/IGlobPattern.cs",
+        "src/tools/Avalonia.Generators/Common/EquatableList.cs",
+        "src/tools/Avalonia.Generators/Common/GlobPatternGroup.cs",
+        "src/tools/Avalonia.Generators/Common/XamlXNameResolver.cs",
+        "tests/Avalonia.Generators.Tests/XamlXNameResolverTests.cs",
+        "src/tools/Avalonia.Generators/Common/XamlXViewResolver.cs",
+        "src/tools/Avalonia.Generators/Compiler/NoopTypeSystem.cs",
+        "src/tools/Avalonia.Generators/Compiler/RoslynTypeSystem.cs",
+        "src/tools/Avalonia.Generators/Compiler/MiniCompiler.cs",
+        "tests/Avalonia.Generators.Tests/MiniCompilerTests.cs",
+        "src/tools/Avalonia.Generators/NameGenerator/InitializeComponentCodeGenerator.cs",
+        "src/tools/Avalonia.Generators/NameGenerator/OnlyPropertiesCodeGenerator.cs",
+        "src/tools/Avalonia.Generators/NameGenerator/AvaloniaNameIncrementalGenerator.cs",
+        "src/tools/Avalonia.Generators/GeneratorOptions.cs"
+      ]
+    },
+    {
+      "id": "avalonia-core-controls",
+      "name": "Core controls: ContentControl, ItemsControl, ListBox, TextBlock",
+      "shortDescription": "The fundamental display and list controls that are the backbone of most Avalonia UIs.",
+      "longDescription": "ContentControl.cs hosts a single piece of content (template or data) — it is the superclass of Button, Window, and many others. ItemsControl.cs is the base for all list-like controls; it manages the items source, item containers, and ItemsPresenter. ItemsPresenter.cs is the panel host that virtualises and displays items. ListBox.cs adds selection semantics to ItemsControl. TextBlock.cs renders a block of inline text using the text-formatting pipeline. ContentControlTests.cs and ItemsControlTests.cs cover data-source binding; ListBoxTests.cs exercises multi-selection and scroll-into-view.",
+      "buildsOn": [
+        "avalonia-control-and-application",
+        "avalonia-layout-system"
+      ],
+      "files": [
+        "src/Avalonia.Controls/ContentControl.cs",
+        "tests/Avalonia.Controls.UnitTests/ContentControlTests.cs",
+        "src/Avalonia.Controls/ItemsControl.cs",
+        "tests/Avalonia.Controls.UnitTests/ItemsControlTests.cs",
+        "src/Avalonia.Controls/Presenters/ItemsPresenter.cs",
+        "tests/Avalonia.Controls.UnitTests/Presenters/ItemsPresenterTests.cs",
+        "src/Avalonia.Controls/ListBox.cs",
+        "tests/Avalonia.Controls.UnitTests/ListBoxTests.cs",
+        "src/Avalonia.Controls/TextBlock.cs",
+        "tests/Avalonia.Controls.UnitTests/TextBlockTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-virtualizing-panels",
+      "name": "Virtualizing panels: VirtualizingStackPanel & VirtualizingCarouselPanel",
+      "shortDescription": "The virtualizing layout panels that recycle item containers to handle large data sets efficiently.",
+      "longDescription": "VirtualizingStackPanel.cs is the default panel for ItemsControl and ListBox: it realises containers only for the visible viewport, recycles them on scroll, and handles keyboard navigation. VirtualizingCarouselPanel.cs does the same for horizontal paging. ScrollContentPresenter.cs drives the scroll viewport that these panels live inside. Both panels implement IVirtualizingPanel and expose estimated extent APIs for smooth scroll. VirtualizingCarouselPanelTests.cs is a thorough suite covering scroll-into-view, recycle semantics, and estimated extents; ScrollContentPresenterTests.cs validates scroll offset propagation.",
+      "buildsOn": ["avalonia-core-controls"],
+      "files": [
+        "src/Avalonia.Controls/Presenters/ScrollContentPresenter.cs",
+        "tests/Avalonia.Controls.UnitTests/Presenters/ScrollContentPresenterTests.cs",
+        "src/Avalonia.Controls/VirtualizingStackPanel.cs",
+        "src/Avalonia.Controls/VirtualizingCarouselPanel.cs",
+        "tests/Avalonia.Controls.UnitTests/VirtualizingCarouselPanelTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-window-toplevel",
+      "name": "Window & TopLevel: window creation and presentation",
+      "shortDescription": "How Avalonia windows are created, sized, and shown on screen through the ITopLevelImpl contract.",
+      "longDescription": "Window.cs is the concrete top-level window — it wraps an IWindowImpl, handles activation and deactivation, manages owned windows, and exposes ShowDialog. PresentationSource.cs is the lightweight adapter used by embedded views and Android. AvaloniaView.cs on Android is the SurfaceView subclass that hosts an Avalonia root. IWindowImpl.cs and IWin32OptionsTopLevelImpl.cs define the platform-side window contracts. WindowTests.cs is extensive and covers sizing, fullscreen, show/hide, and owned-window disposal. PresentationSourceTests.cs verifies the embedding model.",
+      "buildsOn": [
+        "avalonia-application-lifetimes",
+        "avalonia-platform-render-interface"
+      ],
+      "files": [
+        "src/Avalonia.Controls/Platform/IWindowImpl.cs",
+        "src/Avalonia.Controls/Platform/IWin32OptionsTopLevelImpl.cs",
+        "src/Avalonia.Controls/PresentationSource/PresentationSource.cs",
+        "tests/Avalonia.Controls.UnitTests/PresentationSourceTests.cs",
+        "src/Avalonia.Controls/Window.cs",
+        "tests/Avalonia.Controls.UnitTests/WindowTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-popup-flyout",
+      "name": "Popup, Flyout, and adorner overlays",
+      "shortDescription": "The floating overlay system: popups, flyouts, adorners, and the VisualLayerManager that stacks them.",
+      "longDescription": "VisualLayerManager.cs manages the z-ordered overlay layers that sit above the control hierarchy. AdornerHelper.cs provides utilities for attaching decorator visuals to a target. PopupFlyoutBase.cs is the base class for flyouts; it handles placement, light-dismiss, and nested popup chaining. PresentationSource.Input.cs handles input forwarding to embedded popup views. TrayIcon.cs manages the system tray presence for desktop apps. IScrollSnapPointsInfo.cs defines the snap-point contract used by flyout scroll containers. VisualLayerManagerTests.cs confirms layer insertion and removal ordering.",
+      "buildsOn": ["avalonia-window-toplevel"],
+      "files": [
+        "src/Avalonia.Controls/Primitives/VisualLayerManager.cs",
+        "tests/Avalonia.Controls.UnitTests/Primitives/VisualLayerManagerTests.cs",
+        "src/Avalonia.Controls/Primitives/AdornerHelper.cs",
+        "src/Avalonia.Controls/Primitives/IScrollSnapPointsInfo.cs",
+        "src/Avalonia.Controls/Flyouts/PopupFlyoutBase.cs",
+        "src/Avalonia.Controls/PresentationSource/PresentationSource.Input.cs",
+        "src/Avalonia.Controls/TrayIcon.cs"
+      ]
+    },
+    {
+      "id": "avalonia-menu-controls",
+      "name": "Menu controls: MenuBase, MenuItem, NativeMenu",
+      "shortDescription": "The complete menu implementation from the abstract MenuBase down to native system menus.",
+      "longDescription": "MenuBase.cs provides keyboard navigation, open/close, and focus management shared by Menu and ContextMenu. MenuItem.cs is the individual item — it handles sub-menu cascading, click commands, and the accessibility peer. DefaultMenuInteractionHandler.cs implements the keyboard policy (arrow keys, Enter, Escape, access keys). MenuScrollingVisibilityConverter.cs drives scroll-arrow visibility in long menus. NativeMenu.cs and NativeMenuBar.cs expose system-level menus used on macOS and Linux global menu bars. NativeMenuTests.cs and MenuItemTests.cs cover interaction semantics and command binding.",
+      "buildsOn": ["avalonia-popup-flyout"],
+      "files": [
+        "src/Avalonia.Controls/MenuBase.cs",
+        "src/Avalonia.Controls/MenuItem.cs",
+        "tests/Avalonia.Controls.UnitTests/MenuItemTests.cs",
+        "src/Avalonia.Controls/Platform/DefaultMenuInteractionHandler.cs",
+        "tests/Avalonia.Controls.UnitTests/Platform/DefaultMenuInteractionHandlerTests.cs",
+        "src/Avalonia.Controls/Converters/MenuScrollingVisibilityConverter.cs",
+        "src/Avalonia.Controls/NativeMenu.cs",
+        "src/Avalonia.Controls/NativeMenuBar.cs"
+      ]
+    },
+    {
+      "id": "avalonia-selection-combobox-treeview",
+      "name": "Selection controls: ComboBox, TreeView, RadioButton",
+      "shortDescription": "Complex selection controls built on ItemsControl: ComboBox, TreeView, and RadioButton group management.",
+      "longDescription": "ComboBox.cs extends SelectingItemsControl with a popup dropdown, keyboard selection, and editable mode. TreeView.cs adds hierarchical expand/collapse to ItemsControl, with recursive container generation and keyboard traversal. RadioButton.cs implements mutually exclusive toggles; RadioButtonGroupManager.cs coordinates the group. EmbeddableControlRoot.cs and EmbeddingControlRoot are the embedding helpers that let these controls be hosted in other surfaces. Tests cover selection, expand/collapse, multi-select, and group coordination.",
+      "buildsOn": ["avalonia-core-controls"],
+      "files": [
+        "src/Avalonia.Controls/ComboBox.cs",
+        "tests/Avalonia.Controls.UnitTests/ComboBoxTests.cs",
+        "src/Avalonia.Controls/TreeView.cs",
+        "tests/Avalonia.Controls.UnitTests/TreeViewTests.cs",
+        "src/Avalonia.Controls/RadioButton.cs",
+        "tests/Avalonia.Controls.UnitTests/RadioButtonTests.cs",
+        "src/Avalonia.Controls/RadioButtonGroupManager.cs",
+        "src/Avalonia.Controls/Embedding/EmbeddableControlRoot.cs"
+      ]
+    },
+    {
+      "id": "avalonia-data-controls",
+      "name": "Data display: DataValidationErrors, DatePickerPresenter, MaskedTextBox",
+      "shortDescription": "Data-entry controls with rich validation and formatting: date picker, masked input, and validation overlay.",
+      "longDescription": "DataValidationErrors.cs is an attached-property panel that displays binding validation errors next to any control, reading INotifyDataErrorInfo. DatePickerPresenter.cs is the full calendar dropdown used by DatePicker; it handles column selection, spin-up/down, and locale-aware formatting. MaskedTextBox.cs wraps a masked-text pattern to guide formatted entry (phone numbers, dates, IP addresses). MaskedTextBoxTests.cs exercises mask application, placeholder characters, and selection behaviour.",
+      "buildsOn": ["avalonia-core-controls", "avalonia-data-binding-core"],
+      "files": [
+        "src/Avalonia.Controls/DataValidationErrors.cs",
+        "src/Avalonia.Controls/DateTimePickers/DatePickerPresenter.cs",
+        "src/Avalonia.Controls/MaskedTextBox.cs",
+        "tests/Avalonia.Controls.UnitTests/MaskedTextBoxTests.cs"
+      ]
+    },
+    {
+      "id": "avalonia-automation-peers",
+      "name": "Automation peers & UI Automation provider tree",
+      "shortDescription": "The accessibility layer that exposes the Avalonia visual tree to screen readers via UIA/AT-SPI.",
+      "longDescription": "AutomationPeer.cs is the abstract base for all automation providers; it maintains the provider tree in parallel with the visual tree. ControlAutomationPeer.cs is the concrete default for Control. Specialised peers CalendarAutomationPeer.cs, ComboBoxAutomationPeer.cs, SelectingItemsControlAutomationPeer.cs, and WindowAutomationPeer.cs override role, name, and pattern support. ColorSpectrumAutomationPeer.cs shows how custom controls plug into the tree. Provider interfaces ISelectionProvider.cs, IEmbeddedRootProvider.cs, and IRootProvider.cs define the UIA patterns exposed to clients. EmbeddableControlRootAutomationPeer.cs handles embedded roots in non-window contexts. Tests exercise role mapping and property change events.",
+      "buildsOn": ["avalonia-control-and-application"],
+      "files": [
+        "src/Avalonia.Controls/Automation/Peers/AutomationPeer.cs",
+        "src/Avalonia.Controls/Automation/Peers/ControlAutomationPeer.cs",
+        "tests/Avalonia.Controls.UnitTests/Automation/ControlAutomationPeerTests.cs",
+        "src/Avalonia.Controls/Automation/Peers/CalendarAutomationPeer.cs",
+        "src/Avalonia.Controls/Automation/Peers/ComboBoxAutomationPeer.cs",
+        "src/Avalonia.Controls/Automation/Peers/SelectingItemsControlAutomationPeer.cs",
+        "src/Avalonia.Controls/Automation/Peers/WindowAutomationPeer.cs",
+        "src/Avalonia.Controls/Automation/Peers/EmbeddableControlRootAutomationPeer.cs",
+        "tests/Avalonia.Controls.UnitTests/Automation/EmbeddableControlRootAutomationPeerTests.cs",
+        "src/Avalonia.Controls.ColorPicker/Automation/Peers/ColorSpectrumAutomationPeer.cs",
+        "tests/Avalonia.Controls.UnitTests/Automation/ColorSpectrumAutomationPeerTests.cs",
+        "src/Avalonia.Controls/Automation/Provider/ISelectionProvider.cs",
+        "src/Avalonia.Controls/Automation/Provider/IEmbeddedRootProvider.cs",
+        "src/Avalonia.Controls/Automation/Provider/IRootProvider.cs"
+      ]
+    },
+    {
+      "id": "avalonia-platform-storage",
+      "name": "Platform storage: file pickers and the storage provider abstraction",
+      "shortDescription": "Cross-platform file open/save dialogs and the IStorageProvider abstraction used on all targets.",
+      "longDescription": "IStorageProvider.cs and its file/folder interfaces (IStorageFolder.cs) define the abstract contract. PickerOptions.cs, FilePickerOpenOptions.cs, and FilePickerSaveOptions.cs carry picker configuration. NoopStorageProvider.cs and FallbackStorageProvider.cs are the default implementations for platforms without native pickers; the fallback falls through to a managed dialog. FilePickerFileType.cs models MIME/UTI type filters. ILauncher.cs is the launch-URI contract adjacent to the picker. BclStorageFile.cs, BclStorageItem.cs, and StorageProviderHelpers.cs are the BCL-backed implementations. Platform-specific implementations show the full surface: AndroidStorageProvider.cs (Android), IOSStorageProvider.cs (iOS), BrowserStorageProvider.cs (WASM), Win32StorageProvider.cs (Windows), and DBusSystemDialog.cs (Linux portal).",
+      "buildsOn": ["avalonia-asset-loader"],
+      "files": [
+        "src/Avalonia.Base/Platform/Storage/IStorageProvider.cs",
+        "src/Avalonia.Base/Platform/Storage/IStorageFolder.cs",
+        "src/Avalonia.Base/Platform/Storage/PickerOptions.cs",
+        "src/Avalonia.Base/Platform/Storage/FilePickerOpenOptions.cs",
+        "src/Avalonia.Base/Platform/Storage/FilePickerSaveOptions.cs",
+        "src/Avalonia.Base/Platform/Storage/FilePickerFileType.cs",
+        "src/Avalonia.Base/Platform/Storage/ILauncher.cs",
+        "src/Avalonia.Base/Platform/Storage/NoopStorageProvider.cs",
+        "src/Avalonia.Base/Platform/Storage/FallbackStorageProvider.cs",
+        "src/Avalonia.Base/Platform/Storage/FileIO/BclStorageFile.cs",
+        "src/Avalonia.Base/Platform/Storage/FileIO/BclStorageItem.cs",
+        "src/Avalonia.Base/Platform/Storage/FileIO/BclStorageProvider.cs",
+        "src/Avalonia.Base/Platform/Storage/FileIO/StorageProviderHelpers.cs",
+        "src/Android/Avalonia.Android/Platform/Storage/AndroidStorageProvider.cs",
+        "src/Android/Avalonia.Android/Platform/Storage/AndroidStorageItem.cs",
+        "src/iOS/Avalonia.iOS/Storage/IOSStorageProvider.cs",
+        "src/iOS/Avalonia.iOS/Storage/IOSStorageItem.cs",
+        "src/Browser/Avalonia.Browser/Storage/BrowserStorageProvider.cs",
+        "src/Windows/Avalonia.Win32/Win32StorageProvider.cs",
+        "src/Avalonia.FreeDesktop/DBusSystemDialog.cs"
+      ]
+    },
+    {
+      "id": "avalonia-opengl-egl",
+      "name": "OpenGL / EGL context management",
+      "shortDescription": "The OpenGL and EGL abstraction layer used by the Skia GPU back-end across platforms.",
+      "longDescription": "IGlContext.cs is the minimal context interface. IOpenGlTextureSharingRenderInterfaceContextFeature.cs and IPlatformGraphicsOpenGlContextFactory.cs extend it for texture sharing. EglContext.cs manages an EGL context lifecycle — make-current, swap buffers, fence synchronisation. EglInterface.cs wraps the EGL library with function pointers loaded via GetProcAddress. EglPlatformGraphics.cs is the EGL-backed IPlatformGraphics implementation. GlSkiaGpu.cs adapts an EGL context into a Skia rendering surface. GlSkiaExternalObjectsFeature.cs enables OpenGL texture sharing for interop. Platform-specific adapters show the pattern: AngleWin32EglDisplay.cs on Windows (via ANGLE/D3D), AngleExternalObjectsFeature.cs for D3D texture sharing, GlxDisplay.cs on X11 (GLX instead of EGL), and BrowserWebGlRenderTarget.cs on WebAssembly.",
+      "buildsOn": ["avalonia-platform-render-interface"],
+      "files": [
+        "src/Avalonia.OpenGL/IGlContext.cs",
+        "src/Avalonia.OpenGL/IOpenGlTextureSharingRenderInterfaceContextFeature.cs",
+        "src/Avalonia.OpenGL/IPlatformGraphicsOpenGlContextFactory.cs",
+        "src/Avalonia.OpenGL/IGlContextExternalObjectsFeature.cs",
+        "src/Avalonia.OpenGL/Features/ExternalObjectsOpenGlExtensionFeature.cs",
+        "src/Avalonia.OpenGL/Egl/EglInterface.cs",
+        "src/Avalonia.OpenGL/Egl/EglContext.cs",
+        "src/Avalonia.OpenGL/Egl/EglPlatformGraphics.cs",
+        "src/Skia/Avalonia.Skia/Gpu/OpenGl/GlSkiaGpu.cs",
+        "src/Skia/Avalonia.Skia/Gpu/OpenGl/GlSkiaExternalObjectsFeature.cs",
+        "src/Skia/Avalonia.Skia/SkiaBackendContext.cs",
+        "src/Avalonia.X11/Glx/GlxDisplay.cs",
+        "src/Avalonia.X11/Glx/GlxContext.cs",
+        "src/Avalonia.X11/Glx/GlxPlatformFeature.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/Angle/AngleWin32EglDisplay.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/Angle/AngleExternalObjectsFeature.cs",
+        "src/Browser/Avalonia.Browser/Rendering/BrowserWebGlRenderTarget.cs"
+      ]
+    },
+    {
+      "id": "avalonia-vulkan",
+      "name": "Vulkan rendering pipeline",
+      "shortDescription": "The Vulkan abstraction layer: unmanaged bindings, device management, and Skia-Vulkan integration.",
+      "longDescription": "VulkanStructs.cs defines P/Invoke-compatible Vulkan struct layouts. VulkanGlobalApi.cs and VulkanDeviceApi.cs wrap the global and device-level Vulkan dispatch tables. VulkanInstanceApi.cs manages instance creation. Utf8BufferArray.cs handles null-terminated C string arrays needed by Vulkan extension enumeration. VulkanInstance.cs creates and manages the VkInstance. VulkanDevice.Create.cs orchestrates physical device selection and logical device creation. VulkanDevice.cs holds the live device handle. VulkanCommandBuffer.cs and VulkanCommandBufferPool.cs manage per-frame command recording. VulkanKhrSurface.cs wraps the VK_KHR_surface extension. VulkanFence.cs and VulkanImage.cs round out the per-frame synchronisation resources. VulkanSkiaGpu.cs and VulkanSkiaExternalObjectsFeature.cs complete the Skia integration.",
+      "buildsOn": ["avalonia-platform-render-interface"],
+      "files": [
+        "src/Avalonia.Vulkan/UnmanagedInterop/VulkanStructs.cs",
+        "src/Avalonia.Vulkan/UnmanagedInterop/VulkanGlobalApi.cs",
+        "src/Avalonia.Vulkan/UnmanagedInterop/VulkanInstanceApi.cs",
+        "src/Avalonia.Vulkan/UnmanagedInterop/VulkanDeviceApi.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanInstance.cs",
+        "src/Avalonia.Base/Platform/Interop/Utf8Buffer.cs",
+        "src/Avalonia.Vulkan/UnmanagedInterop/Utf8BufferArray.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanDevice.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanDevice.Create.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanCommandBuffer.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanCommandBufferPool.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanKhrSurface.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanMemoryHelper.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanFence.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanImage.cs",
+        "src/Avalonia.Vulkan/Interop/VulkanDebugLogger.cs",
+        "src/Avalonia.Vulkan/VulkanContext.cs",
+        "src/Avalonia.Vulkan/IVulkanDevice.cs",
+        "src/Avalonia.Vulkan/IVulkanPlatformSurface.cs",
+        "src/Avalonia.Vulkan/IVulkanRenderTarget.cs",
+        "src/Avalonia.Vulkan/IVulkanContextExternalObjectsFeature.cs",
+        "src/Avalonia.Vulkan/VulkanExternalObjectsFeature.cs",
+        "src/Avalonia.Vulkan/VulkanKhrSurfaceRenderTarget.cs",
+        "src/Skia/Avalonia.Skia/Gpu/Vulkan/VulkanSkiaGpu.cs",
+        "src/Skia/Avalonia.Skia/Gpu/Vulkan/VulkanSkiaExternalObjectsFeature.cs"
+      ]
+    },
+    {
+      "id": "avalonia-macos-native",
+      "name": "macOS native backend",
+      "shortDescription": "The macOS Objective-C bridge: AvaloniaUI native windowing, Metal GPU, menus, and storage.",
+      "longDescription": "AvnString.cs is the P/Invoke-friendly Avalonia-Native string wrapper. IAvnMenu.cs and IAvnMenuItem.cs define the COM-like interfaces for native menu construction. AvaloniaNativePlatformExtensions.cs registers the macOS backend. AvaloniaNativeApplicationPlatform.cs sets up the Cocoa run loop. AvaloniaNativeGlPlatformGraphics.cs provides the OpenGL/Metal surface factory. Metal.cs wraps the Metal GPU API via IMetalDevice.cs and IMetalExternalObjectsFeature.cs. SkiaMetalGpu.cs and SkiaMetalExternalObjectsFeature.cs complete the Skia-on-Metal path. StorageProviderApi.cs and StorageItem.cs are the macOS file-picker implementation backed by NSOpenPanel. WindowImpl.cs is the Avalonia-Native window wrapper. AvaloniaNativeMenuExporter.cs exports the managed menu model to the native menu bar.",
+      "buildsOn": ["avalonia-platform-render-interface"],
+      "files": [
+        "src/Avalonia.Native/AvnString.cs",
+        "src/Avalonia.Native/IAvnMenu.cs",
+        "src/Avalonia.Native/IAvnMenuItem.cs",
+        "src/Avalonia.Native/AvaloniaNativePlatformExtensions.cs",
+        "src/Avalonia.Native/AvaloniaNativeApplicationPlatform.cs",
+        "src/Avalonia.Native/AvaloniaNativeGlPlatformGraphics.cs",
+        "src/Avalonia.Metal/IMetalDevice.cs",
+        "src/Avalonia.Metal/IMetalExternalObjectsFeature.cs",
+        "src/Avalonia.Native/Metal.cs",
+        "src/Skia/Avalonia.Skia/Gpu/Metal/SkiaMetalGpu.cs",
+        "src/Skia/Avalonia.Skia/Gpu/Metal/SkiaMetalExternalObjectsFeature.cs",
+        "src/Skia/Avalonia.Skia/PlatformRenderInterface.cs",
+        "src/Avalonia.Native/StorageProviderApi.cs",
+        "src/Avalonia.Native/StorageItem.cs",
+        "src/Avalonia.Native/ScreenImpl.cs",
+        "src/Avalonia.Native/StorageProviderImpl.cs",
+        "src/Avalonia.Native/WindowImpl.cs",
+        "src/Avalonia.Native/AvaloniaNativeMenuExporter.cs"
+      ]
+    },
+    {
+      "id": "avalonia-x11-platform",
+      "name": "X11 platform: windowing, threading, and XI2 input",
+      "shortDescription": "The full X11 backend: window management, GLib/epoll event dispatch, XI2 multi-touch, and X11 platform setup.",
+      "longDescription": "X11Platform.cs registers all X11 subsystems and creates the platform object. X11PlatformThreading.cs provides the poll-based event loop that drains X11 event queue and timers. GLibDispatcherImpl.cs is an alternative event loop integration for GLib-based desktops (GTK dialogs). XI2Manager.cs implements XInput2 multi-touch and stylus handling. X11Window.Xim.cs integrates the X Input Method protocol for CJK composition directly in X11. X11Window.Ime.cs provides the IBus/Fcitx IME integration path. X11AtSpiAccessibility.cs bridges X11 windows to the AT-SPI accessibility bus. X11CursorFactory.cs loads X11 cursors from theme XCursor files. X11IconLoader.cs decodes window icons from EWMH format.",
+      "buildsOn": [
+        "avalonia-platform-render-interface",
+        "avalonia-threading-dispatcher"
+      ],
+      "files": [
+        "src/Avalonia.X11/X11Platform.cs",
+        "src/Avalonia.X11/Dispatching/X11PlatformThreading.cs",
+        "src/Avalonia.X11/Dispatching/GLibDispatcherImpl.cs",
+        "src/Avalonia.X11/XI2Manager.cs",
+        "src/Avalonia.X11/X11Window.Xim.cs",
+        "src/Avalonia.X11/X11Window.Ime.cs",
+        "src/Avalonia.X11/X11AtSpiAccessibility.cs",
+        "src/Avalonia.X11/X11CursorFactory.cs",
+        "src/Avalonia.X11/X11IconLoader.cs"
+      ]
+    },
+    {
+      "id": "avalonia-x11-atspi",
+      "name": "AT-SPI2 accessibility on Linux/X11",
+      "shortDescription": "The FreeDesktop AT-SPI2 server that exposes the Avalonia control tree to assistive technologies on Linux.",
+      "longDescription": "AtSpiNode.cs is the D-Bus object that represents a single accessible node. AtSpiServer.cs registers the application with the AT-SPI registry D-Bus service. AtSpiRegistryEventTracker.cs subscribes to global AT-SPI events. ApplicationAtSpiNode.cs is the root application node. Individual accessibility handlers map Avalonia peer patterns to AT-SPI interfaces: AtSpiAccessibleHandler.cs (role, states), AtSpiActionHandler.cs (default action), AtSpiCollectionHandler.cs (traversal), AtSpiSelectionHandler.cs, AtSpiEventObjectHandler.cs, AtSpiEventWindowHandler.cs, and AtSpiEditableTextHandler.cs and AtSpiValueHandler.cs for editable controls. ControlAutomationPeerTests.cs confirms peer-to-AT-SPI bridging.",
+      "buildsOn": ["avalonia-automation-peers", "avalonia-x11-platform"],
+      "files": [
+        "src/Avalonia.FreeDesktop.AtSpi/AtSpiNode.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/AtSpiServer.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/AtSpiRegistryEventTracker.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/ApplicationAtSpiNode.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiAccessibleHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiActionHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiCollectionHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiSelectionHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiEventObjectHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiEventWindowHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiEditableTextHandler.cs",
+        "src/Avalonia.FreeDesktop.AtSpi/Handlers/AtSpiValueHandler.cs"
+      ]
+    },
+    {
+      "id": "avalonia-windows-win32",
+      "name": "Windows Win32 backend",
+      "shortDescription": "The Win32 native backend: message pump, DComposition surfaces, WGL/DXGI OpenGL, and drag-drop.",
+      "longDescription": "Win32Platform.cs bootstraps the Win32 message pump and registers the window class. Win32DispatcherImpl.cs integrates the Win32 message loop with Avalonia's dispatcher. ScreenImpl.cs enumerates monitor geometry via EnumDisplayMonitors. PopupImpl.cs is the Win32 popup window implementation. FramebufferManager.cs manages a software framebuffer for headless testing on Win32. Win32GlManager.cs selects between WGL and ANGLE for OpenGL. WglContext.cs, WglDisplay.cs, and WglGlPlatformSurface.cs implement the WGL path. DxgiConnection.cs sets up DXGI swap chains for hardware compositing. DirectCompositedWindow.cs and DirectCompositedWindowSurface.cs are the DComposition integration. ClipboardImpl.cs and ClipboardFormatRegistry.cs implement OLE clipboard. OleDragSource.cs and OleDropTarget.cs implement OLE drag-and-drop. Win32Icon wraps the HICON handle.",
+      "buildsOn": [
+        "avalonia-platform-render-interface",
+        "avalonia-threading-dispatcher"
+      ],
+      "files": [
+        "src/Windows/Avalonia.Win32/Win32Platform.cs",
+        "src/Windows/Avalonia.Win32/Win32DispatcherImpl.cs",
+        "src/Windows/Avalonia.Win32/ScreenImpl.cs",
+        "src/Windows/Avalonia.Win32/PopupImpl.cs",
+        "src/Windows/Avalonia.Win32/FramebufferManager.cs",
+        "src/Windows/Avalonia.Win32/Win32GlManager.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/WglContext.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/WglDisplay.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/WglGlPlatformSurface.cs",
+        "src/Windows/Avalonia.Win32/OpenGl/WglGdiResourceManager.cs",
+        "src/Windows/Avalonia.Win32/DirectX/DxgiConnection.cs",
+        "src/Windows/Avalonia.Win32/DComposition/DirectCompositedWindow.cs",
+        "src/Windows/Avalonia.Win32/DComposition/DirectCompositedWindowSurface.cs",
+        "src/Windows/Avalonia.Win32/Interop/Win32Icon.cs",
+        "src/Windows/Avalonia.Win32/Interop/TaskBarList.cs",
+        "src/Windows/Avalonia.Win32/ClipboardImpl.cs",
+        "src/Windows/Avalonia.Win32/ClipboardFormatRegistry.cs",
+        "src/Windows/Avalonia.Win32/OleDragSource.cs",
+        "src/Windows/Avalonia.Win32/OleDropTarget.cs"
+      ]
+    },
+    {
+      "id": "avalonia-win32-uia",
+      "name": "Windows UI Automation (UIA) COM bridge",
+      "shortDescription": "The COM interop layer that exposes the Avalonia automation peer tree to Windows screen readers via UIA.",
+      "longDescription": "IRawElementProviderSimple.cs is the fundamental COM interface all UIA providers must implement. IDockProvider.cs, IExpandCollapseProvider.cs, IGridItemProvider.cs, IMultipleViewProvider.cs, IRawElementProviderAdviseEvents.cs, and ITextProvider.cs are the pattern interfaces. UiaCoreTypesApi.cs wraps low-level UIA API calls. ComVariant.cs marshals between .NET types and COM VARIANT. SafeArrayMarshaller.cs handles SAFEARRAY marshalling for element arrays. AutomationNode.cs is the main provider: it delegates to AutomationPeer and caches COM identity. InteropAutomationNode.cs and RootAutomationNode.cs are the embedded-root and root variants. AndroidAccessHelper.cs shows how the Android accessibility bridge provides a parallel implementation.",
+      "buildsOn": ["avalonia-automation-peers"],
+      "files": [
+        "src/Windows/Avalonia.Win32.Automation/Interop/UiaCoreTypesApi.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IRawElementProviderSimple.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IRawElementProviderAdviseEvents.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IDockProvider.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IExpandCollapseProvider.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IGridItemProvider.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/IMultipleViewProvider.cs",
+        "src/Windows/Avalonia.Win32.Automation/Interop/ITextProvider.cs",
+        "src/Windows/Avalonia.Win32.Automation/Marshalling/ComVariant.cs",
+        "src/Windows/Avalonia.Win32.Automation/Marshalling/SafeArrayMarshaller.cs",
+        "src/Windows/Avalonia.Win32.Automation/AutomationNode.cs",
+        "src/Windows/Avalonia.Win32.Automation/InteropAutomationNode.cs",
+        "src/Windows/Avalonia.Win32.Automation/RootAutomationNode.cs",
+        "src/Android/Avalonia.Android/AvaloniaAccessHelper.cs"
+      ]
+    },
+    {
+      "id": "avalonia-android-platform",
+      "name": "Android platform backend",
+      "shortDescription": "The Android backend: SurfaceView rendering, Android input, storage, and activity lifecycle.",
+      "longDescription": "AndroidPlatform.cs registers Android-specific implementations. TopLevelImpl.cs is the Android SurfaceView-backed top-level that hosts the compositor surface. InvalidationAwareSurfaceView.cs extends SurfaceView with efficient dirty-region tracking. AndroidFramebuffer.cs wraps the ANativeWindow pixel buffer. AvaloniaView.cs (the public API host view) and AvaloniaView.Input.cs (its input handling) form the hosting layer. AndroidMotionEventsHelper.cs converts Android MotionEvent to Avalonia pointer events; AndroidKeyInterop.cs maps Android key codes to Avalonia keys. TextEditBuffer.cs and EditCommand.cs implement the composing-text editing buffer used by AvaloniaInputConnection.cs for the Android IME. ChoreographerTimer.cs drives the Vsync-locked frame clock. ApplicationLifetime.cs manages the Android activity lifecycle.",
+      "buildsOn": [
+        "avalonia-platform-render-interface",
+        "avalonia-threading-dispatcher"
+      ],
+      "files": [
+        "src/Android/Avalonia.Android/AndroidPlatform.cs",
+        "src/Android/Avalonia.Android/Platform/SkiaPlatform/TopLevelImpl.cs",
+        "src/Android/Avalonia.Android/Platform/SkiaPlatform/InvalidationAwareSurfaceView.cs",
+        "src/Android/Avalonia.Android/Platform/SkiaPlatform/AndroidFramebuffer.cs",
+        "src/Android/Avalonia.Android/AvaloniaView.cs",
+        "src/Android/Avalonia.Android/AvaloniaView.Input.cs",
+        "src/Android/Avalonia.Android/Platform/Specific/Helpers/AndroidMotionEventsHelper.cs",
+        "src/Android/Avalonia.Android/Platform/Specific/Helpers/AndroidKeyInterop.cs",
+        "src/Android/Avalonia.Android/Platform/Input/TextEditBuffer.cs",
+        "src/Android/Avalonia.Android/Platform/Input/EditCommand.cs",
+        "src/Android/Avalonia.Android/Platform/Input/AvaloniaInputConnection.cs",
+        "src/Android/Avalonia.Android/Platform/Input/AndroidInputMethod.cs",
+        "src/Android/Avalonia.Android/ChoreographerTimer.cs",
+        "src/Android/Avalonia.Android/ApplicationLifetime.cs",
+        "src/Android/Avalonia.Android/AndroidDispatcherImpl.cs"
+      ]
+    },
+    {
+      "id": "avalonia-remote-protocol-designer",
+      "name": "Remote protocol & XAML designer support",
+      "shortDescription": "The TCP/BSON remote protocol and previewer runtime that powers the XAML live designer.",
+      "longDescription": "ITransport.cs and IMessageTypeResolver.cs define the message transport contract. BsonStreamTransport.cs serialises messages as BSON over a stream; TcpTransportBase.cs and BsonTcpTransport.cs build a TCP connection on top. EventStash.cs and TransportConnectionWrapper.cs add reliable delivery and reconnect. DefaultMessageTypeResolver.cs maps message type GUIDs to CLR types via AvaloniaRemoteMessageGuidAttribute.cs. DesignMessages.cs and ViewportMessages.cs carry the designer protocol messages. RemoteDesignerEntryPoint.cs is the previewer host entry; PreviewerWindowImpl.cs and PreviewerWindowingPlatform.cs create a lightweight window for the previewer without starting the full app. HtmlTransport.cs and SimpleWebSocketHttpServer.cs support WebSocket-based browser previewing. FileWatcherTransport.cs monitors XAML files for hot-reload.",
+      "buildsOn": ["avalonia-window-toplevel"],
+      "files": [
+        "src/Avalonia.Remote.Protocol/ITransport.cs",
+        "src/Avalonia.Remote.Protocol/IMessageTypeResolver.cs",
+        "src/Avalonia.Remote.Protocol/AvaloniaRemoteMessageGuidAttribute.cs",
+        "src/Avalonia.Remote.Protocol/BsonStreamTransport.cs",
+        "src/Avalonia.Remote.Protocol/TcpTransportBase.cs",
+        "src/Avalonia.Remote.Protocol/BsonTcpTransport.cs",
+        "src/Avalonia.Remote.Protocol/EventStash.cs",
+        "src/Avalonia.Remote.Protocol/TransportConnectionWrapper.cs",
+        "src/Avalonia.Remote.Protocol/DefaultMessageTypeResolver.cs",
+        "src/Avalonia.Remote.Protocol/DesignMessages.cs",
+        "src/Avalonia.Remote.Protocol/ViewportMessages.cs",
+        "src/Avalonia.DesignerSupport/Remote/FileWatcherTransport.cs",
+        "src/Avalonia.DesignerSupport/Remote/DetachableTransportConnection.cs",
+        "src/Avalonia.DesignerSupport/Remote/PreviewerWindowImpl.cs",
+        "src/Avalonia.DesignerSupport/Remote/PreviewerWindowingPlatform.cs",
+        "src/Avalonia.DesignerSupport/Remote/RemoteDesignerEntryPoint.cs",
+        "src/Avalonia.DesignerSupport/Remote/HtmlTransport/HtmlTransport.cs",
+        "src/Avalonia.DesignerSupport/Remote/HtmlTransport/SimpleWebSocketHttpServer.cs"
+      ]
+    },
+    {
+      "id": "avalonia-headless-testing",
+      "name": "Headless platform & unit test infrastructure",
+      "shortDescription": "The headless platform backend that drives Avalonia controls without a display for unit and integration tests.",
+      "longDescription": "AvaloniaHeadlessPlatform.cs registers a minimal headless backend (no GPU, no OS window). HeadlessPlatformStubs.cs provides no-op implementations of all platform contracts. HeadlessWindowImpl.cs is a fully functional off-screen window implementation. HeadlessWindowExtensions.cs adds test-oriented helpers: simulate key presses, pointer clicks, and screenshot capture. HeadlessUnitTestSession.cs provides an xUnit/NUnit integration point that runs test methods on the UI thread with a Dispatcher pump. AvaloniaTestMethodCommand.cs is the NUnit command integration. HeadlessVncFramebufferSource.cs connects the headless surface to a VNC server for remote visual testing.",
+      "buildsOn": ["avalonia-window-toplevel"],
+      "files": [
+        "src/Headless/Avalonia.Headless/AvaloniaHeadlessPlatform.cs",
+        "src/Headless/Avalonia.Headless/HeadlessPlatformStubs.cs",
+        "src/Headless/Avalonia.Headless/HeadlessWindowImpl.cs",
+        "src/Headless/Avalonia.Headless/HeadlessWindowExtensions.cs",
+        "src/Headless/Avalonia.Headless/HeadlessUnitTestSession.cs",
+        "src/Headless/Avalonia.Headless.NUnit/AvaloniaTestMethodCommand.cs",
+        "src/Headless/Avalonia.Headless.Vnc/HeadlessVncFramebufferSource.cs",
+        "src/Headless/Avalonia.Headless.Vnc/HeadlessVncPlatformExtensions.cs",
+        "src/Headless/Avalonia.Headless.Vnc/AvaloniaVncLogger.cs"
+      ]
+    }
+  ]
+}

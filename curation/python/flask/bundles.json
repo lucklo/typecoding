@@ -1,0 +1,129 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "flask",
+  "commit": "36e4a824f340fdee7ed50937ba8e7f6bc7d17f81",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "signals-globals-primitives",
+      "name": "Signals, globals & request-context proxies",
+      "shortDescription": "The lowest-level primitives every other Flask module depends on: Blinker signals and the LocalProxy-based global request/app objects.",
+      "longDescription": "Flask's internals are wired together with two foundational layers that every higher-level file imports. signals.py declares the handful of Blinker signals (request_started, request_finished, request_tearing_down, got_request_exception, appcontext_pushed, appcontext_popped, appcontext_tearing_down, and message_flashed) that the framework emits at lifecycle boundaries; typing only 18 lines here gives you the entire event bus. globals.py builds on Werkzeug's LocalProxy to expose the thread- (or async-task-) local g, request, session, and current_app objects that user code accesses as plain module-level names — the file explains exactly how Flask hides context-local state behind a transparent proxy. The test file test_signals.py exercises each signal with connect/disconnect, verifying that handlers receive the right arguments and that disconnection is safe, making it an ideal companion to type immediately after the source.",
+      "buildsOn": [],
+      "files": [
+        "src/flask/signals.py",
+        "tests/test_signals.py",
+        "src/flask/globals.py"
+      ]
+    },
+    {
+      "id": "config-system",
+      "name": "Type aliases, configuration loading & instance folders",
+      "shortDescription": "Flask's shared type aliases plus how it loads, validates, and merges configuration from files, environment variables, and Python objects.",
+      "longDescription": "Two files establish the vocabulary every other Flask module speaks. typing.py centralises the type aliases and Protocol definitions — ResponseReturnValue, RouteCallable, AfterRequestCallable, ErrorHandlerCallable, and the rest — so that mypy and editors understand Flask's callback signatures without repeating complex union types everywhere. config.py then implements the Config dict subclass with methods for loading from Python files (from_pyfile), mapping objects (from_object), dotenv files (from_envvar, from_prefixed_env), and JSON (from_file). It also handles the instance-relative path logic that separates deployment secrets from the application package. The accompanying test_config.py covers all loading paths — environment overrides, missing-file behavior, silent vs. strict modes, and the interaction between the app's root_path and instance_path — making it a thorough runnable specification of the module's contract.",
+      "buildsOn": ["signals-globals-primitives"],
+      "files": [
+        "src/flask/typing.py",
+        "src/flask/config.py",
+        "tests/test_config.py"
+      ]
+    },
+    {
+      "id": "json-subsystem",
+      "name": "JSON provider, tagged serialization & public API",
+      "shortDescription": "Flask's pluggable JSON layer: the default provider, the tagged session-serialization format, and the flask.json public helpers.",
+      "longDescription": "Flask ships its own JSON layer so that datetime, UUID, and Markup values serialize predictably without extra configuration. json/provider.py defines the JSONProvider abstract interface and DefaultJSONProvider, which subclasses Python's standard JSONEncoder/JSONDecoder to handle Flask-specific types and respects the app's JSONIFY_MIMETYPE and JSON_SORT_KEYS settings. json/tag.py implements a richer tagged-serialization scheme used by the cookie session serializer: each Python type (tuple, bytes, UUID, datetime, Markup) gets a TaggedJSONSerializer tag so sessions survive a round-trip through JSON without losing type information. json/__init__.py is the public facade that re-exports dumps, loads, jsonify, and tojson_filter while delegating all work to the active app's provider — typing it reveals how Flask wires per-app JSON customization into a globally accessible API.",
+      "buildsOn": ["signals-globals-primitives"],
+      "files": [
+        "src/flask/json/provider.py",
+        "src/flask/json/tag.py",
+        "src/flask/json/__init__.py"
+      ]
+    },
+    {
+      "id": "scaffold-routing",
+      "name": "Scaffold, routing decorators & URL rules",
+      "shortDescription": "The Scaffold mixin and sansio App that give both App and Blueprint classes their @route, error handler, and URL-building machinery.",
+      "longDescription": "Flask separates routing logic from WSGI execution through a Scaffold base class shared by both App and Blueprint. sansio/scaffold.py defines that base: it holds the route() and add_url_rule() methods, the before_request / after_request / teardown_request hook registries, the error_handler_spec dict, and the send_static_file / open_resource helpers. Because it is 'sansio' (no I/O), this is the pure routing layer with no HTTP cycle concerns. sansio/app.py extends Scaffold to add: the Werkzeug Map/MapAdapter-based URL router (url_map), blueprint registration (register_blueprint, iter_blueprints), the layered error handler lookup that walks blueprint then app handlers (handle_exception, handle_http_exception, handle_user_exception, trap_http_exception), the ensure_sync hook for async view compatibility, and ensure_got_first_request. Typing both files in sequence reveals how Flask decides which view function to call, how it catches and re-raises exceptions, and how the routing layer is decoupled from the HTTP I/O layer.",
+      "buildsOn": ["config-system", "json-subsystem"],
+      "files": ["src/flask/sansio/scaffold.py", "src/flask/sansio/app.py"]
+    },
+    {
+      "id": "request-context",
+      "name": "Request/response wrappers & application context",
+      "shortDescription": "Flask's Request and Response subclasses, the per-request and per-application context objects, and the context stack that makes g, request, and session work.",
+      "longDescription": "Every HTTP request in Flask is surrounded by two context objects. wrappers.py subclasses Werkzeug's Request and Response to add json property (delegating to the app's JSON provider), get_json(), and make_response() conveniences that are Flask-specific. ctx.py defines AppContext and RequestContext: AppContext pushes current_app and g onto the LocalStack for the duration of a with block or a request; RequestContext additionally pushes request and session, runs before_request hooks, and handles teardown including session.save_session. Reading the two files together explains the push/pop lifecycle visible in every Flask tutorial, why g disappears between requests, and why with app.app_context() is needed in scripts.",
+      "buildsOn": ["scaffold-routing"],
+      "files": ["src/flask/wrappers.py", "src/flask/ctx.py"]
+    },
+    {
+      "id": "blueprints-modular-apps",
+      "name": "Blueprints & modular application structure",
+      "shortDescription": "How Flask's Blueprint system splits a large application into independently mountable components with their own routes, templates, and error handlers.",
+      "longDescription": "Blueprints are Flask's answer to large-application structure. sansio/blueprints.py defines the Blueprint sansio base class, including deferred_functions (the list of callables run when the blueprint is registered), the record / record_once helpers for lazy setup, and the full register() implementation that replays all deferred registrations against a BlueprintSetupState — this is where blueprint url_prefix, subdomain, and name_prefix are applied. blueprints.py is the thin WSGI-aware subclass that re-exports the type and adds the static-folder and template-folder wiring. Typing both files in order shows the two-phase design: record phase (defining the blueprint) and register phase (mounting it onto an app), and how nested blueprints compose their prefixes recursively.",
+      "buildsOn": ["scaffold-routing"],
+      "files": ["src/flask/sansio/blueprints.py", "src/flask/blueprints.py"]
+    },
+    {
+      "id": "wsgi-app-full",
+      "name": "Full WSGI application, public API & test client",
+      "shortDescription": "The concrete Flask application class that wraps the sans-I/O core in a WSGI callable, its public re-export surface, and the FlaskClient that simulates requests against it.",
+      "longDescription": "app.py is the central file in Flask: it subclasses the sansio App to add the WSGI __call__ entry point and everything that needs real I/O. It owns wsgi_app() (the inner callable that creates the RequestContext, dispatches to full_dispatch_request, and calls finalize_request), make_response() (which coerces view return values — strings, dicts, tuples, Response objects — into a proper Response), preprocess_request and process_response (which run the before/after_request hook chains), open_session and save_session (which delegate to the SessionInterface), inject_url_defaults, and the test_client / test_cli convenience properties. __init__.py is the public re-export surface — reading it together with app.py shows exactly what 'from flask import Flask' actually gives you. testing.py builds on Werkzeug's Client to create FlaskClient, the test client returned by app.test_client(). FlaskClient overrides open() to push an application context and optionally a request context before each fake request, so test code can read g, session, and current_app after calling client.get(). The session_transaction context manager wraps a request context solely to inspect or mutate session data without making a network call. FlaskCliRunner wraps Click's test runner for CLI testing. test_testing.py exercises all of these: pushing/popping contexts, the session fixture, JSON request bodies, cookies-across-requests, and the CLI runner — making it the canonical example of how to write Flask unit tests.",
+      "buildsOn": ["request-context", "blueprints-modular-apps"],
+      "files": [
+        "src/flask/app.py",
+        "src/flask/__init__.py",
+        "src/flask/testing.py",
+        "tests/test_testing.py"
+      ]
+    },
+    {
+      "id": "sessions-cookies",
+      "name": "Session interface, signed-cookie sessions & debug helpers",
+      "shortDescription": "Flask's SessionInterface abstraction, its secure-cookie implementation, and the debug-mode helpers that catch common newcomer mistakes.",
+      "longDescription": "sessions.py defines the full session stack. SessionMixin provides the dict-like interface with modified and accessed flags. SecureCookieSession is the default session dict subclass. SessionInterface is the abstract base that an app's session_interface property must implement — it defines open_session (deserialize from request cookies), save_session (serialize back into the response), is_null_session, and the policy knobs (get_expiration_time, should_set_cookie, get_cookie_name, get_cookie_domain, get_cookie_path, get_cookie_httponly, get_cookie_secure, get_cookie_samesite). SecureCookieSessionInterface is the concrete default: it uses itsdangerous's URLSafeTimedSerializer with a JSON tag payload to sign and verify the session cookie, rejecting tampered or expired values automatically. debughelpers.py builds on the same request-context knowledge to provide FormDataRoutingRedirect (which intercepts POSTs to endpoints that only accept GET and explains the redirect) and DebugFilesKeyError (which explains why request.files raises a KeyError instead of returning None) — making it a natural companion to session and request-context internals.",
+      "buildsOn": ["json-subsystem", "wsgi-app-full"],
+      "files": ["src/flask/sessions.py", "src/flask/debughelpers.py"]
+    },
+    {
+      "id": "class-based-views",
+      "name": "Class-based views, method dispatching & type aliases",
+      "shortDescription": "Flask's View and MethodView classes for OO route handlers, plus the shared type aliases that describe every callable the framework accepts.",
+      "longDescription": "Two files define the contract for view callables at the type level and then implement its object-oriented form. typing.py centralises the type aliases and Protocol definitions — ResponseReturnValue, RouteCallable, AfterRequestCallable, ErrorHandlerCallable, and the rest — so that mypy and editors understand Flask's callback signatures across the entire codebase. views.py then adds object-oriented routing on top of Flask's function-based default. The base View class implements as_view() — a class method that returns a closure wrapping dispatch_request, captures decorators listed in View.decorators, and sets the endpoint name — so any View subclass can be registered with app.add_url_rule exactly like a function. MethodView extends View to auto-dispatch to get(), post(), put(), delete(), etc. methods based on request.method, and automatically derives the methods set for the URL rule from the presence of those methods. test_views.py tests class decorators, multiple inheritance, the methods inference, and the interaction between View subclasses and blueprints.",
+      "buildsOn": ["wsgi-app-full"],
+      "files": [
+        "src/flask/typing.py",
+        "src/flask/views.py",
+        "tests/test_views.py"
+      ]
+    },
+    {
+      "id": "helpers-logging-debug",
+      "name": "Response helpers, logging, debug error pages & Jinja2 templating",
+      "shortDescription": "Flask's send_file/send_from_directory helpers, the app-aware logger, debug-mode error helpers, and the Jinja2 integration that renders templates with request context.",
+      "longDescription": "Four files cover the application-level utilities that sit above the core request/response cycle. helpers.py is a broad utility module with three main responsibilities: response creation helpers (make_response, redirect, abort, send_file, send_from_directory, stream_with_context), URL helpers (url_for, get_flashed_messages), and the flash/get_flashed_messages session-message system. The function send_file handles conditional GET, Range requests, last-modified headers, and MIME sniffing via Werkzeug, making it the canonical way to serve static or generated files. logging.py adds Flask's create_logger function, which attaches a log handler only when no handlers are configured (the 'if no handlers' pattern popularized in Python logging best practices), so running flask run adds a development-style log handler automatically. templating.py is Flask's bridge to Jinja2: it defines DispatchingJinjaLoader, a loader that queries the app's template folder and then each registered blueprint's template folder in registration order, enabling blueprints to ship their own templates without collision; it also defines render_template and render_template_string, which fire the before_render_template and template_rendered signals around each Jinja2 render call. test_helpers.py, test_logging.py, and test_templating.py round out the bundle — test_templating.py in particular exercises per-blueprint template discovery, context processors, the stream_template helpers, and global template variables.",
+      "buildsOn": ["wsgi-app-full"],
+      "files": [
+        "src/flask/helpers.py",
+        "tests/test_helpers.py",
+        "src/flask/logging.py",
+        "tests/test_logging.py",
+        "src/flask/templating.py",
+        "tests/test_templating.py"
+      ]
+    },
+    {
+      "id": "cli-dev-server",
+      "name": "Flask CLI, development server runner & module entry point",
+      "shortDescription": "The flask command-line interface: app discovery, the run/shell/routes commands, the reloader integration for the dev server, and the __main__ shim that enables python -m flask.",
+      "longDescription": "Two files define everything a developer touches from the terminal. cli.py is the entry point for the flask command. It defines ScriptInfo, a lazy container that calls the app factory once CLI options are known, and pass_script_info / with_appcontext decorators that inject the app into Click commands. The FlaskGroup subclass of Click's Group wires ScriptInfo into the context and handles FLASK_APP and FLASK_DEBUG environment variables. The built-in commands cover the full developer workflow: run_command launches Werkzeug's run_simple dev server with reloader and debugger options, shell_command drops into an interactive Python shell with app context pushed, and routes_command prints the URL map in a human-readable table. The load_dotenv helper reads .env and .flaskenv files so developers never set environment variables manually. __main__.py is the minimal shim — a single call to cli.main() — that lets python -m flask work as an alternative to the flask entry-point script. test_cli.py drives every command variant and import-path resolution scenario.",
+      "buildsOn": ["wsgi-app-full"],
+      "files": [
+        "src/flask/cli.py",
+        "src/flask/__main__.py",
+        "tests/test_cli.py"
+      ]
+    }
+  ]
+}

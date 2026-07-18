@@ -1,0 +1,143 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "gin",
+  "commit": "d75fcd4c9ab260e5225de590f1f0f8c0e0e12d11",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "codec-and-bytesconv",
+      "name": "Low-level codec & byte conversion utilities",
+      "shortDescription": "The zero-allocation byte helpers and pluggable JSON codec layer that every other package depends on.",
+      "longDescription": "Gin's internal foundation starts with two tiny but high-impact packages. `internal/bytesconv/bytesconv.go` provides unsafe string-to-byte-slice conversions that eliminate allocations on the hot path; its test immediately validates the correctness guarantee. `codec/json/api.go` then defines the abstraction that lets callers swap the JSON engine at compile time via build tags, while `codec/json/json.go` supplies the default `encoding/json` implementation. Reading these files first gives you the mental model for why gin can claim zero-allocation rendering and why the JSON layer is injectable.",
+      "buildsOn": [],
+      "files": [
+        "internal/bytesconv/bytesconv.go",
+        "internal/bytesconv/bytesconv_test.go",
+        "codec/json/api.go",
+        "codec/json/json.go"
+      ]
+    },
+    {
+      "id": "request-binding",
+      "name": "Request binding & validation pipeline",
+      "shortDescription": "How gin decodes and validates incoming request data from JSON, form, query, header, URI, and other content types.",
+      "longDescription": "Binding is the layer that turns raw HTTP bytes into typed Go structs. `binding/binding.go` (and its nomsgpack build-tag twin `binding/binding_nomsgpack.go`) define the `Binding` and `StructValidator` interfaces and the registry that maps Content-Type to the right decoder. `binding/default_validator.go` wraps the `go-playground/validator` package to give struct-tag-based validation; its test demonstrates custom validators and error unwrapping. The form subsystem lives in `binding/form.go` and the substantial `binding/form_mapping.go`, which reflects struct fields and decodes URL query and form values including slices and time types — the mapping test exercises hundreds of edge cases. The remaining format files (`binding/json.go`, `binding/query.go`, `binding/header.go`, `binding/uri.go`, `binding/plain.go`, `binding/toml.go`, `binding/protobuf.go`, `binding/bson.go`, `binding/msgpack.go`) each implement the same two-method `Binding` interface for their respective wire format. `binding/multipart_form_mapping.go` handles file-upload fields. Reading all of them in dependency order reveals the consistent pattern: decode into the struct, then call validate.",
+      "buildsOn": ["codec-and-bytesconv"],
+      "files": [
+        "binding/binding.go",
+        "binding/binding_nomsgpack.go",
+        "binding/default_validator.go",
+        "binding/default_validator_test.go",
+        "binding/form_mapping.go",
+        "binding/form_mapping_test.go",
+        "binding/form.go",
+        "binding/json.go",
+        "binding/json_test.go",
+        "binding/query.go",
+        "binding/header.go",
+        "binding/uri.go",
+        "binding/plain.go",
+        "binding/toml.go",
+        "binding/toml_test.go",
+        "binding/protobuf.go",
+        "binding/bson.go",
+        "binding/msgpack.go",
+        "binding/msgpack_test.go",
+        "binding/multipart_form_mapping.go",
+        "binding/multipart_form_mapping_test.go",
+        "binding/binding_test.go"
+      ]
+    },
+    {
+      "id": "response-rendering",
+      "name": "Response rendering pipeline",
+      "shortDescription": "How gin serializes and writes typed Go values back to the HTTP response for every supported content type.",
+      "longDescription": "Rendering is the outbound mirror of binding. `internal/fs/fs.go` provides a tiny OnlyFilesFS helper used by the HTML renderer to restrict filesystem access; its test follows immediately. `render/render.go` defines the `Render` interface (`Render(http.ResponseWriter) error` plus `WriteContentType`) that all renderers implement. `render/json.go` is the most involved renderer: it handles plain JSON, indented JSON, JSON with ASCII escaping, pure JSON, and JSONP, leaning on the codec layer from the first bundle. `render/text.go` handles plain-text and HTML string responses. The remaining files each add one format: `render/html.go` executes Go html/template and text/template instances and manages template delimiters, while `render/xml.go`, `render/yaml.go`, `render/toml.go`, `render/bson.go`, `render/msgpack.go`, and `render/protobuf.go` are all short and structurally identical. `render/data.go` writes raw bytes with a caller-supplied Content-Type, `render/reader.go` streams from an io.Reader, `render/pdf.go` sets the PDF content-disposition header, and `render/redirect.go` issues HTTP redirects. The comprehensive `render/render_test.go` exercises them all.",
+      "buildsOn": ["codec-and-bytesconv"],
+      "files": [
+        "internal/fs/fs.go",
+        "internal/fs/fs_test.go",
+        "render/render.go",
+        "render/json.go",
+        "render/text.go",
+        "render/html.go",
+        "render/xml.go",
+        "render/yaml.go",
+        "render/toml.go",
+        "render/bson.go",
+        "render/msgpack.go",
+        "render/protobuf.go",
+        "render/data.go",
+        "render/reader.go",
+        "render/reader_test.go",
+        "render/pdf.go",
+        "render/redirect.go",
+        "render/render_test.go"
+      ]
+    },
+    {
+      "id": "radix-tree-router",
+      "name": "Radix-tree URL router & path cleaning",
+      "shortDescription": "Gin's zero-allocation radix tree that resolves URL parameters and wildcards at near-constant cost.",
+      "longDescription": "Gin's routing speed comes from a compact radix (patricia) tree stored in `tree.go`. The file implements `node`, which holds compressed path segments, parameter names, wildcard flags, and handler chains. Insertions (`addRoute`) split nodes on prefix boundaries; lookups (`getValue`) walk the tree character-by-character and populate a `Params` slice in-place to avoid allocations. `path.go` provides the URL path-cleaning algorithm (adapted from the Go standard library's `path.Clean`) that normalises double slashes, dots, and dot-dots before routes are matched. Both files have exhaustive tests (`tree_test.go`, `path_test.go`) that exercise conflict detection, trailing-slash redirects, and Unicode paths. Understanding these two files explains why gin can guarantee minimal heap allocations per request for the routing step.",
+      "buildsOn": ["codec-and-bytesconv"],
+      "files": ["path.go", "path_test.go", "tree.go", "tree_test.go"]
+    },
+    {
+      "id": "engine-and-router-group",
+      "name": "Engine bootstrap & router group API",
+      "shortDescription": "How gin's Engine ties together the radix tree, middleware chains, and the HTTP server lifecycle.",
+      "longDescription": "`mode.go` defines the debug/release/test mode constants and the `DebugPrintRouteFunc` hook, which the engine consults throughout initialisation. `debug.go` adds the console-printing helpers that log route registrations; its test (`debug_test.go`) verifies format strings and mode interactions. `utils.go` supplies small shared helpers: joining handler chains, resolving MIME types, and the `H` alias for `map[string]any`; `utils_test.go` covers them. `routergroup.go` is the public API surface for route registration: it implements `IRouter` and `IRoutes`, manages the middleware prefix stack, and delegates to `Engine.addRoute`. `gin.go` is the centrepiece — it defines `Engine` (embedding `RouterGroup`), `New()`, `Default()`, `ServeHTTP`, `Run*`, and all the HTTP-verb shortcut methods. `fs.go` wraps `net/http` `ServeFile` and `ServeContent` for static-file routes. `test_helpers.go` exposes `CreateTestContext` so unit tests can build a context without a live server. The tests `routergroup_test.go` and `gin_test.go` walk the full lifecycle from engine creation to response assertion.",
+      "buildsOn": ["radix-tree-router", "response-rendering"],
+      "files": [
+        "mode.go",
+        "mode_test.go",
+        "debug.go",
+        "debug_test.go",
+        "utils.go",
+        "utils_test.go",
+        "fs.go",
+        "fs_test.go",
+        "routergroup.go",
+        "routergroup_test.go",
+        "test_helpers.go",
+        "gin.go",
+        "gin_test.go"
+      ]
+    },
+    {
+      "id": "request-context",
+      "name": "Request context, response writer & error handling",
+      "shortDescription": "The per-request Context type that threads request data, response writing, and structured error collection through a handler chain.",
+      "longDescription": "`response_writer.go` wraps `http.ResponseWriter` with a buffered implementation that tracks the HTTP status code and bytes written, and supports hijacking for WebSocket upgrades. Its test (`response_writer_test.go`) verifies that the status is captured even when `WriteHeader` is called indirectly. `errors.go` defines gin's `Error` struct and the `errorMsgs` collection; handlers attach errors to the context and middleware or final handlers read and render them centrally. `context.go` is gin's largest file: it defines `Context`, which is pooled via `sync.Pool` and reset between requests. It exposes `Param`, `Query`, `PostForm`, `ShouldBind*`, `Set`/`Get` for the key-value store, `Abort*`, `Next`, and all the `JSON`/`String`/`HTML`/`Redirect` response helpers that delegate to the render layer. Reading `context.go` after the binding and render bundles reveals how those two subsystems are composed into one ergonomic API.",
+      "buildsOn": [
+        "request-binding",
+        "response-rendering",
+        "engine-and-router-group"
+      ],
+      "files": [
+        "errors.go",
+        "errors_test.go",
+        "response_writer.go",
+        "response_writer_test.go",
+        "context.go"
+      ]
+    },
+    {
+      "id": "builtin-middleware",
+      "name": "Built-in middleware: logger, recovery & basic auth",
+      "shortDescription": "Gin's three production-ready middleware functions and how they compose with the handler chain.",
+      "longDescription": "Gin ships three middleware functions in the root package. `logger.go` defines `Logger()` and `LoggerWithConfig()`: it writes a colour-coded line per request showing latency, status code, client IP, and path, and supports custom formatters and writers; `logger_test.go` exercises colour output, custom formats, and skip-paths. `recovery.go` implements `Recovery()` and `CustomRecovery()`: it wraps every downstream handler in a deferred panic catcher, prints a stack trace, and returns a 500 so a single panicking handler cannot crash the server; its test deliberately panics with various payloads including `http.ErrAbortHandler`. `auth.go` provides `BasicAuth()` and `BasicAuthForProxy()`: it wraps a credentials map into a handler that reads the `Authorization` header, does a constant-time comparison, and stashes the authenticated username in the context under `gin.AuthUserKey`; `auth_test.go` verifies both success and 401 paths. Reading all three in this order shows the complete middleware authoring pattern: wrap `c.Next()`, inspect `c.Writer` for status after the call, and optionally `c.Abort()` before it.",
+      "buildsOn": ["request-context"],
+      "files": [
+        "logger.go",
+        "logger_test.go",
+        "recovery.go",
+        "recovery_test.go",
+        "auth.go",
+        "auth_test.go"
+      ]
+    }
+  ]
+}

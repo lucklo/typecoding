@@ -1,0 +1,296 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "leveldb",
+  "commit": "7ee830d02b623e8ffe0b95d59a74db1e58da04c5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "public-api-core-types",
+      "name": "Public API & core value types",
+      "shortDescription": "The foundational headers that define LevelDB's public contract: Slice, Status, Iterator, Comparator, and the DB interface itself.",
+      "longDescription": "Everything in LevelDB ultimately depends on a handful of immutable, header-only value types. The bundle opens with export.h, the visibility macro header that every public header depends on. Then comes slice.h, a lightweight non-owning view of a byte array that is passed everywhere instead of std::string. status.h follows, defining the tagged-union error type that every operation returns instead of throwing exceptions; util/status.cc supplies the string formatting logic. comparator.h establishes the comparison interface that governs key ordering throughout the engine, while util/comparator.cc provides the default bytewise implementation. include/leveldb/iterator.h declares the generic bidirectional cursor abstraction shared by memtable iterators, SSTable iterators, and merged iterators alike. options.h collects every tunable knob (block size, compression, filter policy, cache size) in one place; util/options.cc provides its trivial constructor. Finally, include/leveldb/db.h exposes the top-level DB class with Put/Get/Delete/NewIterator/GetSnapshot, the entry point a caller actually touches. util/status_test.cc validates Status round-trips immediately after status.h so the learner sees the contract exercised at once.",
+      "buildsOn": [],
+      "files": [
+        "include/leveldb/export.h",
+        "include/leveldb/slice.h",
+        "include/leveldb/status.h",
+        "util/status.cc",
+        "util/status_test.cc",
+        "include/leveldb/comparator.h",
+        "util/comparator.cc",
+        "include/leveldb/iterator.h",
+        "include/leveldb/options.h",
+        "util/options.cc",
+        "include/leveldb/cache.h",
+        "include/leveldb/filter_policy.h",
+        "include/leveldb/write_batch.h",
+        "include/leveldb/table.h",
+        "include/leveldb/table_builder.h",
+        "include/leveldb/db.h"
+      ]
+    },
+    {
+      "id": "port-platform-abstractions",
+      "name": "Port layer & platform abstractions",
+      "shortDescription": "The thin portability shim (mutexes, atomics, thread annotations) that isolates all platform-specific code behind a single include.",
+      "longDescription": "LevelDB targets both POSIX and Windows with a single codebase. port/thread_annotations.h provides the Clang thread-safety annotation macros (GUARDED_BY, EXCLUSIVE_LOCKS_REQUIRED, etc.) used across the entire codebase. port_stdcxx.h wraps C++11 primitives — std::mutex, std::condition_variable, std::atomic — into the leveldb::port:: names that the rest of the code imports. port/port.h is the single-file dispatch header that includes the right platform-specific header based on compile-time defines. util/mutexlock.h then builds a RAII MutexLock guard on top of port::Mutex, the pattern used throughout the DB implementation to lock critical sections.",
+      "buildsOn": ["public-api-core-types"],
+      "files": [
+        "port/thread_annotations.h",
+        "port/port_stdcxx.h",
+        "port/port.h",
+        "util/mutexlock.h"
+      ]
+    },
+    {
+      "id": "util-coding-hashing",
+      "name": "Encoding utilities: varints, CRC-32c, hashing & logging",
+      "shortDescription": "Low-level byte-level helpers — varint encoding, CRC-32c checksums, MurmurHash, and the internal logging API — used by nearly every other subsystem.",
+      "longDescription": "Before building any persistence layer, LevelDB needs a shared toolkit of byte-level utilities. util/coding.h declares the varint and fixed-width encode/decode functions that appear in every on-disk format; util/coding.cc provides the implementations. util/coding_test.cc validates both varint and fixed-width round-trips. util/crc32c.h exposes the CRC-32c checksum used to detect block corruption in WAL and SSTable files; util/crc32c_test.cc exercises it. util/hash.h and util/hash.cc implement the MurmurHash-inspired function used by the Bloom filter. util/hash_test.cc verifies hash stability. util/logging.h and util/logging.cc provide the lightweight AppendNumberTo/AppendEscapedStringTo helpers used to convert keys to human-readable form in log messages; util/logging_test.cc exercises them.",
+      "buildsOn": ["public-api-core-types", "port-platform-abstractions"],
+      "files": [
+        "util/coding.h",
+        "util/coding.cc",
+        "util/coding_test.cc",
+        "util/crc32c.h",
+        "util/crc32c_test.cc",
+        "util/hash.h",
+        "util/hash.cc",
+        "util/hash_test.cc",
+        "util/logging.h",
+        "util/logging.cc",
+        "util/logging_test.cc"
+      ]
+    },
+    {
+      "id": "env-abstraction",
+      "name": "Environment abstraction & POSIX/Windows implementations",
+      "shortDescription": "The Env virtual interface that abstracts all I/O, plus the POSIX and Windows concrete implementations and the in-memory test environment.",
+      "longDescription": "LevelDB wraps every OS interaction — file I/O, threading, timing, file locking — behind the Env virtual class declared in include/leveldb/env.h. This allows tests to substitute a pure in-memory environment and lets embedders plug in custom storage backends. util/env.cc provides the static Env::Default() factory and a handful of base implementations. util/env_posix.cc is the full POSIX implementation: mmap-based random reads, pwrite sequential writes, advisory file locking, background threads via pthreads, and high-resolution timing; util/env_posix_test.cc verifies concurrent read behaviour and lock semantics. util/env_windows.cc implements the same contract on Win32 using OVERLAPPED I/O and CreateThread; util/env_windows_test.cc covers Windows-specific edge cases. util/env_test.cc runs the portable Env contract tests that both implementations must pass. Finally, helpers/memenv/memenv.h and helpers/memenv/memenv.cc implement NewMemEnv(), a fully in-memory Env used extensively in unit tests; helpers/memenv/memenv_test.cc validates it end-to-end.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing"
+      ],
+      "files": [
+        "include/leveldb/env.h",
+        "util/env_test.cc",
+        "util/env.cc",
+        "util/env_posix.cc",
+        "util/env_posix_test.cc",
+        "util/env_windows.cc",
+        "util/env_windows_test.cc",
+        "helpers/memenv/memenv.h",
+        "helpers/memenv/memenv.cc",
+        "helpers/memenv/memenv_test.cc"
+      ]
+    },
+    {
+      "id": "internal-key-format",
+      "name": "Internal key format & DB-level key encoding",
+      "shortDescription": "How LevelDB encodes user keys with sequence numbers and value types into the internal key format that the engine actually stores and compares.",
+      "longDescription": "LevelDB never stores raw user keys. Instead, every key is wrapped in an InternalKey: a concatenation of the user key, a 7-byte monotonically increasing sequence number, and a 1-byte value type (kTypeValue or kTypeDeletion). db/dbformat.h declares this layout, the InternalKeyComparator that governs SSTable ordering (lexicographic on user key, descending on sequence number), LookupKey (the stack-allocated version used for Get queries), and the ParsedInternalKey struct. db/dbformat.cc supplies the comparator and debug string functions. db/dbformat_test.cc exercises AppendInternalKey, ParseInternalKey, and the comparator ordering guarantees. Understanding this encoding is a prerequisite for every other db/ file.",
+      "buildsOn": ["public-api-core-types", "util-coding-hashing"],
+      "files": ["db/dbformat.h", "db/dbformat.cc", "db/dbformat_test.cc"]
+    },
+    {
+      "id": "arena-skiplist-memtable",
+      "name": "Arena allocator, skip list & MemTable",
+      "shortDescription": "The bump-pointer arena, the lock-free skip-list index, and the in-memory write buffer (MemTable) that accumulates all recent writes.",
+      "longDescription": "Every write lands first in the MemTable, which is backed by two foundational data structures. util/arena.h and util/arena.cc implement a simple bump-pointer allocator: memory is handed out in 4 KB blocks with no per-object free, which is safe because the MemTable is only freed wholesale when it is flushed. util/arena_test.cc verifies alignment and block-overflow behaviour. util/random.h is the lightweight LCG PRNG used by the skip-list to choose node heights. db/skiplist.h is the heart of the MemTable: a concurrent, lock-free skip list parameterized on key and comparator that supports a single writer and multiple readers without locks, using atomic loads/stores. db/skiplist_test.cc stress-tests concurrent writes and reads. db/memtable.h declares the MemTable class (reference-counted, backed by a skip list) and db/memtable.cc provides Add and Get, encoding each entry as an InternalKey → value pair in the skip list. util/testutil.h and util/testutil.cc supply shared test helpers (RandomString, random key generators) used here and in later test suites.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "internal-key-format"
+      ],
+      "files": [
+        "util/arena.h",
+        "util/arena.cc",
+        "util/arena_test.cc",
+        "util/random.h",
+        "db/skiplist.h",
+        "db/skiplist_test.cc",
+        "db/memtable.h",
+        "db/memtable.cc",
+        "util/testutil.h",
+        "util/testutil.cc"
+      ]
+    },
+    {
+      "id": "write-batch",
+      "name": "WriteBatch: atomic multi-key mutations",
+      "shortDescription": "The WriteBatch type that serialises multiple Put/Delete operations into a single atomic record applied to the MemTable and WAL.",
+      "longDescription": "LevelDB's Put and Delete operations are implemented on top of WriteBatch so that a sequence of mutations can be applied atomically. include/leveldb/write_batch.h is the public interface users construct and pass to DB::Write. db/write_batch_internal.h exposes the friend-class accessors (Sequence, Count, Append, InsertInto) needed by the DB implementation to manipulate batch internals. db/write_batch.cc serialises each operation as a tag byte followed by a length-prefixed key and optional value, applies the batch to a MemTable via the Handler callback, and manages the sequence number embedded in the batch header. db/write_batch_test.cc validates that byte-level encoding, iteration, and MemTable insertion all round-trip correctly.",
+      "buildsOn": [
+        "public-api-core-types",
+        "util-coding-hashing",
+        "internal-key-format",
+        "arena-skiplist-memtable"
+      ],
+      "files": [
+        "include/leveldb/write_batch.h",
+        "db/write_batch_internal.h",
+        "db/write_batch.cc",
+        "db/write_batch_test.cc"
+      ]
+    },
+    {
+      "id": "wal-log",
+      "name": "Write-ahead log (WAL): log writer & reader",
+      "shortDescription": "The sequential log-file format that durably records every write before it is applied to the MemTable, enabling crash recovery.",
+      "longDescription": "Before any mutation reaches the MemTable it is appended to a write-ahead log so that it survives a crash. db/log_writer.h and db/log_writer.cc implement the producer side: they slice the serialised WriteBatch into fixed-size 32 KB blocks, prepend a 7-byte header (checksum, length, record type) to each fragment, and fsync the file. db/log_reader.h and db/log_reader.cc implement the consumer side used at recovery: they reconstruct logical records from potentially fragmented physical blocks, verifying CRC-32c on each, and expose them one at a time to the caller via a Reporter callback. Together these two files define the append-only format that makes WAL segment files byte-compatible across LevelDB versions.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "env-abstraction"
+      ],
+      "files": [
+        "db/log_writer.h",
+        "db/log_writer.cc",
+        "db/log_reader.h",
+        "db/log_reader.cc"
+      ]
+    },
+    {
+      "id": "sstable-build",
+      "name": "SSTable building: block encoding, Bloom filter & TableBuilder",
+      "shortDescription": "Everything needed to serialise a sorted run of key-value pairs into an immutable SSTable file on disk.",
+      "longDescription": "Flushing a MemTable or compacting SSTables produces a new immutable SSTable. The bundle works bottom-up through the on-disk format. util/hash.h (already typed) underpins the Bloom filter. util/bloom.cc implements the Bloom filter policy: it hashes each key into k positions in a bit array, enabling O(1) probabilistic key-existence checks; util/bloom_test.cc validates false-positive rates. table/block_builder.h and table/block_builder.cc encode a sorted sequence of key-value pairs into a compressed restart-point block, sharing key prefixes to reduce size. table/filter_block.h and table/filter_block.cc build and serialise the per-block filter data (typically a Bloom filter) that is appended to the SSTable; table/filter_block_test.cc verifies construction and lookup. table/format.h declares the on-disk structures: BlockHandle (offset+size pair), Footer (two BlockHandles + magic), and ReadBlock. table/format.cc reads and verifies blocks from disk, decompressing with Snappy or Zstd as requested. include/leveldb/table_builder.h and table/table_builder.cc are the top-level writer: they accept sorted key-value pairs via Add(), emit data blocks when they fill, build index and filter blocks, and finalise the Footer.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "env-abstraction",
+        "internal-key-format"
+      ],
+      "files": [
+        "util/bloom.cc",
+        "util/bloom_test.cc",
+        "table/block_builder.h",
+        "table/block_builder.cc",
+        "table/filter_block.h",
+        "table/filter_block.cc",
+        "table/filter_block_test.cc",
+        "table/format.h",
+        "table/format.cc",
+        "include/leveldb/table_builder.h",
+        "table/table_builder.cc"
+      ]
+    },
+    {
+      "id": "sstable-read",
+      "name": "SSTable reading: block iteration, merging & TableCache",
+      "shortDescription": "The read path through an SSTable: decoding restart-point blocks, multi-level iteration, iterator merging, and the table cache.",
+      "longDescription": "Reading from an SSTable requires decoding the same block format that was written. table/block.h declares the Block class that owns a decompressed block buffer; table/block.cc provides a two-phase restart-point decoder that binary searches to the restart point nearest to a target key and then scans forward. table/iterator_wrapper.h is a thin inline cache for the current key/value of a wrapped Iterator, avoiding virtual dispatch in tight loops. table/two_level_iterator.h and table/two_level_iterator.cc implement the two-level iterator pattern: an outer iterator over index blocks drives an inner per-data-block iterator, enabling lazy opening of data blocks. table/merger.cc builds a MergingIterator that simultaneously advances N child iterators and yields the globally smallest key first, the core of compaction reads. table/iterator.cc implements the RegisterCleanup mechanism for Iterator cleanup callbacks. include/leveldb/table.h and table/table.cc provide the Table::Open path: read and verify the Footer, load the index block, construct per-block iterators on demand, and consult the filter block to skip unnecessary data-block reads. db/table_cache.h and db/table_cache.cc wrap Table::Open behind an LRU cache keyed by file number, ensuring that hot SSTables stay memory-mapped without repeated open() calls; util/cache.cc provides the underlying sharded LRU cache implementation; table/table_test.cc exercises the full read/write round-trip.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "env-abstraction",
+        "internal-key-format",
+        "sstable-build"
+      ],
+      "files": [
+        "table/block.h",
+        "table/block.cc",
+        "table/iterator_wrapper.h",
+        "table/iterator.cc",
+        "table/two_level_iterator.h",
+        "table/two_level_iterator.cc",
+        "table/merger.cc",
+        "include/leveldb/table.h",
+        "table/table.cc",
+        "table/table_test.cc",
+        "util/cache.cc",
+        "util/cache_test.cc",
+        "db/table_cache.h",
+        "db/table_cache.cc"
+      ]
+    },
+    {
+      "id": "version-management",
+      "name": "Version management: file manifest, MANIFEST log & compaction picker",
+      "shortDescription": "How LevelDB tracks which SSTable files exist at which levels via a versioned MANIFEST, enabling safe compaction and recovery.",
+      "longDescription": "LevelDB maintains a current set of SSTable files across multiple levels. This set evolves through Versions managed by the VersionSet. db/filename.h and db/filename.cc map every file in the database directory to a typed name (MANIFEST, WAL log, SSTable, LOCK, CURRENT) and parse numbers back out; db/filename_test.cc validates round-trips. db/snapshot.h implements the intrusive doubly-linked list of SequenceNumber snapshots that the DB hands out to callers; active snapshots prevent compaction from discarding keys still visible to a reader. db/version_edit.h declares VersionEdit, the delta that records which files were added and deleted in one compaction; db/version_edit.cc serialises and deserialises it using the coding utilities; db/version_edit_test.cc checks encode/decode round-trips. db/version_set.h declares Version (a frozen list of files per level with Get/NewIterator operations) and VersionSet (the log of Versions persisted in the MANIFEST WAL file). db/version_set.cc is the largest single file: it implements MANIFEST recovery by replaying VersionEdits, the compaction picker (choosing which level to compact and which files overlap), grandparent size limits, and the two-phase NewIterator that exposes a consistent view of all files; db/version_set_test.cc validates the compaction scoring logic. db/builder.h and db/builder.cc implement BuildTable, the helper that flushes a MemTable iterator to a new SSTable file on disk.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "env-abstraction",
+        "internal-key-format",
+        "wal-log",
+        "sstable-build",
+        "sstable-read"
+      ],
+      "files": [
+        "db/filename.h",
+        "db/filename.cc",
+        "db/filename_test.cc",
+        "db/snapshot.h",
+        "db/version_edit.h",
+        "db/version_edit.cc",
+        "db/version_edit_test.cc",
+        "db/version_set.h",
+        "db/version_set.cc",
+        "db/version_set_test.cc",
+        "db/builder.h",
+        "db/builder.cc"
+      ]
+    },
+    {
+      "id": "db-implementation",
+      "name": "DB implementation: write path, read path & compaction",
+      "shortDescription": "The DBImpl class that ties all subsystems together: WAL-backed writes, MemTable reads, SSTable compaction, and the user-facing Iterator.",
+      "longDescription": "db/db_impl.h declares DBImpl, the concrete subclass of DB. It holds the WAL log writer, the active MemTable, up to one immutable MemTable being compacted, the VersionSet, and a background compaction thread. db/db_iter.h and db/db_iter.cc implement the user-visible Iterator returned by DB::NewIterator: it merges the MemTable iterator with the multi-level SSTable iterator returned by the VersionSet, skipping deleted and shadowed keys, and advancing the internal sequence number window for consistent snapshots. db/db_impl.cc is the engine room: Write() serialises writes through a mutex-protected log, groups concurrent writers into batches, applies them to the MemTable, and triggers MemTable flushes and compactions; Get() probes the MemTable(s) then falls through to the VersionSet; CompactMemTable(), BackgroundCompaction(), and DoCompactionWork() orchestrate minor and major compactions, calling BuildTable and installing new Versions. db/dumpfile.cc parses log files and SSTables to human-readable text for debugging. db/db_test.cc is the comprehensive integration test for the entire DB API.",
+      "buildsOn": [
+        "public-api-core-types",
+        "port-platform-abstractions",
+        "util-coding-hashing",
+        "env-abstraction",
+        "internal-key-format",
+        "arena-skiplist-memtable",
+        "write-batch",
+        "wal-log",
+        "sstable-build",
+        "sstable-read",
+        "version-management"
+      ],
+      "files": [
+        "db/db_impl.h",
+        "db/db_iter.h",
+        "db/db_iter.cc",
+        "db/db_impl.cc",
+        "db/dumpfile.cc",
+        "db/db_test.cc"
+      ]
+    },
+    {
+      "id": "repair-and-tools",
+      "name": "Database repair, C API & command-line dump tool",
+      "shortDescription": "Crash recovery via Repair(), the C language bindings for non-C++ callers, and the leveldbutil command-line inspection tool.",
+      "longDescription": "db/repair.cc implements DB::RepairDB, the last-resort recovery path: it scans the database directory, extracts all key-value pairs from every WAL log and SSTable it can read (even partially), deduplicates them by keeping the highest sequence number, and rewrites a clean set of SSTables plus a fresh MANIFEST. include/leveldb/c.h and db/c.cc provide a pure-C API that wraps every C++ class behind opaque pointers and free functions, making LevelDB usable from C, Python (via ctypes), Ruby, and other FFI-friendly languages. include/leveldb/dumpfile.h and db/dumpfile.cc expose DumpFile(), which pretty-prints the contents of any LevelDB file (log or SSTable) to a WritableFile; db/leveldbutil.cc is the thin main() that wires DumpFile to the command line, producing the leveldbutil binary.",
+      "buildsOn": [
+        "public-api-core-types",
+        "util-coding-hashing",
+        "env-abstraction",
+        "internal-key-format",
+        "wal-log",
+        "sstable-build",
+        "sstable-read",
+        "version-management",
+        "db-implementation"
+      ],
+      "files": [
+        "db/repair.cc",
+        "include/leveldb/c.h",
+        "db/c.cc",
+        "include/leveldb/dumpfile.h",
+        "db/dumpfile.cc",
+        "db/leveldbutil.cc"
+      ]
+    }
+  ]
+}

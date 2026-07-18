@@ -1,0 +1,123 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "axios",
+  "commit": "a8e4f13aeecc45a3b8fab3ecfd9ddb5d70fb772b",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-primitives",
+      "name": "Core primitives: utils, platform, errors & headers",
+      "shortDescription": "The foundational layer every other module builds on: utility functions, the platform abstraction, AxiosError, and the AxiosHeaders class.",
+      "longDescription": "Axios is built on a thin but carefully designed foundation. lib/utils.js provides the toolkit — type checks, object iteration, string helpers, and prototype utilities — that every other file imports. lib/platform/index.js selects the right platform implementation (browser vs Node) at load time so higher layers stay agnostic. lib/helpers/sanitizeHeaderValue.js enforces safe header-value encoding, then lib/core/AxiosError.js defines the rich error subclass that carries status codes, configs, and request/response objects. Finally lib/core/AxiosHeaders.js implements the case-insensitive, normalised header map used throughout the request lifecycle. The companion test suite cements each contract: tests/unit/utils.test.js, tests/unit/core/AxiosError.test.js, and tests/unit/axiosHeaders.test.js.",
+      "buildsOn": [],
+      "files": [
+        "lib/utils.js",
+        "tests/unit/utils.test.js",
+        "lib/platform/index.js",
+        "lib/helpers/sanitizeHeaderValue.js",
+        "lib/core/AxiosError.js",
+        "tests/unit/core/AxiosError.test.js",
+        "lib/core/AxiosHeaders.js",
+        "tests/unit/axiosHeaders.test.js"
+      ]
+    },
+    {
+      "id": "url-construction",
+      "name": "URL construction: absolute detection, combining & query serialisation",
+      "shortDescription": "How axios assembles the final request URL from a baseURL, a relative path, and serialised query parameters.",
+      "longDescription": "Before a request can be dispatched, axios must resolve a complete URL. lib/helpers/isAbsoluteURL.js determines whether a given string already contains a scheme so it can skip base-URL prefixing. lib/helpers/combineURLs.js safely joins a baseURL with a relative URL, trimming slashes correctly. lib/core/buildFullPath.js orchestrates these two to produce the canonical path. lib/helpers/buildURL.js then appends the serialised query string, handling arrays, objects, dates, and custom serialisers. The four paired test files (tests/unit/helpers/isAbsoluteURL.test.js, tests/unit/helpers/combineURLs.test.js, tests/unit/core/buildFullPath.test.js, tests/unit/helpers/buildURL.test.js) exercise edge cases including hash stripping and custom param serialisers.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "lib/helpers/isAbsoluteURL.js",
+        "tests/unit/helpers/isAbsoluteURL.test.js",
+        "lib/helpers/combineURLs.js",
+        "tests/unit/helpers/combineURLs.test.js",
+        "lib/core/buildFullPath.js",
+        "tests/unit/core/buildFullPath.test.js",
+        "lib/helpers/buildURL.js",
+        "tests/unit/helpers/buildURL.test.js"
+      ]
+    },
+    {
+      "id": "cancellation",
+      "name": "Cancellation: CancelToken, CanceledError & AbortSignal composition",
+      "shortDescription": "The two-layer cancellation system — the legacy CancelToken API and the modern AbortSignal composition helper.",
+      "longDescription": "Axios supports two cancellation strategies. The legacy path starts with lib/cancel/CanceledError.js, a specialised AxiosError subclass that marks a request as intentionally cancelled. lib/cancel/CancelToken.js wraps that into a promise-based token that callers hold to trigger cancellation, mirroring the older CancelToken proposal. The modern path is lib/helpers/composeSignals.js, which merges multiple AbortSignal instances into one and converts a timeout into a derived signal, enabling the native signal: option. The three unit tests (tests/unit/cancel/canceledError.test.js, tests/unit/composeSignals.test.js) verify both paths and the transition logic.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "lib/cancel/CanceledError.js",
+        "tests/unit/cancel/canceledError.test.js",
+        "lib/cancel/CancelToken.js",
+        "lib/helpers/composeSignals.js",
+        "tests/unit/composeSignals.test.js"
+      ]
+    },
+    {
+      "id": "request-pipeline",
+      "name": "Request pipeline: config merging, defaults, transforms & dispatch",
+      "shortDescription": "The full lifecycle of an axios request from raw config to dispatched call: merging, defaults, data transforms, and the Axios class itself.",
+      "longDescription": "This bundle traces an outgoing request from the moment a caller invokes axios() to the moment a network adapter is selected. lib/defaults/transitional.js declares the version-gated feature flags. lib/helpers/validator.js enforces valid option values against a schema. lib/core/mergeConfig.js applies deep-merge rules so instance defaults, per-request overrides, and transitional flags compose correctly. lib/defaults/index.js supplies built-in content-type detection and JSON serialisation transforms. lib/core/transformData.js runs the chain of request/response transform functions. lib/core/settle.js decides whether a completed response resolves or rejects based on the validateStatus predicate. lib/helpers/resolveConfig.js normalises the final merged config just before dispatch. lib/core/dispatchRequest.js ties it together — applying transforms, building the full URL, choosing an adapter, and handling post-response transforms. lib/core/Axios.js is the class users instantiate, wiring interceptors around dispatchRequest. lib/axios.js is the module entry point that creates the default instance. Tests cover mergeConfig, transformData, settle, dispatchRequest, and resolveConfig.",
+      "buildsOn": ["core-primitives", "url-construction", "cancellation"],
+      "files": [
+        "lib/defaults/transitional.js",
+        "lib/helpers/validator.js",
+        "tests/unit/helpers/validator.test.js",
+        "lib/core/mergeConfig.js",
+        "tests/unit/core/mergeConfig.test.js",
+        "lib/defaults/index.js",
+        "lib/core/transformData.js",
+        "tests/unit/core/transformData.test.js",
+        "lib/core/settle.js",
+        "tests/unit/core/settle.test.js",
+        "lib/helpers/resolveConfig.js",
+        "tests/unit/helpers/resolveConfig.test.js",
+        "lib/core/dispatchRequest.js",
+        "tests/unit/core/dispatchRequest.test.js",
+        "lib/core/Axios.js",
+        "lib/axios.js"
+      ]
+    },
+    {
+      "id": "browser-platform-form-data",
+      "name": "Browser platform, header parsing & form-data serialisation",
+      "shortDescription": "The browser platform shim, header parsing, and the helpers that serialise JavaScript objects to FormData or URL-encoded bodies.",
+      "longDescription": "When running in a browser, axios needs thin wrappers around native globals. lib/platform/browser/classes/Blob.js, lib/platform/browser/classes/FormData.js, and lib/platform/browser/classes/URLSearchParams.js re-export the browser built-ins so platform-agnostic code can reference them by import. lib/platform/browser/index.js assembles them into the browser platform descriptor. lib/helpers/parseHeaders.js converts a raw HTTP header string into a keyed object used by the XHR adapter. lib/helpers/AxiosURLSearchParams.js provides a URLSearchParams-compatible class backed by toFormData, enabling custom serialisers. lib/helpers/toFormData.js is the core serialiser that recursively walks a plain object and populates a FormData instance, with support for files, arrays, and custom visitors. lib/helpers/toURLEncodedForm.js uses toFormData under the hood to produce application/x-www-form-urlencoded payloads. The lib/env/data.js constant carries the axios version string. Tests cover toFormData and parseHeaders.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "lib/env/data.js",
+        "lib/platform/browser/classes/Blob.js",
+        "lib/platform/browser/classes/FormData.js",
+        "lib/platform/browser/classes/URLSearchParams.js",
+        "lib/platform/browser/index.js",
+        "lib/helpers/parseHeaders.js",
+        "tests/unit/helpers/parseHeaders.test.js",
+        "lib/helpers/toFormData.js",
+        "tests/unit/toFormData.test.js",
+        "lib/helpers/AxiosURLSearchParams.js",
+        "lib/helpers/toURLEncodedForm.js"
+      ]
+    },
+    {
+      "id": "adapters",
+      "name": "Adapters: XHR, Fetch & Node HTTP transport",
+      "shortDescription": "The three network adapters that actually send requests — XHR for classic browsers, Fetch for modern environments, and Node.js http/https.",
+      "longDescription": "Adapters are the boundary between axios's abstract request model and the platform network API. lib/adapters/adapters.js is the adapter registry: it resolves a config's adapter option to one of the built-ins or a custom function, applying priority logic between 'http', 'xhr', and 'fetch'. lib/adapters/xhr.js implements the XMLHttpRequest adapter used in browsers — it sets headers, attaches progress events, handles auth, XSRF tokens, and wires cancellation through both CancelToken and AbortSignal. lib/adapters/fetch.js is the Fetch API adapter supporting streaming responses, upload progress via a transform stream, and composed abort signals for timeouts. lib/adapters/http.js is the most complex: the Node.js http/https/http2 adapter, handling proxies, redirects, decompression (zlib), streaming, and all Node-specific edge cases. The adapters.test.js and fetch.test.js unit tests verify adapter selection and Fetch behaviour.",
+      "buildsOn": [
+        "core-primitives",
+        "url-construction",
+        "cancellation",
+        "request-pipeline",
+        "browser-platform-form-data"
+      ],
+      "files": [
+        "lib/adapters/adapters.js",
+        "tests/unit/adapters/adapters.test.js",
+        "lib/adapters/xhr.js",
+        "lib/adapters/fetch.js",
+        "tests/unit/adapters/fetch.test.js",
+        "lib/adapters/http.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "qdrant",
+  "commit": "44ad62f8cd69642be5afa6441612525e24a0d063",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "common-primitives",
+      "name": "Common primitives: types, CPU budget & defaults",
+      "shortDescription": "The shared foundation of scalar types, CPU/memory budgets, and global defaults used throughout qdrant.",
+      "longDescription": "Every subsystem in qdrant imports from lib/common/common. You start with lib.rs which re-exports the whole crate, then types.rs that defines ScoreType, Distance, and the ubiquitous PointOffset. budget.rs teaches you how qdrant budgets CPU threads across concurrent operations, cpu.rs shows the low-level CPU count helpers it relies on, and defaults.rs captures all the tunable constants (shard counts, ef, m, etc.) in one place. Finally, the segment lib.rs mod file gives you the public facade of the entire segment library that the rest of the codebase reaches into.",
+      "buildsOn": [],
+      "files": [
+        "lib/common/common/src/lib.rs",
+        "lib/common/common/src/types.rs",
+        "lib/common/common/src/defaults.rs",
+        "lib/common/common/src/cpu.rs",
+        "lib/common/common/src/budget.rs",
+        "lib/segment/src/lib.rs"
+      ]
+    },
+    {
+      "id": "collection-config-and-types",
+      "name": "Collection config & core operation types",
+      "shortDescription": "The central configuration structs and the massive shared type vocabulary that powers all collection operations.",
+      "longDescription": "lib/collection/src/config.rs defines CollectionConfig, WalConfig, and HnswConfig—the persisted shape of every collection. lib/collection/src/operations/types.rs is the richest file in the codebase: SearchRequest, UpdateResult, Record, ScrollResult, CollectionInfo, and dozens more types all live here and are imported by nearly every other module. lib/collection/src/operations/mod.rs ties the operations sub-tree together, and optimizers_builder.rs shows how config drives the creation of background optimizer chains.",
+      "buildsOn": ["common-primitives"],
+      "files": [
+        "lib/collection/src/config.rs",
+        "lib/collection/src/operations/mod.rs",
+        "lib/collection/src/operations/types.rs",
+        "lib/collection/src/optimizers_builder.rs"
+      ]
+    },
+    {
+      "id": "point-operations",
+      "name": "Point operation types: upsert, delete & payload ops",
+      "shortDescription": "The strongly-typed request/response structs for every write operation on points and payloads.",
+      "longDescription": "lib/collection/src/operations/point_ops.rs defines PointInsertOperations, PointStruct, Batch, SetPayload, DeletePayload, and the full family of write commands clients send. cluster_ops.rs models the cluster-level resharding and shard movement commands. These types flow through every layer from REST handler to local shard, so understanding them is prerequisite to following any write path. The operations/verification/mod.rs module cross-checks incoming requests against collection schema constraints before any actual mutation happens.",
+      "buildsOn": ["collection-config-and-types"],
+      "files": [
+        "lib/collection/src/operations/point_ops.rs",
+        "lib/collection/src/operations/cluster_ops.rs",
+        "lib/collection/src/operations/verification/mod.rs"
+      ]
+    },
+    {
+      "id": "shard-abstractions",
+      "name": "Shard trait & shard-type hierarchy",
+      "shortDescription": "The polymorphic shard abstraction that lets local, remote, proxy, and dummy shards share a single interface.",
+      "longDescription": "lib/collection/src/shards/mod.rs declares the module tree. lib/collection/src/shards/shard.rs defines the ShardOperation trait and the ShardReplicaSet enum that can wrap any concrete shard type. shard_trait.rs pins the async trait signatures. dummy_shard.rs and proxy_shard.rs provide lightweight stand-ins used during transfers and load. queue_proxy_shard.rs queues writes during live migrations. The replica_set_state.rs captures the replicated state machine (Active/Dead/Partial) that governs shard health. Together these files reveal how qdrant achieves shard polymorphism through a single trait surface.",
+      "buildsOn": ["point-operations"],
+      "files": [
+        "lib/collection/src/shards/mod.rs",
+        "lib/collection/src/shards/shard.rs",
+        "lib/collection/src/shards/shard_trait.rs",
+        "lib/collection/src/shards/dummy_shard.rs",
+        "lib/collection/src/shards/proxy_shard.rs",
+        "lib/collection/src/shards/queue_proxy_shard.rs",
+        "lib/collection/src/shards/replica_set/replica_set_state.rs"
+      ]
+    },
+    {
+      "id": "local-shard",
+      "name": "Local shard: the core read/write engine",
+      "shortDescription": "The on-disk shard that drives all local vector mutations, searches, and scrolls through segment holders and WAL.",
+      "longDescription": "lib/collection/src/shards/local_shard/mod.rs is qdrant's most important file: it owns the SegmentHolder, WAL, and update pipeline for a single physical shard. shard_ops.rs implements the ShardOperation trait—upsert, update, delete, search, scroll—routing each operation to the underlying segment layer. search.rs and query.rs handle dense and structured vector queries locally. scroll.rs implements keyset-based pagination. facet.rs computes facet aggregations. snapshot.rs and updaters.rs handle shard-level persistence. The channel_service.rs manages the gRPC connection pool to peer nodes.",
+      "buildsOn": ["shard-abstractions"],
+      "files": [
+        "lib/collection/src/shards/channel_service.rs",
+        "lib/collection/src/shards/local_shard/shard_ops.rs",
+        "lib/collection/src/shards/local_shard/search.rs",
+        "lib/collection/src/shards/local_shard/query.rs",
+        "lib/collection/src/shards/local_shard/scroll.rs",
+        "lib/collection/src/shards/local_shard/facet.rs",
+        "lib/collection/src/shards/local_shard/updaters.rs",
+        "lib/collection/src/shards/local_shard/snapshot.rs",
+        "lib/collection/src/shards/local_shard/mod.rs"
+      ]
+    },
+    {
+      "id": "replica-set",
+      "name": "Replica set: consensus writes & read fan-out",
+      "shortDescription": "The replica set layer that fans out writes to all live replicas and selects the read quorum.",
+      "longDescription": "lib/collection/src/shards/replica_set/mod.rs is the distributed heart of qdrant. It holds a map of peer-id → Shard and implements the write fan-out: on every mutating operation it sends the request to all active replicas and collects acknowledgements, falling back to degraded mode when peers are unreachable. replica_set_state.rs (already seen) is re-read here in context. The update.rs sub-module handles the per-replica update loop and retry logic. The snapshots.rs shows how each replica contributes to distributed snapshot coordination.",
+      "buildsOn": ["local-shard"],
+      "files": [
+        "lib/collection/src/shards/replica_set/update.rs",
+        "lib/collection/src/shards/replica_set/snapshots.rs",
+        "lib/collection/src/shards/replica_set/mod.rs"
+      ]
+    },
+    {
+      "id": "shard-holder",
+      "name": "Shard holder & resharding",
+      "shortDescription": "The per-collection shard registry that routes operations to the correct replica set and orchestrates resharding.",
+      "longDescription": "lib/collection/src/shards/shard_holder/mod.rs maintains the map from shard_id → ReplicaSet and is responsible for routing every incoming operation to the right shard(s). It handles shard selection, ring-based routing for consistent hashing, and the resharding sub-protocol. resharding.rs contains the async driver that moves data between shards during a cluster rebalance. shard_holder/resharding.rs ties the resharding state machine into the holder's lifecycle.",
+      "buildsOn": ["replica-set"],
+      "files": [
+        "lib/collection/src/shards/resharding.rs",
+        "lib/collection/src/shards/shard_holder/resharding.rs",
+        "lib/collection/src/shards/shard_holder/mod.rs"
+      ]
+    },
+    {
+      "id": "shard-transfer",
+      "name": "Shard transfer: WAL delta & streaming records",
+      "shortDescription": "The two shard-transfer strategies: replaying WAL deltas for live peers and streaming all records for new replicas.",
+      "longDescription": "lib/collection/src/shards/transfer/mod.rs defines the TransferMethod enum and coordinates which strategy to use. wal_delta.rs implements delta transfer: the source replays WAL entries since the target's last known clock to bring it up to date—ideal when the gap is small. stream_records.rs implements bulk transfer: a full scan of all points that is streamed in batches to a brand-new replica. snapshot.rs uses a collection-level snapshot as the seed for very large transfers. driver.rs orchestrates the overall transfer state machine, including proxy-shard swapping and completion signalling.",
+      "buildsOn": ["shard-holder"],
+      "files": [
+        "lib/collection/src/shards/transfer/wal_delta.rs",
+        "lib/collection/src/shards/transfer/stream_records.rs",
+        "lib/collection/src/shards/transfer/snapshot.rs",
+        "lib/collection/src/shards/transfer/driver.rs",
+        "lib/collection/src/shards/transfer/mod.rs"
+      ]
+    },
+    {
+      "id": "remote-shard",
+      "name": "Remote shard & gRPC conversion layer",
+      "shortDescription": "The gRPC proxy shard that forwards every operation to a peer node and the protobuf conversion glue.",
+      "longDescription": "lib/collection/src/shards/remote_shard.rs wraps a gRPC channel and implements ShardOperation by serialising every call into protobuf and sending it over the wire. It uses the channel from channel_service and the generated stubs from lib/api/src/grpc/mod.rs. lib/collection/src/shards/conversions.rs contains the hundreds of Rust↔protobuf conversion functions that translate between the internal operation types and the wire format. lib/collection/src/shards/forward_proxy_shard.rs is a thin wrapper that forwards to a remote during transfers while buffering new writes locally.",
+      "buildsOn": ["shard-transfer"],
+      "files": [
+        "lib/api/src/grpc/mod.rs",
+        "lib/api/src/rest/mod.rs",
+        "lib/collection/src/shards/conversions.rs",
+        "lib/collection/src/shards/forward_proxy_shard.rs",
+        "lib/collection/src/shards/remote_shard.rs"
+      ]
+    },
+    {
+      "id": "collection-core",
+      "name": "Collection: top-level routing & lifecycle",
+      "shortDescription": "The Collection struct that owns the shard holder and exposes the complete CRUD+search surface to the storage layer.",
+      "longDescription": "lib/collection/src/collection/mod.rs is the public API of a single logical collection. It owns a ShardHolder, drives payload-index schema, and routes every external operation to the correct shard(s) after applying consistency parameters. point_ops.rs implements the collection-level point CRUD. search.rs fans out vector queries across shards and merges results. query.rs handles universal query planning. collection_ops.rs covers collection metadata reads. state_management.rs and snapshots.rs deal with persistence of collection state.",
+      "buildsOn": ["shard-holder"],
+      "files": [
+        "lib/collection/src/collection/payload_index_schema.rs",
+        "lib/collection/src/collection/vector_name_schema.rs",
+        "lib/collection/src/collection/sharding_keys.rs",
+        "lib/collection/src/collection/point_ops.rs",
+        "lib/collection/src/collection/search.rs",
+        "lib/collection/src/collection/collection_ops.rs",
+        "lib/collection/src/collection/state_management.rs",
+        "lib/collection/src/collection/snapshots.rs",
+        "lib/collection/src/collection/mod.rs"
+      ]
+    },
+    {
+      "id": "storage-toc",
+      "name": "Storage TOC: collection registry & consensus",
+      "shortDescription": "The Table of Contents that persists all collection metadata, drives consensus-based cluster operations, and brokers collection access.",
+      "longDescription": "lib/storage/src/content_manager/collection_meta_ops.rs defines every metadata mutation: create, update, delete, rename collection, move shard. lib/storage/src/content_manager/toc/mod.rs is the TableOfContents—qdrant's top-level service object. It owns the consensus manager, dispatches updates through Raft, applies them to in-memory collection state, and serialises the result. toc/create_collection.rs shows the full creation flow. toc/collection_meta_ops.rs applies consensus-committed ops to the registry. consensus_manager.rs implements Raft log replay, snapshotting, and peer management. content_manager/mod.rs ties it all together and is what ActixWeb handlers ultimately call.",
+      "buildsOn": ["collection-core"],
+      "files": [
+        "lib/storage/src/content_manager/errors.rs",
+        "lib/storage/src/content_manager/collection_meta_ops.rs",
+        "lib/storage/src/content_manager/toc/create_collection.rs",
+        "lib/storage/src/content_manager/toc/collection_meta_ops.rs",
+        "lib/storage/src/content_manager/toc/collection_container.rs",
+        "lib/storage/src/content_manager/consensus_manager.rs",
+        "lib/storage/src/content_manager/mod.rs",
+        "lib/storage/src/content_manager/toc/mod.rs"
+      ]
+    },
+    {
+      "id": "actix-rest-api",
+      "name": "Actix REST API: routes, auth & middleware",
+      "shortDescription": "The HTTP/1 REST surface that maps every qdrant endpoint to a handler, including JWT auth and rate limiting.",
+      "longDescription": "src/actix/mod.rs registers all Actix route scopes. src/actix/api/mod.rs assembles the individual API modules. src/actix/helpers.rs provides the shared response serialisation and error-to-status mapping. src/actix/auth.rs and src/common/auth/ implement bearer-token and JWT authentication. The individual handler files each follow the same pattern: deserialise the request, call the TableOfContents, and serialise the result. collections_api.rs covers collection CRUD. update_api.rs covers point writes. search_api.rs, discover_api.rs, and query_api.rs handle the three search paths. src/settings.rs is covered here because auth configuration lives there.",
+      "buildsOn": ["storage-toc"],
+      "files": [
+        "src/settings.rs",
+        "src/actix/helpers.rs",
+        "src/common/auth/claims.rs",
+        "src/common/auth/jwt_parser.rs",
+        "src/common/auth/mod.rs",
+        "src/actix/auth.rs",
+        "src/actix/api/read_params.rs",
+        "src/actix/api/collections_api.rs",
+        "src/actix/api/update_api.rs",
+        "src/actix/api/search_api.rs",
+        "src/actix/api/discover_api.rs",
+        "src/actix/api/query_api.rs",
+        "src/actix/api/recommend_api.rs",
+        "src/actix/api/retrieve_api.rs",
+        "src/actix/api/count_api.rs",
+        "src/actix/api/facet_api.rs",
+        "src/actix/api/snapshot_api.rs",
+        "src/actix/api/cluster_api.rs",
+        "src/actix/api/shards_api.rs",
+        "src/actix/api/mod.rs",
+        "src/actix/web_ui.rs",
+        "src/actix/mod.rs"
+      ]
+    },
+    {
+      "id": "grpc-tonic-api",
+      "name": "gRPC/tonic API: handlers & server startup",
+      "shortDescription": "The gRPC service implementations for all qdrant endpoints plus the main server entry point.",
+      "longDescription": "src/tonic/mod.rs builds the tonic server and mounts all services. src/tonic/auth.rs mirrors the REST auth logic for gRPC interceptors. The tonic/api/ modules each implement a generated service trait: points_api.rs for point CRUD, collections_api.rs for collection management, snapshots_api.rs for backup/restore, and points_internal_api.rs for inter-node calls. update_common.rs and query_common.rs are shared helpers used across both the gRPC and REST update paths. src/consensus.rs implements the Raft peer-communication loop. src/main.rs is the binary entry point that wires everything together.",
+      "buildsOn": ["actix-rest-api"],
+      "files": [
+        "src/tonic/auth.rs",
+        "src/tonic/api/collections_common.rs",
+        "src/tonic/api/update_common.rs",
+        "src/tonic/api/query_common.rs",
+        "src/tonic/api/collections_api.rs",
+        "src/tonic/api/collections_internal_api.rs",
+        "src/tonic/api/points_api.rs",
+        "src/tonic/api/points_internal_api.rs",
+        "src/tonic/api/snapshots_api.rs",
+        "src/tonic/api/raft_api.rs",
+        "src/tonic/api/mod.rs",
+        "src/tonic/mod.rs",
+        "src/consensus.rs",
+        "src/main.rs"
+      ]
+    },
+    {
+      "id": "vector-search-query",
+      "name": "Universal query: search, discovery & recommendations",
+      "shortDescription": "The query-planning layer that unifies vector search, nearest-neighbour discovery, and recommendation into a single execution path.",
+      "longDescription": "lib/collection/src/operations/universal_query/collection_query.rs defines the CollectionQueryRequest—the normalised in-memory form of any query regardless of whether it arrived via REST or gRPC. lib/collection/src/collection/query.rs drives execution: it resolves context lookups, fans out to shards, and merges ranked results. lib/collection/src/operations/shard_selector_internal.rs encodes how shards are chosen for a query. lib/collection/src/recommendations.rs and discovery.rs implement the two specialised query modes that use existing points as anchors. lib/collection/src/grouping/group_by.rs and builder.rs implement the group-by aggregation that paginates results by payload key.",
+      "buildsOn": ["collection-core"],
+      "files": [
+        "lib/collection/src/operations/shard_selector_internal.rs",
+        "lib/collection/src/operations/consistency_params.rs",
+        "lib/collection/src/operations/universal_query/shard_query.rs",
+        "lib/collection/src/operations/universal_query/collection_query.rs",
+        "lib/collection/src/common/retrieve_request_trait.rs",
+        "lib/collection/src/common/fetch_vectors.rs",
+        "lib/collection/src/recommendations.rs",
+        "lib/collection/src/discovery.rs",
+        "lib/collection/src/grouping/builder.rs",
+        "lib/collection/src/grouping/group_by.rs",
+        "lib/collection/src/collection/query.rs"
+      ]
+    },
+    {
+      "id": "segment-entry",
+      "name": "Segment entry: the core storage abstraction",
+      "shortDescription": "The SegmentEntry trait and its Segment implementation that every search and mutation eventually calls into.",
+      "longDescription": "lib/segment/src/entry/mod.rs defines SegmentEntry—the async-ready interface every concrete segment type must implement. lib/segment/src/entry/entry_point.rs is the thin shim that delegates synchronously. lib/segment/src/segment/mod.rs holds the Segment struct itself: an in-memory cache over mmap files that tracks which points are deleted, routes vector reads to the right named vector storage, and coordinates index updates. The read_view/ sub-modules each implement one operation of the SegmentEntry trait: search.rs, scroll.rs, payload.rs, etc. This is the lowest level where vectors and payloads are actually stored and retrieved.",
+      "buildsOn": ["common-primitives"],
+      "files": [
+        "lib/segment/src/common/operation_error.rs",
+        "lib/segment/src/common/mod.rs",
+        "lib/segment/src/entry/entry_point.rs",
+        "lib/segment/src/entry/mod.rs",
+        "lib/segment/src/segment/read_view/search.rs",
+        "lib/segment/src/segment/read_view/scroll.rs",
+        "lib/segment/src/segment/read_view/payload.rs",
+        "lib/segment/src/segment/read_view/vectors.rs",
+        "lib/segment/src/segment/read_view/facet.rs",
+        "lib/segment/src/segment/read_view/order_by.rs",
+        "lib/segment/src/segment/read_view/segment_ops.rs",
+        "lib/segment/src/segment/read_view/mod.rs",
+        "lib/segment/src/segment/mod.rs"
+      ]
+    },
+    {
+      "id": "id-tracker",
+      "name": "ID tracker: point ID ↔ offset mapping",
+      "shortDescription": "The mutable and immutable ID tracker implementations that maintain the bidirectional point-id/internal-offset map.",
+      "longDescription": "lib/segment/src/id_tracker/mod.rs defines the IdTracker trait used throughout the segment. lib/segment/src/id_tracker/id_tracker_base/ contains the shared trait definitions and the tracker_enum.rs dispatch type. mutable_id_tracker/ stores mappings in an in-memory structure with a persistent on-disk backing; its change.rs, mappings_storage.rs, and versions_storage.rs show the three LSM-like layers. immutable_id_tracker/ uses compressed read-only mmapped files. compressed/ adds delta-encoded compact mappings for large segments. point_mappings.rs is the core data structure shared by both variants.",
+      "buildsOn": ["segment-entry"],
+      "files": [
+        "lib/segment/src/id_tracker/point_mappings.rs",
+        "lib/segment/src/id_tracker/id_tracker_base/trait_def.rs",
+        "lib/segment/src/id_tracker/id_tracker_base/point_mappings_ref.rs",
+        "lib/segment/src/id_tracker/id_tracker_base/tracker_enum.rs",
+        "lib/segment/src/id_tracker/mutable_id_tracker/change.rs",
+        "lib/segment/src/id_tracker/mutable_id_tracker/mappings_storage.rs",
+        "lib/segment/src/id_tracker/mutable_id_tracker/versions_storage.rs",
+        "lib/segment/src/id_tracker/mutable_id_tracker/mod.rs",
+        "lib/segment/src/id_tracker/mutable_id_tracker/tests.rs",
+        "lib/segment/src/id_tracker/immutable_id_tracker/mappings_storage.rs",
+        "lib/segment/src/id_tracker/immutable_id_tracker/mod.rs",
+        "lib/segment/src/id_tracker/compressed/compressed_point_mappings.rs",
+        "lib/segment/src/id_tracker/mod.rs"
+      ]
+    },
+    {
+      "id": "vector-storage",
+      "name": "Vector storage: dense, sparse & multi-vector",
+      "shortDescription": "The named-vector storage layer for dense, sparse, and multi-dense vectors with volatile and mmap-backed variants.",
+      "longDescription": "lib/segment/src/data_types/vectors.rs defines VectorRef, VectorInternal, and the full type family. named_vectors.rs wraps multi-named vector payloads. lib/segment/src/vector_storage/mod.rs declares the VectorStorage trait. dense/dense_vector_storage.rs is the in-memory mutable version. dense/immutable_dense_vectors.rs is the read-only mmap variant. sparse/mmap_sparse_vector_storage.rs covers sparse vectors. multi_dense/ covers ColBERT-style multi-embeddings. query_scorer/ translates query types (cosine, dot, euclid) into scoring closures over the storage.",
+      "buildsOn": ["id-tracker"],
+      "files": [
+        "lib/segment/src/data_types/primitive.rs",
+        "lib/segment/src/data_types/vectors.rs",
+        "lib/segment/src/data_types/named_vectors.rs",
+        "lib/segment/src/spaces/metric.rs",
+        "lib/segment/src/vector_storage/query/mod.rs",
+        "lib/segment/src/vector_storage/query_scorer/mod.rs",
+        "lib/segment/src/vector_storage/query_scorer/custom_query_scorer.rs",
+        "lib/segment/src/vector_storage/dense/dense_vector_storage.rs",
+        "lib/segment/src/vector_storage/dense/immutable_dense_vectors.rs",
+        "lib/segment/src/vector_storage/sparse/mmap_sparse_vector_storage.rs",
+        "lib/segment/src/vector_storage/mod.rs"
+      ]
+    },
+    {
+      "id": "hnsw-index",
+      "name": "HNSW index: graph construction & ANN search",
+      "shortDescription": "The Hierarchical Navigable Small World graph—qdrant's primary approximate nearest-neighbour index.",
+      "longDescription": "lib/segment/src/index/hnsw_index/graph_links.rs stores the compact compressed adjacency list. graph_layers.rs holds the multi-level HNSW graph in memory and implements greedy beam search. graph_layers_builder.rs builds the graph incrementally, handling level assignment and bidirectional link maintenance. hnsw/build.rs drives the full build pipeline, including filtering-aware construction. hnsw/search.rs implements query-time search with payload pre-filtering. The gpu/ sub-tree (gpu_graph_builder.rs, gpu_level_builder.rs, gpu_insert_context.rs) accelerates graph construction via Vulkan compute shaders. mod.rs exposes the HnswIndex struct that the segment uses.",
+      "buildsOn": ["vector-storage"],
+      "files": [
+        "lib/segment/src/index/hnsw_index/graph_links.rs",
+        "lib/segment/src/index/hnsw_index/graph_layers.rs",
+        "lib/segment/src/index/hnsw_index/graph_layers_builder.rs",
+        "lib/segment/src/index/hnsw_index/hnsw/build.rs",
+        "lib/segment/src/index/hnsw_index/hnsw/search.rs",
+        "lib/segment/src/index/hnsw_index/hnsw/vector_index_impl.rs",
+        "lib/segment/src/index/hnsw_index/gpu/gpu_graph_builder.rs",
+        "lib/segment/src/index/hnsw_index/gpu/gpu_level_builder.rs",
+        "lib/segment/src/index/hnsw_index/gpu/gpu_insert_context.rs",
+        "lib/segment/src/index/hnsw_index/gpu/mod.rs",
+        "lib/segment/src/index/hnsw_index/mod.rs"
+      ]
+    },
+    {
+      "id": "payload-field-indexes",
+      "name": "Payload field indexes: struct index & query estimation",
+      "shortDescription": "The structured payload index that indexes arbitrary JSON fields and estimates cardinalities for query planning.",
+      "longDescription": "lib/segment/src/index/payload_index_base.rs declares the PayloadIndex trait. lib/segment/src/index/struct_payload_index/mod.rs is the main implementation that manages one FieldIndex per indexed field and dispatches filter evaluation. build.rs handles incremental index construction. payload_index.rs implements the full filter-to-bitmap pipeline. read_view/ contains the read-path specialisations: filtering.rs applies a Filter AST against available indexes, optimizer.rs selects the cheapest evaluation strategy, and condition_converter.rs translates Filter conditions into index-specific queries. query_estimator.rs computes estimated match counts used by the HNSW planner.",
+      "buildsOn": ["id-tracker"],
+      "files": [
+        "lib/segment/src/index/payload_config.rs",
+        "lib/segment/src/index/payload_index_base.rs",
+        "lib/segment/src/index/query_estimator.rs",
+        "lib/segment/src/index/struct_payload_index/build.rs",
+        "lib/segment/src/index/struct_payload_index/read_view/condition_converter.rs",
+        "lib/segment/src/index/struct_payload_index/read_view/filtering.rs",
+        "lib/segment/src/index/struct_payload_index/read_view/optimizer.rs",
+        "lib/segment/src/index/struct_payload_index/read_view/mod.rs",
+        "lib/segment/src/index/struct_payload_index/payload_index.rs",
+        "lib/segment/src/index/struct_payload_index/mod.rs",
+        "lib/segment/src/index/field_index/mod.rs"
+      ]
+    },
+    {
+      "id": "field-indexes-numeric-map",
+      "name": "Field indexes: numeric, keyword, geo & bool",
+      "shortDescription": "The four concrete filterable field-index types covering numeric ranges, keyword matching, geospatial queries, and boolean flags.",
+      "longDescription": "lib/segment/src/index/field_index/numeric_index/ implements a B-tree-based range index with mutable, immutable, and universal (auto-selecting) variants; histogram.rs computes cardinality estimates. map_index/ is a keyword/UUID/int set index backed by either RAM or gridstore; map_index/mod.rs, read_ops.rs, and facet_index_impl.rs cover the full lifecycle. bool_index/ and null_index/ are compact bitset-based indexes. geo_index/ stores lat/lon pairs and evaluates geo-radius and geo-bounding-box conditions. index_selector.rs chooses which index type to construct for a given field schema.",
+      "buildsOn": ["payload-field-indexes"],
+      "files": [
+        "lib/segment/src/index/field_index/histogram.rs",
+        "lib/segment/src/index/field_index/numeric_point.rs",
+        "lib/segment/src/index/field_index/numeric_index/mutable_numeric_index/mod.rs",
+        "lib/segment/src/index/field_index/numeric_index/immutable_numeric_index/mod.rs",
+        "lib/segment/src/index/field_index/numeric_index/mod.rs",
+        "lib/segment/src/index/field_index/map_index/read_ops.rs",
+        "lib/segment/src/index/field_index/map_index/facet_index_impl.rs",
+        "lib/segment/src/index/field_index/map_index/mod.rs",
+        "lib/segment/src/index/field_index/bool_index/mod.rs",
+        "lib/segment/src/index/field_index/geo_index/mod.rs",
+        "lib/segment/src/index/field_index/null_index/mod.rs",
+        "lib/segment/src/index/field_index/index_selector.rs"
+      ]
+    },
+    {
+      "id": "full-text-index",
+      "name": "Full-text index: tokenisation, inverted index & BM25",
+      "shortDescription": "The full-text search subsystem that tokenises text, builds an inverted index, and scores with BM25.",
+      "longDescription": "lib/segment/src/index/field_index/full_text_index/tokenizers/mod.rs implements whitespace, multilingual, and language-specific tokenisers. stop_words/mod.rs provides per-language stop-word lists. lib/segment/src/index/field_index/full_text_index/inverted_index/mod.rs declares the InvertedIndex trait. mutable_inverted_index.rs is an in-RAM build index; immutable_inverted_index.rs and mmap_inverted_index/ are the read-optimised persistent forms. posting_list handles position-encoded per-term lists. full_text_index_read.rs implements BM25 scoring over the index. src/common/inference/bm25_inference.rs computes dense BM25 embeddings for hybrid search.",
+      "buildsOn": ["payload-field-indexes"],
+      "files": [
+        "lib/segment/src/data_types/index.rs",
+        "lib/segment/src/index/field_index/full_text_index/stop_words/mod.rs",
+        "lib/segment/src/index/field_index/full_text_index/tokenizers/mod.rs",
+        "lib/segment/src/index/field_index/full_text_index/inverted_index/mutable_inverted_index.rs",
+        "lib/segment/src/index/field_index/full_text_index/inverted_index/immutable_inverted_index.rs",
+        "lib/segment/src/index/field_index/full_text_index/inverted_index/postings_iterator.rs",
+        "lib/segment/src/index/field_index/full_text_index/inverted_index/mod.rs",
+        "lib/segment/src/index/field_index/full_text_index/full_text_index_read.rs",
+        "lib/segment/src/index/field_index/full_text_index/mod.rs",
+        "src/common/inference/bm25_inference.rs"
+      ]
+    },
+    {
+      "id": "sparse-vector-index",
+      "name": "Sparse vector index: inverted index & WAND search",
+      "shortDescription": "The sparse vector inverted index with compressed posting lists and WAND-style max-score pruning for efficient top-k retrieval.",
+      "longDescription": "lib/sparse/src/common/types.rs and sparse_vector.rs define SparseVector and its arithmetic. lib/sparse/src/index/posting_list.rs and compressed_posting_list.rs are the mutable and immutable posting list data structures. inverted_index_ram.rs builds an in-RAM index; inverted_index_ram_builder.rs is its incremental builder. inverted_index_compressed_immutable_ram.rs and inverted_index_compressed_mmap.rs are persistent read-only variants backed by gridstore. search_context.rs orchestrates top-k retrieval using WAND pruning across posting lists. sparse_vector_index.rs wraps it all into a VectorIndex.",
+      "buildsOn": ["vector-storage"],
+      "files": [
+        "lib/sparse/src/common/types.rs",
+        "lib/sparse/src/common/sparse_vector.rs",
+        "lib/sparse/src/common/mod.rs",
+        "lib/sparse/src/index/posting_list_common.rs",
+        "lib/sparse/src/index/posting_list.rs",
+        "lib/sparse/src/index/compressed_posting_list.rs",
+        "lib/sparse/src/index/inverted_index/inverted_index_ram.rs",
+        "lib/sparse/src/index/inverted_index/inverted_index_ram_builder.rs",
+        "lib/sparse/src/index/inverted_index/inverted_index_compressed_immutable_ram.rs",
+        "lib/sparse/src/index/inverted_index/inverted_index_compressed_mmap.rs",
+        "lib/sparse/src/index/inverted_index/mod.rs",
+        "lib/sparse/src/index/search_context.rs",
+        "lib/sparse/src/index/tests/search_context_tests.rs",
+        "lib/sparse/src/index/mod.rs",
+        "lib/segment/src/index/sparse_index/sparse_vector_index/search.rs",
+        "lib/segment/src/index/sparse_index/sparse_vector_index.rs"
+      ]
+    },
+    {
+      "id": "quantization",
+      "name": "Quantization: scalar, product & TurboQuant compression",
+      "shortDescription": "The vector quantization library providing SQ, PQ, BQ, and TurboQuant compression to reduce memory and speed up scoring.",
+      "longDescription": "lib/quantization/src/lib.rs exports EncodedVectors and EncodedStorage. encoded_vectors_u8.rs implements scalar quantisation (SQ8). encoded_vectors_pq.rs implements product quantisation. encoded_vectors_binary.rs implements binary quantisation. encoded_vectors_tq.rs implements TurboQuant. The turboquant/ sub-tree contains the Lloyd-Max optimiser (lloyd_max.rs), k-means (kmeans.rs), and the SIMD acceleration modules for 1-bit, 2-bit, and 4-bit dot-product scoring. lib/segment/src/vector_storage/quantized/ wraps these into the QuantizedVectorStorage and wires them into the query scorer pipeline.",
+      "buildsOn": ["vector-storage"],
+      "files": [
+        "lib/quantization/src/encoded_storage.rs",
+        "lib/quantization/src/encoded_vectors.rs",
+        "lib/quantization/src/encoded_vectors_u8.rs",
+        "lib/quantization/src/encoded_vectors_pq.rs",
+        "lib/quantization/src/encoded_vectors_binary.rs",
+        "lib/quantization/src/encoded_vectors_tq.rs",
+        "lib/quantization/src/kmeans.rs",
+        "lib/quantization/src/turboquant/lloyd_max.rs",
+        "lib/quantization/src/turboquant/simd/mod.rs",
+        "lib/quantization/src/turboquant/mod.rs",
+        "lib/quantization/src/lib.rs",
+        "lib/segment/src/vector_storage/quantized/quantized_scorer_builder.rs",
+        "lib/segment/src/vector_storage/quantized/quantized_multivector_storage.rs"
+      ]
+    },
+    {
+      "id": "segment-holder-and-optimizers",
+      "name": "Segment holder & background optimizers",
+      "shortDescription": "The SegmentHolder that manages the set of live segments and the optimizer pipeline that compacts, merges, and rebuilds them.",
+      "longDescription": "lib/shard/src/segment_holder/mod.rs manages a keyed set of locked segments, coordinates concurrent reads across them, and orchestrates optimizer scheduling. locked.rs provides the RwLock-wrapped segment handle. read_points.rs implements multi-segment point retrieval. lib/shard/src/optimize.rs drives the optimization loop. lib/shard/src/optimizers/ contains the five optimizer strategies: merge_optimizer.rs combines small segments, indexing_optimizer.rs triggers HNSW and payload index builds, vacuum_optimizer.rs deletes soft-deleted points, and config_mismatch_optimizer.rs re-creates segments whose config has drifted. lib/collection/src/collection_manager/segments_searcher.rs runs parallel searches across all segments and merges ranked results.",
+      "buildsOn": ["hnsw-index", "payload-field-indexes"],
+      "files": [
+        "lib/segment/src/segment_constructor/segment_constructor_base.rs",
+        "lib/segment/src/segment_constructor/segment_builder.rs",
+        "lib/segment/src/segment_constructor/mod.rs",
+        "lib/shard/src/locked_segment.rs",
+        "lib/shard/src/segment_holder/read_points.rs",
+        "lib/shard/src/segment_holder/snapshot.rs",
+        "lib/shard/src/segment_holder/mod.rs",
+        "lib/shard/src/proxy_segment/segment_entry.rs",
+        "lib/shard/src/proxy_segment/mod.rs",
+        "lib/shard/src/optimize.rs",
+        "lib/shard/src/optimizers/segment_optimizer.rs",
+        "lib/shard/src/optimizers/merge_optimizer.rs",
+        "lib/shard/src/optimizers/indexing_optimizer.rs",
+        "lib/shard/src/optimizers/vacuum_optimizer.rs",
+        "lib/shard/src/optimizers/mod.rs",
+        "lib/collection/src/collection_manager/segments_searcher.rs",
+        "lib/collection/src/collection_manager/collection_updater.rs"
+      ]
+    },
+    {
+      "id": "update-pipeline-and-wal",
+      "name": "Update pipeline, WAL & clock map",
+      "shortDescription": "The async write pipeline that journals every mutation to WAL before applying it, with clock-vector tracking for distributed consistency.",
+      "longDescription": "lib/wal/src/lib.rs implements the write-ahead log: segment-based, append-only, with mmap reads. lib/wal/src/segment.rs and segment_creator.rs manage individual WAL file segments. lib/collection/src/shards/local_shard/clock_map.rs maintains a per-peer vector clock used by WAL-delta transfer to establish the recovery point. lib/collection/src/update_workers/ is the async consumer side: update_worker.rs reads from the operation channel and applies it, optimization_worker.rs schedules the optimizer, applied_seq.rs tracks the highest applied sequence number, and mod.rs ties them together. lib/collection/src/update_handler.rs is the top-level coordinator that owns both workers.",
+      "buildsOn": ["local-shard"],
+      "files": [
+        "lib/wal/src/mmap_view_sync.rs",
+        "lib/wal/src/segment_creator.rs",
+        "lib/wal/src/segment.rs",
+        "lib/wal/src/lib.rs",
+        "lib/collection/src/shards/local_shard/clock_map.rs",
+        "lib/collection/src/update_workers/applied_seq.rs",
+        "lib/collection/src/update_workers/internal_update_result.rs",
+        "lib/collection/src/update_workers/update_worker.rs",
+        "lib/collection/src/update_workers/optimization_worker.rs",
+        "lib/collection/src/update_workers/mod.rs",
+        "lib/collection/src/update_handler.rs"
+      ]
+    },
+    {
+      "id": "io-infrastructure",
+      "name": "I/O infrastructure: mmap, io-uring & gridstore",
+      "shortDescription": "The low-level I/O abstraction that unifies mmap, io-uring, and object-store backends behind a single async pipeline trait.",
+      "longDescription": "lib/common/common/src/mmap/ provides safe wrappers over mmap (mmap_rw.rs for writable, mmap_readonly.rs for read-only, advice.rs for madvise hints). lib/common/common/src/universal_io/traits/ defines the UniversalIo Pipeline and Read traits. The io_uring/ sub-tree implements async io_uring pipelines for Linux. The mmap/ sub-tree provides the fallback mmap-backed pipeline. disk_cache/ adds a simple LRU block cache. lib/gridstore/ is qdrant's custom paginated key-value store used by sparse inverted indexes and map indexes: pages.rs manages fixed-size pages, tracker.rs maintains a free-list, and gridstore/mod.rs stitches it together.",
+      "buildsOn": ["common-primitives"],
+      "files": [
+        "lib/common/common/src/mmap/advice.rs",
+        "lib/common/common/src/mmap/ops.rs",
+        "lib/common/common/src/mmap/mmap_readonly.rs",
+        "lib/common/common/src/mmap/mmap_rw.rs",
+        "lib/common/common/src/mmap/mod.rs",
+        "lib/common/common/src/universal_io/traits/read.rs",
+        "lib/common/common/src/universal_io/traits/pipeline.rs",
+        "lib/common/common/src/universal_io/traits/mod.rs",
+        "lib/common/common/src/universal_io/io_uring/pipeline.rs",
+        "lib/common/common/src/universal_io/io_uring/runtime.rs",
+        "lib/common/common/src/universal_io/io_uring/mod.rs",
+        "lib/common/common/src/universal_io/mmap/pipeline.rs",
+        "lib/common/common/src/universal_io/mmap/mod.rs",
+        "lib/common/common/src/universal_io/disk_cache/pipeline.rs",
+        "lib/common/common/src/universal_io/disk_cache/mod.rs",
+        "lib/common/common/src/universal_io/mod.rs",
+        "lib/gridstore/src/tracker.rs",
+        "lib/gridstore/src/pages.rs",
+        "lib/gridstore/src/gridstore/mod.rs",
+        "lib/gridstore/src/lib.rs"
+      ]
+    },
+    {
+      "id": "telemetry-and-metrics",
+      "name": "Telemetry, metrics & issue tracking",
+      "shortDescription": "The telemetry aggregation pipeline, Prometheus metrics endpoint, and the in-process issue-broker for operator alerts.",
+      "longDescription": "src/common/telemetry.rs drives collection of TelemetryData by calling into each subsystem. telemetry_ops/ contains per-domain collectors: app_telemetry.rs (version/build info), collections_telemetry.rs (per-collection stats), cluster_telemetry.rs (peer topology), requests_telemetry.rs (latency histograms), and memory_telemetry.rs. src/common/metrics.rs exposes a Prometheus /metrics endpoint. lib/common/issues/ implements a lightweight pub-sub broker (broker.rs) where subsystems publish diagnostic issues (too_many_collections.rs, etc.) that surface in the /issues REST endpoint. lib/collection/src/telemetry.rs and shards/telemetry.rs supply the collection-level telemetry data.",
+      "buildsOn": ["storage-toc"],
+      "files": [
+        "lib/common/issues/src/issue.rs",
+        "lib/common/issues/src/solution.rs",
+        "lib/common/issues/src/broker.rs",
+        "lib/common/issues/src/problems/mod.rs",
+        "lib/common/issues/src/lib.rs",
+        "lib/collection/src/shards/telemetry.rs",
+        "lib/collection/src/telemetry.rs",
+        "src/common/telemetry_ops/requests_telemetry.rs",
+        "src/common/telemetry_ops/collections_telemetry.rs",
+        "src/common/telemetry_ops/cluster_telemetry.rs",
+        "src/common/telemetry_ops/app_telemetry.rs",
+        "src/common/telemetry_ops/memory_telemetry.rs",
+        "src/common/telemetry_ops/mod.rs",
+        "src/common/telemetry.rs",
+        "src/common/metrics.rs"
+      ]
+    },
+    {
+      "id": "inference-service",
+      "name": "Inference service: embedding & vector conversion",
+      "shortDescription": "The inference middleware that resolves model names to vectors before queries reach the collection layer.",
+      "longDescription": "src/common/inference/service.rs manages an HTTP/gRPC connection to an external embedding service and caches responses. inference_input.rs defines the InferenceInput variants (text, image, object). batch_processing.rs and batch_processing_grpc.rs optimise throughput by grouping multiple inference requests into a single call. infer_processing.rs applies inference to update requests (upsert with text fields). update_requests.rs patches PointStruct payloads with resolved vectors. query_requests_rest.rs and query_requests_grpc.rs resolve vector references in search/query requests before dispatching.",
+      "buildsOn": ["grpc-tonic-api"],
+      "files": [
+        "src/common/inference/inference_input.rs",
+        "src/common/inference/service.rs",
+        "src/common/inference/batch_processing.rs",
+        "src/common/inference/batch_processing_grpc.rs",
+        "src/common/inference/infer_processing.rs",
+        "src/common/inference/update_requests.rs",
+        "src/common/inference/query_requests_rest.rs",
+        "src/common/inference/query_requests_grpc.rs",
+        "src/common/inference/mod.rs"
+      ]
+    }
+  ]
+}

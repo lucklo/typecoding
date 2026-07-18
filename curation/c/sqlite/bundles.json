@@ -1,0 +1,158 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "sqlite",
+  "commit": "002d33d8c569ce25f5001ae627a4e73dd52bf98d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "vdbe-foundations",
+      "name": "VDBE internals: memory, status & UTF encoding",
+      "shortDescription": "The core internal header and three utility modules that underpin SQLite's virtual machine.",
+      "longDescription": "SQLite executes SQL through a register-based virtual machine called the VDBE. Before any opcode runs, several foundational subsystems must be in place. `src/vdbeInt.h` defines every internal VDBE type — Mem, VdbeOp, Cursor — that all other VDBE files share. `src/utf.c` provides the UTF-8/UTF-16 conversion routines that the VM uses whenever it touches string values. `src/status.c` exposes the sqlite3_status() API so callers can query memory and pager counters at runtime. `src/vacuum.c` implements the VACUUM command, which rebuilds the database file using the VDBE pipeline; it ties together the pager and B-tree layers through the same internal header. Typing these four files builds a mental map of the VDBE's data model before you encounter the much larger execution files.",
+      "buildsOn": [],
+      "files": ["src/vdbeInt.h", "src/utf.c", "src/status.c", "src/vacuum.c"]
+    },
+    {
+      "id": "vdbe-api-mem-blob",
+      "name": "VDBE public API, memory management & BLOB I/O",
+      "shortDescription": "The three VDBE modules that implement SQLite's public C API, Mem value management, and incremental BLOB access.",
+      "longDescription": "With the VDBE data model established, this bundle covers how the engine surfaces its capabilities to callers. `src/vdbeapi.c` implements every sqlite3_step/bind/column function in the public C API — the layer applications call directly. `src/vdbemem.c` owns the lifecycle of Mem objects: allocation, type coercion, copy, and serialisation; it is the workhorse behind every column value. `src/vdbeblob.c` adds the sqlite3_blob_open/read/write API for incremental, cursor-based access to individual BLOB cells without loading the entire row. Together these three files show how SQLite bridges its internal register machine to the external C API surface.",
+      "buildsOn": ["vdbe-foundations"],
+      "files": [
+        "src/vdbeInt.h",
+        "src/vdbeapi.c",
+        "src/vdbemem.c",
+        "src/vdbeblob.c"
+      ]
+    },
+    {
+      "id": "vdbe-sort-trace-vtab",
+      "name": "VDBE sorting, tracing & virtual-table vtab module",
+      "shortDescription": "The VDBE sorting engine, SQL trace hooks, and the VDBE-internal virtual table for exposing opcodes.",
+      "longDescription": "This bundle rounds out the VDBE execution layer. `src/vdbesort.c` implements external merge-sort for ORDER BY and CREATE INDEX operations, including optional multi-threaded sorting using pthreads worker threads — one of the most algorithmically complex files in the engine. `src/vdbetrace.c` expands the VDBE opcode stream into a human-readable SQL string for the sqlite3_expanded_sql() and trace callbacks. `src/vdbevtab.c` registers the bytecode() and tables-used() eponymous virtual tables so developers can introspect query plans directly from SQL. Typing these three files alongside `vdbeInt.h` completes a full tour of the VDBE module.",
+      "buildsOn": ["vdbe-foundations", "vdbe-api-mem-blob"],
+      "files": [
+        "src/vdbeInt.h",
+        "src/vdbesort.c",
+        "src/vdbetrace.c",
+        "src/vdbevtab.c"
+      ]
+    },
+    {
+      "id": "btree-backup-concurrency",
+      "name": "B-tree storage, online backup & unlock-notify",
+      "shortDescription": "The B-tree internal header plus the backup and concurrency-notification subsystems built on top of it.",
+      "longDescription": "SQLite's storage foundation is a B-tree library. `src/btreeInt.h` defines every private type — BtShared, MemPage, BtCursor — used by the B-tree and its companion modules. `src/btmutex.c` implements the ordered mutex acquisition protocol that prevents deadlock when multiple database connections share a single B-tree handle. `src/backup.c` implements sqlite3_backup_init/step/finish, the online hot-backup API that safely copies a live database page by page without blocking readers. `src/notify.c` implements sqlite3_unlock_notify(), which lets a blocked writer register a callback to be invoked when the blocking connection releases its lock — essential for shared-cache scenarios. Typing these files in order reveals how SQLite layers safety and availability features on top of a shared B-tree.",
+      "buildsOn": [],
+      "files": [
+        "src/btreeInt.h",
+        "src/btmutex.c",
+        "src/backup.c",
+        "src/test_backup.c",
+        "src/notify.c"
+      ]
+    },
+    {
+      "id": "threading-os-win32",
+      "name": "Threading primitives & Win32 OS portability layer",
+      "shortDescription": "SQLite's cross-platform thread abstraction and its Windows-specific mutex and OS-header implementations.",
+      "longDescription": "SQLite is designed to compile on dozens of platforms, and its threading and OS abstractions are the first layer of that portability. `src/os_common.h` contains macros and declarations shared by all VFS implementations. `src/os_win.h` declares Windows-specific types and OS-API wrappers used by both the Win32 VFS and Win32 mutex layers. `src/mutex_w32.c` is the full Win32 mutex implementation: it uses CRITICAL_SECTION for speed on Vista+ and falls back to WaitForSingleObject on older systems, and it carefully handles the SQLITE_MUTEX_RECURSIVE case. `src/threads.c` implements the optional worker-thread pool (SQLiteThread) used by the sorter; on POSIX it wraps pthreads, on Windows it wraps CreateThread, and when threading is disabled it runs tasks inline. Together these four files show how a single C codebase achieves safe concurrency across operating systems.",
+      "buildsOn": [],
+      "files": [
+        "src/os_common.h",
+        "src/os_win.h",
+        "src/mutex_w32.c",
+        "src/threads.c"
+      ]
+    },
+    {
+      "id": "extension-loading",
+      "name": "Run-time extension loading via sqlite3ext.h",
+      "shortDescription": "The extension API header and the loadext module that dlopen-loads SQLite extensions at runtime.",
+      "longDescription": "SQLite extensions (FTS, RTree, JSON, etc.) are delivered as shared libraries that register themselves through a stable extension API. `src/sqlite3ext.h` is the public extension interface: it defines the sqlite3_api_routines struct whose function pointers give an extension access to every SQLite API without linking against the library directly — this is the shim that keeps the extension ABI stable across versions. `src/loadext.c` implements sqlite3_load_extension() and the auto-extension list: it dlopen()s the shared library, calls its entry point with a pointer to the API struct, and manages the list of auto-extensions that fire on every new connection. `src/test_loadext.c` exercises the load/unload flow from the Tcl test harness. Typing these files teaches the extension pattern that every ext/ directory module follows.",
+      "buildsOn": [],
+      "files": ["src/sqlite3ext.h", "src/loadext.c", "src/test_loadext.c"]
+    },
+    {
+      "id": "fts3-tokenizer-foundations",
+      "name": "FTS3 tokenizer interface, hash table & internal header",
+      "shortDescription": "The FTS3 extension's foundational headers and the four tokenizer implementations that plug into them.",
+      "longDescription": "Full-Text Search version 3 (FTS3) is SQLite's classic full-text index. Its tokenizer subsystem is entirely pluggable: `ext/fts3/fts3_tokenizer.h` defines the sqlite3_tokenizer and sqlite3_tokenizer_module interfaces that any tokenizer must implement. `ext/fts3/fts3_hash.h` declares the hash-table used to register tokenizer names. `ext/fts3/fts3Int.h` is the large internal header that ties the whole FTS3 world together — it includes both public headers and defines every private struct (Fts3Table, Fts3Phrase, Fts3SegReader) used across the module. The four tokenizer implementations then follow: `fts3_tokenizer1.c` is the default simple tokenizer (splits on whitespace/punctuation); `fts3_porter.c` applies Porter stemming so that 'running' matches 'run'; `fts3_unicode.c` adds Unicode-aware case-folding and category splitting; `fts3_icu.c` delegates to the ICU library for locale-sensitive tokenization. Typing these files first gives you the plugin contract before you encounter the query engine that consumes it.",
+      "buildsOn": ["extension-loading"],
+      "files": [
+        "ext/fts3/fts3_tokenizer.h",
+        "ext/fts3/fts3_hash.h",
+        "ext/fts3/fts3Int.h",
+        "ext/fts3/fts3_tokenizer1.c",
+        "ext/fts3/fts3_porter.c",
+        "ext/fts3/fts3_unicode.c",
+        "ext/fts3/fts3_icu.c"
+      ]
+    },
+    {
+      "id": "fts3-query-engine",
+      "name": "FTS3 hash store, query expression parser & auxiliary functions",
+      "shortDescription": "The FTS3 hash implementation, MATCH expression compiler, auxiliary virtual tables, and snippet/highlight functions.",
+      "longDescription": "With the tokenizer layer established, this bundle covers the FTS3 query machinery. `ext/fts3/fts3_hash.c` implements the open-addressing hash table declared in fts3_hash.h; FTS3 uses it internally to map tokenizer names and for other symbol tables. `ext/fts3/fts3_expr.c` is the MATCH expression parser: it lexes and parses FTS3 query strings (phrase, NEAR, AND/OR/NOT operators) into an Fts3Expr tree that the main FTS3 engine evaluates against the inverted index. `ext/fts3/fts3_aux.c` implements the fts3aux eponymous virtual table, which exposes the terms and statistics stored in an FTS3 shadow table directly as SQL rows. `ext/fts3/fts3_snippet.c` provides the snippet(), highlight(), and offsets() auxiliary functions that mark up search results with the matching terms — it is the largest and most algorithmically rich file in this bundle. `ext/fts3/fts3_term.c` implements the fts3_term virtual table for iterating all terms indexed in an FTS3 table. Together these files show how a parsed MATCH query turns into ranked, highlighted results.",
+      "buildsOn": ["fts3-tokenizer-foundations"],
+      "files": [
+        "ext/fts3/fts3_hash.c",
+        "ext/fts3/fts3_expr.c",
+        "ext/fts3/fts3_aux.c",
+        "ext/fts3/fts3_snippet.c",
+        "ext/fts3/fts3_term.c"
+      ]
+    },
+    {
+      "id": "fts3-tokenizer-vtab",
+      "name": "FTS3 tokenizer registry & tokenize virtual table",
+      "shortDescription": "The FTS3 tokenizer registration system and the fts3tokenize virtual table for inspecting tokenizer output.",
+      "longDescription": "This bundle closes the FTS3 tokenizer story by showing how tokenizers are registered at runtime and how their output can be inspected. `ext/fts3/fts3_tokenizer.c` implements sqlite3Fts3InitTokenizer() — the function that maps a tokenizer name to its module struct using the internal hash table — and exposes the SQL fts3_tokenizer() function that lets Tcl tests and third-party code register custom tokenizer modules. `ext/fts3/fts3_tokenize_vtab.c` implements the fts3tokenize virtual table: given a tokenizer name and an input string, it returns one row per token with the token text, start offset, and end offset, making it easy to debug or test any registered tokenizer from SQL. Typing these two files after the hash and expression files shows the full lifecycle of an FTS3 tokenizer from registration to use.",
+      "buildsOn": ["fts3-tokenizer-foundations", "fts3-query-engine"],
+      "files": ["ext/fts3/fts3_tokenizer.c", "ext/fts3/fts3_tokenize_vtab.c"]
+    },
+    {
+      "id": "fts5-engine",
+      "name": "FTS5 full-text search engine: API, internals & query expression",
+      "shortDescription": "The FTS5 extension's public API, internal header, buffer utilities, configuration parser, and MATCH expression evaluator.",
+      "longDescription": "FTS5 is the modern full-text search extension that supersedes FTS3/4. `ext/fts5/fts5.h` is the small public API header that defines the fts5_extension_function and fts5_api interfaces external code uses. `ext/fts5/fts5Int.h` is the large internal header — analogous to FTS3's fts3Int.h — defining Fts5Index, Fts5Config, Fts5Cursor and all other private types. `ext/fts5/fts5_buffer.c` implements the Fts5Buffer dynamic byte array used pervasively across the module for building serialised posting lists and term strings. `ext/fts5/fts5_aux.c` provides the built-in auxiliary functions: bm25() for relevance ranking, snippet() for result highlighting, and highlight() — substantially richer than the FTS3 equivalents. `ext/fts5/fts5_config.c` parses the CREATE VIRTUAL TABLE options (tokenize=, content=, prefix=, detail=) and builds the Fts5Config struct that governs the entire table's behaviour. `ext/fts5/fts5_expr.c` is the MATCH expression compiler: at over 3000 lines it lexes, parses, and evaluates FTS5 query expressions including phrase queries, column filters, and NOT operators against the posting-list index. Typing these files in order follows the path from public contract to internal data model to query execution.",
+      "buildsOn": ["extension-loading", "fts3-tokenizer-foundations"],
+      "files": [
+        "ext/fts5/fts5.h",
+        "ext/fts5/fts5Int.h",
+        "ext/fts5/fts5_buffer.c",
+        "ext/fts5/fts5_aux.c",
+        "ext/fts5/fts5_config.c",
+        "ext/fts5/fts5_expr.c"
+      ]
+    },
+    {
+      "id": "misc-extensions-fileio-encoding",
+      "name": "Misc extensions: file I/O VFS helper & base64/85 encoding",
+      "shortDescription": "The fileio extension for reading and writing files from SQL, and the base64/base85 scalar-function extensions.",
+      "longDescription": "SQLite's ext/misc directory contains self-contained loadable extensions. `ext/misc/windirent.h` provides a minimal POSIX opendir/readdir/closedir shim for Windows so that the file-I/O extension can use a single code path on all platforms. `ext/misc/fileio.c` registers readfile(), writefile(), mkdir(), and the fsdir() virtual table — collectively they let SQL queries read directory trees and file contents, useful for import/export tooling and shell scripts. `ext/misc/base64.c` registers a base64() SQL function that encodes and decodes BLOB/TEXT values using standard RFC 4648 Base64. `ext/misc/base85.c` registers base85() using a Z85-inspired encoding suited for embedding binary data in source code. `ext/misc/basexx.c` is a tiny driver that includes both encoding files and registers both functions in a single extension entry point, demonstrating the pattern of bundling related scalar functions. Typing these files illustrates how a complete, useful extension is authored against the sqlite3ext.h API.",
+      "buildsOn": ["extension-loading"],
+      "files": [
+        "ext/misc/windirent.h",
+        "ext/misc/fileio.c",
+        "ext/misc/base64.c",
+        "ext/misc/base85.c",
+        "ext/misc/basexx.c"
+      ]
+    },
+    {
+      "id": "expert-index-advisor",
+      "name": "Expert extension: automatic index recommendation",
+      "shortDescription": "The sqlite3expert extension that analyses a workload of SQL queries and recommends optimal indexes.",
+      "longDescription": "The expert extension is a developer tool that introspects query plans and recommends CREATE INDEX statements. `ext/expert/sqlite3expert.h` defines the public API: sqlite3_expert_new/sql/analyze/report/destroy — a five-function interface that drives the entire analysis. `ext/expert/sqlite3expert.c` is the implementation: it creates an in-memory shadow database, runs EXPLAIN QUERY PLAN on each supplied statement, identifies which columns appear in WHERE/ORDER BY/JOIN clauses, and then scores candidate indexes by re-running the plans with them present — all without touching the user's real database. `ext/expert/expert.c` is the command-line driver that feeds SQL statements from stdin or a file into the expert API and prints the recommended indexes. `ext/expert/test_expert.c` is the Tcl test harness that exercises the expert API programmatically. Typing these four files in order shows how a non-trivial developer tool is layered cleanly on top of the SQLite public API.",
+      "buildsOn": ["extension-loading"],
+      "files": [
+        "ext/expert/sqlite3expert.h",
+        "ext/expert/sqlite3expert.c",
+        "ext/expert/expert.c",
+        "ext/expert/test_expert.c"
+      ]
+    }
+  ]
+}

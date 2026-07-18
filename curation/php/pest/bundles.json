@@ -1,0 +1,232 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "pest",
+  "commit": "2d93c9c373814b86b7da4cf38ce6a9dc408d336f",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-infrastructure",
+      "name": "Core infrastructure: Container, TestSuite & error handling",
+      "shortDescription": "The foundational DI container, global TestSuite registry, string utilities, and Panic error handler that every other Pest subsystem depends on.",
+      "longDescription": "Everything in Pest ultimately bottoms out in three small primitives. ShouldNotHappen is the unreachable-state sentinel thrown whenever an invariant is violated. Support/Str provides the string helpers (snake_case, describe normalisation) used across factories and repositories. Support/Container is the lightweight DI registry that stores all singletons; it uses ShouldNotHappen as its only dependency. Panic wraps Container to deliver formatted error messages and panics. TestSuite is the central singleton that owns the global test registry and wires together the other singletons. Typing these five files in dependency order ingrains how Pest bootstraps a fully initialised, globally-accessible runtime.",
+      "buildsOn": [],
+      "files": [
+        "src/Exceptions/ShouldNotHappen.php",
+        "src/Support/Str.php",
+        "src/Support/Container.php",
+        "src/Panic.php",
+        "src/TestSuite.php"
+      ]
+    },
+    {
+      "id": "test-definition-flow",
+      "name": "Test definition flow: it(), describe() & TestCall",
+      "shortDescription": "How a user-facing it() or test() call becomes a registered TestCall and eventually a fully-built test-case class via TestCaseFactory.",
+      "longDescription": "The public API entry point is Functions.php, which exposes it(), test(), describe(), and uses(). Each it() call creates a PendingCalls/TestCall — a fluent builder that accumulates modifiers such as ->only(), ->skip(), and ->group(). TestCall consults the Concerns/Testable trait for the logic that populates a test-case class; the trait itself leans on Support/Reflection to inspect closures and resolve dependencies. Factories/Attribute and Evaluators/Attributes handle the PHP-attribute side of test metadata. Factories/TestCaseFactory assembles the final PHPUnit test-case class from the accumulated metadata. Typing this sequence reveals exactly how Pest's concise syntax maps onto PHPUnit internals.",
+      "buildsOn": ["core-infrastructure"],
+      "files": [
+        "src/Exceptions/TestDescriptionMissing.php",
+        "src/Support/Reflection.php",
+        "src/Factories/Attribute.php",
+        "src/Evaluators/Attributes.php",
+        "src/PendingCalls/Concerns/Describable.php",
+        "src/Concerns/Testable.php",
+        "src/Factories/TestCaseMethodFactory.php",
+        "src/Factories/TestCaseFactory.php",
+        "src/Plugins/Only.php",
+        "src/PendingCalls/TestCall.php",
+        "src/Functions.php"
+      ]
+    },
+    {
+      "id": "hooks-and-closures",
+      "name": "Lifecycle hooks: beforeEach, afterEach & chainable closures",
+      "shortDescription": "How beforeEach() and afterEach() calls are captured as PendingCalls, stored in repositories, and composed into the test lifecycle using ChainableClosure.",
+      "longDescription": "Pest's lifecycle hooks are modelled as first-class pending calls. Support/NullClosure is a sentinel no-op used as the default hook. Support/Arr and Support/Backtrace provide the array helpers and file-path resolution utilities consumed by the pending calls. Support/ChainableClosure lets multiple hooks be composed into a single callable without mutation. The Describable concern attaches a describe-block scope to each call. BeforeEachCall and AfterEachCall are the fluent builders users get from beforeEach() and afterEach(); they write into BeforeEachRepository and AfterEachRepository respectively. BeforeAllRepository and AfterAllRepository mirror the pattern for suite-level hooks. Typing these files shows the full hook capture-and-replay pipeline.",
+      "buildsOn": ["core-infrastructure", "test-definition-flow"],
+      "files": [
+        "src/Support/NullClosure.php",
+        "src/Support/Arr.php",
+        "src/Support/Backtrace.php",
+        "src/Support/ChainableClosure.php",
+        "src/Exceptions/AfterBeforeTestFunction.php",
+        "src/PendingCalls/Concerns/Describable.php",
+        "src/PendingCalls/BeforeEachCall.php",
+        "src/Repositories/BeforeEachRepository.php",
+        "src/PendingCalls/AfterEachCall.php",
+        "src/Repositories/AfterEachRepository.php",
+        "src/Repositories/BeforeAllRepository.php",
+        "src/Repositories/AfterAllRepository.php"
+      ]
+    },
+    {
+      "id": "datasets",
+      "name": "Dataset-driven tests: data providers & DatasetsRepository",
+      "shortDescription": "How Pest's with() datasets are registered, stored, and resolved at run-time to generate parameterised test cases.",
+      "longDescription": "Pest elevates PHPUnit data providers into a first-class feature. DatasetsRepository stores named and closure-based datasets keyed by test description; it handles lazy dataset evaluation and collision detection through ShouldNotHappen. TestCaseMethodFactory (seen earlier in bundle 2) reads from DatasetsRepository to expand a single test closure into multiple parameterised test methods. The repository also owns the logic that transforms a dataset into printable test-case names, hooking into the HasPrintableTestCaseName contract. Typing DatasetsRepository alongside the contracts it satisfies clarifies how a single with(['a','b']) call becomes two separate PHPUnit test methods with readable names.",
+      "buildsOn": ["core-infrastructure", "test-definition-flow"],
+      "files": [
+        "src/Contracts/HasPrintableTestCaseName.php",
+        "src/Repositories/DatasetsRepository.php",
+        "src/Repositories/SnapshotRepository.php"
+      ]
+    },
+    {
+      "id": "expectation-api",
+      "name": "Expectation API: expect(), not, each & higher-order chains",
+      "shortDescription": "The fluent assertion engine — from the root Expectation class through its opposite, each-item, and higher-order projection variants.",
+      "longDescription": "Pest's signature feature is expect($value)->toBe(...). The entry point is Expectation.php, a 1000-line class that implements every built-in matcher and loads custom expectations via Mixins/Expectation. It depends on Support/Reflection for dynamic method dispatch, Concerns/Retrievable for value access, and throws InvalidExpectation when a matcher is not found. Expectations/OppositeExpectation wraps an expectation with negation semantics (->not). Expectations/EachExpectation iterates an array and applies an expectation to every element (->each). Expectations/HigherOrderExpectation provides property-traversal shorthand (->value->toBe(...)). Mixins/Expectation holds the large set of extra matchers injected at boot. Typing all four files reveals the full proxy-and-delegate pattern Pest uses to make the API infinitely extensible without inheritance explosions.",
+      "buildsOn": ["core-infrastructure"],
+      "files": [
+        "src/Exceptions/InvalidExpectation.php",
+        "src/Concerns/Retrievable.php",
+        "src/Support/Reflection.php",
+        "src/Expectations/EachExpectation.php",
+        "src/Expectations/HigherOrderExpectation.php",
+        "src/Expectations/OppositeExpectation.php",
+        "src/Expectation.php",
+        "src/Mixins/Expectation.php"
+      ]
+    },
+    {
+      "id": "plugin-architecture",
+      "name": "Plugin architecture: contracts, HandleArguments & built-in plugins",
+      "shortDescription": "The plugin contract hierarchy and the family of built-in plugins (bail, cache, coverage, retry, shard, parallel) that extend Pest via CLI arguments.",
+      "longDescription": "Pest is extended through plugins, each of which implements one or more plugin contracts. Contracts/Plugins/HandlesArguments is the core interface; AddsOutput and Terminable are narrower optional interfaces. Plugins/Concerns/HandleArguments is a concrete trait that every argument-aware plugin mixes in. Exceptions/InvalidOption is the shared error thrown when a plugin receives a bad CLI value. With those foundations in place, the built-in plugins follow a consistent pattern: Bail, Cache, Memory, Profile, ProcessIsolation, Retry, Configuration, Coverage, Shard, Snapshot, Init and Help each implement HandlesArguments and delegate argument parsing to the HandleArguments trait. Parallel and its Paratest/WrapperRunner complete the set by showing how a more complex plugin spawns worker processes. Reading these files back-to-back cements the plugin contract pattern.",
+      "buildsOn": ["core-infrastructure", "test-definition-flow"],
+      "files": [
+        "src/Contracts/Plugins/HandlesArguments.php",
+        "src/Contracts/Plugins/AddsOutput.php",
+        "src/Contracts/Plugins/Terminable.php",
+        "src/Exceptions/InvalidOption.php",
+        "src/Plugins/Concerns/HandleArguments.php",
+        "src/Plugins/Bail.php",
+        "src/Plugins/Cache.php",
+        "src/Plugins/Memory.php",
+        "src/Plugins/Profile.php",
+        "src/Plugins/ProcessIsolation.php",
+        "src/Plugins/Retry.php",
+        "src/Plugins/Configuration.php",
+        "src/Plugins/Coverage.php",
+        "src/Plugins/Snapshot.php",
+        "src/Plugins/Parallel/Handlers/Parallel.php",
+        "src/Plugins/Parallel/Handlers/Laravel.php",
+        "src/Plugins/Parallel/Paratest/WrapperRunner.php",
+        "src/Plugins/Shard.php",
+        "src/Plugins/Help.php",
+        "src/Plugins/Init.php"
+      ]
+    },
+    {
+      "id": "kernel-and-bootstrapping",
+      "name": "Kernel & bootstrapping: startup sequence & PHPUnit overrides",
+      "shortDescription": "How Pest's Kernel orchestrates bootstrappers, registers PHPUnit overrides, and wires plugins into the test run.",
+      "longDescription": "The Kernel is Pest's entry point. It iterates through a sequence of Bootstrapper implementations, each of which satisfies the Contracts/Bootstrapper interface. BootFiles discovers and loads test files. BootOverrides replaces PHPUnit internals (NameFilterIterator, TestSuiteLoader, TestSuiteFilterProcessor) with Pest-aware versions. BootPhpUnitConfiguration injects the pest-phpunit.xml configuration. BootSubscribers registers event subscribers such as EnsureKernelDumpIsFlushed and EnsureTeamCityEnabled. BootView sets up the terminal rendering layer via Support/View and BootKernelDump initialises the KernelDump debug helper. The overrides directory files show how each PHPUnit class is extended to understand Pest test-case naming conventions. The JUnit logger override and TeamCity logger round out the CI-integration picture.",
+      "buildsOn": ["core-infrastructure", "plugin-architecture"],
+      "files": [
+        "src/Contracts/Bootstrapper.php",
+        "src/Exceptions/FatalException.php",
+        "src/Support/View.php",
+        "src/Bootstrappers/BootPhpUnitConfiguration.php",
+        "src/Bootstrappers/BootOverrides.php",
+        "src/Bootstrappers/BootFiles.php",
+        "src/Bootstrappers/BootSubscribers.php",
+        "src/Bootstrappers/BootView.php",
+        "src/Bootstrappers/BootKernelDump.php",
+        "src/Bootstrappers/BootExcludeList.php",
+        "src/KernelDump.php",
+        "src/Console/Thanks.php",
+        "src/Subscribers/EnsureKernelDumpIsFlushed.php",
+        "src/Subscribers/EnsureTeamCityEnabled.php",
+        "src/Contracts/HasPrintableTestCaseName.php",
+        "overrides/Runner/Filter/NameFilterIterator.php",
+        "overrides/Runner/TestSuiteLoader.php",
+        "overrides/TextUI/TestSuiteFilterProcessor.php",
+        "src/Runner/Filter/EnsureTestCaseIsInitiatedFilter.php",
+        "src/Logging/Converter.php",
+        "src/Logging/TeamCity/TeamCityLogger.php",
+        "overrides/Logging/JUnit/JunitXmlLogger.php",
+        "src/Kernel.php"
+      ]
+    },
+    {
+      "id": "tia-test-impact-analysis",
+      "name": "Test Impact Analysis (TIA): change detection & selective reruns",
+      "shortDescription": "The TIA subsystem that tracks which tests cover which source files and reruns only the tests affected by recent code changes.",
+      "longDescription": "TIA is Pest's most sophisticated subsystem. The Contracts/Tia/State interface defines the runtime state machine. Tia/WatchPatterns resolves which file-system globs to monitor for changes. Tia/Storage persists the coverage map to disk. Tia/Fingerprint hashes source files to detect actual changes rather than just mtime differences. Tia/Recorder listens to PHPUnit events and writes per-test coverage data back into Storage. Tia/CoverageMerger combines parallel-worker coverage reports. Tia/Graph models the directed dependency graph between source files and test files, and is the heart of the impact-analysis algorithm. Tia/BaselineSync handles fetching and synchronising a remote baseline map. The Restarters (PcovRestarter, XdebugRestarter) restart coverage drivers when needed. EnsureTiaIsRunningPestTestsOnly guards against accidental use of TIA in non-Pest suites. Finally, Plugins/Tia assembles all of these pieces into the plugin that wires TIA into the run lifecycle.",
+      "buildsOn": [
+        "core-infrastructure",
+        "plugin-architecture",
+        "kernel-and-bootstrapping"
+      ],
+      "files": [
+        "src/Plugins/Tia/Contracts/State.php",
+        "src/Plugins/Tia/WatchPatterns.php",
+        "src/Plugins/Tia/Storage.php",
+        "src/Plugins/Tia/Fingerprint.php",
+        "src/Plugins/Tia/Recorder.php",
+        "src/Plugins/Tia/CoverageMerger.php",
+        "src/Support/Coverage.php",
+        "src/Plugins/Tia/Graph.php",
+        "src/Plugins/Tia/BaselineSync.php",
+        "src/Contracts/Restarter.php",
+        "src/Restarters/PcovRestarter.php",
+        "src/Restarters/XdebugRestarter.php",
+        "src/Subscribers/EnsureTiaIsRunningPestTestsOnly.php",
+        "src/Contracts/TestCaseFilter.php",
+        "src/TestCaseFilters/TiaTestCaseFilter.php",
+        "src/TestCaseFilters/GitDirtyTestCaseFilter.php",
+        "src/Plugins/Tia/Bootstrapper.php",
+        "src/Plugins/Tia.php"
+      ]
+    },
+    {
+      "id": "test-case-method-filters",
+      "name": "Test-case method filters: --dirty, --todo, --retry & custom tags",
+      "shortDescription": "The TestCaseMethodFilter contract and the family of built-in filters that let users run only dirty, flaky, assigned, or labelled tests.",
+      "longDescription": "Pest exposes CLI flags that restrict which test methods are executed within a file. Contracts/TestCaseMethodFilter is the interface every filter implements. TestCaseMethodFilters/AssigneeTestCaseFilter, FlakyTestCaseFilter, IssueTestCaseFilter, NotesTestCaseFilter, PrTestCaseFilter, and TodoTestCaseFilter each check a single annotation on the test method and tell TestCaseMethodFactory whether to keep or discard it. The higher-order concern HigherOrderable lets filter application be chained fluently. Support/Closure wraps a user-supplied closure so it can be safely treated as a filter predicate. Typing all filters back-to-back after the core factory reinforces how Pest cleanly separates annotation-based filtering from test construction.",
+      "buildsOn": ["core-infrastructure", "test-definition-flow"],
+      "files": [
+        "src/Contracts/TestCaseMethodFilter.php",
+        "src/Factories/Concerns/HigherOrderable.php",
+        "src/Exceptions/TestClosureMustNotBeStatic.php",
+        "src/Support/Closure.php",
+        "src/TestCaseMethodFilters/AssigneeTestCaseFilter.php",
+        "src/TestCaseMethodFilters/FlakyTestCaseFilter.php",
+        "src/TestCaseMethodFilters/IssueTestCaseFilter.php",
+        "src/TestCaseMethodFilters/NotesTestCaseFilter.php",
+        "src/TestCaseMethodFilters/PrTestCaseFilter.php",
+        "src/TestCaseMethodFilters/TodoTestCaseFilter.php"
+      ]
+    },
+    {
+      "id": "arch-testing-presets",
+      "name": "Architecture testing: Preset, arch expectations & built-in presets",
+      "shortDescription": "Pest's architecture-testing layer — the Preset system, built-in presets for Laravel, strict and relaxed rule sets, and the Expectable concern.",
+      "longDescription": "Pest ships a first-class architecture-testing API that lets you assert structural invariants about your codebase. Concerns/Expectable adds the arch() entry point to test cases. Preset.php is the central registry of architecture rules; it delegates to ArchPresets/AbstractPreset for shared rule-application logic. ArchPresets/Custom, Relaxed and Strict are named rule sets offering different levels of constraint. ArchPresets/Laravel encodes Laravel-specific conventions (controllers, models, service providers) as a ready-to-use preset. Each preset builds its rules via Expectation.php's ->toUse(), ->toImplement() and ->toExtend() matchers. Typing this set reveals how Pest bridges the gap between test assertions and codebase-level constraints.",
+      "buildsOn": ["core-infrastructure", "expectation-api"],
+      "files": [
+        "src/Concerns/Expectable.php",
+        "src/ArchPresets/AbstractPreset.php",
+        "src/ArchPresets/Custom.php",
+        "src/ArchPresets/Relaxed.php",
+        "src/ArchPresets/Strict.php",
+        "src/ArchPresets/Laravel.php",
+        "src/Preset.php"
+      ]
+    },
+    {
+      "id": "configuration-and-uses",
+      "name": "Configuration & uses(): global setup and trait injection",
+      "shortDescription": "How pest.php configuration is modelled and how uses() injects traits and base classes into specific test directories.",
+      "longDescription": "Pest's configuration model lives in two files. Configuration.php is the immutable value object that represents the options parsed from pest.php — it references BeforeEachCall and UsesCall internally. PendingCalls/UsesCall captures a uses($trait)->in('...') declaration and writes it into TestSuite so that TestCaseFactory can pick up the correct base class and traits when building test classes for a given directory. Bootstrappers/BootPhpUnitConfiguration reads Configuration to inject options into PHPUnit's own config. Typing these files in order shows the full path from a uses() call in pest.php to the traits that appear on each generated test-case class.",
+      "buildsOn": [
+        "core-infrastructure",
+        "test-definition-flow",
+        "hooks-and-closures"
+      ],
+      "files": ["src/PendingCalls/UsesCall.php", "src/Configuration.php"]
+    }
+  ]
+}

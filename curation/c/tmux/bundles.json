@@ -1,0 +1,384 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "tmux",
+  "commit": "f43adc364aafa3f8ea39c901088c401591dfb9a6",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "portability-and-utility-layer",
+      "name": "Portability layer, memory allocation & UTF-8 utilities",
+      "shortDescription": "The lowest-level foundation: compat shims, safe allocators, UTF-8 decoding, and logging.",
+      "longDescription": "Every tmux source file includes tmux.h and relies on a thin portability shim (compat.h) plus safe wrappers around malloc/realloc (xmalloc.h / xmalloc.c) that abort on allocation failure. log.c supplies the debug-logging primitives used throughout. utf8.c and utf8-combined.c implement the codepoint-to-cell-width logic that all rendering depends on. Typing these files first gives you the vocabulary — data-type aliases, queue macros, and safe-string helpers — that every subsequent bundle assumes.",
+      "buildsOn": [],
+      "files": [
+        "compat.h",
+        "xmalloc.h",
+        "xmalloc.c",
+        "log.c",
+        "utf8.c",
+        "utf8-combined.c"
+      ]
+    },
+    {
+      "id": "compat-stubs",
+      "name": "Portability stubs for missing POSIX / BSD functions",
+      "shortDescription": "Fallback implementations of missing libc functions that make tmux build on every supported platform.",
+      "longDescription": "compat/ contains drop-in replacements for functions that may be absent on some platforms — string utilities (strlcpy, strlcat, strndup, strnlen, strsep, strcasestr, memmem), memory (reallocarray, recallocarray, freezero, explicit_bzero), I/O helpers (fgetln, getline, asprintf), environment (setenv, getprogname, setproctitle), and lower-level OS primitives (getdtablecount, getdtablesize, closefrom, clock_gettime, cfmakeraw, htonll/ntohll). The imsg subsystem (imsg.h, imsg.c, imsg-buffer.c) provides the reliable IPC message framing used between the tmux client and server processes. Data-structure headers queue.h and tree.h supply the linked-list, tail-queue, and red-black-tree macros that underpin almost every in-process collection.",
+      "buildsOn": ["portability-and-utility-layer"],
+      "files": [
+        "compat/queue.h",
+        "compat/tree.h",
+        "compat/bitstring.h",
+        "compat/imsg.h",
+        "compat/strlcpy.c",
+        "compat/strlcat.c",
+        "compat/strndup.c",
+        "compat/strnlen.c",
+        "compat/strsep.c",
+        "compat/strcasestr.c",
+        "compat/memmem.c",
+        "compat/reallocarray.c",
+        "compat/recallocarray.c",
+        "compat/freezero.c",
+        "compat/explicit_bzero.c",
+        "compat/asprintf.c",
+        "compat/fgetln.c",
+        "compat/getline.c",
+        "compat/setenv.c",
+        "compat/getprogname.c",
+        "compat/setproctitle.c",
+        "compat/getdtablecount.c",
+        "compat/getdtablesize.c",
+        "compat/closefrom.c",
+        "compat/clock_gettime.c",
+        "compat/cfmakeraw.c",
+        "compat/htonll.c",
+        "compat/ntohll.c",
+        "compat/getopt_long.c",
+        "compat/getpeereid.c",
+        "compat/base64.c",
+        "compat/err.c",
+        "compat/unvis.c",
+        "compat/vis.h",
+        "compat/vis.c",
+        "compat/imsg-buffer.c",
+        "compat/imsg.c",
+        "compat/strtonum.c"
+      ]
+    },
+    {
+      "id": "osdep-platform-layer",
+      "name": "OS-specific pty & process-name backends",
+      "shortDescription": "Per-platform implementations of openpty/forkpty and process utilities that the server uses to create new panes.",
+      "longDescription": "tmux abstracts pseudo-terminal creation and a handful of other OS-specific operations behind a small set of function signatures. Each osdep-*.c file provides the concrete implementations for one OS family — Darwin (macOS), FreeBSD, OpenBSD, NetBSD, DragonFly BSD, Linux, AIX, HP-UX, Solaris/SunOS, Haiku, and Cygwin, plus an unknown/stub fallback. The compat/forkpty-*.c variants cover platform-specific pty creation for AIX, Haiku, HP-UX, and Solaris where the standard forkpty(3) is unavailable; compat/fdforkpty.c provides a file-descriptor variant; compat/daemon.c and compat/daemon-darwin.c wrap daemon(3) correctly on each platform. Reading all of these together reveals the seam between portable tmux code and the OS.",
+      "buildsOn": ["compat-stubs"],
+      "files": [
+        "compat/fdforkpty.c",
+        "compat/forkpty-aix.c",
+        "compat/forkpty-haiku.c",
+        "compat/forkpty-hpux.c",
+        "compat/forkpty-sunos.c",
+        "compat/daemon.c",
+        "compat/daemon-darwin.c",
+        "compat/systemd.c",
+        "osdep-unknown.c",
+        "osdep-aix.c",
+        "osdep-cygwin.c",
+        "osdep-haiku.c",
+        "osdep-hpux.c",
+        "osdep-linux.c",
+        "osdep-sunos.c",
+        "osdep-darwin.c",
+        "osdep-dragonfly.c",
+        "osdep-netbsd.c",
+        "osdep-freebsd.c",
+        "osdep-openbsd.c"
+      ]
+    },
+    {
+      "id": "server-startup-and-process-model",
+      "name": "Server startup, event loop & process lifecycle",
+      "shortDescription": "How tmux starts, forks its background server, and runs its libevent-based main loop.",
+      "longDescription": "tmux.c is the entry point: it parses early flags, decides whether to start a server or attach as a client, and invokes the appropriate path. proc.c abstracts the libevent event-loop plumbing and the per-process peer table used by both the server and client. server.c contains the server's main function — it daemonises, sets up its Unix-domain socket, and enters the event loop that drives all server-side activity. server-fn.c provides higher-level server utilities (detach, lock, kill, redraw) that commands invoke. server-acl.c manages access-control list entries that gate which clients may connect. Typing these files reveals the forking, socket setup, and event-dispatch architecture that underpins all of tmux's multiplexing.",
+      "buildsOn": ["portability-and-utility-layer"],
+      "files": [
+        "tmux-protocol.h",
+        "proc.c",
+        "server-acl.c",
+        "server.c",
+        "server-fn.c",
+        "tmux.c"
+      ]
+    },
+    {
+      "id": "client-ipc-and-control",
+      "name": "Client process, server dispatch, IPC transport & control mode",
+      "shortDescription": "Both sides of the tmux client–server protocol: client connection, server-side client management, and the scriptable control-mode interface.",
+      "longDescription": "client.c implements the client process: it opens the server socket, sends the initial HELLO message, and then enters a libevent loop that forwards terminal input to the server and applies server-sent display updates. file.c handles the reliable transfer of file data (configuration files, buffers) over the IPC channel. server-client.c is the largest file on the server side: it manages the struct client objects for every connected client, reads their incoming imsg messages, dispatches attached-client input to the correct pane or command queue, schedules screen redraws, and writes tty output back — it is the hub that ties together proc.c, tty.c, cmd-queue.c, and the session model. control.c implements control mode — the line-oriented, machine-readable interface used by terminal emulators like iTerm2 that want to script tmux — by translating server notifications into %output/%session-changed/%window-layout-changed messages. control-notify.c generates the specific notification strings that control-mode clients receive when state changes.",
+      "buildsOn": ["server-startup-and-process-model"],
+      "files": [
+        "file.c",
+        "control-notify.c",
+        "control.c",
+        "server-client.c",
+        "client.c"
+      ]
+    },
+    {
+      "id": "session-window-pane-lifecycle",
+      "name": "Session, window & pane lifecycle management",
+      "shortDescription": "Creation, destruction, and linking of the core tmux object hierarchy: sessions, windows, and panes.",
+      "longDescription": "tmux's object model has three levels. session.c manages sessions — their creation, destruction, window lists, and current-window tracking. window.c manages windows and panes: it maintains the pane tree, handles pane creation/destruction, and tracks the active pane. spawn.c is the workhorse that actually forks a new shell process (via the OS-specific forkpty) and wires up the pane file descriptors. resize.c propagates window-size changes from the server down to every client and ultimately to the pty via SIGWINCH/TIOCSWINSZ. names.c derives the automatic window and session names from the running process. alerts.c tracks per-window activity, bell, and silence alerts. notify.c broadcasts state-change events to all interested observers (hooks, control clients).",
+      "buildsOn": ["server-startup-and-process-model", "osdep-platform-layer"],
+      "files": [
+        "environ.c",
+        "names.c",
+        "alerts.c",
+        "notify.c",
+        "spawn.c",
+        "session.c",
+        "window.c",
+        "resize.c"
+      ]
+    },
+    {
+      "id": "layout-management",
+      "name": "Pane layout engine: tiling, presets & custom serialisation",
+      "shortDescription": "How tmux divides a window into tiled panes and saves/restores arbitrary layouts.",
+      "longDescription": "layout.c is the core tiling engine: it implements the recursive split/merge algorithm that keeps all panes filling the window, and handles pane resizing with neighbour adjustment. layout-set.c defines the five built-in layout presets (even-horizontal, even-vertical, main-horizontal, main-vertical, tiled) and the logic to apply them to an existing window. layout-custom.c serialises the current layout to the compact string format (e.g. '200x50,0,0,1') and deserialises it again, enabling save-window-layout and the -l flag on select-layout. Together these files show how tmux translates an abstract tree of split nodes into pixel-precise cell coordinates.",
+      "buildsOn": ["session-window-pane-lifecycle"],
+      "files": ["layout.c", "layout-set.c", "layout-custom.c"]
+    },
+    {
+      "id": "terminal-output-layer",
+      "name": "Terminal output: terminfo, line drawing & TTY driver",
+      "shortDescription": "How tmux drives the outer terminal: capability queries, alternate-character-set drawing, and the low-level TTY write path.",
+      "longDescription": "tty-term.c builds and caches terminfo capability descriptors for every connected terminal, translating symbolic capability names into the escape sequences that terminal requires. tty-features.c probes extended terminal features (true-colour, undercurl, sixel graphics, extended mouse, etc.) via OSC/DA queries and sets per-terminal feature flags. tty-acs.c maps the tmux internal line-drawing charset to the correct ACS or UTF-8 box-drawing characters for the outer terminal. tty-draw.c draws border lines, pane separators, and other structural chrome. tty.c is the main TTY driver: it takes the high-level instructions produced by screen-redraw.c and emits the actual escape sequences — cursor movement, SGR attributes, scrolling — to the outer terminal file descriptor.",
+      "buildsOn": ["portability-and-utility-layer"],
+      "files": [
+        "tty-term.c",
+        "tty-features.c",
+        "tty-acs.c",
+        "tty-draw.c",
+        "tty.c"
+      ]
+    },
+    {
+      "id": "screen-and-grid-rendering",
+      "name": "Virtual screen, cell grid & redraw engine",
+      "shortDescription": "The in-memory screen model, the cell grid that backs it, and the diff-based redraw pipeline.",
+      "longDescription": "screen.c defines the struct screen — the virtual VT100 terminal that each pane maintains in memory, complete with cursor position, scrollback history, and attributes. grid.c is the underlying cell-grid implementation: it stores rows of utf8_data cells, handles scrollback, line continuations, and the copy-on-write optimisation for history. grid-view.c presents a viewport into the grid that maps screen rows to grid rows correctly accounting for scrollback offset. grid-reader.c provides an iterator API that walks grid cells across line boundaries, used by copy mode and search. screen-write.c is the high-level drawing API that commands and the input parser use to write characters, move the cursor, and apply attributes to a screen. screen-redraw.c implements the damage-tracking diff engine: it compares the current screen state to what the terminal last saw and emits the minimal set of tty.c calls to bring the display up to date.",
+      "buildsOn": ["terminal-output-layer"],
+      "files": [
+        "screen.c",
+        "grid.c",
+        "grid-view.c",
+        "grid-reader.c",
+        "screen-write.c",
+        "screen-redraw.c"
+      ]
+    },
+    {
+      "id": "input-handling-and-key-bindings",
+      "name": "Terminal input parsing, key encoding & binding dispatch",
+      "shortDescription": "How raw bytes from the outer terminal become key events and how those events resolve to bound commands.",
+      "longDescription": "tty-keys.c handles input from the outer terminal: it maintains a trie of known escape sequences (arrow keys, function keys, mouse reports, extended key encoding, etc.) and uses a timeout to distinguish an Escape key from the prefix of a multi-byte sequence. input-keys.c is the inverse: it translates tmux key codes back into the correct escape sequences to send to a pane's shell when the user types. input.c implements the full VT100/xterm input parser for each pane — it is a state machine that processes bytes arriving from the shell process and calls screen-write.c to render them, and handles CSI/OSC/DCS sequences, SGR attribute codes, and tmux's own passthrough DCS. key-string.c converts between the human-readable key names (e.g. 'C-b', 'F12', 'MouseDown1Pane') and internal key codes. key-bindings.c maintains the key-binding tables, looks up a key in the active table, and fires the associated command.",
+      "buildsOn": ["screen-and-grid-rendering"],
+      "files": [
+        "key-string.c",
+        "input-keys.c",
+        "tty-keys.c",
+        "key-bindings.c",
+        "input.c"
+      ]
+    },
+    {
+      "id": "command-parsing-and-dispatch",
+      "name": "Command parsing, argument processing & command queue",
+      "shortDescription": "How tmux parses a string of commands, validates arguments, and executes them through the command queue.",
+      "longDescription": "arguments.c implements the argument-parsing layer shared by every tmux command: it wraps getopt_long parsing and provides typed accessors (flag, string, number, range) with error reporting. cmd.c is the command registry and parse engine: it maintains the global command table, calls the argument parser for each command name, and owns the wire-format serialisation of commands for transport over IPC. cmd-queue.c implements the command queue — the serialised executor that runs commands one-at-a-time, processes callbacks, and handles wait/notify synchronisation between commands. cmd-find.c provides the target-resolution machinery that translates -t/-s/-c flags into pointers to the correct session, window, or pane struct. Together these files form the backbone every user-visible tmux command goes through.",
+      "buildsOn": ["session-window-pane-lifecycle"],
+      "files": ["arguments.c", "regsub.c", "cmd-find.c", "cmd.c", "cmd-queue.c"]
+    },
+    {
+      "id": "options-and-configuration",
+      "name": "Option system, configuration parsing & source-file loading",
+      "shortDescription": "How tmux stores, validates, and exposes its hundreds of tunable options, and how it reads tmux.conf.",
+      "longDescription": "options-table.c is the static schema: it declares every tmux option (server, session, window, pane) with its type, default, range, and enum values. options.c is the runtime option store: it implements a per-scope tree of option_entry nodes with inheritance lookup (pane → window → session → global) and change notification. cfg.c is the configuration loader: it tokenises tmux.conf lines into commands and queues them for execution. The three command files complete the cycle — cmd-set-option.c implements set-option/set-window-option/set-session-option, cmd-show-options.c implements show-options, and cmd-source-file.c implements source-file (including nested sourcing via jobs). Typing all five reveals how user configuration flows from file to parsed options to runtime behaviour.",
+      "buildsOn": ["command-parsing-and-dispatch"],
+      "files": [
+        "options-table.c",
+        "options.c",
+        "cfg.c",
+        "cmd-set-option.c",
+        "cmd-show-options.c",
+        "cmd-source-file.c"
+      ]
+    },
+    {
+      "id": "format-strings-and-status-bar",
+      "name": "Format strings, style/colour engine & status-bar rendering",
+      "shortDescription": "The tmux format-string interpreter that powers the status bar, titles, and display-message output.",
+      "longDescription": "attributes.c maps the tmux attribute names (bold, underscore, blink, etc.) to the bitfield used in grid cells. colour.c resolves colour names and 256/true-colour specifications to the internal representation used by the grid and TTY layers. style.c parses the '#[fg=colour,bg=colour,bold]' style strings that appear throughout option values. format.c is the largest file in the codebase: it implements the #{...} format-string interpreter, handling variable expansion, arithmetic, conditional expressions, string transformations, padding, date formatting, and loop constructs. format-draw.c renders a formatted string into a screen region, applying per-character styles and truncation as it goes. status.c uses all of the above to draw the top/bottom status lines — left status, right status, tab list, and prompt.",
+      "buildsOn": ["screen-and-grid-rendering", "options-and-configuration"],
+      "files": [
+        "attributes.c",
+        "colour.c",
+        "style.c",
+        "sort.c",
+        "format-draw.c",
+        "status.c"
+      ]
+    },
+    {
+      "id": "session-and-window-commands",
+      "name": "Session & window management commands",
+      "shortDescription": "The built-in commands that create, destroy, rename, and navigate sessions and windows.",
+      "longDescription": "These commands are the day-to-day operations every tmux user runs. cmd-new-session.c creates sessions (handling -d, -s, -x, -y and the attach-or-new path). cmd-attach-session.c attaches a client to an existing session. cmd-detach-client.c detaches one or all clients. cmd-kill-server.c, cmd-kill-session.c terminate the server or a session. cmd-new-window.c opens a new window. cmd-kill-window.c, cmd-rename-window.c, cmd-move-window.c, cmd-swap-window.c, cmd-rotate-window.c, cmd-respawn-window.c manage windows. cmd-select-window.c and cmd-find-window.c navigate between windows. cmd-list-sessions.c, cmd-list-windows.c, cmd-list-clients.c, cmd-list-commands.c produce the corresponding listings. cmd-switch-client.c and cmd-lock-server.c round out the session-management surface.",
+      "buildsOn": ["command-parsing-and-dispatch", "layout-management"],
+      "files": [
+        "cmd-kill-server.c",
+        "cmd-lock-server.c",
+        "cmd-new-session.c",
+        "cmd-attach-session.c",
+        "cmd-detach-client.c",
+        "cmd-kill-session.c",
+        "cmd-rename-session.c",
+        "cmd-list-sessions.c",
+        "cmd-switch-client.c",
+        "cmd-new-window.c",
+        "cmd-kill-window.c",
+        "cmd-rename-window.c",
+        "cmd-find-window.c",
+        "cmd-select-window.c",
+        "cmd-move-window.c",
+        "cmd-swap-window.c",
+        "cmd-rotate-window.c",
+        "cmd-respawn-window.c",
+        "cmd-list-windows.c",
+        "cmd-list-clients.c",
+        "cmd-list-commands.c",
+        "cmd-refresh-client.c",
+        "cmd-server-access.c"
+      ]
+    },
+    {
+      "id": "pane-management-commands",
+      "name": "Pane split, resize, select & pipe commands",
+      "shortDescription": "The built-in commands that divide windows into panes, navigate between them, and connect them to external processes.",
+      "longDescription": "Pane management is where tmux's multiplexing power is most visible. cmd-split-window.c splits the current pane horizontally or vertically, invoking spawn.c and the layout engine. cmd-join-pane.c and cmd-break-pane.c move panes between windows. cmd-resize-pane.c and cmd-resize-window.c adjust pane and window dimensions. cmd-select-pane.c focuses a pane by direction or index and manages pane styles. cmd-swap-pane.c swaps the positions of two panes. cmd-kill-pane.c destroys a pane. cmd-respawn-pane.c restarts a dead pane's process. cmd-pipe-pane.c connects a pane's output to an external command. cmd-display-panes.c shows the numbered pane overlay. cmd-list-panes.c lists panes with format output. cmd-select-layout.c applies a named or serialised layout.",
+      "buildsOn": ["session-and-window-commands"],
+      "files": [
+        "cmd-split-window.c",
+        "cmd-join-pane.c",
+        "cmd-break-pane.c",
+        "cmd-resize-pane.c",
+        "cmd-resize-window.c",
+        "cmd-select-pane.c",
+        "cmd-select-layout.c",
+        "cmd-swap-pane.c",
+        "cmd-kill-pane.c",
+        "cmd-respawn-pane.c",
+        "cmd-pipe-pane.c",
+        "cmd-display-panes.c",
+        "cmd-list-panes.c"
+      ]
+    },
+    {
+      "id": "key-binding-commands",
+      "name": "Key binding & sending commands",
+      "shortDescription": "Commands for binding keys to actions, listing bindings, and sending synthetic key events to panes.",
+      "longDescription": "cmd-bind-key.c implements bind-key, which adds an entry to a named key table (root, prefix, or user-defined). cmd-unbind-key.c removes bindings. cmd-list-keys.c lists bindings with optional format and key-table filter. cmd-send-keys.c synthesises key input to a pane — it converts key names via key-string.c and injects them through the input path, and also implements send-prefix. These four files, together with key-bindings.c (already in the input-handling bundle), complete the full lifecycle of a configured key binding from definition through dispatch.",
+      "buildsOn": [
+        "input-handling-and-key-bindings",
+        "command-parsing-and-dispatch"
+      ],
+      "files": [
+        "cmd-bind-key.c",
+        "cmd-unbind-key.c",
+        "cmd-list-keys.c",
+        "cmd-send-keys.c"
+      ]
+    },
+    {
+      "id": "buffer-and-clipboard",
+      "name": "Paste buffers & clipboard management",
+      "shortDescription": "How tmux stores, names, and pastes multi-buffer clipboard data.",
+      "longDescription": "paste.c implements the paste-buffer store: a doubly-linked list of named and automatic buffers, each holding an arbitrary byte string. Buffers are created implicitly by copy mode and explicitly by set-buffer; the most recent is the 'top' buffer referenced by default. cmd-set-buffer.c, cmd-load-buffer.c, and cmd-save-buffer.c implement the three ways to populate a buffer — direct data, file input, and file output. cmd-list-buffers.c lists buffers with format output. cmd-paste-buffer.c inserts buffer contents into a pane as if typed (bracket-pasted where the terminal supports it). cmd-delete-buffer.c (via cmd-kill-pane's sibling) removes a named buffer. Together these files show how tmux implements a multi-entry clipboard that persists for the lifetime of the server.",
+      "buildsOn": ["pane-management-commands"],
+      "files": [
+        "paste.c",
+        "cmd-set-buffer.c",
+        "cmd-load-buffer.c",
+        "cmd-save-buffer.c",
+        "cmd-list-buffers.c",
+        "cmd-paste-buffer.c"
+      ]
+    },
+    {
+      "id": "copy-mode-and-capture",
+      "name": "Copy mode, text selection & pane capture",
+      "shortDescription": "The full copy-mode window mode: scrolling, searching, and selecting text from the pane history.",
+      "longDescription": "window-copy.c is the largest window-mode implementation: it provides the full vi/emacs copy-mode experience — cursor movement by character/word/line/paragraph, half-page and page scrolling, incremental and regex search (forward and backward), rectangular and line-wise selection, yanking to a paste buffer, and the integrated search-in-pane-history path. cmd-copy-mode.c is the thin command that enters copy mode (or view mode) on a pane. cmd-capture-pane.c implements capture-pane, which serialises the visible or history grid of a pane to a paste buffer or stdout, respecting escape sequences if -e is given. Together these files cover the complete read-back path: from raw grid cells through selection logic to paste-buffer content.",
+      "buildsOn": ["buffer-and-clipboard", "screen-and-grid-rendering"],
+      "files": ["cmd-copy-mode.c", "cmd-capture-pane.c"]
+    },
+    {
+      "id": "interactive-ui-modes",
+      "name": "Interactive tree, buffer & client choosers, menus & popups",
+      "shortDescription": "The full-screen interactive UI components: mode-tree browser, choose-tree/buffer/client, display-menu, and popup windows.",
+      "longDescription": "mode-tree.c is the generic tree-browser framework shared by all choose commands: it draws a collapsible tree of items with preview panes, handles mouse and keyboard navigation, filtering, and selection. window-tree.c builds the session/window/pane choose-tree view on top of it. window-buffer.c implements the buffer chooser. window-client.c implements the client chooser. menu.c implements the display-menu overlay: a floating list of labelled items (with optional key shortcuts) rendered over the current window. popup.c creates popup pseudo-windows — floating panes that run an arbitrary command in a bordered overlay. cmd-display-menu.c and cmd-choose-tree.c are the thin command entry points. cmd-command-prompt.c and cmd-confirm-before.c implement the status-line prompt and yes/no confirmation. This bundle covers all interactive overlay UI in tmux.",
+      "buildsOn": ["copy-mode-and-capture", "format-strings-and-status-bar"],
+      "files": [
+        "mode-tree.c",
+        "window-tree.c",
+        "window-buffer.c",
+        "window-client.c",
+        "menu.c",
+        "popup.c",
+        "cmd-choose-tree.c",
+        "cmd-display-menu.c",
+        "cmd-command-prompt.c",
+        "cmd-confirm-before.c",
+        "cmd-display-message.c",
+        "cmd-show-messages.c",
+        "cmd-show-prompt-history.c"
+      ]
+    },
+    {
+      "id": "jobs-and-shell-execution",
+      "name": "Background jobs, shell execution & environment commands",
+      "shortDescription": "How tmux runs external commands asynchronously (jobs) and the commands that expose shell execution to scripts.",
+      "longDescription": "job.c implements the asynchronous job subsystem: it forks a child process, hooks its stdout into the event loop, and calls a completion callback when the process exits. This is used internally for run-shell, pipe-pane, and source-file. cmd-run-shell.c implements run-shell: it spawns a job, collects its output, and optionally sends it to a pane. cmd-if-shell.c implements if-shell: it runs a command and conditionally executes one of two tmux command strings based on exit status. cmd-wait-for.c implements wait-for, which provides named event channels that allow synchronisation between concurrent command sequences. cmd-set-environment.c and cmd-show-environment.c manage per-session environment variables that are passed to newly spawned panes.",
+      "buildsOn": [
+        "command-parsing-and-dispatch",
+        "session-window-pane-lifecycle"
+      ],
+      "files": [
+        "job.c",
+        "cmd-run-shell.c",
+        "cmd-if-shell.c",
+        "cmd-wait-for.c",
+        "cmd-set-environment.c",
+        "cmd-show-environment.c"
+      ]
+    },
+    {
+      "id": "hyperlinks-and-images",
+      "name": "Hyperlinks & sixel image rendering",
+      "shortDescription": "OSC 8 hyperlink tracking and sixel/image passthrough from pane to outer terminal.",
+      "longDescription": "hyperlinks.c implements the hyperlink store: it parses OSC 8 escape sequences emitted by applications, interns URI and parameter strings, and attaches hyperlink IDs to grid cells so they can be preserved across scrollback and rendered with correct URI associations. image.c provides the abstract image overlay layer used for inline graphics: it tracks image regions in the pane grid and coordinates their placement relative to the cell grid. image-sixel.c implements sixel decoding and the sixel-to-image pipeline — it parses the DCS Ps;Ps;q sixel data stream, converts palette indices to RGB, and hands the bitmap off to image.c for display. These three files cover the modern terminal-graphics stack that tmux passes through to the outer terminal.",
+      "buildsOn": ["screen-and-grid-rendering"],
+      "files": ["hyperlinks.c", "image.c", "image-sixel.c"]
+    },
+    {
+      "id": "window-customize-and-clock",
+      "name": "Customize mode & clock window",
+      "shortDescription": "The interactive option-editor (customize-mode) and the analog clock display window mode.",
+      "longDescription": "window-customize.c implements customize mode — a full-screen, interactive browser of all tmux options and key bindings built on top of mode-tree.c. Users navigate the tree of server/session/window/pane options, see their current values, and can modify or reset them in-place without typing commands. This is the most complex window mode after copy mode. window-clock.c implements the clock mode: a simple full-pane digital clock display that redraws on a timer, useful as a screensaver or quick time-check. Together they demonstrate two very different applications of the window-mode API.",
+      "buildsOn": ["interactive-ui-modes", "options-and-configuration"],
+      "files": ["window-clock.c", "window-customize.c"]
+    }
+  ]
+}

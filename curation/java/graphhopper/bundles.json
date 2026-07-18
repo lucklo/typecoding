@@ -1,0 +1,414 @@
+{
+  "version": 1,
+  "language": "java",
+  "codebase": "graphhopper",
+  "commit": "c8bfa90531748c53d4d2054dad1d3c04f69ce7b6",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "graph-primitives",
+      "name": "Graph primitives: nodes, edges & raw storage layout",
+      "shortDescription": "The foundational types that every routing algorithm and import pipeline depends on.",
+      "longDescription": "GraphHopper's entire graph lives as two flat integer arrays — one for nodes, one for edges — managed by `BaseGraph`. This bundle builds that vocabulary from scratch. `IntsRef` is the universal slot-based int accessor shared by every encoded value. `NodeAccess` and `EdgeIteratorState` define what you can read from a node or an edge: coordinates, flags, geometry. `AllEdgesIterator` lets you scan every edge once for bulk operations like subnet removal. `EdgeFilter` is the one-method interface that lets algorithms ignore lanes or directions. `StorableProperties` manages versioned key-value metadata persisted alongside the graph. `GHUtility` is the graph utility toolbox with helpers for cloning, validating, and debugging graphs in tests. Together these files form the read/write contract that every higher layer honours.",
+      "buildsOn": [],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/IntsRef.java",
+        "core/src/main/java/com/graphhopper/routing/ev/EdgeIntAccess.java",
+        "core/src/main/java/com/graphhopper/util/EdgeIterator.java",
+        "core/src/main/java/com/graphhopper/util/EdgeIteratorState.java",
+        "core/src/main/java/com/graphhopper/routing/util/AllEdgesIterator.java",
+        "core/src/main/java/com/graphhopper/routing/util/EdgeFilter.java",
+        "core/src/main/java/com/graphhopper/storage/NodeAccess.java",
+        "core/src/main/java/com/graphhopper/storage/StorableProperties.java",
+        "core/src/main/java/com/graphhopper/util/GHUtility.java"
+      ]
+    },
+    {
+      "id": "base-graph-storage",
+      "name": "BaseGraph: mmap-backed graph storage and node/edge tables",
+      "shortDescription": "How GraphHopper stores graph topology and coordinates in memory-mapped files.",
+      "longDescription": "`BaseGraph` is the central graph object. It manages the `BaseGraphNodesAndEdges` struct that maps graph topology onto two memory-mapped arrays: one per node (lat/lon, first-edge pointer) and one per edge (from/to node, next-edge pointers per direction, geometry offset). `DataAccess` is the abstract I/O contract implemented by `MMapDataAccess` for production and `RAMDataAccess` for tests. `Directory` acts as the file-store factory. `GHNodeAccess` wraps node-table reads into the `NodeAccess` interface. `TurnCostStorage` appends a turn-relation table. `KVStorage` serialises string/long key-value pairs as compact variable-length records, storing road names and surface tags on edges. Reading this bundle teaches the exact byte layout of every node and edge on disk.",
+      "buildsOn": ["graph-primitives"],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/DataAccess.java",
+        "core/src/main/java/com/graphhopper/storage/Directory.java",
+        "core/src/main/java/com/graphhopper/storage/MMapDataAccess.java",
+        "core/src/main/java/com/graphhopper/storage/BaseGraphNodesAndEdges.java",
+        "core/src/main/java/com/graphhopper/storage/BaseGraph.java",
+        "core/src/main/java/com/graphhopper/storage/GHNodeAccess.java",
+        "core/src/main/java/com/graphhopper/storage/TurnCostStorage.java",
+        "core/src/main/java/com/graphhopper/search/KVStorage.java"
+      ]
+    },
+    {
+      "id": "encoded-values",
+      "name": "Encoded values: bit-packed edge attributes and the EncodingManager",
+      "shortDescription": "How GraphHopper packs dozens of edge attributes into a few 32-bit ints per edge.",
+      "longDescription": "Every tag parsed from OSM (speed, road class, surface, access flags, …) is stored as a bit field inside an `IntsRef` slot on an edge. `BooleanEncodedValue` occupies 1 bit; `DecimalEncodedValue` packs a float at configurable precision; `EnumEncodedValue` stores an integer index for enum constants like `RoadClass`. `EncodedValueLookup` is the registry interface; `EncodingManager` is its concrete implementation that allocates bit ranges across multiple int slots, validates no overlap, and serialises the schema to `StorableProperties` so it survives restarts. `RoadClass` demonstrates a typical enum EV with its 19 values (motorway, residential, track, …). Reading this bundle explains why adding a new tag parser is just a few lines and why the graph file is forward-incompatible when the schema changes.",
+      "buildsOn": ["graph-primitives", "base-graph-storage"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/ev/EncodedValue.java",
+        "core/src/main/java/com/graphhopper/routing/ev/BooleanEncodedValue.java",
+        "core/src/main/java/com/graphhopper/routing/ev/DecimalEncodedValue.java",
+        "core/src/main/java/com/graphhopper/routing/ev/EnumEncodedValue.java",
+        "core/src/main/java/com/graphhopper/routing/ev/RoadClass.java",
+        "core/src/main/java/com/graphhopper/routing/ev/EncodedValueLookup.java",
+        "core/src/main/java/com/graphhopper/routing/util/EncodingManager.java"
+      ]
+    },
+    {
+      "id": "geometry-and-bbox",
+      "name": "Geometry primitives: BBox, PointList, distance calculations",
+      "shortDescription": "The spatial math layer — bounding boxes, coordinate lists, and great-circle distance formulas.",
+      "longDescription": "`BBox` represents an axis-aligned bounding box with helpers for containment, expansion, and WGS-84 normalisation used everywhere from the location index to the isochrone clipper. `PointList` stores an ordered list of lat/lon/ele triples with delta-encoded geometry; it serves as the waypoint list for `Path` and as the encoded shape for each edge segment. `DistanceCalcEarth` implements Haversine and a fast approximate formula for the great-circle distance that the A* heuristic and snap search use constantly. `DistanceCalcEuclidean` provides a flat-earth approximation used in unit tests. `GHPoint` and `GHPoint3D` are the user-facing coordinate containers serialised to/from JSON for API requests and responses. `Helper` provides miscellaneous I/O and text utilities referenced across the whole codebase.",
+      "buildsOn": ["graph-primitives"],
+      "files": [
+        "core/src/main/java/com/graphhopper/util/shapes/BBox.java",
+        "web-api/src/main/java/com/graphhopper/util/PointList.java",
+        "core/src/main/java/com/graphhopper/util/DistanceCalc.java",
+        "core/src/main/java/com/graphhopper/util/DistanceCalcEarth.java",
+        "core/src/main/java/com/graphhopper/util/DistanceCalcEuclidean.java",
+        "web-api/src/main/java/com/graphhopper/util/shapes/GHPoint.java",
+        "web-api/src/main/java/com/graphhopper/util/shapes/GHPoint3D.java",
+        "web-api/src/main/java/com/graphhopper/util/Helper.java"
+      ]
+    },
+    {
+      "id": "weighting",
+      "name": "Weighting: cost functions that turn edges into routing weights",
+      "shortDescription": "How GraphHopper converts raw edge attributes into time/distance costs for routing algorithms.",
+      "longDescription": "`Weighting` is the core strategy interface: given an edge and direction, return a double weight (seconds or metres). Algorithms work exclusively against this interface so swapping car→bike is just a different weighting instance. `AbstractWeighting` provides base weight calculation from speed and distance. `FastestWeighting` optimises for minimum travel time; `ShortestWeighting` for minimum distance. `AbstractAdjustedWeighting` wraps an inner weighting to add avoidance penalties — `AvoidEdgesWeighting` applies extra cost to blocked edges. `SpeedWeighting` adds a configurable slope penalty for elevation-aware routing. `DefaultTurnCostProvider` reads turn restrictions from `TurnCostStorage`. Reading all these files together shows the composition chain: every routing feature is a thin wrapper that delegates to the next level.",
+      "buildsOn": ["graph-primitives", "base-graph-storage", "encoded-values"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/weighting/Weighting.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/TurnCostProvider.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/DefaultTurnCostProvider.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/AbstractAdjustedWeighting.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/AvoidEdgesWeighting.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/SpeedWeighting.java"
+      ]
+    },
+    {
+      "id": "query-graph",
+      "name": "QueryGraph: virtual nodes and edges for snapping waypoints",
+      "shortDescription": "How GraphHopper inserts synthetic split-points so routing can start/end mid-edge.",
+      "longDescription": "When a user places a waypoint at coordinates not on an existing node, GraphHopper must split an edge and create virtual nodes. `Snap` records the result of finding the closest edge to a lat/lon query: it stores the closest node, edge, and the exact fraction along that edge. `QueryOverlay` holds all the virtual nodes/edges that must be added to the graph to honour a set of snaps. `QueryOverlayBuilder` constructs the overlay from a list of snaps, computing correct distances, speeds, and turn costs for each virtual half-edge. `VirtualEdgeIteratorState` is the `EdgeIteratorState` implementation for virtual edges; `VirtualEdgeIterator` wraps a list of them. `QueryGraph` wraps the base graph plus an overlay, making virtual nodes and edges transparent to all algorithms — an algorithm running on a `QueryGraph` never knows which edges are real.",
+      "buildsOn": ["graph-primitives", "base-graph-storage", "weighting"],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/index/Snap.java",
+        "core/src/main/java/com/graphhopper/routing/querygraph/QueryOverlay.java",
+        "core/src/main/java/com/graphhopper/routing/querygraph/QueryOverlayBuilder.java",
+        "core/src/main/java/com/graphhopper/routing/querygraph/VirtualEdgeIteratorState.java",
+        "core/src/main/java/com/graphhopper/routing/querygraph/VirtualEdgeIterator.java",
+        "core/src/main/java/com/graphhopper/routing/querygraph/QueryGraph.java"
+      ]
+    },
+    {
+      "id": "dijkstra-astar",
+      "name": "Dijkstra & A*: core routing algorithm implementations",
+      "shortDescription": "GraphHopper's classic single-source and bidirectional shortest-path algorithms.",
+      "longDescription": "Routing algorithms all extend `AbstractRoutingAlgorithm` which manages the priority queue, early-exit logic, and algorithm-level statistics. `TraversalMode` controls whether edge-based (turn-cost-aware) or node-based traversal is used. `SPTEntry` is the heap entry storing tentative weight, parent, and the last edge traversed. `Dijkstra` implements classic one-to-one Dijkstra. `DijkstraBidirectionRef` splits the search into a forward and backward wave meeting in the middle — roughly 2× faster for long routes. `AbstractBidirAlgo` holds the bidirectional template: alternating expansions with a stopping criterion. `AbstractNonCHBidirAlgo` adds non-CH-specific logic. `AStar` adds Euclidean or beeline heuristics to guide expansion; `AStarBidirection` merges that with the bidirectional template. `AlternativeRoute` post-processes the SPT to surface k-best alternatives. All algorithms emit a `Path` from the settled edges.",
+      "buildsOn": ["graph-primitives", "weighting", "query-graph"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/util/TraversalMode.java",
+        "core/src/main/java/com/graphhopper/routing/SPTEntry.java",
+        "core/src/main/java/com/graphhopper/routing/AbstractRoutingAlgorithm.java",
+        "core/src/main/java/com/graphhopper/routing/Dijkstra.java",
+        "core/src/main/java/com/graphhopper/routing/DijkstraBidirectionRef.java",
+        "core/src/main/java/com/graphhopper/routing/AbstractBidirAlgo.java",
+        "core/src/main/java/com/graphhopper/routing/AbstractNonCHBidirAlgo.java",
+        "core/src/main/java/com/graphhopper/routing/AStar.java",
+        "core/src/main/java/com/graphhopper/routing/AStarBidirection.java",
+        "core/src/main/java/com/graphhopper/routing/AlternativeRoute.java"
+      ]
+    },
+    {
+      "id": "location-index",
+      "name": "LocationIndex: spatial lookup tree for snapping coordinates to edges",
+      "shortDescription": "The R-tree-like tile index that maps lat/lon coordinates to the nearest graph edge in milliseconds.",
+      "longDescription": "`LocationIndex` is the query interface: given a lat/lon, find the nearest snap on the graph. `LocationIndexTree` implements it with a tiled spatial index: the bounding box is divided into tiles recursively; each tile stores a list of edge IDs that intersect it. A query fans out from the tile containing the query point, checking distance to each candidate edge, until the best snap is found. `DefaultSnapFilter` filters out edges that are inaccessible for the chosen profile (e.g. no-car roads). `SnapPreventionEdgeFilter` adds logic to avoid snapping to motorway ramps when the user is on foot. `LineIntIndex` is a lower-level component mapping integer-keyed line segments into tiles. Together these classes make the \"find nearest road\" query sub-millisecond even on planet-scale graphs.",
+      "buildsOn": [
+        "graph-primitives",
+        "base-graph-storage",
+        "geometry-and-bbox"
+      ],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/index/LocationIndex.java",
+        "core/src/main/java/com/graphhopper/storage/index/LineIntIndex.java",
+        "core/src/main/java/com/graphhopper/storage/index/LocationIndexTree.java",
+        "core/src/main/java/com/graphhopper/routing/util/DefaultSnapFilter.java",
+        "core/src/main/java/com/graphhopper/routing/util/SnapPreventionEdgeFilter.java"
+      ]
+    },
+    {
+      "id": "contraction-hierarchies",
+      "name": "Contraction Hierarchies: preprocessing for sub-millisecond routing",
+      "shortDescription": "CH preprocessing that contracts low-importance nodes to build a shortcut-augmented graph.",
+      "longDescription": "Contraction Hierarchies preprocess the graph offline so online queries only search a small bidirectional subgraph. `CHStorage` stores the shortcut edges produced by contraction: each shortcut records its two base edges so it can be unpacked later. `CHStorageBuilder` writes shortcuts as they are produced. `CHPreparationGraph` is a mutable version of the graph used only during contraction; it supports lazy adjacency lists and witness-path queries. `NodeBasedNodeContractor` implements the node-based contraction: for each node (ordered by importance) it simulates removing that node and adds shortcuts between its neighbours if any shortest path went through it. `EdgeBasedNodeContractor` does the same for edge-based traversal (turn-cost-aware CH). `PrepareContractionHierarchies` orchestrates the whole process: computing node orderings, running contractors in parallel, and writing the finished `CHStorage`.",
+      "buildsOn": ["graph-primitives", "base-graph-storage", "weighting"],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/CHStorage.java",
+        "core/src/main/java/com/graphhopper/storage/CHStorageBuilder.java",
+        "core/src/main/java/com/graphhopper/routing/ch/CHPreparationGraph.java",
+        "core/src/main/java/com/graphhopper/routing/ch/NodeBasedNodeContractor.java",
+        "core/src/main/java/com/graphhopper/routing/ch/EdgeBasedNodeContractor.java",
+        "core/src/main/java/com/graphhopper/routing/ch/PrepareContractionHierarchies.java"
+      ]
+    },
+    {
+      "id": "ch-routing",
+      "name": "CH routing: bidirectional search on the shortcut graph",
+      "shortDescription": "How bidirectional Dijkstra exploits the CH hierarchy for ultra-fast queries.",
+      "longDescription": "`RoutingCHGraph` wraps `BaseGraph` + `CHStorage` and exposes a graph interface where shortcuts appear as additional edges with their aggregated weight. `RoutingCHEdgeIteratorState` represents a CH edge (possibly a shortcut) during traversal. `AStarBidirectionCH` and `AStarBidirectionEdgeCHNoSOD` implement bidirectional A* on the CH graph, only relaxing upward-going edges in the forward search and downward-going in the backward search — the core CH invariant. `ShortcutUnpacker` recursively expands shortcut edges back to their constituent base edges so the final `Path` references real road segments. `CHPathCalculator` wraps the algorithm and unpacker behind the `PathCalculator` interface used by `GraphHopper`. `CHRoutingAlgorithmFactory` selects the right CH algorithm variant based on config.",
+      "buildsOn": [
+        "graph-primitives",
+        "base-graph-storage",
+        "weighting",
+        "contraction-hierarchies",
+        "query-graph"
+      ],
+      "files": [
+        "core/src/main/java/com/graphhopper/storage/RoutingCHGraph.java",
+        "core/src/main/java/com/graphhopper/storage/RoutingCHEdgeIteratorState.java",
+        "core/src/main/java/com/graphhopper/routing/AStarBidirectionCH.java",
+        "core/src/main/java/com/graphhopper/routing/AStarBidirectionEdgeCHNoSOD.java",
+        "core/src/main/java/com/graphhopper/routing/ch/ShortcutUnpacker.java",
+        "core/src/main/java/com/graphhopper/routing/CHPathCalculator.java",
+        "core/src/main/java/com/graphhopper/routing/ch/CHRoutingAlgorithmFactory.java"
+      ]
+    },
+    {
+      "id": "landmark-approximation",
+      "name": "Landmarks (ALT): A* heuristic precomputed from landmark nodes",
+      "shortDescription": "The ALT algorithm: precomputed landmark distances enable tight A* bounds without CH.",
+      "longDescription": "Landmark-based A* (ALT) achieves near-CH speed without modifying the graph. `LandmarkStorage` selects a set of landmark nodes spread across the graph (using a BFS-based selection) and runs Dijkstra from each landmark to record distances to and from every node; these tables are persisted to disk. `LMApproximator` uses the triangle inequality on landmark distances to compute a tight lower-bound heuristic for A*, fed into `AStarBidirection`. `LMConfig` bundles landmark count and weighting for a profile. `PrepareLandmarks` orchestrates storage build and handles incremental updates when the graph changes. `BeelineWeightApproximator` and `BalancedWeightApproximator` provide alternative heuristics. `LMRoutingAlgorithmFactory` wires everything together at query time.",
+      "buildsOn": ["graph-primitives", "weighting", "dijkstra-astar"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/lm/LandmarkStorage.java",
+        "core/src/main/java/com/graphhopper/routing/lm/LMApproximator.java",
+        "core/src/main/java/com/graphhopper/routing/lm/LMConfig.java",
+        "core/src/main/java/com/graphhopper/routing/lm/PrepareLandmarks.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/BeelineWeightApproximator.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/BalancedWeightApproximator.java",
+        "core/src/main/java/com/graphhopper/routing/lm/LMRoutingAlgorithmFactory.java"
+      ]
+    },
+    {
+      "id": "path-and-instructions",
+      "name": "Path & instructions: turn-by-turn navigation generation",
+      "shortDescription": "How GraphHopper converts a settled SPT into a navigable route with turn instructions.",
+      "longDescription": "`Path` reconstructs the ordered list of edges from the settled SPT entries, computing total distance, time, and elevation profile. `InstructionsFromEdges` walks the path edge-by-edge and emits `Instruction` objects at every topology change (turn, roundabout entry, name change). `Instruction` stores the manoeuvre type (turn-left, straight, arrive, …) plus the accumulated distance and time to the next instruction. `InstructionList` is the ordered collection of instructions serialised into the API response. `PathMerger` concatenates `Path` objects for via-point routes. `PathDetailsBuilderFactory` wires up per-edge detail collectors (speed, road class, surface, …) that produce `PathDetail` arrays for map rendering. `PathDetailsFromEdges` and `IntersectionDetails` are two concrete detail collectors. `GpxConversions` serialises the full path as GPX for turn-by-turn navigation apps.",
+      "buildsOn": ["graph-primitives", "weighting", "query-graph"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/Path.java",
+        "core/src/main/java/com/graphhopper/routing/InstructionsFromEdges.java",
+        "web-api/src/main/java/com/graphhopper/util/Instruction.java",
+        "web-api/src/main/java/com/graphhopper/util/InstructionList.java",
+        "core/src/main/java/com/graphhopper/util/PathMerger.java",
+        "core/src/main/java/com/graphhopper/util/details/PathDetailsBuilderFactory.java",
+        "core/src/main/java/com/graphhopper/util/details/PathDetailsFromEdges.java",
+        "web-api/src/main/java/com/graphhopper/util/details/PathDetail.java",
+        "web-bundle/src/main/java/com/graphhopper/gpx/GpxConversions.java"
+      ]
+    },
+    {
+      "id": "custom-model",
+      "name": "Custom Model: declarative speed/priority overrides via JSON DSL",
+      "shortDescription": "How users control routing behaviour via a JSON expression language without writing Java.",
+      "longDescription": "Custom Model lets API users tune routing without code: they write a JSON object with `speed`, `priority`, and `distance_influence` arrays. Each entry is a `Statement` with an `if` expression and a `multiply_by` or `limit_to` operation. `CustomModel` is the deserialisable DTO. `CustomModelParser` compiles the statement list into a `CustomWeighting` instance: it validates expressions, resolves encoded-value references, and constructs a Java bytecode expression tree via `ConditionalExpressionVisitor` and `ValueExpressionVisitor`. `FindMinMax` does static analysis to find the speed range so the heuristic can be set correctly. `CustomWeighting` is the resulting `Weighting` that evaluates the compiled expressions per-edge at query time. `CustomModelAreasDeserializer` deserialises GeoJSON polygon areas referenced in `if (in_custom_model_area)` clauses.",
+      "buildsOn": ["weighting", "encoded-values"],
+      "files": [
+        "web-api/src/main/java/com/graphhopper/util/CustomModel.java",
+        "web-api/src/main/java/com/graphhopper/json/Statement.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/custom/ConditionalExpressionVisitor.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/custom/ValueExpressionVisitor.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/custom/FindMinMax.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/custom/CustomModelParser.java",
+        "core/src/main/java/com/graphhopper/routing/weighting/custom/CustomWeighting.java",
+        "web-api/src/main/java/com/graphhopper/jackson/CustomModelAreasDeserializer.java"
+      ]
+    },
+    {
+      "id": "osm-import",
+      "name": "OSM import: reading OpenStreetMap PBF/XML into the graph",
+      "shortDescription": "The OSM reader pipeline: parsing PBF/XML, resolving relations, and writing edges into BaseGraph.",
+      "longDescription": "`WaySegmentParser` is the first pass: it scans all OSM ways and splits them at intersections and at nodes where attributes change (e.g. a maxspeed=50 section meets a maxspeed=30 section), collecting node coordinates. `OSMNodeData` stores per-OSM-node metadata needed during the split pass (is it a barrier? an access gate?). `OSMReader` is the second pass: it converts OSM way segments into graph edges, calls all tag parsers to fill encoded values, stores road names in `KVStorage`, and handles OSM relations (turn restrictions, bike networks). `ReaderWay` and `ReaderRelation` are the mutable DTOs filled during XML/PBF parsing. `OSMRestrictionConverter` translates OSM turn restriction relations into `TurnCostStorage` entries. `OSMParsers` is the registry that routes tag maps to the correct parser.",
+      "buildsOn": ["graph-primitives", "base-graph-storage", "encoded-values"],
+      "files": [
+        "core/src/main/java/com/graphhopper/reader/ReaderWay.java",
+        "core/src/main/java/com/graphhopper/reader/ReaderRelation.java",
+        "core/src/main/java/com/graphhopper/reader/osm/OSMNodeData.java",
+        "core/src/main/java/com/graphhopper/reader/osm/WaySegmentParser.java",
+        "core/src/main/java/com/graphhopper/reader/osm/OSMRestrictionConverter.java",
+        "core/src/main/java/com/graphhopper/routing/util/OSMParsers.java",
+        "core/src/main/java/com/graphhopper/reader/osm/OSMReader.java"
+      ]
+    },
+    {
+      "id": "tag-parsers",
+      "name": "Tag parsers: OSM tags → encoded values for car, bike & foot",
+      "shortDescription": "The family of tag parsers that decode OSM road attributes into bit-packed edge values.",
+      "longDescription": "Each parser implements a one-method interface: given a `ReaderWay`, write flags into an `IntsRef` slot. `AbstractAccessParser` and `AbstractAverageSpeedParser` share common OSM-tag lookup logic. `FerrySpeedCalculator` caps ferry speeds based on OSM duration tags. `CarAccessParser` maps OSM highway/oneway/barrier tags to a boolean access flag. `CarAverageSpeedParser` sets the default speed for each highway class. `BikeCommonAccessParser` and `BikeCommonAverageSpeedParser` do the same for bicycles, including cycleway=lane heuristics. `FootAccessParser` and `FootAverageSpeedParser` handle pedestrian routing. `BikeCommonPriorityParser` assigns a double priority weight to prefer cycle-friendly surfaces. `OSMRoadClassLinkParser`, `OSMMaxSpeedParser`, and `OSMRoadAccessParser` populate enum and constraint EVs. Taken together, this bundle is the complete tag-to-EV mapping for the three main travel modes.",
+      "buildsOn": ["encoded-values", "osm-import"],
+      "files": [
+        "core/src/main/java/com/graphhopper/routing/util/FerrySpeedCalculator.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/AbstractAccessParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/AbstractAverageSpeedParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/CarAccessParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/CarAverageSpeedParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/BikeCommonAccessParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/BikeCommonAverageSpeedParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/BikeCommonPriorityParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/FootAccessParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/FootAverageSpeedParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/OSMRoadClassLinkParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/OSMMaxSpeedParser.java",
+        "core/src/main/java/com/graphhopper/routing/util/parsers/OSMRoadAccessParser.java"
+      ]
+    },
+    {
+      "id": "elevation",
+      "name": "Elevation providers: downloading and caching DEM tiles",
+      "shortDescription": "How GraphHopper fetches and interpolates elevation data from SRTM, GMTED and PMTiles sources.",
+      "longDescription": "`ElevationProvider` is the one-method interface: given lat/lon, return elevation in metres. `HeightTile` caches a single DEM tile as a 2-D short array and interpolates bilinearly. `AbstractSRTMElevationProvider` handles HTTP fetching, decompression, and caching of single-degree tiles in HGT format shared by both SRTM and ASTER. `SRTMProvider` and `SRTMGL1Provider` are the two 90 m / 30 m SRTM variants. `CGIARProvider` reads CGIAR-CSI HGT files that cover sea areas. `GMTEDProvider` uses the 250 m GMTED2010 GeoTIFF grid. `AbstractTiffElevationProvider` adds TIFF decoding logic. `PMTilesElevationProvider` reads a cloud-optimised PMTiles archive, fetching only the tiles needed, making offline elevation feasible without multi-GB downloads. `ElevationInterpolator` smooths elevation noise along an edge.",
+      "buildsOn": ["geometry-and-bbox"],
+      "files": [
+        "core/src/main/java/com/graphhopper/reader/dem/ElevationProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/HeightTile.java",
+        "core/src/main/java/com/graphhopper/reader/dem/ElevationInterpolator.java",
+        "core/src/main/java/com/graphhopper/reader/dem/AbstractSRTMElevationProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/SRTMProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/SRTMGL1Provider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/CGIARProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/GMTEDProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/AbstractTiffElevationProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/PMTilesElevationProvider.java",
+        "core/src/main/java/com/graphhopper/reader/dem/PMTilesReader.java",
+        "core/src/main/java/com/graphhopper/reader/dem/PackedTileCodec.java"
+      ]
+    },
+    {
+      "id": "map-matching",
+      "name": "Map matching: snapping GPS traces onto the road network",
+      "shortDescription": "Hidden Markov Model map matching that assigns each GPS observation to the most likely road.",
+      "longDescription": "Map matching finds the road sequence that best explains a noisy GPS trace. `Observation` wraps a single GPS fix with timestamp and accuracy. `State` is the HMM state: a `Snap` (candidate road edge) paired with an observation. `HmmProbabilities` computes emission probability (how well does GPS fix match this road?) and transition probability (how likely is it that the vehicle drove from the previous road to this one?). `Distributions` provides the Gaussian and exponential distribution math. `SequenceState` and `Transition` implement the Viterbi back-pointer chain. `ViterbiAlgorithm` runs the Viterbi trellis over the state lattice. `MatchResult` stores the winning road sequence with matched edges. `MapMatching` is the façade: it runs `LocationIndex` to find candidates per observation, builds the HMM lattice, runs Viterbi, and returns a `MatchResult`.",
+      "buildsOn": ["graph-primitives", "location-index", "dijkstra-astar"],
+      "files": [
+        "map-matching/src/main/java/com/graphhopper/matching/Observation.java",
+        "map-matching/src/main/java/com/graphhopper/matching/Distributions.java",
+        "map-matching/src/main/java/com/graphhopper/matching/HmmProbabilities.java",
+        "map-matching/src/main/java/com/graphhopper/matching/SequenceState.java",
+        "map-matching/src/main/java/com/graphhopper/matching/Transition.java",
+        "map-matching/src/main/java/com/graphhopper/matching/ObservationWithCandidateStates.java",
+        "map-matching/src/main/java/com/graphhopper/matching/MatchDebugInfo.java",
+        "map-matching/src/main/java/com/graphhopper/matching/MatchResult.java",
+        "map-matching/src/main/java/com/graphhopper/matching/MapMatching.java"
+      ]
+    },
+    {
+      "id": "gtfs-model",
+      "name": "GTFS model: public transit feed entities and the PT graph",
+      "shortDescription": "The GTFS data model and how transit schedules are loaded into a graph for PT routing.",
+      "longDescription": "Public transit routing in GraphHopper starts with GTFS feed parsing. `GTFSFeed` is the in-memory representation of a GTFS zip: it holds `MapDB`-backed maps of agencies, routes, trips, stops, stop times, shapes, frequencies, and calendar services. The `model` classes (`Agency`, `Route`, `Trip`, `Stop`, `StopTime`, `Calendar`, `CalendarDate`, `Service`, `Shape`, `Frequency`, `Fare`) are plain Java DTOs matching the GTFS CSV columns. `Entity` is the base class that handles CSV field mapping via reflection. `GTFSError` and its subclasses record data-quality issues found during loading. `PtGraph` is the actual graph built from the GTFS feed: board/alight/transfer/wait edges whose weights encode departure times and durations, ready for the time-expanded Dijkstra to traverse.",
+      "buildsOn": ["graph-primitives"],
+      "files": [
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Entity.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Agency.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Route.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Trip.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Stop.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/StopTime.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Calendar.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/CalendarDate.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Service.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/model/Frequency.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/error/GTFSError.java",
+        "reader-gtfs/src/main/java/com/conveyal/gtfs/GTFSFeed.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/PtGraph.java"
+      ]
+    },
+    {
+      "id": "gtfs-routing",
+      "name": "GTFS routing: time-expanded PT search with Raptor and real-time feeds",
+      "shortDescription": "The multi-criteria label-setting router that finds optimal public transit journeys.",
+      "longDescription": "`Label` is the state in the time-expanded PT graph: it tracks the current stop, arrival time, number of transfers, fare amount, and back-pointer. `MultiCriteriaLabelSetting` implements a Pareto-front label-setting algorithm (similar to RAPTOR) that finds all non-dominated journeys on the time-expanded PT graph — those not worse in both time and number of transfers. `PtEdgeAttributes` encodes the edge type (board, alight, transfer, wait) and schedule information. `Transfers` pre-computes the walking transfer graph between nearby stops. `TripBasedRouter` implements the trip-based variant of the algorithm for faster batch queries. `RealtimeFeed` applies GTFS-RT (real-time feed) updates — trip cancellations, delays, and added trips — on top of the static GTFS feed at query time. `GtfsReader` wires all these pieces together and builds the `PtGraph`.",
+      "buildsOn": ["gtfs-model", "graph-primitives", "weighting"],
+      "files": [
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/PtEdgeAttributes.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/Label.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/MultiCriteriaLabelSetting.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/Transfers.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/TripBasedRouter.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/RealtimeFeed.java",
+        "reader-gtfs/src/main/java/com/graphhopper/gtfs/GtfsReader.java"
+      ]
+    },
+    {
+      "id": "json-serialization",
+      "name": "JSON serialization: Jackson module for routing API responses",
+      "shortDescription": "The Jackson ser/de layer that converts routing responses and custom models to/from JSON.",
+      "longDescription": "`GraphHopperModule` registers all custom Jackson serialisers and deserialisers as a reusable Jackson module, installed via `Jackson.newObjectMapper()`. `GHPointSerializer` and `GHPointDeserializer` handle the compact `\"lat,lon\"` coordinate format used in request waypoints. `InstructionListSerializer` serialises the turn-by-turn instruction list into the nested JSON structure expected by routing clients. `PathDetailSerializer` and `PathDetailDeserializer` handle the per-edge attribute arrays. `StatementSerializer` and `StatementDeserializer` handle the Custom Model DSL statements, including the conditional-expression syntax. `JtsEnvelopeSerializer` serialises JTS `Envelope` (bounding box) objects. `ResponsePath` and `ResponsePathDeserializerHelper` represent the full single-path API response object with geometry, instructions, and details.",
+      "buildsOn": ["path-and-instructions", "custom-model"],
+      "files": [
+        "web-api/src/main/java/com/graphhopper/jackson/Jackson.java",
+        "web-api/src/main/java/com/graphhopper/jackson/GraphHopperModule.java",
+        "web-api/src/main/java/com/graphhopper/jackson/GHPointSerializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/GHPointDeserializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/InstructionListSerializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/PathDetailSerializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/PathDetailDeserializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/StatementSerializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/StatementDeserializer.java",
+        "web-api/src/main/java/com/graphhopper/jackson/JtsEnvelopeSerializer.java",
+        "web-api/src/main/java/com/graphhopper/ResponsePath.java"
+      ]
+    },
+    {
+      "id": "rest-api",
+      "name": "REST API: Dropwizard resources, request routing & error mapping",
+      "shortDescription": "The HTTP layer: Jersey resources, parameter types, exception mappers, and the GraphHopper façade.",
+      "longDescription": "`RouteResource` is the primary JAX-RS resource handling `GET/POST /route` requests: it validates points, builds a `GHRequest`, invokes `Router`, and serialises the response. `MapMatchingResource` handles `POST /match` requests for GPS trace matching. `IsochroneResource` handles `GET /isochrone`. `InfoResource` returns server capabilities and loaded profiles. `GHRequest` and `GHResponse` are the core API request/response DTOs. `GraphHopper` is the central façade that owns `BaseGraph`, `EncodingManager`, `LocationIndex`, CH/LM preparation handlers, and the `Router` factory. `GraphHopperConfig` is the configuration DTO loaded from YAML. `Profile` declares a named routing profile with its weighting and vehicle config. `GHJerseyViolationExceptionMapper` and `MultiExceptionMapper` convert validation and routing errors to structured JSON error responses.",
+      "buildsOn": [
+        "path-and-instructions",
+        "location-index",
+        "json-serialization",
+        "contraction-hierarchies",
+        "landmark-approximation"
+      ],
+      "files": [
+        "web-api/src/main/java/com/graphhopper/GHResponse.java",
+        "web-api/src/main/java/com/graphhopper/util/exceptions/GHException.java",
+        "web-api/src/main/java/com/graphhopper/util/exceptions/PointNotFoundException.java",
+        "web-api/src/main/java/com/graphhopper/util/exceptions/ConnectionNotFoundException.java",
+        "web-api/src/main/java/com/graphhopper/util/exceptions/PointOutOfBoundsException.java",
+        "web-bundle/src/main/java/com/graphhopper/http/JsonErrorEntity.java",
+        "web-bundle/src/main/java/com/graphhopper/http/MultiExceptionMapper.java",
+        "web-bundle/src/main/java/com/graphhopper/http/GHJerseyViolationExceptionMapper.java",
+        "core/src/main/java/com/graphhopper/config/Profile.java",
+        "core/src/main/java/com/graphhopper/GraphHopperConfig.java",
+        "web-bundle/src/main/java/com/graphhopper/resources/RouteResource.java",
+        "web-bundle/src/main/java/com/graphhopper/resources/MapMatchingResource.java",
+        "web-bundle/src/main/java/com/graphhopper/resources/IsochroneResource.java",
+        "web-bundle/src/main/java/com/graphhopper/resources/InfoResource.java",
+        "core/src/main/java/com/graphhopper/GraphHopper.java"
+      ]
+    },
+    {
+      "id": "http-client",
+      "name": "HTTP client: GraphHopperWeb & matrix requester for remote routing",
+      "shortDescription": "The Java HTTP client that calls remote GraphHopper instances for routing and matrix queries.",
+      "longDescription": "`GraphHopperWeb` is the main client for the `/route` endpoint: it serialises a `GHRequest` to query parameters or JSON, sends it via OkHttp, and deserialises the response into a `GHResponse` using `ResponsePathDeserializerHelper`. `GHMatrixAbstractRequester` is the base for matrix distance/time queries: given N×M origin/destination pairs, it calls `/matrix` and fills a `MatrixResponse`. `GHMatrixSyncRequester` calls the synchronous endpoint; `GHMatrixBatchRequester` uses the async batch endpoint with polling. `GraphHopperMatrixWeb` is the façade combining both. `GzipRequestInterceptor` adds OkHttp gzip compression for large request bodies. `NavigateResponseConverter` adapts GraphHopper responses to the Mapbox Navigation SDK format used by mobile apps.",
+      "buildsOn": ["json-serialization"],
+      "files": [
+        "client-hc/src/main/java/com/graphhopper/api/GzipRequestInterceptor.java",
+        "client-hc/src/main/java/com/graphhopper/api/MatrixResponse.java",
+        "client-hc/src/main/java/com/graphhopper/api/GraphHopperWeb.java",
+        "client-hc/src/main/java/com/graphhopper/api/GHMatrixAbstractRequester.java",
+        "client-hc/src/main/java/com/graphhopper/api/GHMatrixSyncRequester.java",
+        "client-hc/src/main/java/com/graphhopper/api/GHMatrixBatchRequester.java",
+        "client-hc/src/main/java/com/graphhopper/api/GraphHopperMatrixWeb.java",
+        "navigation/src/main/java/com/graphhopper/navigation/NavigateResponseConverter.java"
+      ]
+    }
+  ]
+}

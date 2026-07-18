@@ -1,0 +1,515 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "zellij",
+  "commit": "e9173cba163506491becbeacad162315d6e8f726",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-utils",
+      "name": "Core utilities: constants, errors & environment",
+      "shortDescription": "The foundational utility layer every other crate imports: constants, error types, environment helpers, and shared functions.",
+      "longDescription": "Zellij's entire codebase is stitched together by a small set of utilities that live in zellij-utils. The journey starts with zellij-utils/src/lib.rs, which re-exports everything and acts as the crate's public surface. From there you read envs.rs (environment-variable helpers used at startup), then consts.rs (socket paths, default filenames, timeouts — everything hard-coded in one place), shared.rs (byte-manipulation helpers used across crates), and finally errors.rs, the expansive error-type hierarchy plus the context/backtrace machinery that all threads use for structured error propagation. These five files form the bedrock that every later bundle assumes.",
+      "buildsOn": [],
+      "files": [
+        "zellij-utils/src/lib.rs",
+        "zellij-utils/src/envs.rs",
+        "zellij-utils/src/consts.rs",
+        "zellij-utils/src/shared.rs",
+        "zellij-utils/src/errors.rs"
+      ]
+    },
+    {
+      "id": "pane-size-channels",
+      "name": "Pane geometry & inter-thread channels",
+      "shortDescription": "PaneGeom, Size, Viewport and the typed MPSC channel wrappers that all threads use to communicate.",
+      "longDescription": "Before any pane can be rendered or resized, the system needs a shared vocabulary for terminal geometry and a way to pass messages between threads safely. pane_size.rs defines PaneGeom, Size, Viewport, and all the arithmetic needed to split, resize, and compare rectangular regions. channels.rs wraps Rust's standard MPSC channels into named, context-aware types (SenderWithContext, ReceiverWithContext) so that panics carry meaningful backtraces. Reading these two files teaches the coordinate system and the async communication backbone before you touch pane or server code.",
+      "buildsOn": ["core-utils"],
+      "files": ["zellij-utils/src/pane_size.rs", "zellij-utils/src/channels.rs"]
+    },
+    {
+      "id": "input-types",
+      "name": "Input types, keybindings & plugin declarations",
+      "shortDescription": "The complete input-type hierarchy — actions, keys, mouse events, keybinding tables, and plugin declarations — that flows from config through the client into the server.",
+      "longDescription": "All user interaction in Zellij is described by types defined in zellij-utils/src/input/. The module root mod.rs re-exports and organises the sub-modules. plugins.rs defines the PluginConfig and RunPlugin structs that describe which WebAssembly plugins to load and how. options.rs is the Options struct: every run-time option that can be set in config or on the CLI. layout.rs is the largest file in this bundle — it models the entire Layout/TiledPaneLayout/FloatingPaneLayout tree that drives tab and pane construction from KDL config files. Reading these in order shows how a raw config string becomes concrete typed instructions that the server executes.",
+      "buildsOn": ["core-utils", "pane-size-channels"],
+      "files": [
+        "zellij-utils/src/input/mod.rs",
+        "zellij-utils/src/input/plugins.rs",
+        "zellij-utils/src/input/options.rs",
+        "zellij-utils/src/input/layout.rs"
+      ]
+    },
+    {
+      "id": "config-setup",
+      "name": "Configuration parsing, CLI & startup setup",
+      "shortDescription": "How Zellij reads and validates its KDL configuration file, merges CLI flags, resolves paths, and sets up the runtime environment before launching.",
+      "longDescription": "Launching Zellij involves reading a config file, merging command-line flags, and validating the result. config.rs parses the KDL configuration into a Config struct, applies option merging, and loads keybinding tables; it depends heavily on layout.rs and options.rs from the input bundle. setup.rs handles path resolution (finding the config file, creating data dirs), environment validation, and the --debug / --session flags. cli.rs defines the full Clap-based argument parser: every subcommand, flag, and option the user can type, as well as the cli_assets helpers for auto-generating shell completions. Together these three files cover the entire startup plumbing from raw argv to a validated, ready-to-run configuration.",
+      "buildsOn": ["core-utils", "pane-size-channels", "input-types"],
+      "files": [
+        "zellij-utils/src/input/config.rs",
+        "zellij-utils/src/setup.rs",
+        "zellij-utils/src/input/cli_assets.rs",
+        "zellij-utils/src/cli.rs"
+      ]
+    },
+    {
+      "id": "entry-point",
+      "name": "Binary entry point & top-level commands",
+      "shortDescription": "The main.rs binary entry point and the commands.rs dispatcher that turns parsed CLI arguments into start/attach/run/edit server calls.",
+      "longDescription": "The zellij binary boots here. src/main.rs wires together the CLI parser with the command dispatcher and sets up signal handlers. src/commands.rs contains the start_client, start_server, send_command_to_server, and related functions that translate each CLI subcommand into a concrete operation — spawning the server daemon, connecting as a client, running a detached command, or listing sessions. Reading these two files shows how the binary entry point hands off to the client and server crates and how session re-attachment is handled.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "config-setup"
+      ],
+      "files": ["src/main.rs", "src/commands.rs"]
+    },
+    {
+      "id": "terminal-character",
+      "name": "Terminal character model & hyperlink tracking",
+      "shortDescription": "The TerminalCharacter struct and its display attributes, plus the hyperlink/OSC-8 tracker that annotates cells with clickable links.",
+      "longDescription": "Every cell in every Zellij pane is a TerminalCharacter. terminal_character.rs defines that struct together with CharacterStyles (bold, italic, colour, wide-character flags), the ANSI colour palette, and the rendering helpers that translate a character into a styled terminal byte sequence. link_handler.rs manages the per-session table of OSC-8 hyperlinks, mapping numeric link IDs to URL/params strings. hyperlink_tracker.rs layers on top: it tracks which character positions carry hyperlinks within a grid row, enabling accurate copy and click detection even after terminal rewrapping. Reading these in order explains how raw bytes become styled, link-aware characters before being composited into the output buffer.",
+      "buildsOn": ["core-utils", "pane-size-channels"],
+      "files": [
+        "zellij-server/src/panes/terminal_character.rs",
+        "zellij-server/src/panes/link_handler.rs",
+        "zellij-server/src/panes/hyperlink_tracker.rs"
+      ]
+    },
+    {
+      "id": "pane-primitives",
+      "name": "Pane module, sixel graphics & in-pane search",
+      "shortDescription": "The panes module root, Sixel image renderer, and incremental in-pane text-search engine.",
+      "longDescription": "zellij-server/src/panes/mod.rs is the module root that declares and re-exports every pane subtype and primitive. sixel.rs implements the DEC Sixel graphics protocol: parsing the escape sequence, rasterising the pixel data into a grid of TerminalCharacters, and clipping to the pane viewport. search.rs implements the incremental search engine: it caches a flattened snapshot of all visible lines, runs Boyer-Moore-Horspool over it, and produces a set of SearchResult coordinates that the terminal pane highlights during rendering. These three files extend the character model into a full rendering and interaction layer.",
+      "buildsOn": ["core-utils", "pane-size-channels", "terminal-character"],
+      "files": [
+        "zellij-server/src/panes/mod.rs",
+        "zellij-server/src/panes/sixel.rs",
+        "zellij-server/src/panes/search.rs"
+      ]
+    },
+    {
+      "id": "terminal-pane",
+      "name": "Terminal pane & plugin pane: the two Pane implementations",
+      "shortDescription": "The TerminalPane (VTE-backed grid + scroll buffer) and PluginPane (Wasm render surface) that implement the Pane trait, plus focus tracking.",
+      "longDescription": "Zellij has two pane types and they both implement the same Pane trait. active_panes.rs is the focus-tracking book-keeper: it holds the currently focused pane ID per tab so the server knows where to route keystrokes. terminal_pane.rs is the VTE-backed workhorse: it wraps a vte::Performer grid, manages the scroll-back buffer, handles resize, tracks cursor and title, and delegates to the search engine. Its paired test file exercises resize and rendering edge cases. plugin_pane.rs implements the same Pane trait but for Wasm plugins: instead of consuming PTY bytes it receives render frames written by the plugin into a shared framebuffer, forwards key/mouse events to the plugin worker, and routes resize calls so the plugin can reflow its own UI. Reading plugin_pane.rs directly after terminal_pane.rs shows how Zellij unifies two very different content sources behind one trait.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "terminal-character",
+        "pane-primitives"
+      ],
+      "files": [
+        "zellij-server/src/panes/active_panes.rs",
+        "zellij-server/src/panes/terminal_pane.rs",
+        "zellij-server/src/panes/unit/terminal_pane_tests.rs",
+        "zellij-server/src/panes/plugin_pane.rs"
+      ]
+    },
+    {
+      "id": "server-output",
+      "name": "Server output: compositing & terminal rendering",
+      "shortDescription": "The output compositor that diffs pane framebuffers, builds terminal-escape byte sequences, and writes them to the client's stdout.",
+      "longDescription": "output/mod.rs is where all visible pane content is assembled into a single byte stream for the client terminal. The module maintains a per-cell CharacterChunk diff cache so that only changed cells are re-emitted on each frame. It iterates through every visible pane in z-order, clips each pane's grid to its viewport, translates TerminalCharacters into raw ANSI/VTE escape sequences (handling colour, bold, italic, cursor positioning, hyperlinks, Sixel blobs), and emits the minimal diff. The logging_pipe.rs side file feeds a copy of all server log output into a special pane so users can watch it live.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "terminal-character",
+        "pane-primitives"
+      ],
+      "files": [
+        "zellij-server/src/logging_pipe.rs",
+        "zellij-server/src/output/mod.rs"
+      ]
+    },
+    {
+      "id": "pane-grid-layout",
+      "name": "Pane grid layout: tiled & floating spatial algorithms",
+      "shortDescription": "The tiled-pane constraint solver and the floating-pane window manager that together implement every split, resize, drag, and focus-movement operation.",
+      "longDescription": "Zellij manages panes in two layers — a tiled grid and a floating overlay — each with its own spatial algorithm. tiled_pane_grid.rs is the constraint-based engine for the tiled layer: it maintains a 2-D grid of Pane references and implements split, close (redistribute space to neighbours), resize (constraint propagation), move-focus (find the closest pane in a given direction), swap, and full-screen toggle, converting pane boundaries into a graph and solving constraint systems to produce valid new geometries. The floating layer is managed by two cooperating files: floating_pane_grid.rs stores panes in z-order, handles mouse-click hit-testing, implements drag-move and drag-resize, and auto-places new panes to avoid fully covering existing ones. floating_panes/mod.rs is the public surface that the Tab uses (new_pane, close_pane, move_active_pane, resize, render_pane_frames). Together these three files implement the complete pane-placement engine.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "terminal-character",
+        "pane-primitives",
+        "terminal-pane"
+      ],
+      "files": [
+        "zellij-server/src/panes/tiled_panes/tiled_pane_grid.rs",
+        "zellij-server/src/panes/floating_panes/floating_pane_grid.rs",
+        "zellij-server/src/panes/floating_panes/mod.rs"
+      ]
+    },
+    {
+      "id": "tab-layout",
+      "name": "Tab layout applier, mouse handler & pane groups",
+      "shortDescription": "Applying a parsed Layout to a live tab, routing mouse events to panes, and managing synchronised pane groups.",
+      "longDescription": "Once a Layout tree is parsed it must be instantiated into real panes. layout_applier.rs takes a TiledPaneLayout/FloatingPaneLayout tree and creates, positions, and connects PTY processes or plugin panes to fill the tab. mouse_handler.rs is the corresponding runtime handler: it receives raw mouse events from the client and maps them onto pane operations (scroll, click-to-focus, drag-resize, right-click context). pane_groups.rs manages synchronised-input groups — sets of panes that receive identical keystrokes simultaneously, the Zellij equivalent of tmux's synchronize-panes. These three files cover the full lifecycle of a tab from initial instantiation through interactive use.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "terminal-character",
+        "pane-primitives",
+        "terminal-pane",
+        "pane-grid-layout"
+      ],
+      "files": [
+        "zellij-server/src/tab/layout_applier.rs",
+        "zellij-server/src/tab/mouse_handler.rs",
+        "zellij-server/src/pane_groups.rs"
+      ]
+    },
+    {
+      "id": "server-ui-rendering",
+      "name": "Server-side UI: pane frames, boundaries & content overlay",
+      "shortDescription": "Drawing pane borders, status-bar frames, and compositing pane content with UI chrome in the server output pipeline.",
+      "longDescription": "Zellij draws its own UI chrome — pane borders, scrollbar indicators, search-highlight frames — on the server side before streaming to the client. ui/mod.rs is the module root. boundaries.rs computes the set of line segments that separate adjacent tiled panes and renders them as box-drawing characters. pane_boundaries_frame.rs draws the full border frame around a focused or unfocused pane, including the title, scroll indicator, and the mode-coloured accent. pane_contents_and_ui.rs orchestrates a single pane's render pass: it calls into the pane's render method, overlays the frame, and hands the composited output to the output module. The ui/components sub-modules (mod.rs, text.rs, ribbon.rs, nested_list.rs) provide reusable styled widgets for server-rendered dialogs.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "terminal-character",
+        "pane-primitives",
+        "server-output"
+      ],
+      "files": [
+        "zellij-server/src/ui/mod.rs",
+        "zellij-server/src/ui/boundaries.rs",
+        "zellij-server/src/ui/pane_boundaries_frame.rs",
+        "zellij-server/src/ui/pane_contents_and_ui.rs",
+        "zellij-server/src/ui/components/mod.rs",
+        "zellij-server/src/ui/components/text.rs",
+        "zellij-server/src/ui/components/ribbon.rs",
+        "zellij-server/src/ui/components/nested_list.rs"
+      ]
+    },
+    {
+      "id": "plugin-api",
+      "name": "Plugin protobuf API & zellij-tile prelude",
+      "shortDescription": "The stable protobuf-based ABI that plugin Wasm modules use, and the zellij-tile re-export prelude that every default plugin imports.",
+      "longDescription": "Zellij communicates with Wasm plugins through a versioned protobuf ABI. zellij-utils/src/plugin_api/mod.rs declares the Protobuf conversion traits and re-exports the generated proto types. plugin_api/command.rs converts PluginCommand protobuf messages to the internal RunPluginCommand enum. zellij-utils/src/web_server_contract/mod.rs and its protobuf_conversion.rs define the equivalent contract for the web-client. On the plugin side, zellij-tile/src/lib.rs provides the ZellijPlugin trait macro and the default vtable registration boilerplate that every plugin implements. zellij-tile/src/prelude.rs is the single wildcard import (use zellij_tile::prelude::*) that exposes every event, action, and utility function to plugin authors. Reading these files shows how the host and guest sides of the plugin boundary are defined.",
+      "buildsOn": ["core-utils", "input-types"],
+      "files": [
+        "zellij-utils/src/plugin_api/mod.rs",
+        "zellij-utils/src/plugin_api/command.rs",
+        "zellij-utils/src/web_server_contract/mod.rs",
+        "zellij-utils/src/web_server_contract/protobuf_conversion.rs",
+        "zellij-tile/src/lib.rs",
+        "zellij-tile/src/prelude.rs"
+      ]
+    },
+    {
+      "id": "plugin-tile-ui",
+      "name": "zellij-tile UI component library for plugins",
+      "shortDescription": "The built-in UI widget library (table, ribbon, nested list) that plugins call to render structured content.",
+      "longDescription": "Plugin authors can render rich UIs by calling into the zellij-tile widget library rather than emitting raw ANSI sequences. zellij-tile/src/ui_components/mod.rs declares the module and re-exports all widgets. table.rs implements a row/column grid renderer with configurable column widths and selection highlighting. ribbon.rs renders a horizontal sequence of labelled key-hint pills (the same style as the status bar). nested_list.rs renders an indented, scrollable tree of items. These three small files show the complete widget API surface that default plugins like session-manager and layout-manager consume.",
+      "buildsOn": ["core-utils", "plugin-api"],
+      "files": [
+        "zellij-tile/src/ui_components/mod.rs",
+        "zellij-tile/src/ui_components/table.rs",
+        "zellij-tile/src/ui_components/ribbon.rs",
+        "zellij-tile/src/ui_components/nested_list.rs"
+      ]
+    },
+    {
+      "id": "plugin-system-server",
+      "name": "Plugin system: loader, worker, map & Wasm bridge",
+      "shortDescription": "How the server loads, sandboxes, and drives Wasm plugin instances — from plugin_map bookkeeping through the wasmtime call bridge.",
+      "longDescription": "Zellij's plugin system runs each plugin in a separate wasmtime instance. plugin_map.rs is the in-memory registry: it maps PluginId to RunningPlugin (the wasmtime Store + Instance pair), tracks which tabs the plugin is visible in, and provides iteration helpers. plugin_loader.rs handles the two-phase load: it fetches or caches the Wasm blob, compiles it with wasmtime, and calls the plugin's _start / load hooks. plugin_worker.rs is the per-plugin async task loop that receives PluginInstruction messages and dispatches them into the wasmtime instance while holding the Store lock. pipes.rs implements the Zellij pipe API — the mechanism by which plugins and the CLI send named messages to each other. pinned_executor.rs provides a single-threaded async executor pinned to one OS thread, ensuring each plugin runs on a consistent thread for wasmtime's Send constraints. wasm_bridge.rs is the largest file: it implements every host-function import that plugins can call (open_file, switch_tab, write_to_stdin, etc.) using the protobuf ABI from the plugin-api bundle.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "plugin-api",
+        "pane-primitives"
+      ],
+      "files": [
+        "zellij-server/src/plugins/plugin_map.rs",
+        "zellij-server/src/plugins/plugin_loader.rs",
+        "zellij-server/src/plugins/plugin_worker.rs",
+        "zellij-server/src/plugins/pipes.rs",
+        "zellij-server/src/plugins/pinned_executor.rs",
+        "zellij-server/src/plugins/mod.rs",
+        "zellij-server/src/plugins/wasm_bridge.rs"
+      ]
+    },
+    {
+      "id": "server-os-io",
+      "name": "Server OS I/O: PTY management & process spawning",
+      "shortDescription": "The server-side OS abstraction layer that opens PTYs, spawns child processes, and handles signals and window-size changes.",
+      "longDescription": "The server needs to open pseudo-terminals, fork child processes, and relay bytes between them and the pane grid. os_input_output.rs declares the ServerOsApi trait that abstracts all OS operations (open_terminal, spawn_terminal, kill_process, write_to_tty_stdin, etc.). os_input_output_unix.rs implements that trait for POSIX: it uses nix to fork, set up PTY master/slave pairs, and install SIGCHLD/SIGWINCH handlers. os_input_output_windows.rs provides the corresponding WinPTY-based implementation. thread_bus.rs is the typed bus that wires server threads together: it creates a set of named mpsc channels and vends SenderWithContext handles so each thread can address any other by name. These files form the OS boundary of the server.",
+      "buildsOn": ["core-utils", "pane-size-channels"],
+      "files": [
+        "zellij-server/src/thread_bus.rs",
+        "zellij-server/src/os_input_output.rs",
+        "zellij-server/src/os_input_output_unix.rs",
+        "zellij-server/src/os_input_output_windows.rs"
+      ]
+    },
+    {
+      "id": "pty-writer-background",
+      "name": "PTY writer & background job threads",
+      "shortDescription": "The dedicated PTY-writer thread that serialises writes to child processes and the background-job scheduler for async server tasks.",
+      "longDescription": "Writing to a PTY must be serialised to avoid interleaving bytes from multiple sources. pty_writer.rs implements the PtyWriter thread: it receives PtyWriteInstruction messages from the server and forwards them to the correct OS PTY file descriptor, handling backpressure and reconnect. background_jobs.rs implements the background-job thread: it schedules periodic tasks such as serialising session state to disk, renaming sessions, and watching for layout-file changes. Together these two threads offload blocking and periodic work from the main server thread. The test file for pty_writer exercises the write serialisation logic.",
+      "buildsOn": ["core-utils", "pane-size-channels", "server-os-io"],
+      "files": [
+        "zellij-server/src/pty_writer.rs",
+        "zellij-server/src/unit/pty_writer_tests.rs",
+        "zellij-server/src/background_jobs.rs"
+      ]
+    },
+    {
+      "id": "session-lifecycle",
+      "name": "Session lifecycle: discovery & KDL serialisation",
+      "shortDescription": "How Zellij discovers running sessions and serialises a captured session snapshot into a restorable KDL layout file.",
+      "longDescription": "Zellij can list and restore sessions across restarts. zellij-utils/src/sessions.rs provides the session-discovery API: it scans the socket directory for live session sockets and reads each session's metadata file to build a SessionInfo list. zellij-utils/src/session_serialization.rs is the companion: it takes a SessionLayoutMetadata snapshot (captured by the server) and serialises it into a KDL layout string that, when fed back to layout_applier.rs, recreates the exact pane arrangement. Reading these two files shows the full round-trip contract between the running server and a persisted layout file.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "config-setup"
+      ],
+      "files": [
+        "zellij-utils/src/sessions.rs",
+        "zellij-utils/src/session_serialization.rs"
+      ]
+    },
+    {
+      "id": "server-main",
+      "name": "Server main loop: session snapshot, thread orchestration & message dispatch",
+      "shortDescription": "The session_layout_metadata snapshot struct and the top-level server lib.rs that spawns all threads, owns the tab/pane universe, and dispatches every ServerInstruction.",
+      "longDescription": "session_layout_metadata.rs defines the SessionLayoutMetadata struct: the server captures the live state of every tab and pane (positions, active commands, scroll position) into this struct on demand, then passes it to session_serialization.rs to produce a restorable KDL file. zellij-server/src/lib.rs is the central hub of the whole application: it spawns the PTY, plugin, output, pty-writer, and background-job threads, creates the initial tab from the startup layout, and then enters the main ServerInstruction dispatch loop. Every pane-management operation (new tab, close pane, resize, rename, detach, switch mode) is handled here as an enum arm. It owns the Vec<Tab> and routes incoming client messages to the right tab. Reading these two files after all the component bundles shows how the pieces are assembled into a running server.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "config-setup",
+        "terminal-character",
+        "pane-primitives",
+        "terminal-pane",
+        "server-output",
+        "pane-grid-layout",
+        "tab-layout",
+        "server-ui-rendering",
+        "plugin-system-server",
+        "server-os-io",
+        "pty-writer-background",
+        "session-lifecycle"
+      ],
+      "files": [
+        "zellij-server/src/session_layout_metadata.rs",
+        "zellij-server/src/lib.rs"
+      ]
+    },
+    {
+      "id": "client-os-io",
+      "name": "Client OS I/O: TTY setup & Unix/Windows abstraction",
+      "shortDescription": "The client-side OS abstraction that puts the terminal in raw mode, queries window size, and connects to the server socket.",
+      "longDescription": "The client process is responsible for putting the user's terminal into raw mode, opening the server Unix socket, and forwarding bytes in both directions. os_input_output.rs declares the ClientOsApi trait. os_input_output_unix.rs implements it using termios and nix: it sets raw mode, installs a SIGWINCH handler for resize events, and manages the socket connection. os_input_output_windows.rs implements the Windows equivalent using the ConPTY API. os_input_output_unix.rs (client-side) is a smaller companion that handles the Unix-domain socket open. The tests in the server's unit directory exercise the OS I/O mocking infrastructure.",
+      "buildsOn": ["core-utils", "pane-size-channels"],
+      "files": [
+        "zellij-client/src/os_input_output.rs",
+        "zellij-client/src/os_input_output_unix.rs",
+        "zellij-client/src/os_input_output_windows.rs",
+        "zellij-server/src/unit/os_input_output_tests.rs"
+      ]
+    },
+    {
+      "id": "stdin-input",
+      "name": "Client stdin: ANSI parser, keyboard & input handler",
+      "shortDescription": "Reading raw bytes from the client's stdin, parsing ANSI escape sequences, and routing interpreted input events to the server.",
+      "longDescription": "The client spawns a dedicated thread to read from stdin. stdin_ansi_parser.rs is a hand-written state machine that parses raw terminal input bytes into ANSI escape sequences (cursor keys, function keys, mouse reports, bracketed paste). Its companion test file covers dozens of sequence variants. stdin_handler.rs is the Unix version of the stdin-reading loop that feeds bytes to the ANSI parser and dispatches parsed events. stdin_handler_windows.rs is the Windows version using a ConPTY input pipe. input_handler.rs receives the parsed InputEvent, looks up the active keybinding table, maps it to an Action, and sends it to the server. keyboard_parser.rs handles the newer kitty keyboard protocol, parsing the extended CSI sequences it produces. Together these files cover the complete client input pipeline.",
+      "buildsOn": ["core-utils", "input-types", "client-os-io"],
+      "files": [
+        "zellij-client/src/stdin_ansi_parser.rs",
+        "zellij-client/src/stdin_ansi_parser_tests.rs",
+        "zellij-client/src/stdin_handler.rs",
+        "zellij-client/src/stdin_handler_windows.rs",
+        "zellij-client/src/input_handler.rs",
+        "zellij-client/src/keyboard_parser.rs"
+      ]
+    },
+    {
+      "id": "client-main",
+      "name": "Client main loop: attach, render loop & CLI client",
+      "shortDescription": "The top-level client lib.rs that drives the render loop, handles detach/resize, and the cli_client for sending one-shot commands.",
+      "longDescription": "zellij-client/src/lib.rs is the client entry point. It connects to the server socket, spawns the stdin and render threads, enters the main event loop (reading ServerToClient messages and writing the render output to stdout), and handles detach, exit, and reconnect events. cli_client.rs implements the --command mode: instead of starting an interactive session it sends a single CliAction (new tab, close pane, write to stdin, etc.) to a running server session and exits. old_config_converter/mod.rs and convert_old_yaml_files.rs handle migrating legacy YAML config files to KDL on first run. Reading these files shows the full client lifecycle.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "config-setup",
+        "client-os-io",
+        "stdin-input"
+      ],
+      "files": [
+        "zellij-client/src/old_config_converter/mod.rs",
+        "zellij-client/src/old_config_converter/convert_old_yaml_files.rs",
+        "zellij-client/src/cli_client.rs",
+        "zellij-client/src/lib.rs"
+      ]
+    },
+    {
+      "id": "remote-attach-web-client",
+      "name": "Remote attach & web client WebSocket bridge",
+      "shortDescription": "Attaching to a running session from a remote machine or a browser via the built-in WebSocket server and HTTP web client.",
+      "longDescription": "Zellij supports attaching from a remote machine or a browser. remote_attach/mod.rs implements the remote-attach flow: it opens an SSH-like connection to the server socket and bridges the local terminal to the remote session. The web client subsystem is more elaborate: web_server_commands.rs defines the command/event protocol between the browser and the server. web_client/mod.rs is the client-side orchestrator. types.rs defines the shared WebSocket message types. control_message.rs encodes control-plane messages (resize, mode change). server_listener.rs reads bytes from the Zellij server and forwards them to the WebSocket. message_handlers.rs decodes incoming WebSocket frames and dispatches them as server actions. websocket_handlers.rs manages the WebSocket upgrade and connection lifecycle. host_query_seed.rs provides the initial session-state dump sent to a newly connected browser. session_management.rs handles session listing for the browser UI.",
+      "buildsOn": [
+        "core-utils",
+        "pane-size-channels",
+        "input-types",
+        "client-os-io",
+        "client-main"
+      ],
+      "files": [
+        "zellij-utils/src/web_server_commands.rs",
+        "zellij-client/src/remote_attach/mod.rs",
+        "zellij-client/src/web_client/types.rs",
+        "zellij-client/src/web_client/control_message.rs",
+        "zellij-client/src/web_client/server_listener.rs",
+        "zellij-client/src/web_client/message_handlers.rs",
+        "zellij-client/src/web_client/websocket_handlers.rs",
+        "zellij-client/src/web_client/host_query_seed.rs",
+        "zellij-client/src/web_client/session_management.rs",
+        "zellij-client/src/web_client/mod.rs",
+        "zellij-client/src/web_client/ipc_listener.rs"
+      ]
+    },
+    {
+      "id": "tile-utils-tab-bar",
+      "name": "zellij-tile-utils & tab-bar default plugin",
+      "shortDescription": "The tile rendering utilities shared by all default plugins and the classic tab-bar plugin that renders the tab strip.",
+      "longDescription": "zellij-tile-utils/src/lib.rs provides shared rendering helpers (colour blending, styled-string truncation, Unicode-width-aware padding) used by every default plugin. The tab-bar plugin (default-plugins/tab-bar/) is the simplest complete plugin example: main.rs implements ZellijPlugin, receiving tab-update events and calling into line.rs to lay out the tab strip and tab.rs to render each individual tab badge (active, inactive, with session name and tab title). Reading these three small files after the plugin-api bundle shows the minimal anatomy of a working Zellij plugin.",
+      "buildsOn": ["core-utils", "plugin-api", "plugin-tile-ui"],
+      "files": [
+        "zellij-tile-utils/src/lib.rs",
+        "default-plugins/tab-bar/src/tab.rs",
+        "default-plugins/tab-bar/src/line.rs",
+        "default-plugins/tab-bar/src/main.rs"
+      ]
+    },
+    {
+      "id": "compact-bar-plugin",
+      "name": "Compact-bar plugin: keybind hints & mode display",
+      "shortDescription": "The compact-bar plugin that renders mode, keybinding hints, clipboard state, and tab navigation in a single status line.",
+      "longDescription": "The compact-bar is Zellij's default UI bar. action_types.rs maps key actions to their display categories. clipboard_utils.rs abstracts clipboard read/write across platforms. tooltip.rs renders the floating keybind tooltip overlay. tab.rs renders a single tab in the compact style (index + truncated title). line.rs assembles the full bar line: left mode indicator, tab list, and right-side hints. keybind_utils.rs extracts the active keybindings from the config, formats them as human-readable key+action pairs, and feeds them to the hint display. main.rs is the plugin entry point: it handles all ZellijPlugin events, owns all state, and calls into the other modules to produce each frame. Reading the compact-bar in full is the best introduction to a realistic, stateful Zellij plugin.",
+      "buildsOn": [
+        "core-utils",
+        "plugin-api",
+        "plugin-tile-ui",
+        "tile-utils-tab-bar"
+      ],
+      "files": [
+        "default-plugins/compact-bar/src/clipboard_utils.rs",
+        "default-plugins/compact-bar/src/action_types.rs",
+        "default-plugins/compact-bar/src/tooltip.rs",
+        "default-plugins/compact-bar/src/tab.rs",
+        "default-plugins/compact-bar/src/line.rs",
+        "default-plugins/compact-bar/src/keybind_utils.rs",
+        "default-plugins/compact-bar/src/main.rs"
+      ]
+    },
+    {
+      "id": "status-bar-plugin",
+      "name": "Status-bar plugin: mode hints, tips & one-line UI",
+      "shortDescription": "The full status-bar plugin with two-line and one-line layout modes, contextual tips, and keybinding hints.",
+      "longDescription": "The status-bar plugin renders keyboard shortcut hints and rotating usage tips. tip/data/mod.rs is the tip registry that maps tip names to rendering functions; each sub-file (compact_layout.rs, edit_scrollbuffer.rs, etc.) renders one tip using styled spans. tip/utils.rs provides shared formatting helpers. tip/cache.rs caches the selected tip for a session so it does not rotate too fast. first_line.rs renders the mode-coloured left section and the primary shortcut hints for the current mode. second_line.rs renders the secondary hints row with the tab list. one_line_ui.rs implements the single-line variant that combines both rows when vertical space is tight. main.rs is the plugin entry point that owns state and coordinates all three line renderers. The status-bar is the most complex default plugin and shows advanced use of zellij-tile-utils rendering primitives.",
+      "buildsOn": [
+        "core-utils",
+        "plugin-api",
+        "plugin-tile-ui",
+        "tile-utils-tab-bar"
+      ],
+      "files": [
+        "default-plugins/status-bar/src/tip/data/compact_layout.rs",
+        "default-plugins/status-bar/src/tip/data/edit_scrollbuffer.rs",
+        "default-plugins/status-bar/src/tip/data/floating_panes_mouse.rs",
+        "default-plugins/status-bar/src/tip/data/move_focus_hjkl_tab_switch.rs",
+        "default-plugins/status-bar/src/tip/data/move_tabs.rs",
+        "default-plugins/status-bar/src/tip/data/quicknav.rs",
+        "default-plugins/status-bar/src/tip/data/send_mouse_click_to_terminal.rs",
+        "default-plugins/status-bar/src/tip/data/sync_tab.rs",
+        "default-plugins/status-bar/src/tip/data/use_mouse.rs",
+        "default-plugins/status-bar/src/tip/data/zellij_setup_check.rs",
+        "default-plugins/status-bar/src/tip/data/mod.rs",
+        "default-plugins/status-bar/src/tip/utils.rs",
+        "default-plugins/status-bar/src/tip/cache.rs",
+        "default-plugins/status-bar/src/tip/mod.rs",
+        "default-plugins/status-bar/src/first_line.rs",
+        "default-plugins/status-bar/src/second_line.rs",
+        "default-plugins/status-bar/src/one_line_ui.rs",
+        "default-plugins/status-bar/src/main.rs"
+      ]
+    },
+    {
+      "id": "session-manager-plugin",
+      "name": "Session-manager plugin: session switching & new-session UI",
+      "shortDescription": "The built-in session manager plugin for listing, switching, creating, and deleting Zellij sessions.",
+      "longDescription": "The session-manager is Zellij's built-in session browser. session_list.rs models the list of running sessions and their tabs, with selection and search state. new_session_info.rs models the new-session creation form (name, layout, command). ui/components.rs is the largest file: it renders every UI element — session rows, tab previews, pane previews, the new-session form, error banners — using zellij-tile widgets. ui/mod.rs exposes the top-level render function. single_screen.rs renders the full plugin frame when the viewport is too narrow to split the session list from the detail pane. main.rs owns all plugin state, handles every event (key, mouse, tab/session updates), and coordinates the above modules to produce a frame. This bundle teaches how to build a full-screen, interactive plugin with multiple screens.",
+      "buildsOn": [
+        "core-utils",
+        "plugin-api",
+        "plugin-tile-ui",
+        "tile-utils-tab-bar"
+      ],
+      "files": [
+        "default-plugins/session-manager/src/session_list.rs",
+        "default-plugins/session-manager/src/new_session_info.rs",
+        "default-plugins/session-manager/src/ui/components.rs",
+        "default-plugins/session-manager/src/ui/mod.rs",
+        "default-plugins/session-manager/src/single_screen.rs",
+        "default-plugins/session-manager/src/main.rs"
+      ]
+    },
+    {
+      "id": "layout-manager-plugin",
+      "name": "Layout-manager plugin: layout library & import/rename flow",
+      "shortDescription": "The layout-manager plugin for browsing, importing, renaming, and applying saved layouts.",
+      "longDescription": "The layout-manager lets users browse their saved layouts, apply one to open a new tab, rename or delete layouts, import from a URL, and create a new layout by capturing the current session. errors.rs defines the plugin-local error type. text_input.rs implements a rich single-line text editor widget with cursor, selection, and clipboard used by every text-entry screen. ui/text_utils.rs provides string measurement and wrapping helpers. ui/multi_line_error_message.rs renders the error display. ui/layout_detail_view.rs renders the layout detail panel on the right. ui/layout_table.rs renders the scrollable layout list. screens/layout_list/search.rs implements incremental fuzzy search over the layout list. screens/layout_list/mod.rs is the main list screen. screens/import_layout.rs handles the URL-import flow. screens/new_layout_from_session.rs handles the capture-current-session flow. screens/rename_layout.rs handles the rename flow. screens/mod.rs routes between screens. main.rs owns all state and handles events. This is the most architecturally complete default plugin.",
+      "buildsOn": [
+        "core-utils",
+        "plugin-api",
+        "plugin-tile-ui",
+        "tile-utils-tab-bar"
+      ],
+      "files": [
+        "default-plugins/layout-manager/src/errors.rs",
+        "default-plugins/layout-manager/src/text_input.rs",
+        "default-plugins/layout-manager/src/ui/text_utils.rs",
+        "default-plugins/layout-manager/src/ui/multi_line_error_message.rs",
+        "default-plugins/layout-manager/src/ui/layout_detail_view.rs",
+        "default-plugins/layout-manager/src/ui/layout_table.rs",
+        "default-plugins/layout-manager/src/ui/mod.rs",
+        "default-plugins/layout-manager/src/screens/layout_list/search.rs",
+        "default-plugins/layout-manager/src/screens/layout_list/mod.rs",
+        "default-plugins/layout-manager/src/screens/import_layout.rs",
+        "default-plugins/layout-manager/src/screens/new_layout_from_session.rs",
+        "default-plugins/layout-manager/src/screens/rename_layout.rs",
+        "default-plugins/layout-manager/src/screens/mod.rs",
+        "default-plugins/layout-manager/src/main.rs"
+      ]
+    },
+    {
+      "id": "configuration-plugin",
+      "name": "Configuration & multiple-select plugins: presets, leader rebinding & pick list",
+      "shortDescription": "The configuration plugin for keybinding presets and leader rebinding, plus the multiple-select utility plugin that other plugins use as a modal pick list.",
+      "longDescription": "Two utility plugins complete the default plugin set. The configuration plugin provides a live UI for changing Zellij's keybinding preset without editing a config file: presets.rs defines every built-in preset (default, unlock-first, no-prefix) as a mode-to-keybinding table. ui_components.rs renders shared primitives (header, option rows, section separators). presets_screen.rs renders the preset-selection grid and handles navigation. rebind_leaders_screen.rs implements the interactive leader-key rebinding flow: it displays current bindings, accepts a new key press, validates it is not already bound, and emits a keybinding-update event to the server. configuration/src/main.rs owns state and routes events. The multiple-select plugin (multiple-select/src/main.rs) is a standalone reusable component: it receives a list of items via plugin messages, renders a scrollable checkbox list, lets the user toggle items with Space and confirm with Enter, then posts the selected set back to the caller. Reading both plugins together shows how a plugin can modify the host application's live configuration and how utility plugins act as modal components for other plugins.",
+      "buildsOn": [
+        "core-utils",
+        "plugin-api",
+        "plugin-tile-ui",
+        "tile-utils-tab-bar"
+      ],
+      "files": [
+        "default-plugins/multiple-select/src/main.rs",
+        "default-plugins/configuration/src/ui_components.rs",
+        "default-plugins/configuration/src/presets.rs",
+        "default-plugins/configuration/src/presets_screen.rs",
+        "default-plugins/configuration/src/rebind_leaders_screen.rs",
+        "default-plugins/configuration/src/main.rs"
+      ]
+    }
+  ]
+}

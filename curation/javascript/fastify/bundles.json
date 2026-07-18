@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "fastify",
+  "commit": "8a6c0d66ee340536edbddbf1e108ba1ca0b59790",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "fastify-foundation",
+      "name": "Foundation: symbols, errors & warnings",
+      "shortDescription": "The shared constants and error catalogue that every other Fastify module imports.",
+      "longDescription": "Everything in Fastify's internals bottoms out in three tiny leaf modules. lib/symbols.js defines the private Symbol keys used as internal property names across the whole framework. lib/errors.js is the canonical catalogue of every named FastifyError — validation failures, plugin errors, lifecycle violations — all with HTTP status codes and message templates. lib/warnings.js sits alongside it, emitting process-level deprecation warnings. Typing these three first gives you the vocabulary of the entire codebase before you read any of its logic.",
+      "buildsOn": [],
+      "files": [
+        "lib/symbols.js",
+        "lib/errors.js",
+        "test/internals/errors.test.js",
+        "lib/warnings.js"
+      ]
+    },
+    {
+      "id": "fastify-server-init",
+      "name": "Server initialisation: config, logger & HTTP server",
+      "shortDescription": "How Fastify validates startup options, spins up the Pino logger, and binds the raw Node.js HTTP server.",
+      "longDescription": "lib/initial-config-validation.js is the first thing fastify() runs: it checks every option key against a JSON Schema so bad config fails fast. lib/logger-pino.js wraps pino and provides the base logger instance. lib/logger-factory.js extends that into per-request child loggers with request-id injection. lib/server.js creates the raw http/https/http2 Node.js server, wires keep-alive, request-timeout and connection-limit settings, and attaches the root listener. lib/req-id-gen-factory.js supplies the incrementing request-id generator used by the logger factory. Together these five files cover everything that happens before the first route is registered.",
+      "buildsOn": ["fastify-foundation"],
+      "files": [
+        "lib/initial-config-validation.js",
+        "lib/logger-pino.js",
+        "lib/logger-factory.js",
+        "lib/req-id-gen-factory.js",
+        "lib/server.js",
+        "test/internals/server.test.js"
+      ]
+    },
+    {
+      "id": "fastify-plugin-system",
+      "name": "Plugin system: encapsulation, decoration & context",
+      "shortDescription": "How Fastify's avvio-based plugin loader scopes decorators and options into isolated child contexts.",
+      "longDescription": "lib/context.js defines the RouteContext object that carries per-route config, schema references, and handler pointers; it is the bridge between the plugin tree and individual requests. lib/decorate.js implements fastify.decorate(), fastify.decorateRequest(), and fastify.decorateReply() — including the dependency-checking logic that ensures plugins declare what they need. lib/plugin-utils.js contains helpers for extracting plugin names, checking avvio ready-state, and the checkPluginVersion guard. lib/plugin-override.js is the avvio override function: it clones the parent instance, giving each child plugin its own prototype chain so registered routes, decorators, and hooks don't leak upward. Finally fastify.js is the top-level factory that assembles all these pieces, defines every public API method, and calls avvio.use() to boot the plugin tree.",
+      "buildsOn": ["fastify-server-init"],
+      "files": [
+        "lib/context.js",
+        "test/internals/context.test.js",
+        "lib/decorate.js",
+        "lib/plugin-utils.js",
+        "lib/plugin-override.js",
+        "fastify.js"
+      ]
+    },
+    {
+      "id": "fastify-request-reply",
+      "name": "Request & reply objects: lifecycle wrappers",
+      "shortDescription": "The Request and Reply classes that wrap Node.js IncomingMessage and ServerResponse with Fastify's enriched API.",
+      "longDescription": "lib/promise.js is a tiny utility that detects whether a handler returned a real Promise versus a thenable, which drives the async-vs-callback fork in the pipeline. lib/wrap-thenable.js takes any thenable from a handler and routes it through the reply pipeline safely, handling both resolution and rejection. lib/request.js defines the Request class: body, params, query, headers, id, log, ip, hostname — and the logic that populates them from the raw IncomingMessage. lib/reply.js is the largest single file in Fastify and covers the full response side: send(), code(), header(), redirect(), hijack(), serialization hooks, and the write-to-socket pathway. Typing them in this order (promise helpers first, then the two heavyweight wrappers) lets each dependency land before its consumer.",
+      "buildsOn": ["fastify-plugin-system"],
+      "files": [
+        "lib/promise.js",
+        "test/internals/promise.test.js",
+        "lib/wrap-thenable.js",
+        "test/wrap-thenable.test.js",
+        "lib/request.js",
+        "test/internals/request.test.js",
+        "lib/reply.js",
+        "test/internals/reply.test.js"
+      ]
+    },
+    {
+      "id": "fastify-routing-handlers",
+      "name": "Routing, hooks & request handling pipeline",
+      "shortDescription": "How routes are registered and dispatched through the full hooks-validation-handler-serialization pipeline.",
+      "longDescription": "lib/hooks.js defines every lifecycle hook name, the hook-runner iterator, and the addHook machinery; all async and sync variants are handled here. lib/schemas.js manages the schema store — adding, cloning into child scopes, and resolving $ref chains before compilation. lib/validation.js compiles Ajv validators for request body, params, query, and headers, and the fast-serializer for responses. lib/error-status.js is a one-liner that maps error objects to HTTP status codes for the diagnostics channel. lib/error-handler.js is the default error handler: it serialises thrown errors into FST_ERR_ objects, logs them, and calls reply.send(). lib/handle-request.js is the core dispatcher: it runs onRequest hooks, invokes the content-type parser, fires preParsing/preValidation/preHandler hooks in sequence, calls the route handler, and hands off to onSend. lib/content-type-parser.js parses incoming bodies by Content-Type, with built-in JSON/text decoders and the API for custom parsers. lib/four-oh-four.js builds the 404 sub-router and the default not-found handler. lib/route.js is where fastify.get/post/… routes land: it normalises options, builds the compiled handler closure, and adds the route to the find-my-way router. Typing these together traces one complete HTTP request from arrival to response.",
+      "buildsOn": ["fastify-request-reply"],
+      "files": [
+        "lib/hooks.js",
+        "test/internals/hooks.test.js",
+        "lib/schemas.js",
+        "lib/validation.js",
+        "test/internals/validation.test.js",
+        "lib/error-status.js",
+        "test/diagnostics-channel/error-status.test.js",
+        "lib/error-handler.js",
+        "lib/handle-request.js",
+        "test/internals/handle-request.test.js",
+        "lib/content-type-parser.js",
+        "test/internals/content-type-parser.test.js",
+        "lib/four-oh-four.js",
+        "lib/route.js"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,508 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "nginx",
+  "commit": "1c387799ca8eff23aea0166e97ebd8f4435839b1",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "memory-pool",
+      "name": "Memory pool & allocator",
+      "shortDescription": "The slab allocator and pool API that underpin every nginx allocation.",
+      "longDescription": "nginx never calls malloc/free directly; instead all allocations flow through ngx_palloc. Start with ngx_alloc, the thin POSIX wrapper, then move to ngx_palloc where the pool creates large blocks, sub-divides them into small chunks, and chains large allocations separately. The pool avoids per-object bookkeeping and bulk-frees entire request lifetimes in a single sweep. After the pool, ngx_buf introduces the buffer descriptor that wraps raw memory and file references, giving downstream code a uniform view of data in flight.",
+      "buildsOn": [],
+      "files": [
+        "src/os/unix/ngx_alloc.h",
+        "src/os/unix/ngx_alloc.c",
+        "src/core/ngx_palloc.h",
+        "src/core/ngx_palloc.c",
+        "src/core/ngx_buf.h",
+        "src/core/ngx_buf.c"
+      ]
+    },
+    {
+      "id": "core-data-structures",
+      "name": "Core data structures: array, list, queue & rbtree",
+      "shortDescription": "The four generic containers nginx uses across every subsystem.",
+      "longDescription": "With pools established, nginx builds four reusable containers on top of them. ngx_array is a growable, pool-backed array of fixed-size elements. ngx_list is a singly-linked list of fixed-size arrays — the structure used for HTTP headers. ngx_queue is an intrusive doubly-linked list implemented with embedded list-head nodes, enabling O(1) removal. ngx_rbtree is an intrusive red-black tree used for timers, connection tracking, and shared-memory data. Together these four structures appear in almost every nginx subsystem; typing them builds the muscle memory needed to read the rest of the codebase.",
+      "buildsOn": ["memory-pool"],
+      "files": [
+        "src/core/ngx_array.h",
+        "src/core/ngx_array.c",
+        "src/core/ngx_list.h",
+        "src/core/ngx_list.c",
+        "src/core/ngx_queue.h",
+        "src/core/ngx_queue.c",
+        "src/core/ngx_rbtree.h",
+        "src/core/ngx_rbtree.c"
+      ]
+    },
+    {
+      "id": "string-and-hash",
+      "name": "String handling & hash tables",
+      "shortDescription": "nginx's length-prefixed string type and the hash tables built from it.",
+      "longDescription": "nginx defines ngx_str_t, a (data, len) pair, to avoid strlen and embedded NULs. ngx_string.c implements the full suite of formatting, case-folding, and conversion helpers that treat strings as counted byte slices. ngx_hash builds two kinds of hash tables on top: a simple static table and a wildcard table that supports prefix and suffix matching — both used extensively in server-name and location matching. The hash module concludes with the key-value pair type and the combined table that merges exact, prefix, and suffix tables under one lookup call.",
+      "buildsOn": ["memory-pool", "core-data-structures"],
+      "files": [
+        "src/core/ngx_string.h",
+        "src/core/ngx_string.c",
+        "src/core/ngx_hash.h",
+        "src/core/ngx_hash.c"
+      ]
+    },
+    {
+      "id": "logging",
+      "name": "Logging subsystem",
+      "shortDescription": "The error-log and syslog infrastructure that every module emits to.",
+      "longDescription": "ngx_log.h defines the log levels and the ngx_log_t descriptor that carries a log file, current log level, and an optional per-connection context. ngx_log.c implements ngx_log_error_core: it formats the log line using ngx_vslprintf, prefixes the severity label, and writes atomically so multi-worker writes interleave cleanly. ngx_syslog extends the same interface to remote syslog over UDP, allowing operators to ship structured log lines to a central collector without changing module code.",
+      "buildsOn": ["string-and-hash"],
+      "files": [
+        "src/core/ngx_log.h",
+        "src/core/ngx_log.c",
+        "src/core/ngx_syslog.h",
+        "src/core/ngx_syslog.c"
+      ]
+    },
+    {
+      "id": "atomic-and-locks",
+      "name": "Atomic operations & shared-memory locks",
+      "shortDescription": "The platform atomics and the mutex/spinlock primitives built on them.",
+      "longDescription": "Shared-memory structures require lock-free or low-contention synchronisation across OS processes. ngx_atomic.h selects the right atomic implementation per architecture: GCC builtins for AMD64, x86, PPC, and SPARC64, or Sun Studio intrinsics for Solaris. ngx_spinlock.c builds a TTAS spinlock on top. ngx_shmtx wraps the atomic into a mutex with a semaphore fallback for blocking waits, and ngx_rwlock layers a readers-writer lock for structures that are read far more than written. Typing the four atomic backends side-by-side makes the portability layer tangible.",
+      "buildsOn": ["logging"],
+      "files": [
+        "src/os/unix/ngx_gcc_atomic_amd64.h",
+        "src/os/unix/ngx_gcc_atomic_x86.h",
+        "src/os/unix/ngx_gcc_atomic_ppc.h",
+        "src/os/unix/ngx_gcc_atomic_sparc64.h",
+        "src/os/unix/ngx_sunpro_atomic_sparc64.h",
+        "src/os/unix/ngx_atomic.h",
+        "src/core/ngx_spinlock.c",
+        "src/core/ngx_shmtx.h",
+        "src/core/ngx_shmtx.c",
+        "src/core/ngx_rwlock.h",
+        "src/core/ngx_rwlock.c"
+      ]
+    },
+    {
+      "id": "shared-memory-slab",
+      "name": "Shared memory & slab allocator",
+      "shortDescription": "The shared-memory segment API and the slab allocator that manages it.",
+      "longDescription": "Limit-conn and cache zones live in shared memory visible to all worker processes. ngx_shmem wraps mmap/shmget to allocate and name a segment. ngx_slab is a buddy/slab allocator that subdivides that segment into power-of-two slots protected by the shmtx from the previous bundle. It tracks free lists of 8-, 16-, ..., 2048-byte slots per page, and falls back to whole-page allocations for larger objects. Typing both files shows how nginx imposes structured allocation on a raw shared segment without a global heap.",
+      "buildsOn": ["atomic-and-locks"],
+      "files": [
+        "src/os/unix/ngx_shmem.h",
+        "src/os/unix/ngx_shmem.c",
+        "src/core/ngx_slab.h",
+        "src/core/ngx_slab.c"
+      ]
+    },
+    {
+      "id": "config-and-modules",
+      "name": "Configuration parsing & module system",
+      "shortDescription": "How nginx reads nginx.conf and distributes directives to modules.",
+      "longDescription": "ngx_conf_file defines the directive descriptor (ngx_command_t) and the configuration context stack. The parser in ngx_conf_file.c opens the file, tokenises it into blocks and simple directives, looks each token up in the per-module command tables, and calls the handler. ngx_module defines the ngx_module_t vtable — init_master, init_module, init_process, exit_process, exit_master — and the global module array. ngx_module.c implements the module registration and index-allocation logic that lets modules claim their per-server and per-location configuration slots. Together these two files are the skeleton every nginx extension hooks into.",
+      "buildsOn": ["logging", "core-data-structures", "string-and-hash"],
+      "files": [
+        "src/core/ngx_module.h",
+        "src/core/ngx_module.c",
+        "src/core/ngx_conf_file.h",
+        "src/core/ngx_conf_file.c"
+      ]
+    },
+    {
+      "id": "cycle-and-startup",
+      "name": "Startup cycle & master initialisation",
+      "shortDescription": "How nginx.c bootstraps the cycle, reads config, and enters the process model.",
+      "longDescription": "nginx.c is the entry point: it parses argv, initialises the cycle, and calls ngx_master_process_cycle or ngx_single_process_cycle. ngx_cycle.c creates and recycles the ngx_cycle_t that owns the pool, log, connection arrays, and open-file list — the context passed to every module hook. nginx.h declares the global version, copyright, and the signal-action table. After the cycle, ngx_times.c maintains the cached wall-clock used throughout nginx so gettimeofday is not called on every log line or cache key.",
+      "buildsOn": ["config-and-modules", "memory-pool"],
+      "files": [
+        "src/core/ngx_times.h",
+        "src/core/ngx_times.c",
+        "src/core/ngx_cycle.h",
+        "src/core/ngx_cycle.c",
+        "src/core/nginx.h",
+        "src/core/nginx.c"
+      ]
+    },
+    {
+      "id": "unix-process-model",
+      "name": "Unix process model: master & workers",
+      "shortDescription": "Fork, signal handling, and the master/worker process lifecycle on Unix.",
+      "longDescription": "ngx_process.h/c wraps fork, execve, and the POSIX signal machinery: it maintains a global ngx_processes[] array of child descriptors and routes SIGCHLD into child-status bookkeeping. ngx_process_cycle.c implements the master loop that spawns workers with ngx_spawn_process, relays signals (HUP→reload, USR1→reopen, QUIT→graceful stop) to the worker pool, and manages the upgrade dance where a new binary replaces the old one without dropping connections. The worker loop calls ngx_worker_process_cycle, which sets the CPU affinity, initialises per-process module hooks, then hands off to the event engine.",
+      "buildsOn": ["cycle-and-startup"],
+      "files": [
+        "src/os/unix/ngx_process.h",
+        "src/os/unix/ngx_process.c",
+        "src/os/unix/ngx_process_cycle.h",
+        "src/os/unix/ngx_process_cycle.c"
+      ]
+    },
+    {
+      "id": "connection-and-files",
+      "name": "Connection abstraction & file I/O",
+      "shortDescription": "The ngx_connection_t type and the Unix file operations layer.",
+      "longDescription": "ngx_connection.h defines the central connection descriptor: socket fd, read/write events, input buffer, pool, log, and a chain of write buffers. ngx_connection.c implements get/free/close helpers that move descriptors between the pre-allocated free-list and the active set. ngx_files.h/c wraps the POSIX file syscalls (open, read, write, sendfile, rename, unlink) in ngx_file_t handles that carry the fd, info, and a name string for error messages. ngx_output_chain.c chains buffer descriptors through the filter stack, copying or sending to the socket transparently.",
+      "buildsOn": ["cycle-and-startup", "atomic-and-locks"],
+      "files": [
+        "src/core/ngx_connection.h",
+        "src/core/ngx_connection.c",
+        "src/os/unix/ngx_files.h",
+        "src/os/unix/ngx_files.c",
+        "src/core/ngx_output_chain.c"
+      ]
+    },
+    {
+      "id": "event-core",
+      "name": "Event engine & timer wheel",
+      "shortDescription": "The abstract event loop, timer red-black tree, and connection-accept path.",
+      "longDescription": "ngx_event.h declares the event descriptor (ngx_event_t) and the ngx_event_actions_t vtable that every I/O backend implements. ngx_event.c initialises the chosen backend, wires accept events, and runs the main dispatch loop. ngx_event_timer.c maintains the timer red-black tree: events register a timeout, the loop queries the minimum key for the next epoll/kqueue timeout, and fires callbacks when time elapses. ngx_event_accept.c handles the accept(4) call, allocates a connection from the free list, and invokes the protocol handler. ngx_event_posted.c manages deferred callbacks that run after the current event is fully handled.",
+      "buildsOn": ["connection-and-files", "core-data-structures"],
+      "files": [
+        "src/event/ngx_event_timer.h",
+        "src/event/ngx_event_timer.c",
+        "src/event/ngx_event_posted.h",
+        "src/event/ngx_event_posted.c",
+        "src/event/ngx_event.h",
+        "src/event/ngx_event.c",
+        "src/event/ngx_event_accept.c"
+      ]
+    },
+    {
+      "id": "epoll-backend",
+      "name": "epoll & kqueue I/O backends",
+      "shortDescription": "The Linux epoll and BSD kqueue event backends that drive nginx in production.",
+      "longDescription": "ngx_epoll_module.c is the most widely deployed event backend. It creates the epoll file descriptor, registers the ngx_event_actions_t function table (add, del, enable, disable, process_events), and calls epoll_wait in a loop. Each returned epoll_event maps back to an ngx_connection_t, read or write event is dispatched, and expired timers are checked. The module also supports edge-triggered mode and eventfd-based inter-worker notification (accept_mutex alternative). ngx_kqueue_module.c is the BSD/macOS equivalent: it uses kevent to register socket and timer interests, and a single kevent(2) call retrieves all ready events. Typing both backends side by side shows how a single abstract vtable spans two very different kernel APIs.",
+      "buildsOn": ["event-core"],
+      "files": [
+        "src/event/modules/ngx_epoll_module.c",
+        "src/event/modules/ngx_kqueue_module.c"
+      ]
+    },
+    {
+      "id": "network-send-recv",
+      "name": "Network send & receive chain",
+      "shortDescription": "The writev/sendfile send chain and recv helpers that move bytes on sockets.",
+      "longDescription": "nginx sends data not with a single write but through a chain of buffer descriptors flushed by the send-chain functions. ngx_send.c and ngx_recv.c implement the simplest single-buffer versions. ngx_writev_chain.c gathers a buffer chain into an iovec array and issues writev. ngx_linux_sendfile_chain.c checks each buffer: file buffers are sent with sendfile(2) zero-copy; in-memory buffers fall back to writev. ngx_readv_chain.c scatters incoming data across a chain of buffers. Together these files show how nginx avoids copying data between kernel and user space on the hot path.",
+      "buildsOn": ["event-core"],
+      "files": [
+        "src/os/unix/ngx_recv.c",
+        "src/os/unix/ngx_send.c",
+        "src/os/unix/ngx_readv_chain.c",
+        "src/os/unix/ngx_writev_chain.c",
+        "src/os/unix/ngx_linux_sendfile_chain.c"
+      ]
+    },
+    {
+      "id": "http-init",
+      "name": "HTTP module initialisation & core config",
+      "shortDescription": "How the HTTP subsystem registers, configures servers, and merges location blocks.",
+      "longDescription": "ngx_http.c is the top-level HTTP module: its init_master hook creates the server sockets, its init_module hook traverses all HTTP server and location blocks to build the virtual-host hash, and its postconfiguration hook assembles the filter chain. ngx_http.h declares the phase-handler array, the request-processing phases (POST_READ, SERVER_REWRITE, FIND_CONFIG, REWRITE, POST_REWRITE, PREACCESS, ACCESS, POST_ACCESS, PRECONTENT, CONTENT, LOG), and the http_config.h types for per-server and per-location configurations. ngx_http_core_module.h is the public interface of the core HTTP module: it declares the server and location configuration structs, the location-tree types, and the phase-handler array that other HTTP modules read to install their handlers. Together the three files expose the full structure of the HTTP subsystem without descending into the large implementation.",
+      "buildsOn": ["event-core", "config-and-modules", "string-and-hash"],
+      "files": [
+        "src/http/ngx_http_config.h",
+        "src/http/ngx_http.h",
+        "src/http/ngx_http.c",
+        "src/http/ngx_http_core_module.h"
+      ]
+    },
+    {
+      "id": "http-request-lifecycle",
+      "name": "HTTP request parsing & lifecycle",
+      "shortDescription": "Reading, parsing, and processing an HTTP/1.x request from accept to response.",
+      "longDescription": "ngx_http_parse.c is a hand-rolled state machine that reads HTTP/1.x request lines and headers incrementally, advancing through states without backtracking. ngx_http_request.h defines ngx_http_request_t, the massive per-request context holding URI, headers, upstream pointer, phase handler index, pool, and output chain — every field the request flows through is declared here. ngx_http_request_body.c handles chunked and content-length body reading, buffering to memory or temp-file before invoking the content handler. These three files together cover the full HTTP/1.x read path from the raw byte stream to a fully-parsed request ready for content processing.",
+      "buildsOn": ["http-init", "connection-and-files"],
+      "files": [
+        "src/http/ngx_http_parse.c",
+        "src/http/ngx_http_request.h",
+        "src/http/ngx_http_request_body.c"
+      ]
+    },
+    {
+      "id": "http-variables-and-script",
+      "name": "HTTP variables & script engine",
+      "shortDescription": "The $variable lookup table and the bytecode engine that evaluates them in directives.",
+      "longDescription": "ngx_http_variables.h/c registers all built-in variables ($uri, $host, $remote_addr, $request, etc.) into a hash table and implements the lazy-evaluation callbacks that extract them from the request struct only when referenced. ngx_http_script.h/c implements a simple bytecode compiler and interpreter: directives like proxy_pass http://$host$uri compile their string template into a sequence of opcodes (copy literal, get variable, capture group) stored in an ngx_array. At request time the interpreter walks the opcodes to produce the final string. Typing both files reveals how nginx avoids string-building overhead by deferring evaluation.",
+      "buildsOn": ["http-request-lifecycle"],
+      "files": [
+        "src/http/ngx_http_variables.h",
+        "src/http/ngx_http_variables.c",
+        "src/http/ngx_http_script.h",
+        "src/http/ngx_http_script.c"
+      ]
+    },
+    {
+      "id": "http-filter-chain",
+      "name": "HTTP response filter chain",
+      "shortDescription": "The linked filter modules that transform and deliver HTTP responses.",
+      "longDescription": "After the content handler populates the response, a chain of filter modules processes it. ngx_http_header_filter_module.c formats and sends the status line and response headers into a buffer. ngx_http_write_filter_module.c is the terminal filter: it calls the send-chain function to push buffers to the socket, tracking the total bytes sent and handling partial writes. ngx_http_copy_filter_module.c resolves file buffers into memory by reading file content, enabling downstream filters to work without knowing whether data came from disk or memory. ngx_http_postpone_filter_module.c queues subrequest output in order even when subrequests complete out-of-order. ngx_http_special_response.c generates built-in error and redirect pages using the same filter chain.",
+      "buildsOn": ["http-request-lifecycle"],
+      "files": [
+        "src/http/ngx_http_header_filter_module.c",
+        "src/http/ngx_http_copy_filter_module.c",
+        "src/http/ngx_http_postpone_filter_module.c",
+        "src/http/ngx_http_write_filter_module.c",
+        "src/http/ngx_http_special_response.c"
+      ]
+    },
+    {
+      "id": "static-file-serving",
+      "name": "Static file serving & open-file cache",
+      "shortDescription": "Serving files from disk with an open-file-descriptor cache and sendfile.",
+      "longDescription": "ngx_http_static_module.c is the simplest content handler: it resolves the URI to a filesystem path, stats the file, sets Content-Type from the MIME table, and pushes a file buffer into the filter chain where the copy and write filters handle the actual I/O. ngx_open_file_cache.h/c maintains an rbtree of recently-used (fd, stat, directio) triples, expiring entries on a timer, so repeated requests for the same file skip open(2) and stat(2) entirely. ngx_http_index_module.c searches a list of index file names, redirecting or serving the first one found.",
+      "buildsOn": ["http-filter-chain", "shared-memory-slab"],
+      "files": [
+        "src/core/ngx_open_file_cache.h",
+        "src/core/ngx_open_file_cache.c",
+        "src/http/modules/ngx_http_static_module.c",
+        "src/http/modules/ngx_http_index_module.c"
+      ]
+    },
+    {
+      "id": "http-access-and-rewrite",
+      "name": "HTTP access control & rewrite rules",
+      "shortDescription": "IP-based allow/deny and the regex-driven rewrite directive.",
+      "longDescription": "ngx_http_access_module.c runs in the ACCESS phase: it walks a list of allow/deny rules (each carrying an IP prefix and mask) and returns FORBIDDEN when the client address matches a deny rule before any allow. ngx_http_rewrite_module.c compiles rewrite, return, set, if, and break directives into the script engine opcodes from the variables bundle. At request time the interpreter executes the script, updating $uri or issuing a redirect/internal-redirect, then the phase engine restarts location matching.",
+      "buildsOn": ["http-variables-and-script"],
+      "files": [
+        "src/http/modules/ngx_http_access_module.c",
+        "src/http/modules/ngx_http_rewrite_module.c"
+      ]
+    },
+    {
+      "id": "http-upstream-core",
+      "name": "HTTP upstream & round-robin load balancing",
+      "shortDescription": "The generic upstream engine interface and the round-robin peer picker.",
+      "longDescription": "ngx_http_upstream.h is the public interface of nginx's proxy engine: it defines the upstream configuration struct, the per-request upstream context, the peer-selection vtable (get/free/notify), and the header-transformation table that proxy, fastcgi, and grpc modules all fill in. ngx_http_upstream_round_robin.h/c implement the peer selection interface: they maintain a per-upstream list of servers with current weight, effective weight, and failure counters, implementing smooth weighted round-robin and passive health checking. Reading the header alongside the round-robin implementation shows how the upstream engine stays agnostic to the chosen peer strategy.",
+      "buildsOn": ["http-filter-chain", "event-core"],
+      "files": [
+        "src/http/ngx_http_upstream.h",
+        "src/http/ngx_http_upstream_round_robin.h",
+        "src/http/ngx_http_upstream_round_robin.c"
+      ]
+    },
+    {
+      "id": "http-proxy-module",
+      "name": "HTTP proxy module header & auth-request module",
+      "shortDescription": "The proxy module's public interface and the auth_request sub-request module.",
+      "longDescription": "ngx_http_proxy_module.h exposes the proxy module's configuration struct — proxy_pass target, header lists, SSL context, and cache-key template — that auth_request and mirror modules reference directly. ngx_http_auth_request_module.c is a concise implementation that shows the upstream engine in action: it issues a sub-request to an auth endpoint, inspects the response status, and either permits the original request to continue or returns 403. Typing the header and then the auth-request module reveals how modules share proxy configuration and how the phase engine composes independent handlers.",
+      "buildsOn": ["http-upstream-core", "http-variables-and-script"],
+      "files": [
+        "src/http/modules/ngx_http_proxy_module.h",
+        "src/http/modules/ngx_http_auth_request_module.c"
+      ]
+    },
+    {
+      "id": "http-limit-and-log",
+      "name": "Rate limiting, connection limiting & access logging",
+      "shortDescription": "The limit_req, limit_conn, and access_log directives.",
+      "longDescription": "ngx_http_limit_req_module.c implements token-bucket rate limiting per key: requests are hashed into a shared-memory rbtree zone, the node carries a leaky-bucket counter, and excess requests are delayed or rejected with 503. ngx_http_limit_conn_module.c counts concurrent connections per key in a shared-memory rbtree and rejects connections above the limit. ngx_http_log_module.c runs in the LOG phase: it evaluates a log_format template — a mix of literal strings and variable references compiled by the script engine — for each request and writes the line to a log file, including buffered and gzip-compressed variants.",
+      "buildsOn": ["http-variables-and-script", "shared-memory-slab"],
+      "files": [
+        "src/http/modules/ngx_http_limit_req_module.c",
+        "src/http/modules/ngx_http_limit_conn_module.c",
+        "src/http/modules/ngx_http_log_module.c"
+      ]
+    },
+    {
+      "id": "http-file-cache",
+      "name": "HTTP proxy cache",
+      "shortDescription": "The on-disk proxy cache: cache keys, metadata headers, and file management.",
+      "longDescription": "ngx_http_cache.h defines the cache-entry header laid out at the start of each cache file: key hash, valid-time, headers length, and body offset. ngx_http_file_cache.c implements the cache manager: it hashes the cache key (typically $scheme$proxy_host$request_uri), looks up or creates the cache node in a shared-memory rbtree, opens the cache file, validates freshness, and either serves the cached response or passes to the upstream. Cache-control and Expires headers are parsed to compute the TTL. The file is written atomically by renaming a temp file into the cache directory tree.",
+      "buildsOn": ["http-upstream-core", "static-file-serving"],
+      "files": ["src/http/ngx_http_cache.h", "src/http/ngx_http_file_cache.c"]
+    },
+    {
+      "id": "tls-openssl",
+      "name": "TLS termination via OpenSSL",
+      "shortDescription": "The OpenSSL integration that adds HTTPS to the event engine and HTTP layer.",
+      "longDescription": "ngx_event_openssl.h wraps the OpenSSL BIO and SSL objects into nginx's event model — it declares the SSL context wrapper, per-connection SSL state, and the handshake/read/write callbacks that integrate with ngx_event_t. ngx_event_openssl_cache.c implements a shared-memory session cache keyed by session ID so TLS sessions are resumable across workers. ngx_event_openssl_stapling.c adds OCSP stapling: it fetches and caches the stapled response, refreshing it before expiry using the async resolver. ngx_http_ssl_module.h/c expose the ssl{} block directives (certificate, key, ciphers, protocols) that configure the SSL context per virtual host, wiring SNI callbacks into core module server selection.",
+      "buildsOn": ["event-core", "shared-memory-slab", "http-init"],
+      "files": [
+        "src/event/ngx_event_openssl.h",
+        "src/event/ngx_event_openssl_cache.c",
+        "src/event/ngx_event_openssl_stapling.c",
+        "src/http/modules/ngx_http_ssl_module.h",
+        "src/http/modules/ngx_http_ssl_module.c"
+      ]
+    },
+    {
+      "id": "http2",
+      "name": "HTTP/2 framing & multiplexing",
+      "shortDescription": "The HTTP/2 protocol implementation: frames, streams, HPACK, and flow control.",
+      "longDescription": "ngx_http_v2.h defines the stream and connection structs for HTTP/2, including the per-stream priority tree and the per-connection dynamic HPACK table. ngx_http_v2_table.c implements the HPACK static table of 61 predefined header pairs and the dynamic table that grows and evicts entries. ngx_http_v2_encode.c encodes integer and string HPACK primitives used when sending HEADERS frames. ngx_http_v2_module.h/c expose the http2{} directives and wire the ALPN negotiation callback that selects HTTP/2 during the TLS handshake. ngx_http_v2_filter_module.c wraps HTTP/2 streams as pseudo-requests that flow through the standard filter chain, serialising output back into DATA and HEADERS frames.",
+      "buildsOn": ["tls-openssl", "http-request-lifecycle"],
+      "files": [
+        "src/http/v2/ngx_http_v2.h",
+        "src/http/v2/ngx_http_v2_table.c",
+        "src/http/v2/ngx_http_v2_encode.c",
+        "src/http/v2/ngx_http_v2_module.h",
+        "src/http/v2/ngx_http_v2_module.c",
+        "src/http/v2/ngx_http_v2_filter_module.c"
+      ]
+    },
+    {
+      "id": "quic-transport",
+      "name": "QUIC transport layer",
+      "shortDescription": "The QUIC protocol core: connection IDs, packet protection, and ACK processing.",
+      "longDescription": "ngx_event_quic_connection.h defines the QUIC connection state, packet-number spaces, and the per-stream structs. ngx_event_quic_transport.h/c implement frame encoding and decoding for the full QUIC frame catalogue. ngx_event_quic_protection.h/c handle QUIC packet encryption using TLS secrets derived via the QUIC TLS API. ngx_event_quic_connid.h/c manage connection ID rotation and the BPF-assisted reuseport demux. ngx_event_quic_ack.h/c implement the loss-detection and congestion-control ACK processing. ngx_event_quic_output.h/c build and send QUIC packets, coalescing frames into datagrams. The BPF helper (ngx_event_quic_bpf.c) and the reuseport eBPF program (bpf/ngx_quic_reuseport_helper.c) route incoming UDP packets to the correct worker by connection ID.",
+      "buildsOn": ["tls-openssl", "event-core"],
+      "files": [
+        "src/event/quic/ngx_event_quic_connection.h",
+        "src/event/quic/ngx_event_quic_transport.h",
+        "src/event/quic/ngx_event_quic_transport.c",
+        "src/event/quic/ngx_event_quic_protection.h",
+        "src/event/quic/ngx_event_quic_protection.c",
+        "src/event/quic/ngx_event_quic_connid.h",
+        "src/event/quic/ngx_event_quic_connid.c",
+        "src/event/quic/ngx_event_quic_ack.h",
+        "src/event/quic/ngx_event_quic_ack.c",
+        "src/event/quic/ngx_event_quic_output.h",
+        "src/event/quic/ngx_event_quic_output.c",
+        "src/event/quic/ngx_event_quic_tokens.h",
+        "src/event/quic/ngx_event_quic_tokens.c",
+        "src/event/quic/ngx_event_quic_migration.h",
+        "src/event/quic/ngx_event_quic_migration.c",
+        "src/event/quic/ngx_event_quic_bpf.c",
+        "src/event/quic/bpf/ngx_quic_reuseport_helper.c"
+      ]
+    },
+    {
+      "id": "quic-streams-and-ssl",
+      "name": "QUIC streams, SSL integration & top-level entry",
+      "shortDescription": "QUIC stream multiplexing, the OpenSSL-compat shim, and the top-level QUIC entry point.",
+      "longDescription": "ngx_event_quic_ssl.h/c implement the TLS handshake callbacks that feed key material from OpenSSL (or BoringSSL) into the QUIC protection layer and emit crypto frames. ngx_event_quic_openssl_compat.h/c provide a compatibility shim for OpenSSL builds that lack the QUIC API (QUIC_METHOD). ngx_event_quic_streams.h/c implement the QUIC stream layer: opening, closing, flow-controlling, and delivering data to the application. ngx_event_quic_socket.h/c bind QUIC connections to UDP sockets and handle packet routing. ngx_event_quic_frames.h/c manage the frame queue and retransmission list. ngx_event_quic.h/c tie everything together: the entry-point ngx_quic_run sets up the QUIC context on an accepted UDP event, processes packets, and drives the handshake.",
+      "buildsOn": ["quic-transport"],
+      "files": [
+        "src/event/quic/ngx_event_quic_ssl.h",
+        "src/event/quic/ngx_event_quic_ssl.c",
+        "src/event/quic/ngx_event_quic_openssl_compat.h",
+        "src/event/quic/ngx_event_quic_openssl_compat.c",
+        "src/event/quic/ngx_event_quic_frames.h",
+        "src/event/quic/ngx_event_quic_frames.c",
+        "src/event/quic/ngx_event_quic_socket.h",
+        "src/event/quic/ngx_event_quic_socket.c",
+        "src/event/quic/ngx_event_quic_streams.h",
+        "src/event/quic/ngx_event_quic_streams.c",
+        "src/event/quic/ngx_event_quic_udp.c",
+        "src/event/quic/ngx_event_quic.h",
+        "src/event/quic/ngx_event_quic.c"
+      ]
+    },
+    {
+      "id": "http3",
+      "name": "HTTP/3 over QUIC",
+      "shortDescription": "HTTP/3 request handling, QPACK header compression, and uni-directional streams.",
+      "longDescription": "ngx_http_v3.h/c initialise the HTTP/3 context, expose the h3{} directives, and implement the top-level request entry point that maps an incoming QUIC stream to an ngx_http_request_t. ngx_http_v3_parse.h/c decode HTTP/3 frames (HEADERS, DATA, SETTINGS, PUSH_PROMISE) and QPACK-encoded header blocks. ngx_http_v3_encode.h/c encode outgoing HEADERS frames using QPACK. ngx_http_v3_table.h/c implement the QPACK static and dynamic tables. ngx_http_v3_uni.h/c manage the QPACK encoder, QPACK decoder, and control uni-directional streams. ngx_http_v3_filter_module.c and ngx_http_v3_request.c complete the picture by wiring responses into the HTTP/3 send path.",
+      "buildsOn": ["quic-streams-and-ssl", "http-request-lifecycle"],
+      "files": [
+        "src/http/v3/ngx_http_v3.h",
+        "src/http/v3/ngx_http_v3_table.h",
+        "src/http/v3/ngx_http_v3_table.c",
+        "src/http/v3/ngx_http_v3_encode.h",
+        "src/http/v3/ngx_http_v3_encode.c",
+        "src/http/v3/ngx_http_v3_parse.h",
+        "src/http/v3/ngx_http_v3_parse.c",
+        "src/http/v3/ngx_http_v3_uni.h",
+        "src/http/v3/ngx_http_v3_uni.c",
+        "src/http/v3/ngx_http_v3_request.c",
+        "src/http/v3/ngx_http_v3_filter_module.c",
+        "src/http/v3/ngx_http_v3_module.c",
+        "src/http/v3/ngx_http_v3.c"
+      ]
+    },
+    {
+      "id": "stream-core",
+      "name": "Stream (TCP/UDP) proxy core",
+      "shortDescription": "nginx's stream{} subsystem for TCP/UDP load balancing and proxying.",
+      "longDescription": "ngx_stream.h and ngx_stream.c implement the stream subsystem module, mirroring the HTTP subsystem in structure: the server{} listen directive opens TCP or UDP sockets, the init hook builds the virtual-server table, and a phase engine (POST_ACCEPT, PRE_ACCESS, ACCESS, SSL, PREREAD, CONTENT, LOG) advances each connection. ngx_stream_handler.c is called on accept: it reads the server context and invokes the content handler. ngx_stream_core_module.c registers the stream{} and server{} directive handlers and implements the default content-phase pass-through. ngx_stream_variables.h/c and ngx_stream_script.h/c provide the same variable and script-engine infrastructure as the HTTP subsystem, allowing directives like proxy_pass $variable to work in stream context.",
+      "buildsOn": ["event-core", "config-and-modules"],
+      "files": [
+        "src/stream/ngx_stream.h",
+        "src/stream/ngx_stream.c",
+        "src/stream/ngx_stream_handler.c",
+        "src/stream/ngx_stream_core_module.c",
+        "src/stream/ngx_stream_variables.h",
+        "src/stream/ngx_stream_variables.c",
+        "src/stream/ngx_stream_script.h",
+        "src/stream/ngx_stream_script.c"
+      ]
+    },
+    {
+      "id": "stream-proxy-and-upstream",
+      "name": "Stream proxy & upstream load balancing",
+      "shortDescription": "TCP/UDP proxying with upstream peer selection and health checking.",
+      "longDescription": "ngx_stream_upstream.h/c define the stream upstream API and zone infrastructure, analogous to the HTTP upstream bundle but for raw TCP/UDP. ngx_stream_upstream_round_robin.h/c implement smooth weighted round-robin for stream upstreams. ngx_stream_proxy_module.c is the main content handler: it connects to the selected peer, shuttles bytes between client and upstream using ngx_event_pipe, handles half-close, applies proxy_timeout, and logs bytes transferred. ngx_stream_write_filter_module.c is the terminal write filter for stream responses.",
+      "buildsOn": ["stream-core"],
+      "files": [
+        "src/stream/ngx_stream_upstream.h",
+        "src/stream/ngx_stream_upstream.c",
+        "src/stream/ngx_stream_upstream_round_robin.h",
+        "src/stream/ngx_stream_upstream_round_robin.c",
+        "src/stream/ngx_stream_write_filter_module.c",
+        "src/stream/ngx_stream_proxy_module.c"
+      ]
+    },
+    {
+      "id": "mail-proxy",
+      "name": "Mail proxy subsystem",
+      "shortDescription": "nginx's mail{} subsystem for SMTP, POP3, and IMAP proxying.",
+      "longDescription": "ngx_mail.h/c define the mail subsystem with its ngx_mail_session_t (analogous to ngx_http_request_t) and protocol-agnostic phase engine. ngx_mail_handler.c handles the TCP accept event and drives the protocol handshake. ngx_mail_parse.c implements a state machine that recognises SMTP, POP3, and IMAP greeting and authentication command sequences. ngx_mail_auth_http_module.c implements the novel nginx authentication approach: it forwards credentials to an HTTP auth-server over a sub-request and reads the upstream address from the response headers. ngx_mail_proxy_module.c then connects to the real backend and splices the client and upstream streams after successful authentication.",
+      "buildsOn": ["event-core", "config-and-modules"],
+      "files": [
+        "src/mail/ngx_mail.h",
+        "src/mail/ngx_mail.c",
+        "src/mail/ngx_mail_core_module.c",
+        "src/mail/ngx_mail_parse.c",
+        "src/mail/ngx_mail_handler.c",
+        "src/mail/ngx_mail_auth_http_module.c",
+        "src/mail/ngx_mail_proxy_module.c"
+      ]
+    },
+    {
+      "id": "resolver",
+      "name": "Asynchronous DNS resolver",
+      "shortDescription": "nginx's built-in non-blocking DNS resolver used by upstream and proxy.",
+      "longDescription": "ngx_resolver.h declares the resolver context, the per-query node stored in the name and address rbtrees, the result struct passed to callbacks, and the public ngx_resolve_name/ngx_resolve_addr API. The resolver maintains a cache of positive and negative results; multiple callers waiting on the same name share a single in-flight UDP query. TTL-based expiry is managed via the timer red-black tree. ngx_inet.h/c supply the CIDR parsing, address formatting, and sockaddr manipulation helpers that the resolver and upstream modules rely on when converting between text hostnames, IP literals, and binary sockaddrs.",
+      "buildsOn": ["event-core", "string-and-hash"],
+      "files": [
+        "src/core/ngx_inet.h",
+        "src/core/ngx_inet.c",
+        "src/core/ngx_resolver.h"
+      ]
+    },
+    {
+      "id": "gzip-filter",
+      "name": "Gzip & gunzip response filters",
+      "shortDescription": "On-the-fly gzip compression and decompression in the HTTP filter chain.",
+      "longDescription": "ngx_http_gzip_filter_module.c wraps zlib deflate: it initialises a z_stream, intercepts DATA buffers flowing through the filter chain, compresses them into a new buffer chain, and inserts the gzip framing. It respects Content-Type, minimum-length, and the Accept-Encoding request header. The filter correctly handles the last buffer (Z_FINISH) and updates Content-Length or switches to chunked transfer when the compressed size is unknown. ngx_http_gunzip_filter_module.c does the reverse, decompressing a gzip-encoded upstream response before passing it to downstream filters — used when a cached compressed response must be delivered to a client that does not support gzip.",
+      "buildsOn": ["http-filter-chain"],
+      "files": [
+        "src/http/modules/ngx_http_gzip_filter_module.c",
+        "src/http/modules/ngx_http_gunzip_filter_module.c"
+      ]
+    },
+    {
+      "id": "fastcgi-module",
+      "name": "SCGI & uWSGI modules",
+      "shortDescription": "The SCGI and uWSGI content handlers that forward requests to application backends.",
+      "longDescription": "ngx_http_scgi_module.c implements the SCGI protocol: it serialises the upstream request as a netstring-encoded environment block followed by the raw request body, then parses the application response headers in the process_header callback. ngx_http_uwsgi_module.c implements the uWSGI protocol used by Python WSGI applications: the modifier1 byte selects the sub-protocol, the header block is length-prefixed, and the response path mirrors the SCGI design. Typing both files side-by-side shows how the upstream engine's create_request and process_header callbacks cleanly separate protocol framing from connection management.",
+      "buildsOn": ["http-upstream-core", "http-variables-and-script"],
+      "files": [
+        "src/http/modules/ngx_http_scgi_module.c",
+        "src/http/modules/ngx_http_uwsgi_module.c"
+      ]
+    },
+    {
+      "id": "grpc-module",
+      "name": "Upstream keepalive, least-conn & IP-hash modules",
+      "shortDescription": "The upstream peer-selection modules that complement round-robin for production traffic.",
+      "longDescription": "ngx_http_upstream_keepalive_module.c maintains a per-upstream pool of idle HTTP connections that are reused across requests, eliminating the TCP and TLS handshake overhead that would otherwise dominate short RPC latency; it integrates with gRPC and proxy upstreams. ngx_http_upstream_least_conn_module.c selects the peer with the fewest active connections, a better strategy for unequal request durations. ngx_http_upstream_ip_hash_module.c hashes the client IP to a stable peer, providing session affinity without shared state. Together these three modules show how the upstream peer-selection vtable from the round-robin bundle is extended to support radically different strategies with minimal code.",
+      "buildsOn": ["http-upstream-core"],
+      "files": [
+        "src/http/modules/ngx_http_upstream_keepalive_module.c",
+        "src/http/modules/ngx_http_upstream_least_conn_module.c",
+        "src/http/modules/ngx_http_upstream_ip_hash_module.c"
+      ]
+    }
+  ]
+}

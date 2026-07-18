@@ -1,0 +1,164 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "swift-algorithms",
+  "commit": "0b4376902cfc3901c496a79f2cb70f1ffd583fff",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "package-and-foundations",
+      "name": "Package setup & foundational helpers",
+      "shortDescription": "Learn the package manifest and the two primitive helper types that underpin higher-level algorithms.",
+      "longDescription": "EitherSequence.swift is the first file to read: a small but essential utility that wraps two differently-typed sequences behind a single Sequence interface — it is used by Joined and other combiners whenever the two halves have different concrete types. FirstNonNil.swift rounds out the foundation: a one-function file that drives lazy optional-unwrapping without allocating intermediate arrays. Together these two files establish the vocabulary and idioms the rest of the library builds on.",
+      "buildsOn": [],
+      "files": [
+        "Sources/Algorithms/EitherSequence.swift",
+        "Sources/Algorithms/FirstNonNil.swift",
+        "Tests/SwiftAlgorithmsTests/FirstNonNilTests.swift"
+      ]
+    },
+    {
+      "id": "sequence-combination",
+      "name": "Chaining & joining sequences",
+      "shortDescription": "Concatenate and interleave multiple sequences using Chain and Joined.",
+      "longDescription": "Chain.swift implements the `chain(_:_:)` free function that concatenates two sequences of the same Element type into a single lazy sequence — the bread-and-butter of sequence composition. ChainTests.swift exercises boundary conditions (empty sequences, single elements, mixed counts). Joined.swift is the more general counterpart: it flattens a sequence-of-sequences and optionally inserts a separator between each sub-sequence. It leans on EitherSequence (from the first bundle) to handle the heterogeneous separator type. JoinedTests.swift covers the nil-separator and non-nil-separator paths. Reading these two source files side by side shows how Swift's conditional conformances (Sequence, Collection, BidirectionalCollection) are layered on top of a single stored iterator.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Chain.swift",
+        "Tests/SwiftAlgorithmsTests/ChainTests.swift",
+        "Sources/Algorithms/Joined.swift",
+        "Tests/SwiftAlgorithmsTests/JoinedTests.swift"
+      ]
+    },
+    {
+      "id": "intersperse-and-flatten",
+      "name": "Interspersing elements & flattening nested collections",
+      "shortDescription": "Insert separators between elements with Intersperse, and flatten rectangular nested collections with FlattenCollection.",
+      "longDescription": "Intersperse.swift is one of the most fully-featured files in the library: it conforms its lazy wrapper type to Sequence, Collection, BidirectionalCollection, and RandomAccessCollection depending on what the base offers, and it carefully implements index arithmetic so that `distance(from:to:)` stays O(1) for random-access bases. IntersperseTests.swift validates all conformance tiers. FlattenCollection.swift extends the standard library's lazy flatten to two-level rectangular collections, adding Collection and BidirectionalCollection conformances that the standard `joined()` omits. Together these two files are a masterclass in progressive protocol conformance — the same pattern appears throughout the library.",
+      "buildsOn": ["sequence-combination"],
+      "files": [
+        "Sources/Algorithms/Intersperse.swift",
+        "Tests/SwiftAlgorithmsTests/IntersperseTests.swift",
+        "Sources/Algorithms/FlattenCollection.swift"
+      ]
+    },
+    {
+      "id": "chunking-and-windows",
+      "name": "Chunking, splitting & sliding windows",
+      "shortDescription": "Break a sequence into consecutive chunks by predicate or key, split it at separator elements, and slide a fixed-width window across a collection.",
+      "longDescription": "Chunked.swift is the largest single source file in the library. It provides `chunked(by:)` (which tests adjacent pairs) and `chunked(on:)` (which tests a projected key), plus their eager `chunks(ofCount:)` sibling that divides a collection into equal-sized sub-collections. The implementations span Sequence, Collection, and BidirectionalCollection conformances and include careful index caching. ChunkedTests.swift is the corresponding large test file. Windows.swift adds the complementary sliding-window view: `windows(ofCount:)` returns overlapping sub-sequences of a fixed size. WindowsTests.swift confirms edge cases such as a window larger than the collection. Split.swift completes the trio: it implements a lazy `split(separator:)` and `split(whereSeparator:)` that generalize the standard-library string split to any Sequence or Collection. The file is large because it must provide separate Index types and conditional Collection/BidirectionalCollection conformances — reading it after Chunked.swift makes the contrast in index design immediately visible. SplitTests.swift is proportionally large, covering omitting empty subsequences, max-splits limits, and bidirectional traversal.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Chunked.swift",
+        "Tests/SwiftAlgorithmsTests/ChunkedTests.swift",
+        "Sources/Algorithms/Windows.swift",
+        "Tests/SwiftAlgorithmsTests/WindowsTests.swift",
+        "Sources/Algorithms/Split.swift",
+        "Tests/SwiftAlgorithmsTests/SplitTests.swift"
+      ]
+    },
+    {
+      "id": "combinatorics",
+      "name": "Combinations, permutations & Cartesian product",
+      "shortDescription": "Enumerate every r-length combination, every permutation, and every ordered pair from two sequences.",
+      "longDescription": "Combinations.swift implements `combinations(ofCount:)`, which yields all subsets of a given size in lexicographic order using an index-based algorithm that avoids allocating intermediate arrays. CombinationsTests.swift covers the edge cases (k=0, k=n, k>n). Permutations.swift is the more complex companion: it handles both `permutations(ofCount:)` and the full `permutations()`, using a Steinhaus–Johnson–Trotter-style iteration. UniquePermutationsTests.swift exercises the `uniquePermutations` variant that skips duplicates. PermutationsTests.swift rounds out coverage. Product.swift rounds out the combinatorics family: `product(_:_:)` returns a lazy sequence of all ordered pairs from two input sequences — the Cartesian product. It conforms to Collection and RandomAccessCollection when both bases support it, and stores indices as a pair of base indices for O(1) subscript. ProductTests.swift validates element order, empty-sequence short-circuits, and index arithmetic. Reading all three source files in sequence shows a clear progression: subsets of one sequence, reorderings of one sequence, then pairs across two sequences.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Combinations.swift",
+        "Tests/SwiftAlgorithmsTests/CombinationsTests.swift",
+        "Sources/Algorithms/Permutations.swift",
+        "Tests/SwiftAlgorithmsTests/PermutationsTests.swift",
+        "Tests/SwiftAlgorithmsTests/UniquePermutationsTests.swift",
+        "Sources/Algorithms/Product.swift",
+        "Tests/SwiftAlgorithmsTests/ProductTests.swift"
+      ]
+    },
+    {
+      "id": "cycling-and-stride",
+      "name": "Cycling, striding & adjacent pairs",
+      "shortDescription": "Repeat a finite collection indefinitely with Cycle, step through a range at custom intervals with Stride, and iterate consecutive element pairs with AdjacentPairs.",
+      "longDescription": "Cycle.swift wraps any Collection in an infinite (or finite-repeat-count) lazy sequence. It provides a Collection conformance for the finite variant with O(1) index arithmetic. CycleTests.swift checks both infinite and fixed-count modes. Stride.swift adds `striding(by:)` which skips elements at a caller-specified step, conforming to Collection and RandomAccessCollection when the base allows it. StrideTests.swift validates positive strides, strides larger than the collection, and index distance calculations. AdjacentPairs.swift extends the traversal theme: `adjacentPairs()` returns a lazy sequence of overlapping two-element tuples — a special case of the sliding-window idea optimised for the common pair use-case. It conforms to Collection and BidirectionalCollection when the base does. AdjacentPairsTests.swift covers the empty, single-element, and multi-element cases and verifies bidirectional traversal. Together these three source files form a self-contained family of traversal-shaping primitives: they all extend finite collections into richer iteration patterns without copying elements.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Cycle.swift",
+        "Tests/SwiftAlgorithmsTests/CycleTests.swift",
+        "Sources/Algorithms/Stride.swift",
+        "Tests/SwiftAlgorithmsTests/StrideTests.swift",
+        "Sources/Algorithms/AdjacentPairs.swift",
+        "Tests/SwiftAlgorithmsTests/AdjacentPairsTests.swift"
+      ]
+    },
+    {
+      "id": "lazy-transforms",
+      "name": "Lazy element transforms: Compacted, Indexed, Grouped & Keyed",
+      "shortDescription": "Unwrap optionals lazily, attach indices, and group or key elements into dictionaries.",
+      "longDescription": "Compacted.swift provides `compacted()` — a lazy filter+map that unwraps Optional elements without an intermediate array. CompactedTests.swift verifies that nil elements are dropped and non-nil are preserved in order. Indexed.swift wraps each element with its Collection index via `indexed()`, giving downstream code both position and value without calling `zip(collection, collection.indices)`. IndexedTests.swift confirms index stability. Grouped.swift and Keyed.swift are tiny eager transforms: `grouped(by:)` partitions elements into a `[Key: [Element]]` dictionary, while `keyed(by:)` builds a `[Key: Element]` dictionary (last-writer-wins). GroupedTests.swift and KeyedTests.swift round out the flow. All four algorithms share the theme of enriching element access with metadata.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Compacted.swift",
+        "Tests/SwiftAlgorithmsTests/CompactedTests.swift",
+        "Sources/Algorithms/Indexed.swift",
+        "Tests/SwiftAlgorithmsTests/IndexedTests.swift",
+        "Sources/Algorithms/Grouped.swift",
+        "Tests/SwiftAlgorithmsTests/GroupedTests.swift",
+        "Sources/Algorithms/Keyed.swift",
+        "Tests/SwiftAlgorithmsTests/KeyedTests.swift"
+      ]
+    },
+    {
+      "id": "minmax-and-search",
+      "name": "MinMax, EndsWith & Unique — finding & filtering elements",
+      "shortDescription": "Locate minimum and maximum elements efficiently, check suffix matches, and deduplicate lazily.",
+      "longDescription": "MinMax.swift provides O(3n/2) `minAndMax()` and the family of `min(count:)` / `max(count:)` partial-sort methods that return the k smallest or largest elements without sorting the entire collection. MinMaxTests.swift is the largest test file, covering tie-breaking, empty sequences, and partial-sort correctness. EndsWith.swift adds `ends(with:)`, a sequence membership check from the tail. EndsWithTests.swift verifies empty-suffix and mismatched-length behaviour. Unique.swift implements `uniqued()` (lazy, hash-based deduplication) and `uniqued(on:)` (projection-based). UniqueTests.swift covers both forms. Together these three algorithms form the searching-and-filtering tier of the library.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/MinMax.swift",
+        "Tests/SwiftAlgorithmsTests/MinMaxTests.swift",
+        "Sources/Algorithms/EndsWith.swift",
+        "Tests/SwiftAlgorithmsTests/EndsWithTests.swift",
+        "Sources/Algorithms/Unique.swift",
+        "Tests/SwiftAlgorithmsTests/UniqueTests.swift"
+      ]
+    },
+    {
+      "id": "trim-and-suffix",
+      "name": "Trimming & suffix operations",
+      "shortDescription": "Remove matching elements from both ends of a collection and access the last N elements lazily.",
+      "longDescription": "Trim.swift implements `trimming(while:)` and its variants, which remove leading and/or trailing elements that satisfy a predicate, similar to String's trim but generalised to any BidirectionalCollection. TrimTests.swift covers trim-from-start, trim-from-end, and two-sided trim with various predicates. Suffix.swift provides `suffix(while:)` — a lazy BidirectionalCollection view of the longest trailing run satisfying a predicate. SuffixTests.swift confirms that the view correctly adjusts start and end indices. These two files teach index arithmetic from the end of a collection.",
+      "buildsOn": ["minmax-and-search"],
+      "files": [
+        "Sources/Algorithms/Trim.swift",
+        "Tests/SwiftAlgorithmsTests/TrimTests.swift",
+        "Sources/Algorithms/Suffix.swift",
+        "Tests/SwiftAlgorithmsTests/SuffixTests.swift"
+      ]
+    },
+    {
+      "id": "partition-and-rotate",
+      "name": "Partition & rotate — in-place collection mutation",
+      "shortDescription": "Stably partition a mutable collection and rotate elements in place without extra allocation.",
+      "longDescription": "Partition.swift extends the standard library's unstable partition with a stable variant (`stablePartition(by:)`) using a recursive merge strategy. It also adds `partitioningIndex(where:)` — a binary-search helper. TestUtilities.swift follows immediately: it provides shared test helpers (`XCTAssertEqualSequences`, `isSorted`) used by PartitionTests and many other test files across the project. PartitionTests.swift validates stability guarantees, empty collections, and single-element edge cases. Rotate.swift implements `rotate(toStartAt:)` on MutableCollection using a three-reversal algorithm, plus a shift-based variant for RangeReplaceableCollection. RotateTests.swift exercises both algorithms and the index returned after rotation.",
+      "buildsOn": ["minmax-and-search"],
+      "files": [
+        "Sources/Algorithms/Partition.swift",
+        "Tests/SwiftAlgorithmsTests/TestUtilities.swift",
+        "Tests/SwiftAlgorithmsTests/PartitionTests.swift",
+        "Sources/Algorithms/Rotate.swift",
+        "Tests/SwiftAlgorithmsTests/RotateTests.swift"
+      ]
+    },
+    {
+      "id": "reductions-and-random-sample",
+      "name": "Reductions & random sampling",
+      "shortDescription": "Accumulate running results with Reductions and draw statistically uniform random samples.",
+      "longDescription": "Reductions.swift implements both eager and lazy `reductions(_:_:)` and `reductions(into:_:)` — the scan operation that returns all intermediate results of a fold, not just the final one. It conforms to LazySequenceProtocol so that downstream maps and filters stay lazy. ReductionsTests.swift verifies associativity properties and empty-sequence behaviour. RandomSample.swift implements reservoir sampling (`randomSample(count:using:)`) so that callers can draw k elements from a sequence of unknown length in a single pass with uniform probability. RandomSampleTests.swift uses a seeded RNG to make results deterministic. These two algorithms share the theme of accumulating state over a sequence in a single pass.",
+      "buildsOn": ["package-and-foundations"],
+      "files": [
+        "Sources/Algorithms/Reductions.swift",
+        "Tests/SwiftAlgorithmsTests/ReductionsTests.swift",
+        "Sources/Algorithms/RandomSample.swift",
+        "Tests/SwiftAlgorithmsTests/RandomSampleTests.swift"
+      ]
+    }
+  ]
+}

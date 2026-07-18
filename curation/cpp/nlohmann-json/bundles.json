@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "nlohmann-json",
+  "commit": "d10879bca8f0aa790105446075a9525b34a3f718",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "foundation-macros-traits-exceptions",
+      "name": "Foundation: macros, type traits & exception hierarchy",
+      "shortDescription": "Learn the portability macros, compile-time type-trait machinery, and error-type hierarchy that every other nlohmann-json header depends on.",
+      "longDescription": "nlohmann-json is a single-header library; all of its internal detail headers share a common foundation layer. `macro_scope.hpp` opens with the compiler-portability and diagnostic-suppression macros that guard the entire library, giving every other file a clean ABI boundary. `type_traits.hpp` builds on those macros to define the rich compile-time detection idioms (has_from_json, has_to_json, is_constructible_from, etc.) that drive the library's automatic serialization dispatch. `exceptions.hpp` introduces the typed exception hierarchy (parse_error, type_error, out_of_range, …) used by every parse and access path, leveraging the type-trait infrastructure to format rich diagnostic messages. Finally `string_concat.hpp` supplies the variadic string-building helpers that the exception formatters call, keeping the leaf header dependency-free.",
+      "buildsOn": [],
+      "files": [
+        "include/nlohmann/detail/macro_scope.hpp",
+        "include/nlohmann/detail/meta/type_traits.hpp",
+        "include/nlohmann/detail/exceptions.hpp",
+        "include/nlohmann/detail/string_concat.hpp"
+      ]
+    },
+    {
+      "id": "type-conversions-from-to-json",
+      "name": "Type conversions: from_json, to_json ADL dispatch & JSON Pointer",
+      "shortDescription": "Explore how nlohmann-json converts arbitrary C++ types to and from JSON values via ADL, and how RFC 6901 JSON Pointer enables structured value navigation.",
+      "longDescription": "With the type-trait foundation in place, `from_json.hpp` defines the free-function overloads and SFINAE guards that convert a json value into any supported C++ type — primitives, STL containers, tuples, optionals, and user-defined types discovered via ADL. It leans heavily on the type-trait detectors from the foundation bundle to route each overload correctly and throws typed exceptions on mismatches. `to_json.hpp` mirrors the pattern in reverse: overloads convert C++ values into json values, again driven by type-trait detection and the same ADL protocol. `json_pointer.hpp` then builds on the same exception hierarchy to implement RFC 6901 JSON Pointer: it parses `/foo/0/bar`-style strings into reference-token vectors, handles `~0`/`~1` escaping, provides `get`/`set`/`contains` navigation, and implements the `flatten`/`unflatten` operations that underpin JSON Patch diff-and-apply logic. Typing all three together shows how the library connects value-type dispatch with structured path addressing.",
+      "buildsOn": ["foundation-macros-traits-exceptions"],
+      "files": [
+        "include/nlohmann/detail/conversions/from_json.hpp",
+        "include/nlohmann/detail/conversions/to_json.hpp",
+        "include/nlohmann/detail/json_pointer.hpp"
+      ]
+    },
+    {
+      "id": "sax-parse-serialize-pipeline",
+      "name": "SAX interface, parser & output serializer pipeline",
+      "shortDescription": "Study the full parse-to-serialize pipeline: SAX concept checking, DOM and acceptor handlers, the recursive-descent parser, and the text serializer.",
+      "longDescription": "`is_sax.hpp` defines the compile-time concept-check template that statically verifies any SAX handler satisfies the required interface (null, boolean, number_integer, string, start_object, etc.), producing clear static-assert messages when a handler is missing a method. `json_sax.hpp` provides the concrete SAX interface definition and two built-in handler implementations: `json_sax_dom_parser` which materialises a full DOM tree, and `json_sax_acceptor` which validates JSON structure without allocating. `parser.hpp` is the recursive-descent front-end: it consumes lexer tokens and dispatches SAX events through the concept-checked handler, propagating errors via the exception hierarchy. Finally `serializer.hpp` closes the loop as the output counterpart: it walks a json value tree and emits well-formed UTF-8 text to any output adapter, handling pretty-print indentation, string escaping with surrogate-pair support, and shortest round-trip numeric rendering. Typing these four files reveals the complete ingest-and-emit symmetry at the core of the library.",
+      "buildsOn": [
+        "foundation-macros-traits-exceptions",
+        "type-conversions-from-to-json"
+      ],
+      "files": [
+        "include/nlohmann/detail/meta/is_sax.hpp",
+        "include/nlohmann/detail/input/json_sax.hpp",
+        "include/nlohmann/detail/input/parser.hpp",
+        "include/nlohmann/detail/output/serializer.hpp"
+      ]
+    }
+  ]
+}

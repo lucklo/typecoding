@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "fzf",
+  "commit": "838ac7554bdbae2f457f2c4969e1b38f1c28c946",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "util-primitives",
+      "name": "Utility primitives: chars, events, atomics & slabs",
+      "shortDescription": "The foundational utility package that every other fzf package imports: character encoding, event dispatch, atomic booleans, a memory slab, and OS-level helpers.",
+      "longDescription": "fzf's entire codebase rests on a small, tightly-scoped util package. You begin with `slab.go`, a thin bump-allocator that avoids GC pressure when matching millions of items. `atomicbool.go` wraps sync/atomic for the many concurrent on/off flags scattered across the codebase. `concurrent_set.go` provides a mutex-protected set used by the reader to deduplicate paths. `atexit.go` registers cleanup hooks so the terminal is always restored on exit. `eventbox.go` is the central single-producer/multi-consumer event bus that decouples the input reader, matcher, and terminal rendering loop—understanding it is essential before reading any higher-level code. `chars.go` handles the heavy lifting of UTF-8/ASCII byte slicing, rune iteration, and case-folding that underpins every match operation. `util.go` adds miscellaneous helpers (min/max, string utils, process helpers) with platform-specific companions `util_unix.go` and `util_windows.go`. Tests for each file follow immediately to cement the contract. The algo sub-package closes the bundle: `indexbyte2_amd64.go`, `indexbyte2_arm64.go`, and `indexbyte2_other.go` are architecture-specific SIMD helpers that scan byte pairs; `algo.go` implements the Smith-Waterman-inspired fuzzy and exact matching algorithms that power every search.",
+      "buildsOn": [],
+      "files": [
+        "src/util/slab.go",
+        "src/util/atomicbool.go",
+        "src/util/atomicbool_test.go",
+        "src/util/concurrent_set.go",
+        "src/util/atexit.go",
+        "src/util/atexit_test.go",
+        "src/util/eventbox.go",
+        "src/util/eventbox_test.go",
+        "src/util/chars.go",
+        "src/util/chars_test.go",
+        "src/util/util.go",
+        "src/util/util_unix.go",
+        "src/util/util_windows.go",
+        "src/util/util_test.go",
+        "src/algo/indexbyte2_amd64.go",
+        "src/algo/indexbyte2_arm64.go",
+        "src/algo/indexbyte2_other.go",
+        "src/algo/algo.go",
+        "src/algo/algo_test.go"
+      ]
+    },
+    {
+      "id": "core-data-and-matching",
+      "name": "Core data structures, ANSI parsing & match pipeline",
+      "shortDescription": "The central src package: item model, chunk list, ANSI-colour parser, match result ranking, the query pattern compiler, matcher fan-out, result merger, and the streaming input reader.",
+      "longDescription": "This bundle covers the heart of fzf's processing pipeline. `constants.go` defines the shared enumerations (event types, sort criteria, case modes) used everywhere. `functions.go` holds small helper closures. `item.go` defines the `Item` struct—fzf's atomic unit of data—that wraps raw bytes together with a transformed char slice and optional index. `chunklist.go` implements the lock-free append-only slab of Item chunks that lets the reader push items while the matcher reads concurrently. `cache.go` memoises match results keyed on query+item-offset so repeated keystrokes don't re-score unchanged chunks. `ansi.go` parses ANSI escape sequences out of raw input, recording colour/style runs that the TUI layer later re-emits around highlighted match positions. Tests for ansi follow immediately. `result.go` and its platform variants (`result_x86.go`, `result_others.go`) define the `Result` type holding a scored item: the Smith-Waterman score, bonus, and two 32-bit position bitmaps; a rich test suite (`result_test.go`) exercises every ranking tiebreak. `history.go` maintains the query history ring-buffer with persistence. `pattern.go` compiles a user query string into a structured `Pattern`—splitting on spaces, handling negation and anchoring, and selecting the right algorithm variant—with an exhaustive test suite. `matcher.go` fans the Pattern out over all chunks in parallel goroutines, collects results, and streams progress events back through the eventbox. `merger.go` merges multiple sorted result slices into one lazily-evaluated sorted view. `reader.go` sources items from stdin, a shell command, or the filesystem, normalises line endings, and feeds chunks into the ChunkList.",
+      "buildsOn": ["util-primitives"],
+      "files": [
+        "src/constants.go",
+        "src/functions.go",
+        "src/item.go",
+        "src/item_test.go",
+        "src/chunklist.go",
+        "src/chunklist_test.go",
+        "src/cache.go",
+        "src/cache_test.go",
+        "src/ansi.go",
+        "src/ansi_test.go",
+        "src/result_others.go",
+        "src/result_x86.go",
+        "src/result.go",
+        "src/result_test.go",
+        "src/history.go",
+        "src/history_test.go",
+        "src/pattern.go",
+        "src/pattern_test.go",
+        "src/matcher.go",
+        "src/merger.go",
+        "src/merger_test.go",
+        "src/reader.go",
+        "src/reader_test.go"
+      ]
+    },
+    {
+      "id": "tui-rendering",
+      "name": "TUI rendering: terminal abstraction, light renderer & tcell backend",
+      "shortDescription": "The TUI layer that draws fzf's interactive UI: a portable terminal interface, a direct-write light renderer for Unix/Windows, and an optional tcell fallback backend.",
+      "longDescription": "fzf supports two rendering strategies behind a common interface. This bundle opens with `tui.go`, which defines the full TUI interface—Window, Renderer, Event, Color, Attr—and the event-type lookup table used by key-binding dispatch. A companion `tui_test.go` validates event parsing. `ttyname_unix.go` and `ttyname_windows.go` resolve the controlling terminal's device path so the renderer can open /dev/tty independently of stdin/stdout redirection. The primary renderer is `light.go`: a hand-rolled, escape-sequence-based terminal writer optimised for minimal write calls; `light_unix.go` and `light_windows.go` handle the platform-specific open/resize/signal logic, and `light_test.go` exercises rendering correctness. `tcell.go` provides the alternative backend built on the tcell library, used when the light renderer isn't available or when full VT processing is needed; `tcell_test.go` covers its event translation. `dummy.go` is a no-op renderer stub used in headless test runs and server mode. Together these files show how fzf achieves consistent rendering across Linux, macOS, and Windows without a heavy curses dependency.",
+      "buildsOn": ["util-primitives", "core-data-and-matching"],
+      "files": [
+        "src/tui/tui.go",
+        "src/tui/tui_test.go",
+        "src/tui/ttyname_unix.go",
+        "src/tui/ttyname_windows.go",
+        "src/tui/light.go",
+        "src/tui/light_unix.go",
+        "src/tui/light_windows.go",
+        "src/tui/light_test.go",
+        "src/tui/tcell.go",
+        "src/tui/tcell_test.go",
+        "src/tui/dummy.go"
+      ]
+    },
+    {
+      "id": "options-core-and-entry",
+      "name": "Options parsing, orchestration core, server & binary entry point",
+      "shortDescription": "CLI option parsing, the interactive terminal controller that drives the event loop, the HTTP action server, multiplexer integrations, and the main binary entry point.",
+      "longDescription": "This bundle wires together everything into the running binary. `src/options_no_pprof.go` and `src/options_pprof.go` are build-tag variants: the latter activates Go's pprof profiler endpoint; `options_pprof_test.go` validates flag parsing under that build tag. The main options file lives in the listing but is exercised through the pprof test. `src/tokenizer.go` implements field-splitting for the `--with-nth` and `--nth` flags that let users narrow matching to specific tab/space-delimited columns of each line. `src/proxy.go`, `src/proxy_unix.go`, and `src/proxy_windows.go` wrap the child-process stdin/stdout proxy used when fzf sources items from an external command. `src/tmux.go` spawns fzf inside a floating tmux pane. `src/zellij.go` does the equivalent for the Zellij terminal multiplexer. `src/winpty.go` and `src/winpty_windows.go` integrate the WinPTY compatibility layer for Windows console output. `src/server.go` implements the embedded HTTP server that receives action requests (key bindings, scripted automation) and dispatches them into the event loop. `src/terminal_unix.go` and `src/terminal_windows.go` hold platform-specific signal handlers and TTY-resize logic for `src/terminal.go`, the large interactive controller that owns the draw loop, cursor, selection state, preview window, and all key-event dispatch. `src/core.go` is the orchestration layer that boots the reader, matcher, and terminal in separate goroutines and coordinates shutdown. `src/protector/protector.go` and `src/protector/protector_openbsd.go` apply OS-level pledge/unveil sandbox restrictions on OpenBSD. Finally, `main.go` is the binary entry point: it calls `src/core.go` Run, handles the `--version` flag, and exits with the correct code.",
+      "buildsOn": [
+        "util-primitives",
+        "core-data-and-matching",
+        "tui-rendering"
+      ],
+      "files": [
+        "src/options_no_pprof.go",
+        "src/options_pprof.go",
+        "src/options_pprof_test.go",
+        "src/tokenizer.go",
+        "src/tokenizer_test.go",
+        "src/proxy.go",
+        "src/proxy_unix.go",
+        "src/proxy_windows.go",
+        "src/tmux.go",
+        "src/zellij.go",
+        "src/winpty.go",
+        "src/winpty_windows.go",
+        "src/server.go",
+        "src/terminal_unix.go",
+        "src/terminal_windows.go",
+        "src/protector/protector.go",
+        "src/protector/protector_openbsd.go",
+        "src/core.go",
+        "main.go"
+      ]
+    }
+  ]
+}

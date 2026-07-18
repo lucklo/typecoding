@@ -1,0 +1,234 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "valkey",
+  "commit": "c8c38e778b00f567245009269a8019c634179ba5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "sds-and-memory",
+      "name": "SDS dynamic strings & zmalloc memory allocator",
+      "shortDescription": "Learn how Valkey builds its own string type (SDS) on top of a jemalloc-aware memory allocator.",
+      "longDescription": "Every Valkey value, key, and network buffer is represented as an SDS (Simple Dynamic String). Before touching any data-structure code you need to understand how memory is obtained and how strings are grown, sliced, and freed. The bundle opens with the platform portability macros (fmacros.h) and the bare-metal assertion helpers (serverassert.h), then walks through the allocator header (zmalloc.h) and its implementation (zmalloc.c) which wraps jemalloc/libc and tracks per-thread allocation totals. With memory in hand, sds.h defines the SDS encoding variants and all inline helpers; sds.c implements the full string API — append, trim, split, number formatting — that the rest of the server calls constantly. Finally, util.h and util.c provide the string-conversion and pattern-matching utilities that every command handler relies on.",
+      "buildsOn": [],
+      "files": [
+        "src/fmacros.h",
+        "src/serverassert.h",
+        "src/zmalloc.h",
+        "src/zmalloc.c",
+        "src/sds.h",
+        "src/sds.c",
+        "src/util.h",
+        "src/util.c"
+      ]
+    },
+    {
+      "id": "core-data-structures",
+      "name": "Linked list, hash table, intset & kvstore",
+      "shortDescription": "The foundational data structures Valkey uses internally: doubly-linked list, open-addressing hash table, integer set, and the partitioned key-value store.",
+      "longDescription": "With strings and memory covered, this bundle builds the containers that hold everything else. adlist.h and adlist.c implement the doubly-linked list used for client queues, free-object lists, and more. hashtable.h defines Valkey's open-addressing hash table (the replacement for the old dict chaining approach), while dict.h layers a higher-level dictionary abstraction on top, adding resize, rehash, and iterator semantics. intset.c provides a compact sorted set of integers used as a small-cardinality optimisation for SADD. Finally kvstore.h and kvstore.c wrap one or more hash-table shards into the partitioned key-value store that holds every database's keyspace, tying together all of the above in a single cohesive API.",
+      "buildsOn": ["sds-and-memory"],
+      "files": [
+        "src/adlist.h",
+        "src/adlist.c",
+        "src/hashtable.h",
+        "src/dict.h",
+        "src/intset.c",
+        "src/kvstore.h",
+        "src/kvstore.c"
+      ]
+    },
+    {
+      "id": "compact-encodings",
+      "name": "Listpack, ziplist & quicklist compact encodings",
+      "shortDescription": "The three memory-efficient sequential encodings Valkey uses to store small lists, hashes, and sorted sets before upgrading to full data structures.",
+      "longDescription": "Valkey aggressively packs small collections into contiguous memory blobs rather than pointer-heavy node graphs. This bundle walks those three encodings in dependency order. listpack.c is the modern, length-prefixed encoding that stores short sequences of strings and integers in a single allocation with no per-entry overhead beyond a backlen byte. ziplist.c is the older predecessor still present for RDB compatibility, using a doubly-linked layout inside a flat byte array. quicklist.c sits above both: it is a doubly-linked list of listpack (or ziplist) nodes and is the actual runtime encoding for LIST and, transitionally, for ZSET and HASH values. Understanding how nodes are split, merged, and compressed here explains most of Valkey's memory-saving behaviour for typical workloads.",
+      "buildsOn": ["sds-and-memory"],
+      "files": ["src/listpack.c", "src/ziplist.c", "src/quicklist.c"]
+    },
+    {
+      "id": "object-layer",
+      "name": "Valkey object layer, entry metadata & type dispatch",
+      "shortDescription": "How Valkey wraps every value in a tagged robj, chooses encodings, and implements the hash, vector-set, and FIFO queue types.",
+      "longDescription": "Every value that Valkey stores is a refcounted robj. object.c defines the object model: the type tags, encoding constants, creation helpers (createStringObject, createListObject …), ref-counting, copy-on-write, and the encoding-upgrade logic that converts a listpack hash to a full hashtable when a size threshold is crossed. entry.h introduces the per-entry metadata abstraction (expiry, LRU/LFU clock, value pointer) used by the kvstore layer. rax.h describes the radix tree used for pattern-subscription routing and stream IDs. vset.h and vset.c implement the vector-set type — Valkey's native approximate nearest-neighbour structure backed by HNSW. t_hash.c implements all HSET/HGET/HDEL/HSCAN commands, toggling between listpack and hashtable encodings. fifo.c implements the internal FIFO queue used by list blocking commands.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "compact-encodings"
+      ],
+      "files": [
+        "src/rax.h",
+        "src/entry.h",
+        "src/vset.h",
+        "src/object.c",
+        "src/vset.c",
+        "src/fifo.c",
+        "src/t_hash.c"
+      ]
+    },
+    {
+      "id": "event-loop-and-networking",
+      "name": "Event loop & async TCP networking",
+      "shortDescription": "Valkey's epoll/kqueue event loop (ae) and the non-blocking TCP socket layer (anet) that drives all client I/O.",
+      "longDescription": "The entire Valkey server runs inside a single-threaded event loop. ae.h and ae.c implement that loop: file-event registration, time-event scheduling, and the platform-specific backend selection (epoll on Linux, kqueue on BSD/macOS). Understanding ae is prerequisite to every networking and timer path in the server. anet.h and anet.c provide the non-blocking socket primitives — TCP connect/accept, keepalive, nodelay, socket-option helpers — that the server uses when accepting new client connections and when replicating to replicas. config.h centralises the compile-time tuning constants relied on by both layers. syscheck.h and syscheck.c perform OS-level health checks (transparent-hugepage warnings, overcommit detection) that run at startup before the event loop starts.",
+      "buildsOn": ["sds-and-memory"],
+      "files": [
+        "src/config.h",
+        "src/ae.h",
+        "src/ae.c",
+        "src/anet.h",
+        "src/anet.c",
+        "src/syscheck.h",
+        "src/syscheck.c"
+      ]
+    },
+    {
+      "id": "connection-and-tls",
+      "name": "Connection abstraction, TLS transport & background I/O",
+      "shortDescription": "The pluggable connection interface that lets Valkey swap TCP, TLS, and RDMA transports, plus the background-I/O thread pool for slow operations.",
+      "longDescription": "Rather than hard-coding socket calls throughout the server, Valkey routes all I/O through a vtable-based connection object. connection.h defines the ConnectionType vtable (read, write, accept, close, set_read_handler …) and the Connection struct that every client holds. connhelpers.h adds inline helpers used by concrete implementations. connection.c registers the built-in plain-TCP type. tls.c implements the TLS connection type using OpenSSL, handling handshakes, certificate verification, and async renegotiation through the ae event loop. rdma.c implements the experimental RDMA connection type for kernel-bypass networking. Alongside the connection layer, bio.h and bio.c implement the background I/O thread pool (BIO) that offloads slow file-system operations (AOF fsync, RDB file close, lazy-free large objects) away from the event-loop thread.",
+      "buildsOn": ["sds-and-memory", "event-loop-and-networking"],
+      "files": [
+        "src/connection.h",
+        "src/connhelpers.h",
+        "src/connection.c",
+        "src/bio.h",
+        "src/bio.c",
+        "src/tls.c",
+        "src/rdma.c"
+      ]
+    },
+    {
+      "id": "io-threads",
+      "name": "Multithreaded I/O worker queues",
+      "shortDescription": "How Valkey offloads network reads and writes to a pool of I/O threads via lock-free ring queues.",
+      "longDescription": "To saturate multi-core machines without abandoning the single-threaded command model, Valkey optionally dispatches network read and write operations to a pool of I/O worker threads. endianconv.h provides byte-swapping helpers used when marshalling data across thread boundaries. queues.h defines the lock-free ring-queue structures (one per I/O thread) that the main thread uses to hand off pending client reads and writes, and through which results are returned. io_threads.c implements the worker thread lifecycle, the polling loop that drains each queue, and the synchronisation barriers that ensure the main thread only reads results after workers have finished — all without mutexes on the hot path.",
+      "buildsOn": [
+        "sds-and-memory",
+        "event-loop-and-networking",
+        "connection-and-tls"
+      ],
+      "files": ["src/endianconv.h", "src/queues.h", "src/io_threads.c"]
+    },
+    {
+      "id": "cluster",
+      "name": "Cluster topology, gossip & slot management",
+      "shortDescription": "How Valkey Cluster partitions keyspace into 16384 slots, maintains topology via gossip, and migrates slots between nodes.",
+      "longDescription": "Valkey Cluster distributes data across up to 1000 nodes using a fixed 16384-slot hash space. cluster.h defines the clusterNode and clusterState structs that represent the topology, slot assignments, replication links, and failure detection state. cluster_slot_stats.h tracks per-slot read/write statistics used for rebalancing and monitoring. cluster_migrateslots.h declares the interfaces for CLUSTER SETSLOT and the MIGRATE-based slot-move protocol. cluster.c is the heart of it all: it handles the gossip message protocol (PING/PONG/MEET/FAIL), processes cluster-bus messages, performs failure detection and automatic failover, and implements all CLUSTER subcommands. Typing through this file reveals exactly how a distributed key-value store achieves consensus on topology without a coordinator.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "event-loop-and-networking",
+        "connection-and-tls"
+      ],
+      "files": [
+        "src/cluster.h",
+        "src/cluster_slot_stats.h",
+        "src/cluster_migrateslots.h",
+        "src/cluster.c"
+      ]
+    },
+    {
+      "id": "pubsub-blocked-lazyfree",
+      "name": "Pub/sub channels, blocked clients & lazy-free reclaim",
+      "shortDescription": "How Valkey implements publish/subscribe, parks blocked clients, and reclaims large objects asynchronously in background threads.",
+      "longDescription": "This bundle covers three server subsystems that interact closely. module.h defines the module API structures (ValkeyModuleCtx, type registration, command dispatch) that pub/sub and blocking calls expose to loadable modules. latency.h provides the latency monitoring hook macros used throughout blocked.c and pubsub.c to record tail-latency events. pubsub.c implements SUBSCRIBE, UNSUBSCRIBE, PUBLISH, and the pattern-matching variant PSUBSCRIBE, using a radix tree (rax) to route messages to subscriber lists. blocked.c implements the client-blocking infrastructure used by BLPOP, BRPOP, XREAD, WAIT, and module blocking commands; it parks a client, sets up a timeout, and unblocks it when data arrives or the timeout fires. lazyfree.c offloads large-object deallocation (big hashes, sets, lists) to the BIO thread pool, so the event-loop thread is never stalled freeing millions of entries.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "object-layer",
+        "cluster"
+      ],
+      "files": [
+        "src/module.h",
+        "src/trace/trace.h",
+        "src/latency.h",
+        "src/pubsub.c",
+        "src/lazyfree.c",
+        "src/blocked.c"
+      ]
+    },
+    {
+      "id": "expire-and-defrag",
+      "name": "Key expiry, active defragmentation & command logging",
+      "shortDescription": "How Valkey actively expires keys on a timer, defragments its heap in the background, and records slow/large commands for diagnostics.",
+      "longDescription": "expire.h and expire.c implement the two-pronged expiry system: lazy expiry checks a key's TTL on every access, while the active expiry cycle runs in each event-loop iteration sampling random keys and deleting expired ones, with cluster-aware propagation of DEL commands to replicas. commandlog.h and commandlog.c implement the command log (COMMANDLOG GET/RESET/LEN) which records commands that exceed a configurable latency or payload threshold — the diagnostic tool operators reach for first when debugging production slowdowns. defrag.c implements Valkey's active defragmentation pass: it walks the keyspace in small time slices, reallocates fragmented allocations to compact the jemalloc arena, and uses the module API hooks to let custom types participate in defragmentation.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "object-layer",
+        "cluster"
+      ],
+      "files": [
+        "src/expire.h",
+        "src/expire.c",
+        "src/commandlog.h",
+        "src/commandlog.c",
+        "src/defrag.c"
+      ]
+    },
+    {
+      "id": "scripting-engine",
+      "name": "Scripting engine abstraction & server-side functions",
+      "shortDescription": "The engine-agnostic scripting layer that lets Valkey host multiple scripting runtimes and the function-library registry built on top of it.",
+      "longDescription": "Rather than coupling the server directly to Lua, Valkey defines an engine-agnostic scripting abstraction. scripting_engine.h declares the ScriptingEngine vtable — create_context, call, free_context — that any language runtime must implement to be hosted. script.h defines the ScriptCtx structure that wraps a running script's execution context, sandboxed reply builder, and ACL/flag constraints that the server enforces regardless of language. functions.h declares the FunctionLibrary and FunctionLibraryEntry types that represent named libraries and their individual callable functions stored in the server's function registry. scripting_engine.c wires these together: it manages the set of registered engines, handles FUNCTION LOAD validation, serialises function libraries for RDB persistence, and routes FCALL and FCALL_RO to the correct engine context.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "event-loop-and-networking"
+      ],
+      "files": [
+        "src/scripting_engine.h",
+        "src/script.h",
+        "src/functions.h",
+        "src/scripting_engine.c",
+        "src/functions.c"
+      ]
+    },
+    {
+      "id": "lua-engine",
+      "name": "Lua scripting engine: runtime, functions & debug protocol",
+      "shortDescription": "The concrete Lua engine module that implements the ScriptingEngine vtable, runs EVAL scripts and FUNCTION LOAD libraries, and hosts the Lua debugger.",
+      "longDescription": "This bundle is the implementation side of the scripting abstraction. engine_structs.h defines the shared C structs (LuaScriptCtx, LuaEngineCtx) used across all Lua source files. script_lua.h and script_lua.c form the core runtime: they create a sandboxed Lua state, register the valkey.call / valkey.pcall / valkey.log API, enforce memory limits, and manage the call boundary between the Lua VM and the Valkey command dispatcher. function_lua.h and function_lua.c implement FUNCTION LOAD for the Lua engine: they parse a Lua function-library source file, extract declared function names, and register each as a callable entry in the scripting_engine function table. engine_lua.c initialises the Lua engine on startup, allocates per-thread Lua states, and implements the create_context / call / free_context vtable methods. debug_lua.h and debug_lua.c implement the Lua debugger protocol (LDB): they hook into Lua's debug API to provide step/continue/breakpoint commands over a dedicated client connection.",
+      "buildsOn": ["sds-and-memory", "scripting-engine"],
+      "files": [
+        "src/modules/lua/engine_structs.h",
+        "src/modules/lua/script_lua.h",
+        "src/modules/lua/function_lua.h",
+        "src/modules/lua/debug_lua.h",
+        "src/modules/lua/script_lua.c",
+        "src/modules/lua/function_lua.c",
+        "src/modules/lua/engine_lua.c",
+        "src/modules/lua/debug_lua.c"
+      ]
+    },
+    {
+      "id": "eval-and-geo",
+      "name": "EVAL command dispatch, geospatial indexing & monotonic clock",
+      "shortDescription": "The EVAL/EVALSHA command handler that bridges the scripting engine with the command table, plus the geo-hash indexing layer for GEOADD and GEODIST.",
+      "longDescription": "eval.c implements the EVAL, EVALSHA, and script-management commands (SCRIPT LOAD, SCRIPT EXISTS, SCRIPT FLUSH). It extracts key arguments for cluster routing, sets up a ScriptCtx, and delegates to the scripting engine — teaching you exactly how a user-facing scripting command traverses the full stack from network parsing to Lua execution and back. monotonic.h provides the monotonic clock abstraction (using clock_gettime CLOCK_MONOTONIC or a TSC-based fallback) that eval.c uses to enforce script time limits. geohash_helper.h and geohash_helper.c implement 52-bit WGS-84 geohash encoding, bounding-box queries, and the nine-cell neighbour algorithm that makes GEORADIUS efficient. geo.c builds the full GEOADD, GEODIST, GEOPOS, GEOSEARCH command set on top of those helpers, using a sorted set as the backing store with scores as geohash values.",
+      "buildsOn": [
+        "sds-and-memory",
+        "core-data-structures",
+        "object-layer",
+        "scripting-engine"
+      ],
+      "files": [
+        "src/monotonic.h",
+        "src/geohash_helper.h",
+        "src/geohash_helper.c",
+        "src/geo.c",
+        "src/debugmacro.h",
+        "src/eval.c"
+      ]
+    },
+    {
+      "id": "cli-and-rio",
+      "name": "CLI connection helpers & RIO buffered I/O abstraction",
+      "shortDescription": "The shared CLI networking utilities used by valkey-cli and valkey-benchmark, plus the RIO stream abstraction used for RDB/AOF serialisation.",
+      "longDescription": "cli_common.h and cli_common.c provide the reusable connection and RESP-protocol helpers shared by valkey-cli, valkey-benchmark, and valkey-sentinel: TLS setup, server info fetching, and formatted output helpers. rio.c implements the RIO (Reliable I/O) abstraction layer: a uniform read/write interface that can target an in-memory buffer, a file descriptor, or a socket, with an optional CRC64 checksum stream. RDB persistence, AOF rewriting, and cluster state serialisation all write through RIO, making it one of the highest-leverage files to understand for anyone studying Valkey's persistence or replication paths.",
+      "buildsOn": ["sds-and-memory", "event-loop-and-networking"],
+      "files": ["src/cli_common.h", "src/cli_common.c", "src/rio.c"]
+    }
+  ]
+}

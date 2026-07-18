@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "typer",
+  "commit": "4e10334990db4e7e1e9a71aff363bcae7f7fc76d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "click-platform-layer",
+      "name": "Click platform compatibility & help formatting",
+      "shortDescription": "Low-level platform shims and the help-text formatting engine that underpin the entire click/Typer stack.",
+      "longDescription": "Typer vendors a private copy of click. Before any higher-level logic can run, the runtime needs to know what platform it is on and how to write to the terminal. `_textwrap.py` provides a thin wrapping helper used by the formatter. `_compat.py` contains the POSIX/Windows platform-detection and stream-wrapping logic; it pulls in `_winconsole.py` which re-implements Windows console streams using ctypes. `formatting.py` builds on both: it defines `HelpFormatter` and `HelpMixin`, laying out the columns and bullet-lists you see in `--help` output. Together these three small modules form the portability and presentation bedrock every other click module depends on.",
+      "buildsOn": [],
+      "files": [
+        "typer/_click/_textwrap.py",
+        "typer/_click/_compat.py",
+        "typer/_click/_winconsole.py",
+        "typer/_click/formatting.py"
+      ]
+    },
+    {
+      "id": "click-core-parsing",
+      "name": "Click type system, argument parser & command core",
+      "shortDescription": "Click's type-conversion layer, option/argument parser, exception hierarchy, and the Command/Group tree that executes a CLI invocation.",
+      "longDescription": "With the platform layer in place, this bundle covers the heart of the click engine. `globals.py` stores the ambient context stack so that nested commands can retrieve the current `Context` via `get_current_context()`. `exceptions.py` defines the full click exception hierarchy — `UsageError`, `BadParameter`, `MissingArgument`, etc. — used throughout. `types.py` implements every built-in parameter type (`STRING`, `INT`, `Path`, `Choice`, `DateTime`, …), including their shell-completion hooks; `tests/test_types.py` exercises these conversions directly. `parser.py` is a hand-rolled POSIX-style option parser that converts `sys.argv` tokens into the parsed namespace; `tests/test_cli/test_parser.py` covers its edge-cases. `core.py` is the command-execution engine: it defines `Context`, `BaseCommand`, `Command`, `MultiCommand`, and `Group`, orchestrating invocation, help rendering, and error reporting. `decorators.py` exposes the `@click.command` / `@click.pass_context` convenience layer used in typer's own integration code. Typing everything through this bundle gives an end-to-end mental model of how a single `app()` call becomes an executed Python function.",
+      "buildsOn": ["click-platform-layer"],
+      "files": [
+        "typer/_click/globals.py",
+        "typer/_click/exceptions.py",
+        "typer/_click/types.py",
+        "tests/test_types.py",
+        "typer/_click/parser.py",
+        "tests/test_cli/test_parser.py",
+        "typer/_click/core.py",
+        "typer/_click/decorators.py"
+      ]
+    },
+    {
+      "id": "click-io-completion",
+      "name": "Click terminal I/O, utilities & shell completion",
+      "shortDescription": "The terminal interaction layer: stream helpers, prompt/echo utilities, progress bars, and the shell-completion engine.",
+      "longDescription": "This bundle covers everything that writes to or reads from the terminal at runtime. `utils.py` provides low-level stream and file utilities (`open_file`, `format_filename`, `echo`, `style`) that the rest of click calls for all output. `_termui_impl.py` contains the concrete implementations of `ProgressBar`, `pager`, and editor launch that are hidden behind the public API. `termui.py` is that public API: `prompt()`, `confirm()`, `clear()`, `getchar()`, the `progressbar()` context manager, and the full color/style helpers; `tests/test_termui.py` covers these interactively-oriented utilities. `shell_completion.py` implements the multi-shell completion framework: `ShellComplete` base class and concrete `BashComplete`, `ZshComplete`, `FishComplete` subclasses that generate the completion scripts and resolve completions at runtime. `__init__.py` re-exports all of the above as the `typer._click` public surface.",
+      "buildsOn": ["click-platform-layer", "click-core-parsing"],
+      "files": [
+        "typer/_click/utils.py",
+        "typer/_click/_termui_impl.py",
+        "typer/_click/termui.py",
+        "tests/test_termui.py",
+        "typer/_click/shell_completion.py",
+        "typer/_click/__init__.py"
+      ]
+    },
+    {
+      "id": "typer-models-params",
+      "name": "Typer type reflection, models & parameter descriptors",
+      "shortDescription": "The data-model layer: runtime type inspection utilities, typed parameter descriptors, and the ParameterInfo family that bridges Python annotations to click options.",
+      "longDescription": "With the click engine fully understood, this bundle introduces Typer's own abstraction layer. `_typing.py` provides the `get_type_hints` wrapper and annotation-inspection helpers that work uniformly across Python versions. `_types.py` defines the small set of internal types (`AnnotationInfo`, `Required`, `Unset`) that flow through Typer's reflection pipeline. `models.py` is the heart of this layer: it defines `ParameterInfo` and its concrete subclasses `OptionInfo`, `ArgumentInfo`, and `FileInfo`, the `NoBoolValueType`, `DependencyCache`, and the `Default`/`DefaultPlaceholder` helpers for default-value handling; it also defines the `CommandFunctionType` protocol. `params.py` exposes the user-facing `Argument()` and `Option()` factory functions with their full keyword-argument surfaces — these are what application developers call in their type annotations to customise CLI parameters.",
+      "buildsOn": ["click-io-completion"],
+      "files": [
+        "typer/_typing.py",
+        "typer/_types.py",
+        "typer/models.py",
+        "typer/params.py"
+      ]
+    },
+    {
+      "id": "typer-app-core",
+      "name": "Typer app registration, introspection & command builder",
+      "shortDescription": "The Typer app object, function-to-command compilation pipeline, rich help renderer, and the public __init__ API surface.",
+      "longDescription": "This is Typer's engine room. `utils.py` contains the runtime utilities used by the builder: `get_params_convertors_ctx_param_name_from_function` walks a function's signature, resolves `ParameterInfo` annotations, and returns the click params list. `core.py` defines the `TyperInfo` and `TyperGroup` wrappers around click's `Group`/`Command` and, crucially, the `Typer` app class itself — registering commands with `@app.command`, assembling sub-app trees with `app.add_typer`, and producing the root click command lazily. `main.py` is the compilation pipeline that turns each decorated function into a real click `Command`: it walks every parameter, picks the right click `ParamType`, resolves defaults, and wires up callbacks; `tests/test_core.py` exercises the resulting command trees end-to-end. `rich_utils.py` is the optional Rich-powered help formatter: it intercepts click's help rendering and replaces the plain-text formatter with a styled `Panel`/`Table` layout; `tests/test_rich_utils.py` validates the markup. `__init__.py` re-exports the entire public API — `Typer`, `Argument`, `Option`, `echo`, `style`, `Context`, `Exit`, `Abort`, etc. — so user code needs only `from typer import ...`.",
+      "buildsOn": ["typer-models-params"],
+      "files": [
+        "typer/utils.py",
+        "typer/core.py",
+        "tests/test_core.py",
+        "typer/main.py",
+        "typer/rich_utils.py",
+        "tests/test_rich_utils.py",
+        "typer/__init__.py"
+      ]
+    },
+    {
+      "id": "typer-shell-completion",
+      "name": "Typer shell completion & CLI runner",
+      "shortDescription": "Typer's shell-completion layer and the `typer` CLI runner that auto-converts plain scripts into fully-featured CLIs.",
+      "longDescription": "Shell auto-completion in Typer involves three cooperating modules. `_completion_shared.py` holds the logic reused by both the Typer-native path and the `typer` CLI runner: it detects the active shell, decides which completion class to instantiate, and handles the `_TYPER_COMPLETE_*` environment-variable protocol. `_completion_classes.py` provides Typer-aware subclasses of click's `BashComplete`, `ZshComplete`, `FishComplete`, and `PowerShellComplete` that understand Typer's `ParameterInfo` extras (case-insensitive choices, enum completions, etc.). `completion.py` exposes the user-facing `install_completion` and `show_completion` helper functions and the `Argument`/`Option`-level `autocompletion` hook; `tests/test_completion/test_completion.py` validates the full round-trip from `_TYPER_COMPLETE_BASH` env-var to printed completion tokens. Finally, `cli.py` is the entry point for the `typer` command installed alongside the package: it implements the `typer [PATH_OR_MODULE] run` flow — locating and importing the target script, inspecting it for a `Typer` app or a plain `main` function, wrapping the latter in a fresh `Typer` app if needed, and then invoking it with any remaining arguments. Completing this bundle gives the full picture of Typer as both a library and a standalone runner that can make any Python script command-line-friendly with zero code changes.",
+      "buildsOn": ["click-io-completion", "typer-app-core"],
+      "files": [
+        "typer/_completion_shared.py",
+        "typer/_completion_classes.py",
+        "typer/completion.py",
+        "tests/test_completion/test_completion.py",
+        "typer/cli.py"
+      ]
+    }
+  ]
+}

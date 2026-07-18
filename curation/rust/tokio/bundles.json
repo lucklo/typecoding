@@ -1,0 +1,504 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "tokio",
+  "commit": "778e9d97d91cff2c3036cc5663936d479edb30cb",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "runtime-foundations",
+      "name": "Runtime foundations: crate entry, macros & loom abstraction",
+      "shortDescription": "Learn how tokio's crate root, proc-macros, and loom concurrency shim wire together to form the public API surface.",
+      "longDescription": "The journey starts at tokio/src/loom/mod.rs, the thin shim that swaps std primitives for loom during testing. tokio/src/loom/std/mod.rs fills in the real std types. tokio/src/lib.rs is the crate root that feature-gates everything else. tokio/src/macros/mod.rs re-exports the declarative macros (select!, join!, try_join!, pin!). tokio-macros/src/lib.rs contains the proc-macro entry points (#[tokio::main] and #[tokio::test]) while tokio-macros/src/entry.rs carries their implementation detail and tokio-macros/src/select.rs implements the async select! macro expansion. tokio/src/util/mod.rs follows as the internal utilities hub, then tokio/src/util/rand.rs (the scheduler's fast non-cryptographic RNG) and tokio/src/util/linked_list.rs (the intrusive linked list used throughout).",
+      "buildsOn": [],
+      "files": [
+        "tokio/src/loom/mod.rs",
+        "tokio/src/loom/std/mod.rs",
+        "tokio/src/lib.rs",
+        "tokio/src/macros/mod.rs",
+        "tokio-macros/src/entry.rs",
+        "tokio-macros/src/select.rs",
+        "tokio-macros/src/lib.rs",
+        "tokio/src/util/mod.rs",
+        "tokio/src/util/rand.rs",
+        "tokio/src/util/linked_list.rs"
+      ]
+    },
+    {
+      "id": "task-lifecycle",
+      "name": "Task lifecycle: spawning, state machine & cooperative scheduling",
+      "shortDescription": "Trace a task from spawn through its internal state machine, raw vtable dispatch, harness execution and cooperative yield budget.",
+      "longDescription": "tokio/src/runtime/task/error.rs and tokio/src/runtime/task/abort.rs define the JoinError and AbortHandle types visible to users. tokio/src/runtime/task/state.rs is the atomic state machine that tracks whether a task is idle, running, notified, or cancelled. tokio/src/runtime/task/raw.rs builds the raw pointer + vtable layer that erases the concrete future type. tokio/src/runtime/task/core.rs holds the in-memory layout of a task cell. tokio/src/runtime/task/harness.rs is the execution engine that drives the future and handles waker registration, result storage and shutdown. tokio/src/runtime/task/list.rs provides the OwnedTasks collection that the runtime uses to track all live tasks. tokio/src/runtime/task/mod.rs re-exports the public types and wires the sub-modules together. tokio/src/task/coop/mod.rs implements the cooperative yield budget that prevents a single task from starving others. tokio/src/runtime/task/trace/mod.rs adds task-dump tracing for debugging. tokio/src/task/mod.rs is the user-facing task module (spawn, yield_now, etc.).",
+      "buildsOn": ["runtime-foundations"],
+      "files": [
+        "tokio/src/runtime/task/error.rs",
+        "tokio/src/runtime/task/abort.rs",
+        "tokio/src/runtime/task/state.rs",
+        "tokio/src/runtime/task/raw.rs",
+        "tokio/src/runtime/task/core.rs",
+        "tokio/src/runtime/task/harness.rs",
+        "tokio/src/runtime/task/list.rs",
+        "tokio/src/runtime/task/mod.rs",
+        "tokio/src/task/coop/mod.rs",
+        "tokio/src/runtime/task/trace/mod.rs",
+        "tokio/src/task/mod.rs"
+      ]
+    },
+    {
+      "id": "runtime-context-scheduler",
+      "name": "Runtime context & scheduler dispatcher",
+      "shortDescription": "Understand how the runtime context is stored in thread-locals and how the scheduler dispatch layer selects between current-thread and multi-thread modes.",
+      "longDescription": "tokio/src/runtime/context/current.rs stores the currently active handle in a thread-local. tokio/src/runtime/context/runtime.rs stores the active scheduler state. tokio/src/runtime/context.rs wires these together and provides the enter/leave guards that delimit runtime execution regions. tokio/src/runtime/scheduler/inject.rs plus its sub-modules (inject/shared.rs, inject/pop.rs, inject/rt_multi_thread.rs, inject/metrics.rs) implement the cross-thread injection queue shared between workers. tokio/src/runtime/scheduler/mod.rs is the top-level scheduler enum that dispatches to either scheduler variant. tokio/src/runtime/mod.rs is the runtime module root that re-exports builder, handle and runtime types. tokio/src/runtime/handle.rs exposes Handle::current() and spawning into a remote runtime. tokio/src/runtime/runtime.rs contains the Runtime struct and its block_on/shutdown lifecycle. tokio/src/runtime/builder.rs is the fluent builder that configures thread counts, names, I/O driver and time driver before constructing the runtime.",
+      "buildsOn": ["runtime-foundations", "task-lifecycle"],
+      "files": [
+        "tokio/src/runtime/context/current.rs",
+        "tokio/src/runtime/context/runtime.rs",
+        "tokio/src/runtime/context.rs",
+        "tokio/src/runtime/scheduler/inject.rs",
+        "tokio/src/runtime/scheduler/inject/shared.rs",
+        "tokio/src/runtime/scheduler/inject/pop.rs",
+        "tokio/src/runtime/scheduler/inject/rt_multi_thread.rs",
+        "tokio/src/runtime/scheduler/inject/metrics.rs",
+        "tokio/src/runtime/scheduler/mod.rs",
+        "tokio/src/runtime/mod.rs",
+        "tokio/src/runtime/handle.rs",
+        "tokio/src/runtime/runtime.rs",
+        "tokio/src/runtime/builder.rs"
+      ]
+    },
+    {
+      "id": "current-thread-scheduler",
+      "name": "Current-thread scheduler & blocking thread pool",
+      "shortDescription": "Explore the single-threaded scheduler that runs all tasks on the calling thread, plus the blocking thread pool that spawns_blocking work.",
+      "longDescription": "tokio/src/runtime/park.rs provides the Parker/Unparker pair that puts a thread to sleep and wakes it when new work arrives. tokio/src/runtime/scheduler/current_thread/mod.rs is the single-threaded event loop: it drives the Tokio driver, polls the run-queue, and re-parks when empty. tokio/src/runtime/blocking/schedule.rs defines how blocking tasks are scheduled onto the pool. tokio/src/runtime/blocking/mod.rs is the blocking pool entry point. tokio/src/runtime/blocking/pool.rs implements the spawner, keep-alive logic and the per-thread worker loop of the blocking thread pool. tokio/src/runtime/local_runtime/runtime.rs adds the LocalRuntime that pins to a single OS thread for !Send futures. tokio/src/blocking.rs is the public spawn_blocking API that users call. tokio/src/task/local.rs implements LocalSet, the executor for !Send tasks.",
+      "buildsOn": ["runtime-context-scheduler"],
+      "files": [
+        "tokio/src/runtime/park.rs",
+        "tokio/src/runtime/scheduler/current_thread/mod.rs",
+        "tokio/src/runtime/blocking/schedule.rs",
+        "tokio/src/runtime/blocking/mod.rs",
+        "tokio/src/runtime/blocking/pool.rs",
+        "tokio/src/runtime/local_runtime/runtime.rs",
+        "tokio/src/blocking.rs",
+        "tokio/src/task/local.rs"
+      ]
+    },
+    {
+      "id": "multi-thread-scheduler",
+      "name": "Multi-thread work-stealing scheduler",
+      "shortDescription": "Study the work-stealing scheduler: per-worker run queues, idle set, park mechanism and the main worker loop.",
+      "longDescription": "tokio/src/runtime/scheduler/multi_thread/queue.rs implements the lock-free, fixed-capacity per-worker run queue and its overflow/steal logic. tokio/src/runtime/scheduler/multi_thread/idle.rs tracks which workers are idle and provides the fast-path notification that avoids unnecessary unparks. tokio/src/runtime/scheduler/multi_thread/park.rs is the multi-thread Parker that integrates OS parking with the I/O and time drivers. tokio/src/runtime/scheduler/multi_thread/handle.rs holds the shared state (worker handles, injection queue, driver) visible to all workers. tokio/src/runtime/scheduler/multi_thread/trace.rs walks all worker stacks for the task-dump feature. tokio/src/runtime/scheduler/multi_thread/mod.rs assembles the scheduler and exposes spawn/shutdown. tokio/src/runtime/scheduler/multi_thread/worker.rs is the largest file: it contains the per-worker event loop, work-stealing routine, transition to/from idle and the global park/unpark dance. tokio/src/runtime/scheduler/multi_thread/worker/taskdump.rs adds the live task-dump capability.",
+      "buildsOn": ["runtime-context-scheduler"],
+      "files": [
+        "tokio/src/runtime/scheduler/multi_thread/queue.rs",
+        "tokio/src/runtime/scheduler/multi_thread/idle.rs",
+        "tokio/src/runtime/scheduler/multi_thread/park.rs",
+        "tokio/src/runtime/scheduler/multi_thread/handle.rs",
+        "tokio/src/runtime/scheduler/multi_thread/trace.rs",
+        "tokio/src/runtime/scheduler/multi_thread/mod.rs",
+        "tokio/src/runtime/scheduler/multi_thread/worker.rs",
+        "tokio/src/runtime/scheduler/multi_thread/worker/taskdump.rs"
+      ]
+    },
+    {
+      "id": "sync-primitives",
+      "name": "Synchronization primitives: semaphore, mutex, rwlock & barrier",
+      "shortDescription": "Internalize how Tokio builds async-aware locking on top of the intrusive wait-queue in batch_semaphore.",
+      "longDescription": "tokio/src/sync/batch_semaphore.rs is the foundational building block: an intrusive, async-aware semaphore that other primitives delegate to. tokio/src/sync/notify.rs wraps a Notified future around one permit, providing a lightweight async notification mechanism. tokio/src/sync/semaphore.rs is the public Semaphore API (acquire, add_permits, etc.) built on batch_semaphore. tokio/src/sync/mutex.rs is the async Mutex that yields instead of spinning. tokio/src/sync/rwlock.rs extends the pattern to async RwLock with fairness between readers and writers. tokio/src/sync/barrier.rs implements CyclicBarrier on top of the watch channel: all tasks wait until the last one arrives. tokio/src/util/trace.rs adds tracing instrumentation used across sync types. tokio/src/sync/mod.rs is the module root that gates each type behind its feature flag.",
+      "buildsOn": ["runtime-foundations"],
+      "files": [
+        "tokio/src/sync/batch_semaphore.rs",
+        "tokio/src/sync/notify.rs",
+        "tokio/src/sync/semaphore.rs",
+        "tokio/src/sync/mutex.rs",
+        "tokio/src/sync/rwlock.rs",
+        "tokio/src/sync/barrier.rs",
+        "tokio/src/util/trace.rs",
+        "tokio/src/sync/mod.rs"
+      ]
+    },
+    {
+      "id": "sync-channels",
+      "name": "Async channels: mpsc, oneshot & broadcast",
+      "shortDescription": "Walk the full channel stack from the low-level mpsc block/list through to oneshot and broadcast channel internals.",
+      "longDescription": "tokio/src/sync/mpsc/block.rs defines the heap-allocated blocks that form the lock-free linked list backing the bounded and unbounded mpsc queues. tokio/src/sync/mpsc/list.rs manages the growing chain of blocks with push/pop under minimal locking. tokio/src/sync/mpsc/chan.rs contains the core channel state, sender/receiver poll implementations and the semaphore-based backpressure for the bounded variant. tokio/src/sync/mpsc/mod.rs re-exports the user-facing Sender, Receiver and channel constructor functions. tokio/src/sync/oneshot.rs is a single-sender single-receiver channel with a compact atomic state that avoids heap allocation for the value. tokio/src/sync/broadcast.rs implements a multi-producer multi-consumer broadcast channel backed by a circular buffer. tokio/src/sync/once_cell.rs and tokio/src/sync/set_once.rs provide async once-initialization cells (lazy statics).",
+      "buildsOn": ["sync-primitives"],
+      "files": [
+        "tokio/src/sync/mpsc/block.rs",
+        "tokio/src/sync/mpsc/list.rs",
+        "tokio/src/sync/mpsc/chan.rs",
+        "tokio/src/sync/mpsc/mod.rs",
+        "tokio/src/sync/oneshot.rs",
+        "tokio/src/sync/broadcast.rs",
+        "tokio/src/sync/once_cell.rs",
+        "tokio/src/sync/set_once.rs"
+      ]
+    },
+    {
+      "id": "sync-watch",
+      "name": "Watch channel & tokio-util sync extensions",
+      "shortDescription": "Study the watch channel's version-stamped broadcast and the tokio-util PollSemaphore and cancellation token built on top.",
+      "longDescription": "tokio/src/sync/watch.rs implements the watch channel: a single-producer multi-consumer channel where receivers always see the latest value, stamped with a version counter. tokio-util/src/sync/poll_semaphore.rs wraps Semaphore as a poll()-friendly type for use in Stream combinators. tokio-util/src/sync/mpsc.rs wraps the mpsc Sender in a PollSender that can be polled for readiness. tokio-util/src/sync/mod.rs is the tokio-util sync module root. tokio-util/src/sync/cancellation_token.rs is the CancellationToken — a lightweight broadcast-cancel primitive built on watch. tokio-util/src/sync/cancellation_token/guard.rs and guard_ref.rs are RAII guards that cancel on drop.",
+      "buildsOn": ["sync-channels"],
+      "files": [
+        "tokio/src/sync/watch.rs",
+        "tokio-util/src/sync/poll_semaphore.rs",
+        "tokio-util/src/sync/mpsc.rs",
+        "tokio-util/src/sync/mod.rs",
+        "tokio-util/src/sync/cancellation_token.rs",
+        "tokio-util/src/sync/cancellation_token/guard.rs",
+        "tokio-util/src/sync/cancellation_token/guard_ref.rs"
+      ]
+    },
+    {
+      "id": "async-futures-combinators",
+      "name": "Future combinators: join, try_join, block_on & select!",
+      "shortDescription": "Learn the low-level future combinators that underpin Tokio's join!, try_join! and the runtime's block_on.",
+      "longDescription": "tokio/src/future/maybe_done.rs implements MaybeDone, a future wrapper that stores a completed value in place so it can be polled multiple times — the building block for join combinators. tokio/src/future/try_join.rs uses MaybeDone to implement the try_join! combinator that short-circuits on the first error. tokio/src/future/trace.rs wraps a future with a tracing span so task-dump shows the future's location. tokio/src/future/block_on.rs implements a synchronous block_on that drives a future to completion using a manually-constructed waker, used in tests and the current-thread scheduler. tokio/src/future/mod.rs is the module root. tokio/src/util/idle_notified_set.rs is an intrusive set of woken futures used by the JoinSet implementation.",
+      "buildsOn": ["task-lifecycle"],
+      "files": [
+        "tokio/src/future/maybe_done.rs",
+        "tokio/src/future/try_join.rs",
+        "tokio/src/future/trace.rs",
+        "tokio/src/future/block_on.rs",
+        "tokio/src/future/mod.rs",
+        "tokio/src/util/idle_notified_set.rs"
+      ]
+    },
+    {
+      "id": "task-management",
+      "name": "Task collections: JoinSet, JoinMap, TaskTracker & spawn-pinned",
+      "shortDescription": "Explore higher-level task collection types that let callers await or abort groups of tasks.",
+      "longDescription": "tokio/src/task/join_set.rs implements JoinSet: a collection that spawns tasks and lets you await the next to complete, abort all on drop, or selectively cancel. tokio-util/src/task/join_map.rs extends the pattern with keyed tasks so you can cancel by key. tokio-util/src/task/join_queue.rs is a queue-shaped variant that preserves arrival order of completions. tokio-util/src/task/abort_on_drop.rs is a simple RAII wrapper that aborts a JoinHandle on drop. tokio-util/src/task/task_tracker.rs provides TaskTracker, a close/wait gate that blocks until all tracked tasks finish. tokio-util/src/task/spawn_pinned.rs implements LocalPoolHandle for running !Send futures on a dedicated thread. tokio-util/src/task/mod.rs is the tokio-util task module root.",
+      "buildsOn": ["async-futures-combinators", "runtime-context-scheduler"],
+      "files": [
+        "tokio/src/task/join_set.rs",
+        "tokio-util/src/task/abort_on_drop.rs",
+        "tokio-util/src/task/join_map.rs",
+        "tokio-util/src/task/join_queue.rs",
+        "tokio-util/src/task/task_tracker.rs",
+        "tokio-util/src/task/spawn_pinned.rs",
+        "tokio-util/src/task/mod.rs"
+      ]
+    },
+    {
+      "id": "io-driver",
+      "name": "I/O driver: mio integration, scheduled I/O & io_uring",
+      "shortDescription": "Trace how the runtime's I/O reactor registers interest with mio, wakes waiting tasks and supports io_uring.",
+      "longDescription": "tokio/src/runtime/io/mod.rs is the I/O driver module root that exposes the Handle used by sockets. tokio/src/runtime/io/registration_set.rs manages the set of all registered I/O sources and handles deferred deregistration. tokio/src/runtime/io/scheduled_io.rs is per-source state: the readiness bits, waiting reader/writer wakers and the generation counter that guards against spurious wakes. tokio/src/runtime/io/driver.rs contains the main driver loop that calls mio::poll() and dispatches readiness events. tokio/src/runtime/io/driver/uring.rs adds io_uring submission/completion ring support as an alternative driver backend. tokio/src/runtime/driver/op.rs represents in-flight io_uring operations.",
+      "buildsOn": ["runtime-context-scheduler"],
+      "files": [
+        "tokio/src/runtime/io/mod.rs",
+        "tokio/src/runtime/io/registration_set.rs",
+        "tokio/src/runtime/io/scheduled_io.rs",
+        "tokio/src/runtime/io/driver.rs",
+        "tokio/src/runtime/io/driver/uring.rs",
+        "tokio/src/runtime/driver/op.rs"
+      ]
+    },
+    {
+      "id": "tcp-networking",
+      "name": "TCP networking: listener, stream & split halves",
+      "shortDescription": "Walk the full TCP networking stack from the net module root through TcpListener, TcpStream and their split/owned-split halves.",
+      "longDescription": "tokio/src/net/mod.rs is the networking module root that exposes all socket types under feature flags. tokio/src/net/addr.rs implements the ToSocketAddrs trait used for address resolution with async DNS lookup. tokio/src/net/tcp/mod.rs is the TCP sub-module root. tokio/src/net/tcp/listener.rs implements TcpListener: binding, polling for connections and converting to a stream of sockets. tokio/src/net/tcp/stream.rs implements TcpStream with its AsyncRead/AsyncWrite implementations, nodelay/linger settings and the split entry points. tokio/src/net/tcp/split.rs provides the borrowed ReadHalf/WriteHalf that hold a reference to the original socket. tokio/src/net/tcp/split_owned.rs provides OwnedReadHalf/OwnedWriteHalf that take ownership and can be sent across threads.",
+      "buildsOn": ["io-driver"],
+      "files": [
+        "tokio/src/net/mod.rs",
+        "tokio/src/net/addr.rs",
+        "tokio/src/net/tcp/mod.rs",
+        "tokio/src/net/tcp/listener.rs",
+        "tokio/src/net/tcp/stream.rs",
+        "tokio/src/net/tcp/split.rs",
+        "tokio/src/net/tcp/split_owned.rs"
+      ]
+    },
+    {
+      "id": "udp-unix-networking",
+      "name": "UDP sockets & Unix domain sockets",
+      "shortDescription": "Learn Tokio's UDP socket and the full Unix domain socket family including stream, datagram and listener types.",
+      "longDescription": "tokio/src/net/udp.rs implements UdpSocket with async send/recv, connect, broadcast, multicast and split into recv/send halves. tokio/src/net/unix/ucred.rs holds the UCred peer-credential type returned by Unix socket getsockopt. tokio/src/net/unix/split.rs and tokio/src/net/unix/split_owned.rs mirror the TCP split pattern for Unix stream sockets. tokio/src/net/unix/stream.rs implements the Unix domain stream socket with AsyncRead/AsyncWrite. tokio/src/net/unix/mod.rs is the unix sub-module root re-exporting all Unix socket types and adding listener/datagram/pipe types. tokio-util/src/udp/frame.rs wraps a UdpSocket in a Sink+Stream framing codec layer. tokio-util/src/udp/mod.rs is the tokio-util UDP module root.",
+      "buildsOn": ["tcp-networking"],
+      "files": [
+        "tokio/src/net/udp.rs",
+        "tokio/src/net/unix/ucred.rs",
+        "tokio/src/net/unix/split.rs",
+        "tokio/src/net/unix/split_owned.rs",
+        "tokio/src/net/unix/stream.rs",
+        "tokio/src/net/unix/mod.rs",
+        "tokio-util/src/udp/frame.rs",
+        "tokio-util/src/udp/mod.rs"
+      ]
+    },
+    {
+      "id": "io-traits-stdio",
+      "name": "Async I/O traits, blocking bridge & standard streams",
+      "shortDescription": "Understand the AsyncRead, AsyncWrite, AsyncBufRead traits and how blocking I/O and stdio are wrapped for async use.",
+      "longDescription": "tokio/src/io/async_read.rs defines the AsyncRead trait and ReadBuf type used across the entire I/O stack. tokio/src/io/async_buf_read.rs defines AsyncBufRead for buffered line/fill reading. tokio/src/io/stdio_common.rs contains shared logic for converting the std stdin/stdout/stderr. tokio/src/io/stdin.rs, stdout.rs, stderr.rs wrap the standard streams in async adapters backed by the blocking thread pool. tokio/src/io/blocking.rs is the low-level bridge that runs blocking reads/writes on the blocking thread pool and wakes the async caller on completion. tokio/src/io/mod.rs is the I/O module root that gathers all traits, utilities and extension methods.",
+      "buildsOn": ["current-thread-scheduler", "io-driver"],
+      "files": [
+        "tokio/src/io/async_read.rs",
+        "tokio/src/io/async_buf_read.rs",
+        "tokio/src/io/stdio_common.rs",
+        "tokio/src/io/stdin.rs",
+        "tokio/src/io/stdout.rs",
+        "tokio/src/io/stderr.rs",
+        "tokio/src/io/blocking.rs",
+        "tokio/src/io/mod.rs"
+      ]
+    },
+    {
+      "id": "io-util-combinators",
+      "name": "I/O utility combinators: buffered streams, copy & extension traits",
+      "shortDescription": "Learn the full set of AsyncReadExt/AsyncWriteExt extension methods and buffered wrappers that make async I/O ergonomic.",
+      "longDescription": "tokio/src/io/util/vec_with_initialized.rs manages the initialized/uninitialized split of a Vec<u8> used by read_to_end. tokio/src/io/util/read_to_end.rs and read_to_string.rs implement the futures that grow a buffer until EOF. tokio/src/io/util/read_buf.rs, read_line.rs and read_int.rs are small futures for single-operation reads. tokio/src/io/util/buf_reader.rs wraps an AsyncRead in a read buffer. tokio/src/io/util/buf_writer.rs wraps an AsyncWrite in a write buffer. tokio/src/io/util/buf_stream.rs combines the two. tokio/src/io/util/chain.rs chains two readers into one. tokio/src/io/util/copy_buf.rs copies from a buffered reader to a writer. tokio/src/io/util/empty.rs, repeat.rs and sink.rs are null/infinite sources and sinks. tokio/src/io/util/lines.rs splits an AsyncBufRead into a stream of lines. tokio/src/io/util/take.rs limits bytes read. tokio/src/io/util/async_read_ext.rs is the blanket extension trait that attaches all these combinators to any AsyncRead. tokio/src/io/util/mod.rs is the util sub-module root.",
+      "buildsOn": ["io-traits-stdio"],
+      "files": [
+        "tokio/src/io/util/vec_with_initialized.rs",
+        "tokio/src/io/util/read_to_end.rs",
+        "tokio/src/io/util/read_to_string.rs",
+        "tokio/src/io/util/read_buf.rs",
+        "tokio/src/io/util/read_line.rs",
+        "tokio/src/io/util/read_int.rs",
+        "tokio/src/io/util/buf_reader.rs",
+        "tokio/src/io/util/buf_writer.rs",
+        "tokio/src/io/util/buf_stream.rs",
+        "tokio/src/io/util/chain.rs",
+        "tokio/src/io/util/copy_buf.rs",
+        "tokio/src/io/util/empty.rs",
+        "tokio/src/io/util/repeat.rs",
+        "tokio/src/io/util/sink.rs",
+        "tokio/src/io/util/lines.rs",
+        "tokio/src/io/util/take.rs",
+        "tokio/src/io/util/async_read_ext.rs",
+        "tokio/src/io/util/mod.rs"
+      ]
+    },
+    {
+      "id": "tokio-util-io",
+      "name": "tokio-util I/O adapters: simplex pipe, reader-stream & sync bridge",
+      "shortDescription": "Study the tokio-util adapters that bridge the AsyncRead/AsyncWrite world to futures Streams and synchronous std I/O.",
+      "longDescription": "tokio-util/src/util/maybe_dangling.rs is a Pin-safe wrapper that suppresses drop-order lints. tokio-util/src/util/memchr.rs is a fast SIMD-assisted newline search used by codec line splitting. tokio-util/src/util/poll_buf.rs provides poll_read_buf/poll_write_buf helpers. tokio-util/src/util/mod.rs is the util sub-module root. tokio-util/src/io/simplex.rs creates an in-memory simplex pipe (one async writer to one async reader). tokio-util/src/io/read_buf.rs wraps a fixed-size slice into an AsyncRead. tokio-util/src/io/sink_writer.rs adapts a futures Sink into an AsyncWrite. tokio-util/src/io/stream_reader.rs adapts a Stream<Item=Bytes> into an AsyncRead. tokio-util/src/io/write_all_vectored.rs implements write_all_vectored for scatter-gather writes. tokio-util/src/io/inspect.rs wraps an AsyncRead or AsyncWrite with a closure that observes every buffer. tokio-util/src/io/reader_stream.rs converts an AsyncRead into a stream of byte chunks. tokio-util/src/io/read_arc.rs reads into an Arc<[u8]>. tokio-util/src/io/sync_bridge.rs is the SyncIoBridge that lets synchronous code call blocking read/write on an async stream. tokio-util/src/io/mod.rs is the I/O module root.",
+      "buildsOn": ["io-util-combinators"],
+      "files": [
+        "tokio-util/src/util/maybe_dangling.rs",
+        "tokio-util/src/util/memchr.rs",
+        "tokio-util/src/util/poll_buf.rs",
+        "tokio-util/src/util/mod.rs",
+        "tokio-util/src/io/simplex.rs",
+        "tokio-util/src/io/read_buf.rs",
+        "tokio-util/src/io/sink_writer.rs",
+        "tokio-util/src/io/stream_reader.rs",
+        "tokio-util/src/io/write_all_vectored.rs",
+        "tokio-util/src/io/inspect.rs",
+        "tokio-util/src/io/reader_stream.rs",
+        "tokio-util/src/io/read_arc.rs",
+        "tokio-util/src/io/sync_bridge.rs",
+        "tokio-util/src/io/mod.rs"
+      ]
+    },
+    {
+      "id": "codec-framing",
+      "name": "Codec framing: Encoder/Decoder, Framed & length-delimited",
+      "shortDescription": "Learn how tokio-util's codec layer frames an AsyncRead+AsyncWrite into a Sink+Stream of typed messages.",
+      "longDescription": "tokio-util/src/codec/encoder.rs and decoder.rs define the Encoder and Decoder traits, the core abstraction of the framing layer. tokio-util/src/codec/framed_impl.rs is the inner state machine that drives both the read-side and write-side framing. tokio-util/src/codec/framed_read.rs implements the Stream side and tokio-util/src/codec/framed_write.rs implements the Sink side. tokio-util/src/codec/framed.rs combines both into the Framed<T,C> type. tokio-util/src/codec/length_delimited.rs is the most-used codec: it prepends/strips a length header to each frame. tokio-util/src/codec/lines_codec.rs splits on newlines. tokio-util/src/codec/bytes_codec.rs passes bytes through unframed. tokio-util/src/codec/any_delimiter_codec.rs splits on any delimiter byte. tokio-util/src/either.rs implements the Either<A,B> type used as a codec combinator. tokio-util/src/lib.rs is the tokio-util crate root. tokio-util/src/codec/mod.rs is the codec module root.",
+      "buildsOn": ["tokio-util-io"],
+      "files": [
+        "tokio-util/src/codec/encoder.rs",
+        "tokio-util/src/codec/decoder.rs",
+        "tokio-util/src/codec/framed_impl.rs",
+        "tokio-util/src/codec/framed_read.rs",
+        "tokio-util/src/codec/framed_write.rs",
+        "tokio-util/src/codec/framed.rs",
+        "tokio-util/src/codec/length_delimited.rs",
+        "tokio-util/src/codec/lines_codec.rs",
+        "tokio-util/src/codec/bytes_codec.rs",
+        "tokio-util/src/codec/any_delimiter_codec.rs",
+        "tokio-util/src/either.rs",
+        "tokio-util/src/lib.rs",
+        "tokio-util/src/codec/mod.rs"
+      ]
+    },
+    {
+      "id": "filesystem-process",
+      "name": "Async filesystem & child process management",
+      "shortDescription": "Study the async filesystem API and child process spawning that run blocking calls on the blocking thread pool.",
+      "longDescription": "tokio/src/fs/write.rs provides the one-shot write() helper. tokio/src/fs/open_options.rs is the async OpenOptions builder. tokio/src/fs/read_dir.rs wraps std::fs::ReadDir into an async stream of DirEntry. tokio/src/fs/mocks.rs contains mock implementations used during testing. tokio/src/fs/file.rs is the main File type: it bridges blocking read/write/seek calls through the blocking thread pool using a state machine that holds an Arc<std::fs::File>. tokio/src/fs/mod.rs is the filesystem module root. tokio/src/process/unix/orphan.rs handles orphaned child processes and their zombie reaping. tokio/src/process/unix/pidfd_reaper.rs uses Linux pidfd for more efficient process completion notification. tokio/src/process/unix/mod.rs wires Unix-specific process handling (SIGCHLD, waitpid). tokio/src/process/mod.rs is the top-level process module exposing Command, Child, ChildStdin/Stdout/Stderr.",
+      "buildsOn": ["io-traits-stdio"],
+      "files": [
+        "tokio/src/fs/write.rs",
+        "tokio/src/fs/open_options.rs",
+        "tokio/src/fs/read_dir.rs",
+        "tokio/src/fs/mocks.rs",
+        "tokio/src/fs/file.rs",
+        "tokio/src/fs/mod.rs",
+        "tokio/src/process/unix/orphan.rs",
+        "tokio/src/process/unix/pidfd_reaper.rs",
+        "tokio/src/process/unix/mod.rs",
+        "tokio/src/process/mod.rs"
+      ]
+    },
+    {
+      "id": "time-driver",
+      "name": "Time driver: sleep, interval & hierarchical timer wheel",
+      "shortDescription": "Internalize how Tokio's time driver implements sleep and interval using a hierarchical hashed timing wheel.",
+      "longDescription": "tokio/src/time/clock.rs provides the Clock abstraction that allows pausing or auto-advancing time in tests. tokio/src/time/instant.rs wraps std::time::Instant with pause-aware arithmetic. tokio/src/time/sleep.rs implements the Sleep future and its poll-registration with the time driver. tokio/src/time/interval.rs implements the Interval stream built on repeated Sleep futures. tokio/src/time/mod.rs is the public time module root. tokio/src/runtime/time/wheel/level.rs implements one level of the six-level timing wheel. tokio/src/runtime/time/wheel/mod.rs assembles the six levels and implements insert/expiry. tokio/src/runtime/time/entry.rs is the per-timer entry stored in the wheel. tokio/src/runtime/time/handle.rs exposes the time driver handle used by Sleep. tokio/src/runtime/time/mod.rs is the runtime time module root that drives the wheel forward on each scheduler turn.",
+      "buildsOn": ["runtime-context-scheduler"],
+      "files": [
+        "tokio/src/time/clock.rs",
+        "tokio/src/time/instant.rs",
+        "tokio/src/time/sleep.rs",
+        "tokio/src/time/interval.rs",
+        "tokio/src/time/mod.rs",
+        "tokio/src/runtime/time/wheel/level.rs",
+        "tokio/src/runtime/time/wheel/mod.rs",
+        "tokio/src/runtime/time/entry.rs",
+        "tokio/src/runtime/time/handle.rs",
+        "tokio/src/runtime/time/mod.rs"
+      ]
+    },
+    {
+      "id": "time-alt-driver",
+      "name": "Alternative timer wheel & cancellation queue",
+      "shortDescription": "Explore the experimental time_alt driver that replaces the classic wheel with a cancellation-queue architecture.",
+      "longDescription": "tokio/src/runtime/time_alt/wheel/level.rs and wheel/mod.rs form the coarse-grained hashed wheel used by time_alt to bucket timers by expiry. tokio/src/runtime/time_alt/cancellation_queue/tests.rs contains unit tests for the cancellation queue. tokio/src/runtime/time_alt/cancellation_queue.rs implements the intrusive cancellation queue that allows O(1) timer cancellation without searching the wheel. tokio/src/runtime/time_alt/mod.rs is the module root. tokio/src/runtime/time_alt/timer.rs wraps a single timer entry in the new driver. tokio/src/runtime/scheduler/util/time_alt.rs is the integration shim that plugs time_alt into the scheduler.",
+      "buildsOn": ["time-driver"],
+      "files": [
+        "tokio/src/runtime/time_alt/wheel/level.rs",
+        "tokio/src/runtime/time_alt/wheel/mod.rs",
+        "tokio/src/runtime/time_alt/cancellation_queue/tests.rs",
+        "tokio/src/runtime/time_alt/cancellation_queue.rs",
+        "tokio/src/runtime/time_alt/mod.rs",
+        "tokio/src/runtime/time_alt/timer.rs",
+        "tokio/src/runtime/scheduler/util/time_alt.rs"
+      ]
+    },
+    {
+      "id": "signal-handling",
+      "name": "OS signal handling",
+      "shortDescription": "Learn how Tokio wraps UNIX signals into async streams using a self-pipe and a global signal registry.",
+      "longDescription": "tokio/src/signal/reusable_box.rs is a heap allocation wrapper that can hold a pinned future and be reused (avoiding per-signal allocations). tokio/src/signal/registry.rs is the global registry mapping signal numbers to lists of Notified waiters; the low-level POSIX signal handler writes to a self-pipe to wake the registry. tokio/src/signal/unix.rs implements the public SignalKind enum and the Signal stream that wraps a watcher on the global registry. tokio/src/signal/mod.rs is the signal module root and re-exports ctrl_c().",
+      "buildsOn": ["sync-watch", "io-driver"],
+      "files": [
+        "tokio/src/signal/reusable_box.rs",
+        "tokio/src/signal/registry.rs",
+        "tokio/src/signal/unix.rs",
+        "tokio/src/signal/mod.rs"
+      ]
+    },
+    {
+      "id": "runtime-metrics",
+      "name": "Runtime metrics & instrumentation",
+      "shortDescription": "Study how Tokio collects per-worker and per-runtime metrics including task poll counts, queue depths and histograms.",
+      "longDescription": "tokio/src/runtime/metrics/histogram/h2_histogram.rs implements a power-of-two H2 histogram for poll-time distribution. tokio/src/runtime/metrics/histogram.rs provides the Histogram type and its HistogramBuilder. tokio/src/runtime/metrics/worker.rs holds the per-worker metrics snapshot (steal count, park count, poll count, queue depth, etc.). tokio/src/runtime/metrics/batch.rs accumulates metrics deltas between flushes to reduce atomic overhead. tokio/src/runtime/metrics/mod.rs is the metrics module root that also exposes RuntimeMetrics and the public snapshot API. tokio/src/runtime/scheduler/multi_thread/worker/taskdump.rs adds a live task-dump that walks each worker's run-queue and reports suspended tasks.",
+      "buildsOn": ["multi-thread-scheduler"],
+      "files": [
+        "tokio/src/runtime/metrics/histogram/h2_histogram.rs",
+        "tokio/src/runtime/metrics/histogram.rs",
+        "tokio/src/runtime/metrics/worker.rs",
+        "tokio/src/runtime/metrics/batch.rs",
+        "tokio/src/runtime/metrics/mod.rs",
+        "tokio/src/runtime/scheduler/multi_thread/worker/taskdump.rs"
+      ]
+    },
+    {
+      "id": "tokio-stream-core",
+      "name": "tokio-stream: Stream trait, sources & StreamMap",
+      "shortDescription": "Learn the Stream trait extension, primitive stream sources and the StreamMap for merging named streams.",
+      "longDescription": "tokio-stream/src/lib.rs is the crate root that re-exports all stream types. tokio-stream/src/macros.rs provides the stream! macro for generator-style async streams. tokio-stream/src/iter.rs, once.rs, empty.rs, and pending.rs are the primitive synchronous-to-async stream adapters. tokio-stream/src/stream_close.rs wraps a stream and yields a sentinel on closure. tokio-stream/src/stream_map.rs implements StreamMap: a dynamic collection of named streams that yields the next item from any ready stream with round-robin fairness. tokio-stream/src/stream_ext.rs is the StreamExt trait that adds all combinator methods to any Stream. tokio-stream/src/wrappers.rs re-exports all wrappers. tokio-stream/src/wrappers/watch.rs bridges watch::Receiver into a Stream. tokio-stream/src/wrappers/broadcast.rs wraps broadcast::Receiver. tokio-stream/src/wrappers/mpsc_bounded.rs and mpsc_unbounded.rs wrap the mpsc receiver types. tokio-stream/src/wrappers/tcp_listener.rs and unix_listener.rs wrap socket listeners into connection streams. tokio-stream/src/wrappers/lines.rs and split.rs wrap line and split I/O readers. tokio-stream/src/wrappers/read_dir.rs wraps the async ReadDir. tokio-stream/src/wrappers/signal_unix.rs and signal_windows.rs wrap OS signal streams. tokio-stream/src/wrappers/interval.rs wraps the Interval timer.",
+      "buildsOn": [
+        "sync-watch",
+        "sync-channels",
+        "signal-handling",
+        "time-driver",
+        "tcp-networking"
+      ],
+      "files": [
+        "tokio-stream/src/lib.rs",
+        "tokio-stream/src/macros.rs",
+        "tokio-stream/src/iter.rs",
+        "tokio-stream/src/once.rs",
+        "tokio-stream/src/empty.rs",
+        "tokio-stream/src/pending.rs",
+        "tokio-stream/src/stream_close.rs",
+        "tokio-stream/src/stream_map.rs",
+        "tokio-stream/src/stream_ext.rs",
+        "tokio-stream/src/wrappers.rs",
+        "tokio-stream/src/wrappers/watch.rs",
+        "tokio-stream/src/wrappers/broadcast.rs",
+        "tokio-stream/src/wrappers/mpsc_bounded.rs",
+        "tokio-stream/src/wrappers/mpsc_unbounded.rs",
+        "tokio-stream/src/wrappers/tcp_listener.rs",
+        "tokio-stream/src/wrappers/unix_listener.rs",
+        "tokio-stream/src/wrappers/lines.rs",
+        "tokio-stream/src/wrappers/split.rs",
+        "tokio-stream/src/wrappers/read_dir.rs",
+        "tokio-stream/src/wrappers/signal_unix.rs",
+        "tokio-stream/src/wrappers/signal_windows.rs",
+        "tokio-stream/src/wrappers/interval.rs"
+      ]
+    },
+    {
+      "id": "tokio-stream-combinators",
+      "name": "tokio-stream combinators: map, filter, timeout, merge & more",
+      "shortDescription": "Study all the stream combinator implementations that make tokio-stream the standard async stream library for Tokio.",
+      "longDescription": "Each file in tokio-stream/src/stream_ext/ implements one combinator method as a standalone future or stream type. tokio-stream/src/stream_ext/next.rs is the simplest — poll the stream once. map.rs, filter.rs, filter_map.rs, map_while.rs, then.rs and fold.rs are the core functional combinators. collect.rs drives a stream to completion into any collection. skip.rs, skip_while.rs, take.rs and take_while.rs implement count-based truncation. fuse.rs wraps a stream so it returns None forever after the first None. chain.rs concatenates two streams. merge.rs polls two streams and yields whichever is ready first. peekable.rs adds a peek() method. throttle.rs rate-limits using the time driver. timeout.rs adds per-item deadlines and timeout_repeating.rs adds a repeating deadline. chunks_timeout.rs batches items up to a count or timeout. all.rs, any.rs and try_next.rs are the terminal consuming combinators.",
+      "buildsOn": ["tokio-stream-core"],
+      "files": [
+        "tokio-stream/src/stream_ext/next.rs",
+        "tokio-stream/src/stream_ext/map.rs",
+        "tokio-stream/src/stream_ext/filter.rs",
+        "tokio-stream/src/stream_ext/filter_map.rs",
+        "tokio-stream/src/stream_ext/map_while.rs",
+        "tokio-stream/src/stream_ext/then.rs",
+        "tokio-stream/src/stream_ext/fold.rs",
+        "tokio-stream/src/stream_ext/collect.rs",
+        "tokio-stream/src/stream_ext/skip.rs",
+        "tokio-stream/src/stream_ext/skip_while.rs",
+        "tokio-stream/src/stream_ext/take.rs",
+        "tokio-stream/src/stream_ext/take_while.rs",
+        "tokio-stream/src/stream_ext/fuse.rs",
+        "tokio-stream/src/stream_ext/chain.rs",
+        "tokio-stream/src/stream_ext/merge.rs",
+        "tokio-stream/src/stream_ext/peekable.rs",
+        "tokio-stream/src/stream_ext/throttle.rs",
+        "tokio-stream/src/stream_ext/timeout.rs",
+        "tokio-stream/src/stream_ext/timeout_repeating.rs",
+        "tokio-stream/src/stream_ext/chunks_timeout.rs",
+        "tokio-stream/src/stream_ext/all.rs",
+        "tokio-stream/src/stream_ext/any.rs",
+        "tokio-stream/src/stream_ext/try_next.rs"
+      ]
+    },
+    {
+      "id": "delay-queue-cancellation",
+      "name": "tokio-util: DelayQueue, futures & cancellation token integration",
+      "shortDescription": "Study DelayQueue's timing-wheel backed expiry stream and how cancellation tokens compose with futures.",
+      "longDescription": "tokio-util/src/time/wheel/stack.rs implements the slab-indexed stack used within each timing wheel slot. tokio-util/src/time/wheel/level.rs is one level of the tokio-util timing wheel. tokio-util/src/time/wheel/mod.rs assembles all levels into the complete wheel. tokio-util/src/time/delay_queue.rs is DelayQueue: an async priority queue that yields items when their deadlines expire, backed by the timing wheel. tokio-util/src/time/mod.rs is the time module root. tokio-util/src/future.rs is the future module root. tokio-util/src/future/with_cancellation_token.rs wraps any future with a CancellationToken so it completes (with a cancellation error) when the token is cancelled.",
+      "buildsOn": ["sync-watch", "time-driver"],
+      "files": [
+        "tokio-util/src/time/wheel/stack.rs",
+        "tokio-util/src/time/wheel/level.rs",
+        "tokio-util/src/time/wheel/mod.rs",
+        "tokio-util/src/time/delay_queue.rs",
+        "tokio-util/src/time/mod.rs",
+        "tokio-util/src/future.rs",
+        "tokio-util/src/future/with_cancellation_token.rs"
+      ]
+    },
+    {
+      "id": "tokio-test-harness",
+      "name": "tokio-test: mock I/O, task harness & stream mock",
+      "shortDescription": "Understand tokio-test's utilities for writing deterministic async tests without a real runtime or real I/O.",
+      "longDescription": "tokio-test/src/task.rs implements the Spawn mock that provides a waker backed by an Arc counter so you can assert whether a future has been woken between poll calls. tokio-test/src/io.rs implements the Mock I/O builder: you script sequences of reads and writes and the mock asserts they happen in order. tokio-test/src/stream_mock.rs provides a mock Stream with scripted items for testing stream consumers. tokio-test/src/macros.rs contains the assert_ready!, assert_pending! macros. tokio-test/src/lib.rs is the crate root. tokio/tests/macros_test.rs exercises the Tokio macros end-to-end.",
+      "buildsOn": ["task-lifecycle", "io-traits-stdio"],
+      "files": [
+        "tokio-test/src/task.rs",
+        "tokio-test/src/io.rs",
+        "tokio-test/src/stream_mock.rs",
+        "tokio-test/src/macros.rs",
+        "tokio-test/src/lib.rs",
+        "tokio/tests/macros_test.rs"
+      ]
+    }
+  ]
+}

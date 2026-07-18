@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "bubbletea",
+  "commit": "a23da80847e6fc928febc62114f761403ac5d2f1",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "elm-arch-core",
+      "name": "Elm Architecture core types, messages & commands",
+      "shortDescription": "Type the foundational Model/Msg/Cmd interfaces and every built-in message and command that the TEA loop recognises.",
+      "longDescription": "Bubble Tea is built on The Elm Architecture: a model describes state, update transforms it, and view renders it. Everything begins in mod.go, which declares the Model interface and the Cmd/Msg type aliases that wire the three stages together. commands.go defines the built-in Cmd constructors — Quit, Batch, Sequence, Every, Tick — that programs return from Init and Update; commands_test.go exercises them. focus.go and paste.go each contribute a tiny message type (FocusMsg/BlurMsg and PasteMsg) that the runtime dispatches when the terminal gains or loses focus or paste mode changes. mouse.go enumerates mouse event types and the MouseMsg struct used whenever the mouse is enabled. key.go is the most substantial entry: it defines every KeyType constant, the KeyMsg struct, and the key-sequence matching helpers. keyboard.go adds commands that push the terminal into alternate keyboard modes. clipboard.go exposes clipboard read/write commands. screen.go and its test round out the bundle by defining the WindowSizeMsg dispatched when the terminal is resized.",
+      "buildsOn": [],
+      "files": [
+        "mod.go",
+        "commands.go",
+        "commands_test.go",
+        "focus.go",
+        "paste.go",
+        "mouse.go",
+        "key.go",
+        "keyboard.go",
+        "clipboard.go",
+        "screen.go",
+        "screen_test.go"
+      ]
+    },
+    {
+      "id": "terminal-io-pipeline",
+      "name": "Terminal I/O: TTY, termios & input reading",
+      "shortDescription": "Follow how Bubble Tea opens a TTY, configures raw mode across platforms, and feeds byte streams into parsed input events.",
+      "longDescription": "Before any event can reach the Update function, Bubble Tea must own the terminal. environ.go interrogates the process environment to detect headless CI and output-only scenarios. raw.go defines the raw-mode entry and exit operations used on POSIX systems. termcap.go interrogates the terminfo database for capability strings the renderer needs. xterm.go probes for extended xterm features. The four termios files — termios_bsd.go, termios_other.go, termios_unix.go, termios_windows.go — each provide the platform-specific syscall wrappers to set and restore terminal attributes, compiled by build tags. tty.go contains the portable TTY abstraction that opens /dev/tty (or CONIN$ on Windows), sets raw mode, and returns an io.ReadWriteCloser; tty_unix.go and tty_windows.go supply the platform implementations. Finally input.go sits on top of the raw byte stream, running the escape-sequence parser that maps byte sequences to KeyMsg and MouseMsg values, then forwards them to the program's message channel.",
+      "buildsOn": ["elm-arch-core"],
+      "files": [
+        "environ.go",
+        "raw.go",
+        "termcap.go",
+        "xterm.go",
+        "termios_bsd.go",
+        "termios_other.go",
+        "termios_unix.go",
+        "termios_windows.go",
+        "tty.go",
+        "tty_unix.go",
+        "tty_windows.go",
+        "input.go"
+      ]
+    },
+    {
+      "id": "rendering-pipeline",
+      "name": "Rendering pipeline: color, cursor & cell-based renderer",
+      "shortDescription": "Trace the full rendering stack from terminal color-profile detection through the cursor helper to the high-performance cell-based screen diffing renderer.",
+      "longDescription": "The renderer stack begins with terminal capability detection. profile.go defines the ColorProfile enum (NoColor, ANSI, ANSI256, TrueColor) that controls how colors are downsampled to what the terminal supports. color.go builds on that: it detects the active profile from the environment and provides the HasDarkBackground query used by themes to pick contrasting palettes. cursor.go adds the tiny cursor-mode commands (HideCursor, ShowCursor) returned from Init or Update. renderer.go declares the renderer interface that both the cell renderer and the nil renderer satisfy, keeping the program core decoupled from any particular output strategy. nil_renderer.go implements that interface as a no-op, used for headless/testing scenarios. The centrepiece is cursed_renderer.go: a high-performance, cell-based renderer that computes a diff between the last rendered frame and the new view string, then emits only the minimal escape-sequence patch needed to update the physical terminal; cursed_renderer_test.go validates the diffing and escape-sequence output.",
+      "buildsOn": ["elm-arch-core"],
+      "files": [
+        "profile.go",
+        "color.go",
+        "cursor.go",
+        "renderer.go",
+        "nil_renderer.go",
+        "cursed_renderer.go",
+        "cursed_renderer_test.go"
+      ]
+    },
+    {
+      "id": "program-runtime",
+      "name": "Program runtime: options, signals, exec & the main event loop",
+      "shortDescription": "Study the complete Program struct — configuration options, OS signal handling, external process execution, and the goroutine-driven event loop that ties Init/Update/View together.",
+      "longDescription": "With the I/O and rendering layers in place, the final bundle assembles the Program that runs it all. logging.go wires up a slog-backed debug logger that can write to a file, with logging_test.go verifying the setup. options.go is the functional-options layer: WithInput, WithOutput, WithAltScreen, WithMouseAllMotion, and the rest are all defined here, giving callers a composable way to configure the Program before Run is called; options_test.go exercises those options. exec.go implements ExecProcess, the mechanism by which a running program can suspend itself, hand the terminal to an external binary, and resume cleanly once it exits; exec_test.go covers the suspend/resume contract. signals_unix.go and signals_windows.go each register OS-level signal handlers (SIGINT, SIGTERM, SIGWINCH on Unix; equivalent on Windows) that translate to Msg values fed into the event loop. tea.go is the heart of the library: it defines the Program struct, the goroutine fan-in that collects messages from all sources (input, resize, tick, commands), the main Run loop that dispatches to Update and hands the view to the renderer, and the graceful-shutdown sequence; tea_test.go provides an extensive integration-level suite.",
+      "buildsOn": [
+        "elm-arch-core",
+        "terminal-io-pipeline",
+        "rendering-pipeline"
+      ],
+      "files": [
+        "logging.go",
+        "logging_test.go",
+        "options.go",
+        "options_test.go",
+        "exec.go",
+        "exec_test.go",
+        "signals_unix.go",
+        "signals_windows.go",
+        "tea.go",
+        "tea_test.go"
+      ]
+    }
+  ]
+}

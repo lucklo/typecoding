@@ -1,0 +1,243 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "kotlinx-coroutines",
+  "commit": "8564f65764d3d05893cec026c6e94250e2b23874",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "flow-core",
+      "name": "Flow core: definition, builders & terminal operators",
+      "shortDescription": "Learn how cold flows are defined, constructed, and consumed via terminal operators.",
+      "longDescription": "Start with the fundamental abstractions: Flow.kt defines the cold-stream interface and its contract, while FlowCollector.kt captures the single emit function. Builders.kt then shows every way to produce a flow — from flowOf and asFlow to the channel-based callbackFlow. Channels.kt bridges the channel and flow worlds. The terminal layer rounds off the bundle: Collect.kt is the primitive collect loop; Collection.kt adds toList/toSet/first/single aggregators; Count.kt and Reduce.kt show how to fold a flow down to a single value. The Migration.kt file surfaces deprecated API aliases so you can understand how the public API evolved. Tests follow each source file directly, anchoring each concept in runnable assertions.",
+      "buildsOn": [],
+      "files": [
+        "kotlinx-coroutines-core/common/src/flow/Flow.kt",
+        "kotlinx-coroutines-core/common/src/flow/FlowCollector.kt",
+        "kotlinx-coroutines-core/common/src/flow/Builders.kt",
+        "kotlinx-coroutines-core/common/test/flow/BuildersTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/Channels.kt",
+        "kotlinx-coroutines-core/common/test/channels/ChannelsTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/Migration.kt",
+        "kotlinx-coroutines-core/common/src/flow/terminal/Collect.kt",
+        "kotlinx-coroutines-core/common/src/flow/terminal/Collection.kt",
+        "kotlinx-coroutines-core/common/src/flow/terminal/Count.kt",
+        "kotlinx-coroutines-core/common/test/flow/terminal/CountTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/terminal/Reduce.kt",
+        "kotlinx-coroutines-core/common/test/flow/terminal/ReduceTest.kt"
+      ]
+    },
+    {
+      "id": "flow-operators",
+      "name": "Flow intermediate operators: transform, combine & timing",
+      "shortDescription": "Explore the full suite of intermediate operators that shape, filter, combine, and time-gate flows.",
+      "longDescription": "Symbol.kt starts with a tiny sentinel object used internally throughout operator implementations — a handy illustration of coroutine-style design tricks. Emitters.kt covers transform, onEach, and onStart/onCompletion callbacks. Errors.kt provides catch, retry, and onErrorReturn handling. Limit.kt introduces take and drop for stream bounding. Transform.kt adds map, filter, and flatMap variants, with TransformTest.kt verifying the semantics. Distinct.kt removes duplicates. Context.kt teaches flowOn and buffer — the key dispatcher-switching operator — while Delay.kt covers debounce and sample timing operators alongside DelayTest. Merge.kt enables concurrent multi-flow fan-in with MergeTest. Zip.kt pairs two flows element-wise and is verified by ZipTest. Lint.kt closes with IDE-style compile-time warnings that catch common flow misuse patterns, validated by LintTest.",
+      "buildsOn": ["flow-core"],
+      "files": [
+        "kotlinx-coroutines-core/common/src/internal/Symbol.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Emitters.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Errors.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Limit.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Transform.kt",
+        "kotlinx-coroutines-core/common/test/flow/operators/TransformTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Distinct.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Context.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Delay.kt",
+        "kotlinx-coroutines-core/common/test/DelayTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Merge.kt",
+        "kotlinx-coroutines-core/common/test/flow/operators/MergeTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Zip.kt",
+        "kotlinx-coroutines-core/common/test/flow/operators/ZipTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Lint.kt",
+        "kotlinx-coroutines-core/common/test/flow/operators/LintTest.kt"
+      ]
+    },
+    {
+      "id": "shared-state-flow",
+      "name": "SharedFlow, StateFlow & hot-flow sharing operators",
+      "shortDescription": "Understand hot shared flows, state holders, and the operators that bridge cold flows to multiple subscribers.",
+      "longDescription": "SharingStarted.kt defines the policy interface — Eagerly, Lazily, WhileSubscribed — that controls when a shared flow's upstream coroutine starts and stops. Its test confirms each variant's timing guarantees. SharedFlow.kt is the core hot-broadcast channel: it maintains a replay cache, handles slow subscribers, and emits to all active collectors; SharedFlowTest.kt is extensive and covers overflow strategies and subscription lifecycle. StateFlow.kt specialises SharedFlow into a state holder with conflation and the value property, validated by StateFlowTest. Finally Share.kt (operator) provides the shareIn and stateIn extension functions that attach any cold flow to a CoroutineScope and turn it into a shared hot flow — tying the whole story together.",
+      "buildsOn": ["flow-core", "flow-operators"],
+      "files": [
+        "kotlinx-coroutines-core/common/src/flow/SharingStarted.kt",
+        "kotlinx-coroutines-core/common/test/flow/sharing/SharingStartedTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/SharedFlow.kt",
+        "kotlinx-coroutines-core/common/test/flow/sharing/SharedFlowTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/StateFlow.kt",
+        "kotlinx-coroutines-core/common/test/flow/sharing/StateFlowTest.kt",
+        "kotlinx-coroutines-core/common/src/flow/operators/Share.kt"
+      ]
+    },
+    {
+      "id": "job-cancellation",
+      "name": "Job lifecycle & cancellable continuation",
+      "shortDescription": "Internalize how coroutine Jobs are structured and how CancellableContinuation powers suspend/resume with cancellation.",
+      "longDescription": "Job.kt is the cornerstone of the coroutine hierarchy: it defines the parent-child relationship, completion/cancellation states, and the join/cancel API. JobTest.kt works through job states, parent cancellation propagating to children, and waiting semantics. CancellableContinuation.kt then explains how every suspend point is implemented — the resumeWith, cancel, and tryResume primitives that the runtime calls when a coroutine is woken or cancelled. CancellableContinuationTest.kt exercises edge cases around double-resume, cancellation after resume, and inline context. Together these two files underpin every other coroutine primitive in the library.",
+      "buildsOn": [],
+      "files": [
+        "kotlinx-coroutines-core/common/src/Job.kt",
+        "kotlinx-coroutines-core/common/test/JobTest.kt",
+        "kotlinx-coroutines-core/common/src/CancellableContinuation.kt",
+        "kotlinx-coroutines-core/common/test/CancellableContinuationTest.kt"
+      ]
+    },
+    {
+      "id": "coroutine-testing",
+      "name": "Test utilities: TestScope, virtual time & dispatcher injection",
+      "shortDescription": "Master the kotlinx-coroutines-test module — virtual-time dispatchers, TestScope, and runTest — for deterministic coroutine tests.",
+      "longDescription": "ExceptionCollector.kt gathers uncaught exceptions across coroutines so TestScope can report them after the block. ReportingSupervisorJob.kt is the job that tolerates child failures but routes them to the collector. TestMainDispatcher.kt (and its platform-specific variants for JS, JVM, Native, wasmJs, wasmWasi) implement Dispatchers.setMain injection for UI tests. TestCoroutineScheduler.kt provides the virtual clock: advanceTimeBy, runCurrent, and advanceUntilIdle are all here; TestCoroutineSchedulerTest.kt verifies the virtual-time model exhaustively. TestDispatcher.kt is the abstract base; TestDispatchers.kt exposes StandardTestDispatcher and UnconfinedTestDispatcher with their tests. TestCoroutineDispatchers.kt wires the scheduler into a dispatcher that can be installed globally. TestScope.kt assembles everything into the scope returned by runTest; TestScopeTest.kt covers leak detection and error propagation. The platform TestBuilders (js, native, jvm, wasmJs) provide the actual runTest entry points, with the common TestBuilders.kt defining the multiplatform signature.",
+      "buildsOn": ["job-cancellation"],
+      "files": [
+        "kotlinx-coroutines-test/common/src/internal/ExceptionCollector.kt",
+        "kotlinx-coroutines-test/common/src/internal/ReportingSupervisorJob.kt",
+        "kotlinx-coroutines-test/common/src/internal/TestMainDispatcher.kt",
+        "kotlinx-coroutines-test/js/src/internal/TestMainDispatcher.kt",
+        "kotlinx-coroutines-test/js/src/internal/JsPromiseInterfaceForTesting.kt",
+        "kotlinx-coroutines-test/jvm/src/internal/TestMainDispatcherJvm.kt",
+        "kotlinx-coroutines-test/native/src/internal/TestMainDispatcher.kt",
+        "kotlinx-coroutines-test/wasmJs/src/internal/TestMainDispatcher.kt",
+        "kotlinx-coroutines-test/wasmJs/src/internal/JsPromiseInterfaceForTesting.kt",
+        "kotlinx-coroutines-test/wasmWasi/src/internal/TestMainDispatcher.kt",
+        "kotlinx-coroutines-test/common/src/TestCoroutineScheduler.kt",
+        "kotlinx-coroutines-test/common/test/TestCoroutineSchedulerTest.kt",
+        "kotlinx-coroutines-test/common/src/TestDispatcher.kt",
+        "kotlinx-coroutines-test/common/src/TestDispatchers.kt",
+        "kotlinx-coroutines-test/common/test/TestDispatchersTest.kt",
+        "kotlinx-coroutines-test/common/src/TestCoroutineDispatchers.kt",
+        "kotlinx-coroutines-test/common/src/TestScope.kt",
+        "kotlinx-coroutines-test/common/test/TestScopeTest.kt",
+        "kotlinx-coroutines-test/js/src/TestBuilders.kt",
+        "kotlinx-coroutines-test/native/src/TestBuilders.kt",
+        "kotlinx-coroutines-test/jvm/src/TestBuildersJvm.kt",
+        "kotlinx-coroutines-test/wasmJs/src/TestBuilders.kt",
+        "kotlinx-coroutines-test/common/src/TestBuilders.kt"
+      ]
+    },
+    {
+      "id": "reactive-streams",
+      "name": "Reactive Streams interop: publish, collect & Flow bridge",
+      "shortDescription": "See how kotlinx-coroutines bridges the Reactive Streams Publisher spec to coroutine channels and flows.",
+      "longDescription": "ContextInjector.kt is a lightweight SPI that propagates coroutine context elements into Reactive Streams publisher subscriptions. Convert.kt supplies the asPublisher / Publisher.collect extension entry points. Migration.kt contains deprecated aliases from the pre-1.0 API. Channel.kt wraps a Publisher in a ReceiveChannel so you can iterate a reactive source with for-await loops. Publish.kt is the main engine: the publish coroutine builder produces a cold Publisher whose subscription starts a coroutine; PublishTest.kt covers backpressure, cancellation, and error propagation in depth. ReactiveFlow.kt bridges the gap in the other direction, converting a Publisher into a cold Flow via asFlow and handling backpressure transparently. Await.kt adds the awaitFirst / awaitSingle / awaitLast terminal operators on Publisher; AwaitTest.kt validates cancellation and exception mapping.",
+      "buildsOn": ["flow-core", "job-cancellation"],
+      "files": [
+        "reactive/kotlinx-coroutines-reactive/src/ContextInjector.kt",
+        "reactive/kotlinx-coroutines-reactive/src/Convert.kt",
+        "reactive/kotlinx-coroutines-reactive/src/Migration.kt",
+        "reactive/kotlinx-coroutines-reactive/src/Channel.kt",
+        "reactive/kotlinx-coroutines-reactive/src/Publish.kt",
+        "reactive/kotlinx-coroutines-reactive/test/PublishTest.kt",
+        "reactive/kotlinx-coroutines-reactive/src/ReactiveFlow.kt",
+        "reactive/kotlinx-coroutines-reactive/src/Await.kt",
+        "reactive/kotlinx-coroutines-reactive/test/AwaitTest.kt"
+      ]
+    },
+    {
+      "id": "reactor-integration",
+      "name": "Project Reactor integration: Mono, Flux & context propagation",
+      "shortDescription": "Learn how coroutines integrate with Project Reactor's Mono and Flux types including context and scheduler bridging.",
+      "longDescription": "Scheduler.kt wraps a Reactor Scheduler into a CoroutineDispatcher and vice-versa; its test verifies the scheduling round-trip. ReactorContextInjector.kt implements the ContextInjector SPI to propagate reactor Context into coroutine context. ReactorContext.kt is the CoroutineContext element that carries a reactor Context key, tested by ReactorContextTest. Migration.kt holds deprecated extension aliases. Convert.kt provides the entry-point extensions: Mono.await, Deferred.asMono, and ReceiveChannel.asFlux. Mono.kt is the core builder that adapts a suspend block into a Project Reactor Mono, with full cancellation support and context propagation; MonoTest.kt is extensive. Flux.kt similarly wraps a channel-producing coroutine into a Flux stream for multi-value producers; FluxTest.kt verifies item delivery, backpressure, and error paths. ReactorFlow.kt completes the picture by converting a Flow into a Flux, bridging the cold-flow model to the reactive world.",
+      "buildsOn": ["flow-core", "reactive-streams"],
+      "files": [
+        "reactive/kotlinx-coroutines-reactor/src/Scheduler.kt",
+        "reactive/kotlinx-coroutines-reactor/test/SchedulerTest.kt",
+        "reactive/kotlinx-coroutines-reactor/src/ReactorContextInjector.kt",
+        "reactive/kotlinx-coroutines-reactor/src/ReactorContext.kt",
+        "reactive/kotlinx-coroutines-reactor/test/ReactorContextTest.kt",
+        "reactive/kotlinx-coroutines-reactor/src/Migration.kt",
+        "reactive/kotlinx-coroutines-reactor/src/Convert.kt",
+        "reactive/kotlinx-coroutines-reactor/test/ConvertTest.kt",
+        "reactive/kotlinx-coroutines-reactor/src/Mono.kt",
+        "reactive/kotlinx-coroutines-reactor/test/MonoTest.kt",
+        "reactive/kotlinx-coroutines-reactor/src/Flux.kt",
+        "reactive/kotlinx-coroutines-reactor/test/FluxTest.kt",
+        "reactive/kotlinx-coroutines-reactor/src/ReactorFlow.kt"
+      ]
+    },
+    {
+      "id": "rx2-integration",
+      "name": "RxJava 2 integration: observables, scheduler & await operators",
+      "shortDescription": "See the full RxJava 2 bridge — turning coroutines into Rx types and awaiting Rx sources from suspend functions.",
+      "longDescription": "RxCancellable.kt introduces the disposable-to-cancellation bridge, the primitive that all other Rx2 adapters build upon. RxScheduler.kt wraps an RxJava Scheduler into a CoroutineDispatcher and creates schedulers from dispatchers; its SchedulerTest validates thread-switching. RxChannel.kt converts an Observable or Flowable into a ReceiveChannel for iterator-style consumption. RxCompletable.kt wraps a suspend block as an Rx Completable. RxFlowable.kt does the same for the backpressure-aware Flowable type. RxMaybe.kt and RxSingle.kt cover the one-or-zero and exactly-one result types. RxObservable.kt is the general multi-value producer builder. RxAwait.kt provides the other direction: await extensions on Single, Maybe, Observable, and Flowable that suspend until the Rx source emits. RxConvert.kt supplies Flow.asObservable and similar conversions; ConvertTest.kt validates the bidirectional round-trips.",
+      "buildsOn": ["job-cancellation", "flow-core"],
+      "files": [
+        "reactive/kotlinx-coroutines-rx2/src/RxCancellable.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxScheduler.kt",
+        "reactive/kotlinx-coroutines-rx2/test/SchedulerTest.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxChannel.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxCompletable.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxFlowable.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxMaybe.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxObservable.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxSingle.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxAwait.kt",
+        "reactive/kotlinx-coroutines-rx2/src/RxConvert.kt",
+        "reactive/kotlinx-coroutines-rx2/test/ConvertTest.kt"
+      ]
+    },
+    {
+      "id": "rx3-integration",
+      "name": "RxJava 3 integration: observables, scheduler & await operators",
+      "shortDescription": "The RxJava 3 bridge module — structurally identical to the RxJava 2 integration but targeting the newer major version.",
+      "longDescription": "RxJava 3 is a package-rename of RxJava 2 (io.reactivex.rxjava3.*) with minor API cleanups. RxCancellable.kt handles the disposable lifecycle. RxScheduler.kt (and its SchedulerTest) adapts Rx Schedulers to CoroutineDispatchers. RxChannel.kt wraps Observable/Flowable as channels. RxCompletable, RxFlowable, RxMaybe, RxObservable, and RxSingle mirror the Rx2 builders but against the RxJava 3 types. RxAwait.kt adds await extensions for all Rx3 source types. RxConvert.kt provides Flow-to-Observable and related conversions; ConvertTest.kt exercises bidirectional interop. Typing this bundle alongside rx2-integration reinforces the structural parallel between the two Rx generations.",
+      "buildsOn": ["rx2-integration"],
+      "files": [
+        "reactive/kotlinx-coroutines-rx3/src/RxCancellable.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxScheduler.kt",
+        "reactive/kotlinx-coroutines-rx3/test/SchedulerTest.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxChannel.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxCompletable.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxFlowable.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxMaybe.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxObservable.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxSingle.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxAwait.kt",
+        "reactive/kotlinx-coroutines-rx3/src/RxConvert.kt",
+        "reactive/kotlinx-coroutines-rx3/test/ConvertTest.kt"
+      ]
+    },
+    {
+      "id": "debug-probes",
+      "name": "Debug module: DebugProbes, coroutine info & BlockHound integration",
+      "shortDescription": "Explore the debug instrumentation that tracks live coroutines, dumps stacks, and detects blocking calls.",
+      "longDescription": "NoOpProbes.kt is the default no-overhead implementation used in production builds — all methods are stubs. CoroutineInfo.kt is the data class representing a live coroutine snapshot: its state, creation stack trace, and last-known suspension point. DebugProbes.kt is the public API: install, uninstall, dumpCoroutines, and the printJob/dumpJob helpers; DebugProbesTest.kt demonstrates capturing a coroutine tree and asserting on states. CoroutinesBlockHoundIntegration.kt integrates with the BlockHound library to mark coroutine scheduler threads as non-blocking, so any accidental blocking call within them triggers a BlockingOperationError. Attach.kt implements the Java agent entry point that auto-installs the debug probes at JVM startup. CoroutinesTimeoutImpl.kt provides the JUnit timeout rule that dumps all active coroutines when a test times out, making deadlock debugging tractable.",
+      "buildsOn": [],
+      "files": [
+        "kotlinx-coroutines-debug/src/NoOpProbes.kt",
+        "kotlinx-coroutines-debug/src/CoroutineInfo.kt",
+        "kotlinx-coroutines-debug/src/DebugProbes.kt",
+        "kotlinx-coroutines-debug/test/DebugProbesTest.kt",
+        "kotlinx-coroutines-debug/src/CoroutinesBlockHoundIntegration.kt",
+        "kotlinx-coroutines-debug/src/Attach.kt",
+        "kotlinx-coroutines-debug/src/junit/CoroutinesTimeoutImpl.kt"
+      ]
+    },
+    {
+      "id": "jdk9-flow",
+      "name": "JDK 9 Flow interop: publish & collect via java.util.concurrent.Flow",
+      "shortDescription": "Adapt coroutines to Java 9's built-in Flow Publisher/Subscriber API — a thin wrapper over the Reactive Streams integration.",
+      "longDescription": "ReactiveFlow.kt is the bridge layer: it implements asFlow on java.util.concurrent.Flow.Publisher so any JDK9 publisher can be consumed as a cold Kotlin Flow, and asPublisher on Flow so any cold flow can be consumed by JDK9 subscribers. Publish.kt wraps a channel-producing coroutine body as a java.util.concurrent.Flow.Publisher, delegating to the reactive-streams publish builder; PublishTest.kt exercises backpressure, cancellation, and exception propagation. Await.kt adds the same awaitFirst/awaitSingle/awaitLast terminal operators found in the Reactive Streams module but targeting the JDK9 Publisher type; AwaitTest.kt confirms the behaviour matches expectations.",
+      "buildsOn": ["reactive-streams"],
+      "files": [
+        "reactive/kotlinx-coroutines-jdk9/src/ReactiveFlow.kt",
+        "reactive/kotlinx-coroutines-jdk9/src/Publish.kt",
+        "reactive/kotlinx-coroutines-jdk9/test/PublishTest.kt",
+        "reactive/kotlinx-coroutines-jdk9/src/Await.kt",
+        "reactive/kotlinx-coroutines-jdk9/test/AwaitTest.kt"
+      ]
+    },
+    {
+      "id": "android-dispatcher",
+      "name": "Android dispatcher: Handler-backed main-thread coroutines",
+      "shortDescription": "See how the Android main-thread dispatcher is implemented on top of Handler and how exception pre-handling works.",
+      "longDescription": "EmptyCoroutineScopeImpl.kt is a minimal CoroutineScope helper used by unit-test stubs that need a scope without a real Android runtime. AndroidExceptionPreHandler.kt implements the CoroutineExceptionHandler that routes uncaught coroutine exceptions to the Android uncaught-exception handler before the default handler would crash the process; AndroidExceptionPreHandlerTest.kt validates the delegation chain. HandlerDispatcher.kt is the main implementation: it wraps android.os.Handler into a CoroutineDispatcher, dispatching resumed continuations via Handler.post. The file also defines asCoroutineDispatcher on Handler and the HandlerContext that carries a Handler reference in the coroutine context. HandlerDispatcherTest.kt verifies scheduling, cancellation, and immediate-execution semantics.",
+      "buildsOn": ["job-cancellation"],
+      "files": [
+        "ui/kotlinx-coroutines-android/android-unit-tests/src/EmptyCoroutineScopeImpl.kt",
+        "ui/kotlinx-coroutines-android/src/AndroidExceptionPreHandler.kt",
+        "ui/kotlinx-coroutines-android/test/AndroidExceptionPreHandlerTest.kt",
+        "ui/kotlinx-coroutines-android/src/HandlerDispatcher.kt",
+        "ui/kotlinx-coroutines-android/test/HandlerDispatcherTest.kt"
+      ]
+    }
+  ]
+}

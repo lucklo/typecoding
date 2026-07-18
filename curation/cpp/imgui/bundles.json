@@ -1,0 +1,238 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "imgui",
+  "commit": "6acba3b47d2ac4c7bb5ffb6ab04bcd896b3d3658",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "config-and-stdlib",
+      "name": "Configuration & std::string integration",
+      "shortDescription": "The compile-time configuration header and std::string overloads that every Dear ImGui project customises first.",
+      "longDescription": "`imconfig.h` is the compile-time knob file that every Dear ImGui project copies and edits: it lets you override the assert macro, swap in a custom allocator, enable 32-bit draw indices for large meshes, and toggle obsolete API compatibility. Reading it first establishes the customisation contract before any backend code. `misc/cpp/imgui_stdlib.h` and `.cpp` then add `InputText` overloads that accept `std::string` directly, removing the fixed-size char-buffer boilerplate that the default API requires. These three small files together represent the two most common project-setup tasks: configuring the build and integrating C++ string types.",
+      "buildsOn": [],
+      "files": [
+        "imconfig.h",
+        "misc/cpp/imgui_stdlib.h",
+        "misc/cpp/imgui_stdlib.cpp"
+      ]
+    },
+    {
+      "id": "freetype-font-extension",
+      "name": "FreeType font rasteriser extension",
+      "shortDescription": "The optional FreeType backend for the font atlas, replacing the embedded stb_truetype with hinted, high-quality glyph rendering.",
+      "longDescription": "`misc/freetype/imgui_freetype.h` declares the replacement `ImFontAtlas::FontBuilderIO` implementation and a small set of FreeType-specific flags (hinting mode, auto-hinter, light hinting, mono rendering). `misc/freetype/imgui_freetype.cpp` implements the glyph rasterisation loop: it opens each font with FreeType, iterates over the requested glyph ranges, calls `FT_Load_Glyph` with the chosen hint flags, copies the bitmap into the atlas packer, and provides a drop-in `ImFontBuilderIO*` that replaces the stb_truetype path at a single call site. Typing this pair shows how the font atlas is extensible and teaches the FreeType API surface that many desktop applications depend on.",
+      "buildsOn": ["config-and-stdlib"],
+      "files": [
+        "misc/freetype/imgui_freetype.h",
+        "misc/freetype/imgui_freetype.cpp"
+      ]
+    },
+    {
+      "id": "opengl2-renderer",
+      "name": "OpenGL 2 renderer backend",
+      "shortDescription": "The legacy fixed-function OpenGL 2 renderer — the simplest GPU backend and a clean baseline for understanding the renderer contract.",
+      "longDescription": "`backends/imgui_impl_opengl2.h` declares the four-function renderer API: `Init`, `Shutdown`, `NewFrame`, and `RenderDrawData`. `backends/imgui_impl_opengl2.cpp` implements them using only fixed-function OpenGL 2.x calls — no shaders, no VAOs. `RenderDrawData` walks every `ImDrawCmd` in `ImDrawData`, sets up an orthographic projection with `glMatrixMode`, binds the font texture, enables scissor clipping via `glScissor`, and issues `glBegin`/`glEnd` triangle-list draws. Because it uses no modern state objects, it is the clearest possible illustration of exactly what a Dear ImGui renderer must do: upload an atlas texture once, then every frame map draw commands to GPU draw calls.",
+      "buildsOn": ["config-and-stdlib"],
+      "files": [
+        "backends/imgui_impl_opengl2.h",
+        "backends/imgui_impl_opengl2.cpp"
+      ]
+    },
+    {
+      "id": "opengl3-renderer",
+      "name": "OpenGL 3 renderer backend",
+      "shortDescription": "The modern OpenGL 3.x renderer with VAO, VBO, custom shaders, and a self-contained GL function loader.",
+      "longDescription": "`backends/imgui_impl_opengl3.h` exposes the same four-function renderer API as the OpenGL 2 backend but adds an optional GLSL version string for portability across OpenGL ES, WebGL, and desktop GL. `backends/imgui_impl_opengl3.cpp` implements a shader-based pipeline: it compiles embedded vertex and fragment GLSL sources into a program, creates a VAO+VBO+IBO that is resized on demand, and uploads the projection matrix as a uniform. `RenderDrawData` binds the VAO, walks each `ImDrawCmd`, applies the scissor rect, and dispatches `glDrawElementsBaseVertex`. Comparing this file to the OpenGL 2 backend reveals exactly what the modern GL pipeline adds over the fixed-function path.",
+      "buildsOn": ["opengl2-renderer"],
+      "files": [
+        "backends/imgui_impl_opengl3.h",
+        "backends/imgui_impl_opengl3.cpp"
+      ]
+    },
+    {
+      "id": "glfw-platform",
+      "name": "GLFW platform backend",
+      "shortDescription": "The GLFW windowing and input backend — keyboard, mouse, clipboard, cursor shapes, and multi-viewport support.",
+      "longDescription": "`backends/imgui_impl_glfw.h` declares `InitForOpenGL`, `InitForVulkan`, `InitForOther`, `Shutdown`, `NewFrame`, and optional multi-viewport install/restore helpers. `backends/imgui_impl_glfw.cpp` installs GLFW callbacks for `glfwSetKeyCallback`, `glfwSetCharCallback`, `glfwSetMouseButtonCallback`, `glfwSetScrollCallback`, and `glfwSetCursorPosCallback`, translating each into the corresponding `ImGuiIO` field. `NewFrame` snapshots display size, framebuffer scale, and time delta. The file also implements clipboard get/set via `glfwGetClipboardString`/`glfwSetClipboardString` and maps ImGui cursor types to GLFW cursor shapes. Typing it teaches the full platform-backend contract — the counterpart to the renderer backends.",
+      "buildsOn": ["opengl3-renderer"],
+      "files": ["backends/imgui_impl_glfw.h", "backends/imgui_impl_glfw.cpp"]
+    },
+    {
+      "id": "glfw-opengl-examples",
+      "name": "GLFW + OpenGL 2 & 3 example applications",
+      "shortDescription": "Complete runnable Dear ImGui applications combining the GLFW platform backend with the OpenGL 2 and OpenGL 3 renderers.",
+      "longDescription": "`examples/example_glfw_opengl2/main.cpp` shows the minimal GLFW+OpenGL2 application: create window, create GL context, init both backends, run the frame loop (`glfwPollEvents` → `NewFrame` → widget calls → `Render` → `RenderDrawData` → swap), then shutdown. `examples/example_glfw_opengl3/main.cpp` shows the same loop wired to OpenGL 3.3 core profile — the only differences are context hints and which renderer Init is called. Reading both back-to-back cements the frame-loop contract and makes the two-backend split (platform vs renderer) concrete. These are the reference apps most Dear ImGui newcomers run first.",
+      "buildsOn": ["glfw-platform"],
+      "files": [
+        "examples/example_glfw_opengl2/main.cpp",
+        "examples/example_glfw_opengl3/main.cpp"
+      ]
+    },
+    {
+      "id": "sdl2-platform",
+      "name": "SDL2 platform backend",
+      "shortDescription": "The SDL2 platform backend — event translation, clipboard, cursor shapes, and gamepad support via SDL2.",
+      "longDescription": "`backends/imgui_impl_sdl2.h` declares the SDL2 platform init/shutdown/NewFrame trio alongside `ProcessEvent`, which the application calls for each `SDL_Event`. `backends/imgui_impl_sdl2.cpp` implements event translation: `SDL_KEYDOWN`/`SDL_KEYUP` map to the `ImGuiKey` array, `SDL_MOUSEMOTION`/`SDL_MOUSEBUTTONDOWN`/`SDL_MOUSEWHEEL` feed cursor and button state, and `SDL_TEXTINPUT` pushes characters into the IO queue. The file also handles clipboard via `SDL_GetClipboardText`, cursor shape via `SDL_CreateSystemCursor`, and optionally reads gamepad axes and buttons into the ImGui nav inputs. Comparing this file to the GLFW backend shows exactly which parts of the platform contract are windowing-library-specific.",
+      "buildsOn": ["glfw-platform"],
+      "files": ["backends/imgui_impl_sdl2.h", "backends/imgui_impl_sdl2.cpp"]
+    },
+    {
+      "id": "sdl2-opengl-examples",
+      "name": "SDL2 + OpenGL example applications",
+      "shortDescription": "Complete SDL2 Dear ImGui applications using the OpenGL 2 and OpenGL 3 renderers.",
+      "longDescription": "`examples/example_sdl2_opengl2/main.cpp` and `examples/example_sdl2_opengl3/main.cpp` show the SDL2 application loop: `SDL_Init`, `SDL_CreateWindow` with `SDL_WINDOW_OPENGL`, `SDL_GL_CreateContext`, init both backends, frame loop (`SDL_PollEvent` → `ProcessEvent` → `NewFrame` → widget calls → `Render` → `RenderDrawData` → `SDL_GL_SwapWindow`), and cleanup. Typing both shows the structural difference between GLFW's callback model and SDL2's polling model, and reinforces the same frame-loop shape across two platform libraries.",
+      "buildsOn": ["sdl2-platform"],
+      "files": [
+        "examples/example_sdl2_opengl2/main.cpp",
+        "examples/example_sdl2_opengl3/main.cpp"
+      ]
+    },
+    {
+      "id": "sdlrenderer-backends",
+      "name": "SDL Renderer backends (SDL2 & SDL3)",
+      "shortDescription": "The SDL_Renderer-based GPU backends that render Dear ImGui draw data via the SDL 2D renderer API.",
+      "longDescription": "`backends/imgui_impl_sdlrenderer2.h/.cpp` and `backends/imgui_impl_sdlrenderer3.h/.cpp` implement Dear ImGui rendering through the SDL 2D renderer rather than a direct GPU API. `CreateDeviceObjects` uploads the font atlas as an `SDL_Texture`; `RenderDrawData` calls `SDL_RenderGeometryRaw` to submit indexed triangle lists with clipping via `SDL_RenderSetClipRect`. Comparing SDL2 and SDL3 versions side-by-side shows the SDL3 API changes (renamed functions, adjusted clip-rect semantics) and demonstrates how the same renderer logic ports across a major library version. The companion example apps `examples/example_sdl2_sdlrenderer2/main.cpp` and `examples/example_sdl3_sdlrenderer3/main.cpp` show the minimal application loop for each version.",
+      "buildsOn": ["sdl2-platform"],
+      "files": [
+        "backends/imgui_impl_sdlrenderer2.h",
+        "backends/imgui_impl_sdlrenderer2.cpp",
+        "backends/imgui_impl_sdlrenderer3.h",
+        "backends/imgui_impl_sdlrenderer3.cpp",
+        "examples/example_sdl2_sdlrenderer2/main.cpp",
+        "examples/example_sdl3_sdlrenderer3/main.cpp"
+      ]
+    },
+    {
+      "id": "sdl3-platform-and-gpu",
+      "name": "SDL3 platform backend & SDL GPU renderer",
+      "shortDescription": "The SDL3 platform layer and the SDL_GPU renderer — the modern cross-platform path that abstracts Vulkan, Metal, and DX12.",
+      "longDescription": "`backends/imgui_impl_sdl3.h/.cpp` update the platform layer for SDL3's revised event model: key scancodes use `SDL_Scancode`, mouse wheel reports `float` deltas, and clipboard is accessed through new `SDL_GetClipboardText`/`SDL_SetClipboardText` variants. `backends/imgui_impl_sdlgpu3.h/.cpp` implement rendering against the `SDL_GPU` API — a high-level abstraction that compiles down to Vulkan, Metal, or DX12 depending on the platform. The renderer creates an `SDL_GPUGraphicsPipeline` with embedded shader bytecode (declared in the separate shaders header), manages per-frame vertex/index buffer uploads via `SDL_GPUTransferBuffer`, and submits draw commands through `SDL_GPURenderPass`. `examples/example_sdl3_sdlgpu3/main.cpp` shows the SDL3 application bootstrap. Typing this group teaches the SDL3 ecosystem and how ImGui adapts to a modern GPU abstraction tier.",
+      "buildsOn": ["sdlrenderer-backends"],
+      "files": [
+        "backends/imgui_impl_sdl3.h",
+        "backends/imgui_impl_sdl3.cpp",
+        "backends/imgui_impl_sdlgpu3.h",
+        "backends/imgui_impl_sdlgpu3.cpp",
+        "examples/example_sdl3_sdlgpu3/main.cpp"
+      ]
+    },
+    {
+      "id": "vulkan-backend",
+      "name": "Vulkan renderer backend",
+      "shortDescription": "The full Vulkan renderer: descriptor sets, render pass management, SPIR-V pipeline, and per-frame staging buffers.",
+      "longDescription": "`backends/imgui_impl_vulkan.h` exposes a rich `ImGui_ImplVulkan_InitInfo` struct covering every Vulkan object the backend needs: VkInstance, VkPhysicalDevice, VkDevice, VkQueue family index, descriptor pool, render pass or dynamic rendering flags, and swapchain image count. The backend creates its own descriptor set layout, pipeline layout, and graphics pipeline from embedded SPIR-V bytecode; manages per-frame vertex and index upload buffers via staging; handles the font atlas texture upload with an image layout transition; and provides optional helpers for managing the render pass. Typing the header reveals the full Vulkan resource ownership model that a renderer must manage, and the companion example `examples/example_glfw_vulkan/main.cpp` shows the complete Vulkan bootstrap sequence — instance, device, swap chain, render pass, command buffers, and synchronisation fences.",
+      "buildsOn": ["glfw-platform"],
+      "files": [
+        "backends/imgui_impl_vulkan.h",
+        "examples/example_glfw_vulkan/main.cpp"
+      ]
+    },
+    {
+      "id": "win32-platform",
+      "name": "Win32 platform backend",
+      "shortDescription": "The Windows message-loop platform backend — WndProc integration, raw input, cursor shapes, and IME support.",
+      "longDescription": "`backends/imgui_impl_win32.h` declares `WndProcHandler`, which the application's `WndProc` calls to let Dear ImGui consume Windows messages. `backends/imgui_impl_win32.cpp` handles `WM_KEYDOWN`/`WM_KEYUP`, `WM_CHAR`/`WM_UNICHAR`, `WM_MOUSEMOVE`, `WM_LBUTTONDOWN`/`WM_RBUTTONDOWN`, `WM_MOUSEWHEEL`/`WM_MOUSEHWHEEL`, `WM_SIZE` (display size update), and `WM_SETCURSOR` (cursor shape). The file also sets up raw mouse input for precision deltas and implements clipboard via `OpenClipboard`/`GetClipboardData`. Typing it teaches the Win32 message routing contract and gives a direct comparison to the GLFW and SDL event models.",
+      "buildsOn": ["config-and-stdlib"],
+      "files": ["backends/imgui_impl_win32.h", "backends/imgui_impl_win32.cpp"]
+    },
+    {
+      "id": "dx9-renderer",
+      "name": "DirectX 9 renderer backend",
+      "shortDescription": "The DX9 renderer — the oldest Direct3D backend, using fixed-function T&L and IDirect3DDevice9.",
+      "longDescription": "`backends/imgui_impl_dx9.h/.cpp` implement Dear ImGui rendering against the DirectX 9 API. `CreateDeviceObjects` uploads the font atlas as an `IDirect3DTexture9` and creates a custom vertex format (CUSTOMVERTEX with XYZRHW + diffuse color + UV) using `D3DFVF`. `RenderDrawData` calls `DrawPrimitiveUP` for indexed triangle lists after setting up render state (alpha blending, no depth test, no cull, texture sampling from WRAP to CLAMP). `examples/example_win32_directx9/main.cpp` shows the full Windows application loop with DX9 device creation and the `WinMain` message pump. Together these introduce Windows-native GPU integration at its simplest level before stepping up to DX11.",
+      "buildsOn": ["win32-platform"],
+      "files": [
+        "backends/imgui_impl_dx9.h",
+        "backends/imgui_impl_dx9.cpp",
+        "examples/example_win32_directx9/main.cpp"
+      ]
+    },
+    {
+      "id": "dx10-renderer",
+      "name": "DirectX 10 renderer backend",
+      "shortDescription": "The DX10 renderer introducing shader-based pipeline, D3D10Buffer management, and HLSL bytecode blobs.",
+      "longDescription": "`backends/imgui_impl_dx10.h/.cpp` implement rendering against DirectX 10. Unlike DX9, DX10 requires explicit shader compilation: `CreateDeviceObjects` compiles embedded HLSL source into `ID3D10Blob` vertex and pixel shader bytecode, creates an `ID3D10InputLayout`, and builds `ID3D10BlendState`/`ID3D10DepthStencilState`/`ID3D10RasterizerState` objects. Per-frame it creates or resizes `ID3D10Buffer` objects for vertices and indices, maps them via `Map(D3D10_MAP_WRITE_DISCARD)`, and dispatches `DrawIndexed` with a constant-buffer projection matrix. `examples/example_win32_directx10/main.cpp` shows the DX10 device and swap chain setup. Typing this after DX9 shows the explicit state-object model that all modern D3D versions share.",
+      "buildsOn": ["dx9-renderer"],
+      "files": [
+        "backends/imgui_impl_dx10.h",
+        "backends/imgui_impl_dx10.cpp",
+        "examples/example_win32_directx10/main.cpp"
+      ]
+    },
+    {
+      "id": "dx11-renderer",
+      "name": "DirectX 11 renderer backend",
+      "shortDescription": "The DX11 renderer — the most widely used Windows backend, with deferred context support and feature-level detection.",
+      "longDescription": "`backends/imgui_impl_dx11.h/.cpp` implement the DX11 renderer, which closely mirrors the DX10 backend but targets the `ID3D11Device` API. `CreateDeviceObjects` compiles embedded HLSL vertex and pixel shaders, creates an `ID3D11InputLayout`, and builds the full set of state objects (`ID3D11BlendState`, `ID3D11DepthStencilState`, `ID3D11RasterizerState`, `ID3D11SamplerState`). The font atlas is uploaded as an `ID3D11Texture2D` with an `ID3D11ShaderResourceView`. `RenderDrawData` maps dynamic vertex and index buffers via `Map(D3D11_MAP_WRITE_DISCARD)`, updates a constant buffer with the projection matrix, and calls `DrawIndexed` per command. `examples/example_win32_directx11/main.cpp` adds swap chain resize handling. This is the canonical Windows backend most production applications use.",
+      "buildsOn": ["dx10-renderer"],
+      "files": [
+        "backends/imgui_impl_dx11.h",
+        "backends/imgui_impl_dx11.cpp",
+        "examples/example_win32_directx11/main.cpp"
+      ]
+    },
+    {
+      "id": "dx12-renderer",
+      "name": "DirectX 12 renderer backend",
+      "shortDescription": "The DX12 renderer showing explicit command-list recording, descriptor heap management, and per-frame upload heaps.",
+      "longDescription": "`backends/imgui_impl_dx12.h` exposes an `InitInfo` struct requiring the caller to supply an `ID3D12Device`, command queue, number of frames in flight, DXGI format, and SRV descriptor heap with CPU/GPU handle pair. `backends/imgui_impl_dx12.cpp` shows how a renderer adapts to DX12's fully explicit model: it creates a root signature with a 32-bit push constant for the projection matrix, compiles DXGI-format-matched HLSL shaders into a `D3D12_GRAPHICS_PIPELINE_STATE_DESC`, allocates per-frame upload heaps for vertices and indices (resized lazily), and records draw commands into the caller-supplied `ID3D12GraphicsCommandList`. The font texture upload uses a temporary upload heap with a resource transition barrier. `examples/example_win32_directx12/main.cpp` adds triple-buffered swap chain management with `ID3D12Fence` synchronisation.",
+      "buildsOn": ["dx11-renderer"],
+      "files": [
+        "backends/imgui_impl_dx12.h",
+        "backends/imgui_impl_dx12.cpp",
+        "examples/example_win32_directx12/main.cpp"
+      ]
+    },
+    {
+      "id": "allegro5-and-android",
+      "name": "Allegro 5 & Android backends",
+      "shortDescription": "Two platform+renderer combos for non-mainstream targets: the Allegro 5 game library and Android OpenGL ES.",
+      "longDescription": "`backends/imgui_impl_allegro5.h/.cpp` implement a combined platform-and-renderer backend for the Allegro 5 game library — one of the few ImGui backends that handles both input and rendering in a single file. It translates Allegro key/mouse events via `ProcessEvent(ALLEGRO_EVENT*)`, uploads the font atlas as an `ALLEGRO_BITMAP`, and renders draw data with `al_draw_prim`. `examples/example_allegro5/imconfig_allegro5.h` and `examples/example_allegro5/main.cpp` show a complete Allegro 5 application loop. `backends/imgui_impl_android.h/.cpp` add Dear ImGui to Android apps: they install touch-to-mouse translation for `AInputEvent*` from the Android NDK and manage the soft keyboard via `ANativeActivity`. `examples/example_android_opengl3/main.cpp` wires the Android backend to the OpenGL 3 renderer inside an Android NativeActivity. Typing these backends shows how ImGui's two-layer (platform + renderer) split collapses for tightly integrated platforms and how the API adapts to mobile.",
+      "buildsOn": ["opengl3-renderer"],
+      "files": [
+        "examples/example_allegro5/imconfig_allegro5.h",
+        "backends/imgui_impl_allegro5.h",
+        "backends/imgui_impl_allegro5.cpp",
+        "examples/example_allegro5/main.cpp",
+        "backends/imgui_impl_android.h",
+        "backends/imgui_impl_android.cpp",
+        "examples/example_android_opengl3/main.cpp"
+      ]
+    },
+    {
+      "id": "glut-wgpu-wgpu-backends",
+      "name": "GLUT, WebGPU & null backends",
+      "shortDescription": "Three remaining backends: the legacy GLUT platform, the WebGPU/wgpu renderer, and the headless null app.",
+      "longDescription": "`backends/imgui_impl_glut.h/.cpp` implement a GLUT platform backend for legacy OpenGL applications: `glutDisplayFunc`, `glutMotionFunc`, `glutKeyboardFunc`, and `glutSpecialFunc` callbacks feed ImGuiIO, and `ImGui_ImplGLUT_InstallFuncs` wires them all at once. `examples/example_glut_opengl2/main.cpp` pairs it with the OpenGL 2 renderer in a classic GLUT main loop. `backends/imgui_impl_wgpu.h/.cpp` implement rendering against the WebGPU API (usable via Dawn or Emscripten): they create a `WGPURenderPipeline` from embedded WGSL shader source, manage per-frame vertex/index buffer uploads via `wgpuQueueWriteBuffer`, and encode draw commands into a `WGPURenderPassEncoder`. `examples/example_glfw_wgpu/main.cpp` shows the Dawn+GLFW bootstrap. `examples/example_null/main.cpp` is a minimal headless application that runs a frame loop with no window or rendering — useful for testing Dear ImGui logic without a display.",
+      "buildsOn": ["glfw-platform", "opengl2-renderer"],
+      "files": [
+        "backends/imgui_impl_glut.h",
+        "backends/imgui_impl_glut.cpp",
+        "examples/example_glut_opengl2/main.cpp",
+        "backends/imgui_impl_wgpu.h",
+        "backends/imgui_impl_wgpu.cpp",
+        "examples/example_glfw_wgpu/main.cpp",
+        "examples/example_null/main.cpp"
+      ]
+    },
+    {
+      "id": "win32-opengl3-sdl-wgpu-extra",
+      "name": "Win32 OpenGL3, SDL Vulkan & SDL wgpu examples",
+      "shortDescription": "Additional example applications covering Win32+OpenGL3, SDL2/SDL3 Vulkan, and SDL2/SDL3 WebGPU integration.",
+      "longDescription": "These examples round out the full example matrix. `examples/example_win32_opengl3/main.cpp` shows Dear ImGui on Windows with OpenGL 3 (using WGL context creation) instead of DirectX. `examples/example_sdl2_vulkan/main.cpp` and `examples/example_sdl3_vulkan/main.cpp` demonstrate the Vulkan backend wired to SDL2 and SDL3 respectively, showing how the same Vulkan bootstrap adapts across SDL versions. `examples/example_sdl2_wgpu/main.cpp` and `examples/example_sdl3_wgpu/main.cpp` pair the WebGPU renderer with both SDL versions, revealing the Emscripten-compatible path. `examples/example_sdl2_directx11/main.cpp` and `examples/example_sdl3_directx11/main.cpp` use DX11 with SDL2/SDL3 instead of Win32 raw message handling. Typing these files reinforces how the same backend pairs compose across different platform libraries.",
+      "buildsOn": ["dx11-renderer", "vulkan-backend", "sdl3-platform-and-gpu"],
+      "files": [
+        "examples/example_win32_opengl3/main.cpp",
+        "examples/example_sdl2_vulkan/main.cpp",
+        "examples/example_sdl3_vulkan/main.cpp",
+        "examples/example_sdl2_wgpu/main.cpp",
+        "examples/example_sdl3_wgpu/main.cpp",
+        "examples/example_sdl2_directx11/main.cpp",
+        "examples/example_sdl3_directx11/main.cpp",
+        "examples/example_sdl3_opengl3/main.cpp",
+        "examples/example_win32_vulkan/main.cpp"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "re2",
+  "commit": "972a15cedd008d846f1a39b2e88ce48d7f166cbd",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "re2-data-structures",
+      "name": "Core data structures: pod_array, sparse_array & sparse_set",
+      "shortDescription": "The three low-level containers that every RE2 engine depends on for fast, allocation-free state tracking.",
+      "longDescription": "RE2's matching engines avoid heap allocation in tight loops by relying on three purpose-built containers. pod_array.h provides a fixed-capacity array of POD elements with a bump-allocator interface; sparse_array.h and sparse_set.h sit on top of it to give O(1) clear and O(1) membership test — the key property that lets the NFA and DFA engines track active states without zeroing memory between matches. util/utf.h rounds out the foundation with codepoint-boundary helpers used by the parser and the one-pass engine. Typing these files first gives you the vocabulary every later file in RE2 assumes.",
+      "buildsOn": [],
+      "files": [
+        "re2/pod_array.h",
+        "re2/sparse_array.h",
+        "re2/sparse_set.h",
+        "util/utf.h"
+      ]
+    },
+    {
+      "id": "re2-regexp-ast",
+      "name": "Regexp AST: node types, memory model & tree walker",
+      "shortDescription": "The Regexp class that represents a parsed regular expression as a reference-counted AST, plus the generic walker that traverses it.",
+      "longDescription": "regexp.h declares the Regexp class: an immutable, reference-counted node type covering alternation, concatenation, repetition, character classes, and anchors. It also defines the NamedCapture and CharClass sub-structures. regexp.cc implements Parse, Clone, Deconstruct, and the character-class arithmetic that normalises ranges. walker-inl.h provides the templated Walker<T> base that enables compile.cc, simplify.cc, prefilter.cc, and others to traverse the tree without duplicating traversal logic. Reading the AST type before the pass files that transform it makes every downstream file click into place.",
+      "buildsOn": ["re2-data-structures"],
+      "files": ["re2/regexp.h", "re2/regexp.cc", "re2/walker-inl.h"]
+    },
+    {
+      "id": "re2-parsing",
+      "name": "Regexp parsing: syntax → AST",
+      "shortDescription": "parse.cc converts a pattern string into a Regexp AST, handling both Perl and POSIX syntax, Unicode, and memory-bounded construction.",
+      "longDescription": "parse.cc is the entry point for turning a raw pattern string into a Regexp tree. It handles Perl syntax (lookaheads excluded on principle), POSIX egrep syntax, named captures, Unicode character classes via util/utf.h, and character-class normalization. The parser is iterative rather than recursive to avoid stack overflow on deeply nested patterns, and it enforces a configurable memory budget to ensure graceful failure on hostile input. tostring.cc is the natural companion: it serializes a Regexp node back to a human-readable pattern string, providing the inverse of parse.cc's operation. Reading both together clarifies the full AST round-trip — parse builds the tree, tostring prints it back — and tostring's output is the same representation parse_test.cc uses in its expected-output assertions. parse_test.cc exercises hundreds of patterns against expected AST shapes, verifying both accepted and rejected syntax.",
+      "buildsOn": ["re2-regexp-ast"],
+      "files": ["re2/parse.cc", "re2/tostring.cc", "re2/testing/parse_test.cc"]
+    },
+    {
+      "id": "re2-simplify",
+      "name": "Regexp simplification pass",
+      "shortDescription": "simplify.cc rewrites the parsed AST into a canonical simplified form that compile.cc can translate to bytecode efficiently.",
+      "longDescription": "After parsing, RE2 runs a simplification pass over the AST before compilation. simplify.cc uses the Walker<T> infrastructure from walker-inl.h to rewrite repetition operators ({m,n} quantifiers, possessive forms) into equivalent constructions that the compiler handles in a uniform way. It also coalesces adjacent literals and eliminates no-op nodes. mimics_pcre.cc is the natural companion: it walks the same simplified AST to decide whether a compiled pattern behaves identically to PCRE (enabling RE2 to set a flag used by higher-level wrappers). Reading both files together shows two different downstream consumers of the simplified tree and reinforces the Walker pattern from the regexp-ast bundle. simplify_test.cc checks that specific input patterns produce expected simplified forms, making it straightforward to verify the rewriting rules as you type them.",
+      "buildsOn": ["re2-parsing"],
+      "files": [
+        "re2/simplify.cc",
+        "re2/mimics_pcre.cc",
+        "re2/testing/simplify_test.cc"
+      ]
+    },
+    {
+      "id": "re2-program",
+      "name": "Compiled program: instruction set & Prog type",
+      "shortDescription": "prog.h and prog.cc define RE2's bytecode format — the instruction set and the Prog object that stores it — used by all four execution engines.",
+      "longDescription": "prog.h is the pivotal header that sits between the front-end (parse + compile) and the back-end engines (NFA, DFA, one-pass, bitstate). It defines the Inst instruction type with opcodes for character tests, captures, splits, and matches, plus the Prog class that owns a flat array of instructions and bookkeeps entry points and capture group counts. prog.cc implements ToString (for debugging), the EmptyWidth helpers, and the thread-local DFA cache used by the DFA engine. Because every engine file includes prog.h, understanding its layout first makes reading nfa.cc, dfa.cc, onepass.cc, and bitstate.cc much easier.",
+      "buildsOn": ["re2-simplify"],
+      "files": ["re2/prog.h", "re2/prog.cc"]
+    },
+    {
+      "id": "re2-compilation",
+      "name": "Regexp compilation: AST → bytecode",
+      "shortDescription": "compile.cc walks the simplified AST and emits the Prog bytecode consumed by the execution engines.",
+      "longDescription": "compile.cc implements the Compiler class, a Walker<int> subclass that recursively patches together instruction fragments into a finished Prog. It builds the NFA fragment graph (each fragment is a pair of first-instruction index and a list of unresolved jumps), links them according to the regexp's structure, and then resolves all forward jumps in a post-processing pass. It also emits the reversed program needed by the DFA engine to find match start positions. bitmap256.h and bitmap256.cc are direct dependencies of compile.cc: the Compiler uses Bitmap256 to represent the set of bytes that match a character class instruction, and understanding this 256-bit structure makes the character-class compilation path in compile.cc immediately clear. compile_test.cc verifies that specific patterns produce programs of the expected instruction count and shape, checking both forward and reverse programs.",
+      "buildsOn": ["re2-program"],
+      "files": [
+        "re2/bitmap256.h",
+        "re2/bitmap256.cc",
+        "re2/compile.cc",
+        "re2/testing/compile_test.cc"
+      ]
+    },
+    {
+      "id": "re2-nfa-dfa-engines",
+      "name": "NFA & DFA execution engines",
+      "shortDescription": "nfa.cc and dfa.cc implement the two central matching engines: Thompson NFA for submatch extraction and lazy DFA for O(n) full-speed matching.",
+      "longDescription": "RE2 uses two primary execution engines. nfa.cc runs Thompson's construction in lock-step: for each input byte it advances all active threads, using sparse_array to store them so clearing between steps is O(active) not O(program-size). It tracks capture group positions and handles epsilon-closure for split and empty-width instructions. dfa.cc is the fast-path engine: rather than pre-building the full DFA it constructs states on demand and caches them in a bounded per-program arena. When the cache fills it is flushed and rebuilding resumes, degrading gracefully rather than blowing up. The DFA runs two passes — a forward pass to find match end, then a reverse pass (using the reversed program from compile.cc) to find match start. dfa_test.cc validates correctness across a wide range of patterns.",
+      "buildsOn": ["re2-compilation"],
+      "files": ["re2/nfa.cc", "re2/dfa.cc", "re2/testing/dfa_test.cc"]
+    },
+    {
+      "id": "re2-onepass-bitstate",
+      "name": "One-pass & bitstate engines",
+      "shortDescription": "Two specialised engines: one-pass for unambiguous patterns (submatch in one sweep) and bitstate for small-input backtracking.",
+      "longDescription": "RE2 selects among four engines at runtime based on the pattern and input. onepass.cc handles patterns whose NFA is deterministic at every step — a strictly stronger property than DFA-determinism — allowing submatch capture in a single linear sweep without the two-pass DFA approach. It pre-checks the Prog at compile time for the one-pass property and builds a lookup table. bitstate.cc implements bounded backtracking for small inputs: it allocates a bitmap keyed on (pc, input-position) to detect duplicate states, avoiding exponential blow-up while retaining backtracking semantics for submatch compatibility. Typing these two files completes the picture of how RE2 chooses and implements its four execution strategies.",
+      "buildsOn": ["re2-nfa-dfa-engines"],
+      "files": ["re2/onepass.cc", "re2/bitstate.cc"]
+    },
+    {
+      "id": "re2-public-api",
+      "name": "Public C++ API: RE2 class & RE2::Set",
+      "shortDescription": "re2.h and re2.cc expose the thread-safe RE2 class and RE2::Set — the stable interface that callers use to compile and run patterns.",
+      "longDescription": "re2.h is what most users interact with: the RE2 class wraps compilation (parse → simplify → compile → Prog) and dispatches to the appropriate engine at match time via re2.cc. re2.cc implements FullMatch, PartialMatch, FindAndConsume, Replace, GlobalReplace, Extract, and QuoteMeta, plus the argument-unpacking template machinery that converts matched substrings into typed C++ values (int, string, string_view, etc.). set.cc and set.h add RE2::Set, which compiles multiple patterns into a combined Aho-Corasick-style structure and reports which subset matched. set_test.cc exercises the combined matching semantics. Typing this layer ties together every earlier bundle into the library interface.",
+      "buildsOn": ["re2-onepass-bitstate"],
+      "files": [
+        "re2/re2.h",
+        "re2/re2.cc",
+        "re2/set.cc",
+        "re2/testing/set_test.cc"
+      ]
+    },
+    {
+      "id": "re2-test-harness",
+      "name": "Cross-engine test harness & exhaustive tester",
+      "shortDescription": "The testing infrastructure that runs RE2, NFA, DFA, and a reference PCRE engine in parallel to catch engine disagreements.",
+      "longDescription": "RE2's correctness story depends on comparing all engines against each other. tester.h declares the TestInstance structure and the Engines enum (RE2, NFA, DFA, one-pass, bitstate, PCRE). tester.cc implements the actual comparison: for each test case it runs every enabled engine, collects submatches, and reports discrepancies. util/pcre.h wraps PCRE as an independent reference oracle. backtrack.cc provides a clean reference backtracking engine implemented directly on Prog, used to validate the optimised engines without relying on an external library. exhaustive_tester.cc generates all strings up to a given length over an alphabet and feeds them through the harness, giving combinatorial coverage. regexp_test.cc and re2_test.cc drive the harness against curated and generated pattern sets.",
+      "buildsOn": ["re2-public-api"],
+      "files": [
+        "util/pcre.h",
+        "re2/testing/tester.h",
+        "re2/testing/tester.cc",
+        "re2/testing/backtrack.cc",
+        "re2/testing/exhaustive_tester.cc",
+        "re2/testing/regexp_test.cc",
+        "re2/testing/re2_test.cc"
+      ]
+    },
+    {
+      "id": "re2-filtered-matching",
+      "name": "Filtered matching: prefilter & FilteredRE2",
+      "shortDescription": "The prefilter system extracts required literal substrings from patterns to skip impossible candidates before running the full engine.",
+      "longDescription": "For workloads where a large set of patterns is matched against many documents, RE2 offers a two-level approach. prefilter.h and prefilter.cc extract a necessary (but not sufficient) set of literal substrings from each pattern's AST — if none of those literals appears in the document, the full match cannot succeed and can be skipped entirely. prefilter_tree.h and prefilter_tree.cc organise the per-pattern prefilter nodes into a merged Aho-Corasick trie, producing a compact set of atoms to search for and a mapping from matched atoms back to candidate pattern indices. filtered_re2.h and filtered_re2.cc wrap the whole pipeline: compile patterns, build the prefilter tree, scan a document for atoms, and then run the full RE2 engine only on patterns that passed the prefilter. This bundle completes the RE2 codebase tour.",
+      "buildsOn": ["re2-public-api"],
+      "files": [
+        "re2/prefilter.h",
+        "re2/prefilter.cc",
+        "re2/prefilter_tree.h",
+        "re2/prefilter_tree.cc",
+        "re2/filtered_re2.h",
+        "re2/filtered_re2.cc"
+      ]
+    }
+  ]
+}

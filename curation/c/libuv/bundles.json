@@ -1,0 +1,226 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "libuv",
+  "commit": "cdc632c68feb3961f84ea109295db38dfa082347",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "public-api-headers",
+      "name": "Public API & type definitions",
+      "shortDescription": "Walk the master uv.h header and its companion sub-headers to learn every handle type, request type, and error code libuv exposes.",
+      "longDescription": "Everything begins with include/uv.h, the single header consumers include. It pulls in include/uv/version.h (version constants), include/uv/errno.h (the complete UV_E* error table), and then platform-specific structs: include/uv/unix.h for POSIX handles (which transitively includes include/uv/posix.h and include/uv/aix.h), or include/uv/win.h and include/uv/tree.h for the Windows red-black-tree-backed handle set. Typing through this cluster builds a mental map of every uv_loop_t, uv_tcp_t, uv_async_t, and callback signature before diving into any implementation.",
+      "buildsOn": [],
+      "files": [
+        "include/uv/version.h",
+        "include/uv/errno.h",
+        "include/uv/tree.h",
+        "include/uv/posix.h",
+        "include/uv/aix.h",
+        "include/uv/unix.h",
+        "include/uv/win.h",
+        "include/uv.h"
+      ]
+    },
+    {
+      "id": "shared-internals",
+      "name": "Shared internal utilities & common layer",
+      "shortDescription": "Study the internal headers and cross-platform utility modules that every libuv source file depends on.",
+      "longDescription": "With the public types in mind, the next step is the internal plumbing. src/queue.h provides a compact, macro-based intrusive doubly-linked-list used to track active handles. src/heap-inl.h is the binary min-heap that backs the timer wheel. src/strscpy.h declares the length-safe string copy wrapper. src/uv-common.h ties everything together—it re-exports the public header, pulls in queue and heap, and declares all the internal helper macros and assert utilities that both Unix and Windows code share. Finally src/uv-common.c implements the platform-neutral functions: handle ref-counting, the default allocator, loop option storage, and the uv__make_close_pending machinery used during handle teardown.",
+      "buildsOn": ["public-api-headers"],
+      "files": [
+        "src/queue.h",
+        "src/heap-inl.h",
+        "src/strscpy.h",
+        "src/uv-common.h",
+        "src/uv-common.c"
+      ]
+    },
+    {
+      "id": "timer-and-threadpool",
+      "name": "Timers & thread-pool work queue",
+      "shortDescription": "Trace how uv_timer_t drives the heap-based timeout wheel and how uv_queue_work dispatches tasks onto the shared thread pool.",
+      "longDescription": "src/timer.c implements uv_timer_start/stop/again using the min-heap from heap-inl.h—every call inserts or removes an entry and adjusts the loop's cached minimum timeout. src/thread-common.c contains the portable thread primitives (mutex, rwlock, condition variable, semaphore) built on pthreads or Win32 CRITICAL_SECTIONs. src/threadpool.c bootstraps the worker thread pool on first use, enqueues work items onto a condition-variable-guarded queue, and posts an async wakeup back to the event loop when work completes. Together these three files teach how libuv offloads blocking work without blocking the loop.",
+      "buildsOn": ["shared-internals"],
+      "files": ["src/timer.c", "src/thread-common.c", "src/threadpool.c"]
+    },
+    {
+      "id": "dns-and-network-utils",
+      "name": "DNS resolution & network helpers",
+      "shortDescription": "Follow the async getaddrinfo/getnameinfo flow and the IDNA + inet utility layer underneath it.",
+      "longDescription": "src/idna.h and src/idna.c implement a minimal IDNA 2008 encoder that converts Unicode hostnames to punycode—required for async DNS queries on all platforms. src/inet.c provides portable replacements for inet_pton/inet_ntop that work on Windows where those functions were historically absent. These two utilities feed into the Unix DNS implementation: src/unix/getaddrinfo.c wraps the blocking getaddrinfo call in a threadpool work request so it never stalls the loop, then delivers the result via uv__getaddrinfo_work; src/unix/getnameinfo.c does the same for reverse lookups.",
+      "buildsOn": ["shared-internals", "timer-and-threadpool"],
+      "files": [
+        "src/idna.h",
+        "src/idna.c",
+        "src/inet.c",
+        "src/unix/getaddrinfo.c",
+        "src/unix/getnameinfo.c"
+      ]
+    },
+    {
+      "id": "unix-core-loop",
+      "name": "Unix event loop core & handle lifecycle",
+      "shortDescription": "Understand how the Unix event loop initialises, runs one iteration, and manages handle and request lifetimes.",
+      "longDescription": "src/unix/internal.h is the Unix counterpart to uv-common.h—it declares the epoll/kqueue/event-port backend structs, the I/O watcher machinery, and all internal helper prototypes. src/unix/os390-syscalls.h adds z/OS-specific syscall stubs that the internal header conditionally pulls in. src/unix/loop.c contains uv_loop_init and uv_loop_close: it initialises the I/O backend, the signal fd, the async pipe, and all handle queues. src/unix/core.c is the heart of the library: uv_run drives the prepare/check/idle watcher phases, calls into the I/O poll, drains the pending-close queue, and iterates timers. uv__io_start/stop register file descriptors with the backend. src/unix/loop-watcher.c wires up the prepare, check, and idle handle types that bracket each loop iteration. src/unix/async.c implements the cross-thread wakeup via a self-pipe or eventfd so that worker threads and foreign threads can wake the loop safely.",
+      "buildsOn": ["shared-internals", "timer-and-threadpool"],
+      "files": [
+        "src/unix/os390-syscalls.h",
+        "src/unix/internal.h",
+        "src/unix/loop.c",
+        "src/unix/loop-watcher.c",
+        "src/unix/async.c",
+        "src/unix/core.c"
+      ]
+    },
+    {
+      "id": "unix-streams-tcp-udp",
+      "name": "Unix streams, TCP & UDP sockets",
+      "shortDescription": "Study the layered stream abstraction and how TCP and UDP handles sit on top of it.",
+      "longDescription": "src/unix/stream.c is the generic bidirectional stream: it manages the pending write queue, the read-start/stop lifecycle, the shutdown sequence, and the half-close dance. src/unix/tcp.c specialises stream for TCP by binding, listening, accepting, and connecting uv_tcp_t handles using the kernel socket API; it reuses the stream layer for all data transfer. src/unix/udp.c stands alone as a datagram socket: it handles bind, send (with scatter-gather iovec), recv (with recvmmsg batching on Linux), and multicast membership. src/unix/pipe.c adapts the stream layer for Unix domain sockets and named pipes, adding ancillary-message-based handle passing for IPC.",
+      "buildsOn": ["unix-core-loop"],
+      "files": [
+        "src/unix/stream.c",
+        "src/unix/tcp.c",
+        "src/unix/udp.c",
+        "src/unix/pipe.c"
+      ]
+    },
+    {
+      "id": "unix-fs-and-poll",
+      "name": "Unix filesystem operations & fs-poll",
+      "shortDescription": "Trace the full async filesystem API from syscall wrappers through thread-pool dispatch to completion callbacks.",
+      "longDescription": "src/unix/fs.c is one of libuv's largest files: every uv_fs_* function (open, read, write, stat, rename, copyfile, scandir, …) is dispatched as a work request to the thread pool, executed synchronously on a worker thread with the raw syscall, then posted back to the loop thread. The file also handles the stat-comparison logic for uv_fs_poll. src/fs-poll.c implements the portable filesystem polling abstraction: it uses uv_fs_stat on a timer to detect file changes on platforms that lack native inotify/kqueue fs-event support. src/unix/poll.c wraps POSIX poll(2) for arbitrary file descriptors exposed as uv_poll_t, bridging libuv's I/O watcher machinery to user-supplied fds.",
+      "buildsOn": ["unix-core-loop", "timer-and-threadpool"],
+      "files": ["src/unix/poll.c", "src/unix/fs.c", "src/fs-poll.c"]
+    },
+    {
+      "id": "unix-fs-events",
+      "name": "Unix filesystem events (fsevents / inotify / kqueue)",
+      "shortDescription": "Explore platform-native filesystem change notification: Darwin FSEvents thread, kqueue vnode events, and Linux inotify.",
+      "longDescription": "src/unix/fsevents.c (Darwin/macOS only) spins a dedicated CFRunLoop thread that subscribes to FSEventStreamCreate callbacks, then funnels change notifications back to the libuv event loop via an async handle. src/unix/kqueue.c implements both the I/O backend (kqueue kevent) used by BSD/macOS and the uv_fs_event_t handle backed by EVFILT_VNODE watches. The no-op stub src/unix/no-fsevents.c is compiled on platforms that use kqueue or inotify instead of FSEvents, satisfying the link without pulling in CoreFoundation.",
+      "buildsOn": ["unix-core-loop", "unix-fs-and-poll"],
+      "files": [
+        "src/unix/no-fsevents.c",
+        "src/unix/kqueue.c",
+        "src/unix/fsevents.c"
+      ]
+    },
+    {
+      "id": "unix-process-signal",
+      "name": "Unix process spawning & signal handling",
+      "shortDescription": "Learn how libuv spawns child processes and multiplexes POSIX signals safely through the event loop.",
+      "longDescription": "src/unix/process.c implements uv_spawn: it forks, sets up stdio redirection via pipes or fds, applies process attributes (cwd, env, uid/gid), and exec's the child—all while carefully managing file descriptors in the child's address space. src/unix/signal.c multiplexes POSIX signals by installing a global signal handler that writes a byte to a dedicated signal pipe; the loop's I/O watcher for that pipe calls all registered uv_signal_t callbacks for the received signal number. This avoids signal-handler async-signal-safety pitfalls by doing all real work on the loop thread.",
+      "buildsOn": ["unix-core-loop", "unix-streams-tcp-udp"],
+      "files": ["src/unix/process.c", "src/unix/signal.c"]
+    },
+    {
+      "id": "unix-platform-backends",
+      "name": "Unix platform-specific backends (Linux, Darwin, BSD, AIX)",
+      "shortDescription": "Compare how each OS backend wires up the I/O poll, system info, and random-number APIs.",
+      "longDescription": "src/unix/linux.c is the Linux backend: it wraps epoll_wait as the I/O poll, provides process-info helpers (exe path via /proc/self/exe, CPU info, network interfaces), random bytes via getrandom or /dev/urandom, and the io_uring-based I/O submission path. src/unix/darwin.c adds macOS-specific kqueue integration and system info. src/unix/darwin-proctitle.c uses the macOS pthread_setname_np API to set thread names. src/unix/freebsd.c and src/unix/netbsd.c fill in BSD-specific process title, CPU info, and interface enumeration. src/unix/aix-common.c and src/unix/aix.c cover AIX/PASE specifics including the IOCP-like I/O completion port polling. src/unix/bsd-ifaddrs.c provides the getifaddrs-based network interface listing shared by *BSD and macOS. src/unix/bsd-proctitle.c sets the process title on BSD systems using setproctitle. src/unix/no-proctitle.c is the stub for platforms that lack setproctitle.",
+      "buildsOn": ["unix-core-loop"],
+      "files": [
+        "src/unix/bsd-proctitle.c",
+        "src/unix/no-proctitle.c",
+        "src/unix/bsd-ifaddrs.c",
+        "src/unix/darwin-proctitle.c",
+        "src/unix/darwin.c",
+        "src/unix/freebsd.c",
+        "src/unix/netbsd.c",
+        "src/unix/aix-common.c",
+        "src/unix/aix.c",
+        "src/unix/linux.c"
+      ]
+    },
+    {
+      "id": "unix-misc-platform",
+      "name": "Unix minor platform ports (haiku, hurd, cygwin, ibmi)",
+      "shortDescription": "See how libuv adapts its Unix backend to niche operating systems with minimal platform stubs.",
+      "longDescription": "src/unix/haiku.c, src/unix/hurd.c, src/unix/cygwin.c, and src/unix/ibmi.c each provide the platform-specific system-info functions (CPU count, memory size, executable path, hostname, environment) for their respective OS. Because these platforms share the POSIX process and socket model, each file is compact—typically under 200 lines—making them good examples of the minimum surface a new OS port must implement to satisfy libuv's internal interface. src/random.c sits above all platforms and dispatches to the best available entropy source (getrandom, getentropy, sysctl, or /dev/urandom) through a platform-detected function pointer set up at library init time. src/unix/dl.c wraps dlopen/dlsym/dlclose into libuv's dynamic-library loading API.",
+      "buildsOn": ["unix-core-loop"],
+      "files": [
+        "src/random.c",
+        "src/unix/dl.c",
+        "src/unix/cygwin.c",
+        "src/unix/haiku.c",
+        "src/unix/hurd.c",
+        "src/unix/ibmi.c"
+      ]
+    },
+    {
+      "id": "win-internals",
+      "name": "Windows internal headers & IOCP plumbing",
+      "shortDescription": "Understand the Windows-specific internal types—IOCP request structs, handle inline helpers, and winsock extensions—before reading any Win32 implementation.",
+      "longDescription": "src/win/internal.h is the Windows mirror of unix/internal.h: it declares the uv_req_s and uv_handle_s Windows-specific fields, the IOCP completion key layout, and prototypes for every internal Win32 function. src/win/winsock.h defines the WSAPROTOCOL_INFO and extension-function-pointer types used for high-performance socket operations. src/win/handle-inl.h provides inline accessors that manipulate the handle's flags and active-count atomically. src/win/req-inl.h contains inline helpers for initialising and posting OVERLAPPED-based I/O completion requests. src/win/stream-inl.h ties handle and request inlines together for stream handles. Reading these five headers in order is essential before any Win32 C files make sense.",
+      "buildsOn": ["shared-internals"],
+      "files": [
+        "src/win/winsock.h",
+        "src/win/internal.h",
+        "src/win/handle-inl.h",
+        "src/win/req-inl.h",
+        "src/win/stream-inl.h"
+      ]
+    },
+    {
+      "id": "win-core-loop",
+      "name": "Windows event loop core & async wakeup",
+      "shortDescription": "Follow the Windows IOCP-driven event loop from uv_run through GetQueuedCompletionStatusEx to callback dispatch.",
+      "longDescription": "src/win/winapi.c dynamically loads optional Win32 APIs (SetFileCompletionNotificationModes, SetFileIoOverlappedRange, etc.) at runtime to allow the binary to run on older Windows versions. src/win/handle.c manages handle reference counting and the uv__handle_close pathway that drains the close queue. src/win/loop-watcher.c wires up the prepare, check, and idle watcher types on Windows. src/win/detect-wakeup.c detects whether the system woke from sleep—needed to re-arm timers after system-clock jumps. src/win/core.c is the Windows uv_run: it calls GetQueuedCompletionStatusEx with the computed timer timeout, iterates completion packets, dispatches I/O callbacks, and runs timer expiry. src/win/async.c implements cross-thread wakeup by posting a special completion packet to the IOCP, the Windows equivalent of writing to a wakeup pipe.",
+      "buildsOn": ["win-internals", "timer-and-threadpool"],
+      "files": [
+        "src/win/winapi.c",
+        "src/win/handle.c",
+        "src/win/loop-watcher.c",
+        "src/win/detect-wakeup.c",
+        "src/win/async.c",
+        "src/win/core.c"
+      ]
+    },
+    {
+      "id": "win-networking",
+      "name": "Windows networking: Winsock, TCP, UDP & pipe",
+      "shortDescription": "Study how libuv uses IOCP overlapped I/O to implement non-blocking TCP, UDP, and named-pipe handles on Windows.",
+      "longDescription": "src/win/winsock.c initialises Winsock, loads extension function pointers (AcceptEx, ConnectEx, DisconnectEx, TransmitFile), and implements the winsock error translation table. src/win/tcp.c builds TCP on top of AcceptEx/ConnectEx overlapped calls, feeding completions back through the IOCP loop. src/win/udp.c implements datagram sockets using overlapped WSARecvFrom/WSASendTo. src/win/pipe.c is the largest Win32 file: it implements both named-pipe IPC (with handle passing via DuplicateHandle) and byte-stream pipes for child process stdio, using overlapped ReadFile/WriteFile. src/win/stream.c provides the shared stream read/write machinery (pending queue, shutdown) that tcp.c and pipe.c both delegate to. src/win/poll.c implements uv_poll_t on Windows using WSAEventSelect and a thread that waits on event handles.",
+      "buildsOn": ["win-core-loop", "dns-and-network-utils"],
+      "files": [
+        "src/win/winsock.c",
+        "src/win/stream.c",
+        "src/win/tcp.c",
+        "src/win/udp.c",
+        "src/win/poll.c",
+        "src/win/pipe.c"
+      ]
+    },
+    {
+      "id": "win-fs-and-process",
+      "name": "Windows filesystem, process spawning & utilities",
+      "shortDescription": "Explore the Windows fs operation layer, process spawning with stdio redirection, and the platform utility helpers.",
+      "longDescription": "src/win/fs-fd-hash-inl.h is a small inline hash table that maps libuv file descriptors (which are HANDLE values on Windows) to the associated metadata needed for overlapped I/O. src/win/error.c maps Win32 GetLastError codes and WSA error codes to UV_E* values. src/win/process-stdio.c sets up the STARTUPINFO stdio inheritance for child processes: it allocates pipes or inherits existing handles. src/win/process.c spawns child processes using CreateProcess with a carefully constructed STARTUPINFOEX, optionally launching through cmd.exe for .bat/.cmd files. src/win/fs-event.c implements uv_fs_event_t using ReadDirectoryChangesW for directory monitoring. src/win/util.c covers process title, executable path, CPU info, memory stats, environment variables, and user info—the broad system information API on Windows. src/win/dl.c wraps LoadLibrary/GetProcAddress/FreeLibrary. src/win/thread.c implements all threading primitives using CreateThread, CRITICAL_SECTION, and SRWLock.",
+      "buildsOn": ["win-core-loop"],
+      "files": [
+        "src/win/error.c",
+        "src/win/fs-fd-hash-inl.h",
+        "src/win/process-stdio.c",
+        "src/win/process.c",
+        "src/win/fs-event.c",
+        "src/win/dl.c",
+        "src/win/thread.c",
+        "src/win/util.c"
+      ]
+    },
+    {
+      "id": "win-dns-signal-tty",
+      "name": "Windows DNS resolution, signals & TTY",
+      "shortDescription": "Cover the remaining Windows handles: async DNS via thread pool, signal emulation, and ANSI/VT TTY control.",
+      "longDescription": "src/win/getaddrinfo.c and src/win/getnameinfo.c mirror the Unix DNS approach—dispatching GetAddrInfoW/GetNameInfoW onto the thread pool and funnelling results back through IOCP. src/win/signal.c emulates POSIX signals on Windows: it installs a SetConsoleCtrlHandler for CTRL_C_EVENT and maps a subset of SIGINT/SIGTERM/SIGBREAK to libuv signal handles using a background thread and an event object. src/win/tty.c is the most elaborate remaining file: it implements ANSI escape-code processing for Windows console output (cursor movement, colour, title), falling back to WriteConsole for the common path and parsing VT sequences for environments that need compatibility.",
+      "buildsOn": ["win-core-loop"],
+      "files": [
+        "src/win/getaddrinfo.c",
+        "src/win/getnameinfo.c",
+        "src/win/signal.c",
+        "src/win/tty.c"
+      ]
+    }
+  ]
+}

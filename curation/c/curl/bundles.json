@@ -1,0 +1,447 @@
+{
+  "version": 1,
+  "language": "c",
+  "codebase": "curl",
+  "commit": "3d721a1d41a7091525d6bbacae8d6580ca3199cd",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "libcurl-core-data-structures",
+      "name": "libcurl core data structures & setup",
+      "shortDescription": "The foundational headers that define every curl handle, connection, and filter type.",
+      "longDescription": "Everything in libcurl is built on a handful of dense header files. curl_setup.h provides platform portability macros; urldata.h defines Curl_easy, connectdata, and every per-transfer state field; cfilters.h introduces the connection-filter vtable; curl_trc.h provides the debug tracing framework; connect.h and url.h expose the connection and URL APIs; hostip.h declares the DNS subsystem; altsvc.h adds HTTP alternative-services bookkeeping. Reading these headers in dependency order gives you the complete mental map of libcurl internals before touching any .c file.",
+      "buildsOn": [],
+      "files": [
+        "lib/curl_setup.h",
+        "lib/curl_trc.h",
+        "lib/curl_addrinfo.h",
+        "lib/hostip.h",
+        "lib/connect.h",
+        "lib/url.h",
+        "lib/altsvc.h",
+        "lib/cfilters.h",
+        "lib/urldata.h"
+      ]
+    },
+    {
+      "id": "utility-primitives",
+      "name": "Utility primitives: buffers, strings, hash & timers",
+      "shortDescription": "Low-level building blocks — dynamic buffers, string parsing, hash tables, linked lists, and timers — used everywhere else in libcurl.",
+      "longDescription": "Before any protocol code runs, libcurl relies on a set of generic utilities. curlx/timeval.h timestamps connections and measures timeouts. curlx/dynbuf.h and bufq.h are the two dynamic-buffer primitives (dynbuf is generic; bufq adds multi-chunk I/O queues). curlx/strparse.h provides zero-copy string scanning used by HTTP parsers. curlx/strcopy.h and curlx/strdup.h are safe string helpers. hash.h implements chained hash tables (used for DNS and connection caches). llist.h is a doubly-linked list used by timers and HSTS. bufref.h is a ref-counted buffer wrapper. strerror.h maps OS/TLS error codes to strings. parsedate.c parses HTTP date headers. curl_get_line.h reads single lines from config files.",
+      "buildsOn": ["libcurl-core-data-structures"],
+      "files": [
+        "lib/curlx/timeval.h",
+        "lib/curlx/dynbuf.h",
+        "lib/curlx/strparse.h",
+        "lib/curlx/strcopy.h",
+        "lib/curlx/strdup.h",
+        "lib/bufq.h",
+        "lib/bufref.h",
+        "lib/bufref.c",
+        "lib/hash.h",
+        "lib/llist.h",
+        "lib/strerror.h",
+        "lib/strerror.c",
+        "lib/strcase.h",
+        "lib/curl_get_line.h",
+        "lib/curl_get_line.c",
+        "lib/parsedate.c",
+        "lib/rand.c"
+      ]
+    },
+    {
+      "id": "url-parsing-api",
+      "name": "URL parsing & percent-encoding API",
+      "shortDescription": "libcurl's public URL parser (CURLU), percent-encode/decode engine, and no-proxy matcher.",
+      "longDescription": "curl has a standalone URL API (CURLU) that any program can use independently of transfers. urlapi.c implements all CURLU handle operations: url_set, url_get, url_dup, and port normalization for all 30+ supported schemes. escape.c implements percent-encoding and decoding used by both the URL API and the transfer layer. noproxy.c decides whether a host matches the NO_PROXY environment variable, handling CIDR ranges and wildcard suffixes. curl_addrinfo.h and curl_addrinfo.c round out the layer by converting between system addrinfo structs and curl's own Curl_addrinfo, which the URL-to-IP pipeline returns to callers.",
+      "buildsOn": ["libcurl-core-data-structures", "utility-primitives"],
+      "files": [
+        "lib/curlx/inet_pton.h",
+        "lib/noproxy.h",
+        "lib/noproxy.c",
+        "lib/curl_addrinfo.h",
+        "lib/curl_addrinfo.c",
+        "lib/escape.c",
+        "lib/urlapi.c"
+      ]
+    },
+    {
+      "id": "easy-handle-lifecycle",
+      "name": "Easy handle lifecycle: init, setopt & getinfo",
+      "shortDescription": "How a CURL* easy handle is created, configured, introspected, and torn down.",
+      "longDescription": "easy.c is the entry point every libcurl user touches first: curl_easy_init allocates the Curl_easy, sets defaults, and wires up the write/read/header callbacks; curl_easy_cleanup tears it down and frees all associated state. setopt.c is the largest file in lib — it processes every CURLOPT_* option, validates ranges, and writes into the UserDefined struct inside Curl_easy. getinfo.c mirrors setopt: it reads CURLINFO_* fields out of the easy handle and transfer state after a request completes. altsvc.c manages the Alt-Svc header cache so the easy handle can transparently upgrade to HTTP/2 or HTTP/3 on future requests. version.c exposes curl_version_info so applications can query which features, protocols, and TLS backends are compiled in.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "url-parsing-api"
+      ],
+      "files": [
+        "lib/altsvc.c",
+        "lib/easy_lock.h",
+        "lib/getinfo.c",
+        "lib/version.c",
+        "lib/setopt.c",
+        "lib/easy.c"
+      ]
+    },
+    {
+      "id": "dns-resolution",
+      "name": "DNS resolution: sync, threaded & c-ares backends",
+      "shortDescription": "The full DNS resolver stack — address-info helpers, cache, synchronous, threaded, and c-ares async backends, plus DoH.",
+      "longDescription": "Resolving a hostname is one of libcurl's first async tasks. hostip.h declares the shared contract; hostip.c implements the cache lookup, TTL expiry, and the dispatch to whichever backend is compiled in. hostip4.c and hostip6.c provide the synchronous getaddrinfo paths for IPv4 and IPv6. asyn.h defines the async resolver interface. asyn-base.c holds common async helpers; asyn-thrdd.c is the thread-based async backend that runs getaddrinfo in a worker thread; asyn-ares.c drives c-ares for non-blocking resolution. doh.c implements DNS-over-HTTPS as a second async path that reuses libcurl itself for the lookup request. dnscache.c and dnscache.h manage the per-share DNS cache used by all backends.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "url-parsing-api"
+      ],
+      "files": [
+        "lib/dnscache.h",
+        "lib/dnscache.c",
+        "lib/hostip4.c",
+        "lib/hostip6.c",
+        "lib/hostip.c",
+        "lib/asyn.h",
+        "lib/asyn-base.c",
+        "lib/asyn-thrdd.c",
+        "lib/asyn-ares.c",
+        "lib/doh.c"
+      ]
+    },
+    {
+      "id": "connection-filter-chain",
+      "name": "Connection filter chain: sockets, DNS & HAProxy",
+      "shortDescription": "The layered filter architecture that sits between libcurl and the OS socket, including TCP connect, Happy Eyeballs, and HAProxy.",
+      "longDescription": "libcurl uses a composable filter chain — each filter implements the same Curl_cfilter vtable (init, connect, recv, send, close) and wraps the next. cfilters.c and cfilters.h define the core machinery: filter allocation, chain traversal, and the poll-loop integration. connect.c orchestrates bringing a connection up: it calls into the filter chain and handles the non-blocking handshake state machine. cf-socket.c is the bottom-most filter — it creates and connects the raw OS socket. cf-ip-happy.c implements RFC 8305 Happy Eyeballs: it races IPv4 and IPv6 sockets and picks the first winner. cf-dns.c is a filter that resolves the hostname before the socket filter can connect. cf-haproxy.c inserts a HAProxy PROXY protocol preamble for load balancers. cshutdn.c handles the graceful-shutdown phase of the filter chain. select.c and socketpair.c complete the I/O layer with cross-platform poll and a loopback socketpair for wakeups.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "dns-resolution"
+      ],
+      "files": [
+        "lib/select.h",
+        "lib/select.c",
+        "lib/socketpair.c",
+        "lib/cf-dns.h",
+        "lib/cf-socket.h",
+        "lib/cf-haproxy.h",
+        "lib/cf-haproxy.c",
+        "lib/cf-dns.c",
+        "lib/cf-socket.c",
+        "lib/cf-ip-happy.c",
+        "lib/cfilters.c",
+        "lib/cshutdn.c",
+        "lib/connect.c"
+      ]
+    },
+    {
+      "id": "multi-handle-event-loop",
+      "name": "Multi handle & event-driven I/O loop",
+      "shortDescription": "The CURLM multi handle, its internal event system, and the poll/select integration for concurrent transfers.",
+      "longDescription": "The multi interface is how libcurl drives many transfers concurrently without blocking. multihandle.h defines the CURLM struct and its per-socket tracking. multiif.h declares the internal API that protocol handlers call to schedule I/O events. multi_ev.h and multi_ev.c implement the event manager: mapping socket file descriptors to (readable/writable) interest flags, forwarding to select() or epoll, and firing callbacks. multi_ntfy.c handles notifications between the event loop and individual transfers — for example, waking the multi when a new easy is added or a socket becomes ready. progress.c computes and delivers transfer-rate statistics and the progress callback. The combination teaches the entire event-driven transfer scheduling architecture.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain"
+      ],
+      "files": [
+        "lib/multihandle.h",
+        "lib/multiif.h",
+        "lib/multi_ev.h",
+        "lib/multi_ev.c",
+        "lib/multi_ntfy.c",
+        "lib/progress.h",
+        "lib/progress.c"
+      ]
+    },
+    {
+      "id": "http-core-request-response",
+      "name": "HTTP/1.x request, chunked transfer & response headers",
+      "shortDescription": "HTTP/1.x request building, chunked-encoding parser, response-header storage, and the data send/receive pipeline.",
+      "longDescription": "The HTTP layer assembles requests and disassembles responses through a writer pipeline. http.h declares the HTTP state machine structures. http1.h and http1.c implement the HTTP/1.x parser — they read raw bytes off the filter chain, detect header boundaries, and populate the response struct. http_chunks.h and http_chunks.c parse the chunked Transfer-Encoding: they accumulate chunk sizes, detect trailers, and emit decoded body bytes downstream. headers.c manages the in-memory header store that curl_easy_nextheader() walks after a request. dynhds.h provides the dynamic header-list type used by both HTTP/1.x and HTTP/2 during request building. sendf.h and sendf.c form the central I/O multiplexer: Curl_client_write dispatches data to the writer chain, and Curl_read reads body bytes from the read callback. request.c tracks per-request state across connection reuse. transfer.c drives the send and receive state machines, calling sendf and consuming filter output until a transfer is complete.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "multi-handle-event-loop"
+      ],
+      "files": [
+        "lib/dynhds.h",
+        "lib/http.h",
+        "lib/http_chunks.h",
+        "lib/http_chunks.c",
+        "lib/http1.h",
+        "lib/http1.c",
+        "lib/headers.c",
+        "lib/sendf.h",
+        "lib/progress.h",
+        "lib/cw-out.c",
+        "lib/cw-pause.c",
+        "lib/content_encoding.c",
+        "lib/request.c",
+        "lib/sendf.c",
+        "lib/transfer.c"
+      ]
+    },
+    {
+      "id": "http2-multiplexing",
+      "name": "HTTP/2 multiplexing & stream management",
+      "shortDescription": "HTTP/2 framing, stream multiplexing over a single connection, and HTTPS upgrade filters.",
+      "longDescription": "HTTP/2 reuses the filter-chain architecture but adds a framing layer above TLS. cf-https-connect.c is the ALPN-negotiation filter: it inspects the TLS ALPN result to decide whether the connection should stay on HTTP/1.1 or transition to HTTP/2. http2.c is the large nghttp2 integration: it registers nghttp2 callbacks, manages the per-connection SETTINGS negotiation, multiplexes streams with HEADERS and DATA frames, handles WINDOW_UPDATE flow control, and implements stream reset (RST_STREAM). lib/vquic/vquic.h documents the QUIC/HTTP-3 parallel architecture for comparison. Together these files show how libcurl extends the same Curl_handler vtable to support a binary-framing multiplexed protocol on top of the filter chain.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "http-core-request-response"
+      ],
+      "files": ["lib/vquic/vquic.h", "lib/cf-https-connect.c", "lib/http2.c"]
+    },
+    {
+      "id": "proxy-tunnel",
+      "name": "Proxy tunneling: CONNECT, HTTP/1 & HTTP/2 proxy filters",
+      "shortDescription": "The proxy-tunnel filter layer — CONNECT handshake over HTTP/1.1 and HTTP/2, plus SOCKS4/5 with GSSAPI/SSPI auth.",
+      "longDescription": "When curl must tunnel through a proxy, the filter chain grows extra filters below TLS. http_proxy.h and http_proxy.c implement the CONNECT handshake state machine shared by both HTTP versions. cf-h1-proxy.h and cf-h1-proxy.c are the HTTP/1.1 CONNECT filter; cf-h2-proxy.h and cf-h2-proxy.c drive CONNECT over an existing HTTP/2 session using a dedicated stream. socks.c implements the SOCKS4 and SOCKS5 handshakes; socks_gssapi.c adds Kerberos authentication on top of SOCKS5 using GSSAPI; socks_sspi.c provides the same auth on Windows via SSPI. After reading this bundle you understand how curl stacks proxy negotiation inside the generic filter layer.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "http-core-request-response"
+      ],
+      "files": [
+        "lib/http_proxy.h",
+        "lib/cf-h1-proxy.h",
+        "lib/cf-h2-proxy.h",
+        "lib/cf-h1-proxy.c",
+        "lib/cf-h2-proxy.c",
+        "lib/http_proxy.c",
+        "lib/socks.c",
+        "lib/socks_gssapi.c",
+        "lib/socks_sspi.c"
+      ]
+    },
+    {
+      "id": "authentication",
+      "name": "HTTP authentication: SASL, NTLM, Digest & AWS SigV4",
+      "shortDescription": "The authentication subsystem covering SASL state machines, NTLM, Digest-MD5, Negotiate/SPNEGO, and AWS Signature Version 4.",
+      "longDescription": "Authentication in libcurl is layered: high-level HTTP auth sits on top of a generic SASL engine used by IMAP, POP3, and SMTP too. curl_hmac.h and curl_md5.h define the HMAC and MD5 primitives. curl_ntlm_core.h and curl_ntlm_core.c implement the NTLM challenge-response algorithm, calling into MD4 and DES routines. http_ntlm.c wires NTLM into the HTTP request cycle. http_digest.c handles Digest-MD5 auth. http_negotiate.c drives Negotiate/SPNEGO through GSSAPI. lib/vauth/vauth.h declares the vauth plugin interface that provides interchangeable auth backends. curl_sasl.c implements the RFC 4422 SASL state machine used by the email protocols. http_aws_sigv4.h and http_aws_sigv4.c compute AWS Signature Version 4, transforming a request's headers and body hash into the Authorization header required by AWS services. creds.c manages the per-connection credential state.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "http-core-request-response"
+      ],
+      "files": [
+        "lib/curl_hmac.h",
+        "lib/curl_md4.h",
+        "lib/curl_md5.h",
+        "lib/md5.c",
+        "lib/curl_ntlm_core.h",
+        "lib/curl_ntlm_core.c",
+        "lib/http_ntlm.c",
+        "lib/http_digest.c",
+        "lib/http_negotiate.c",
+        "lib/vauth/vauth.h",
+        "lib/curl_sasl.c",
+        "lib/creds.c",
+        "lib/http_aws_sigv4.h",
+        "lib/http_aws_sigv4.c"
+      ]
+    },
+    {
+      "id": "cookie-cache-hsts",
+      "name": "Cookie jar, connection cache, DNS cache & HSTS",
+      "shortDescription": "Stateful per-session stores: cookie jar, connection cache, DNS cache, HSTS policy, and the share handle that lets multiple easy handles share them.",
+      "longDescription": "libcurl maintains several caches that persist across requests within a session. cookie.h and cookie.c implement a full RFC 6265 cookie engine: Set-Cookie parsing, domain/path matching, cookie file import/export, and same-site enforcement. conncache.h and conncache.c manage the pool of reusable connectdata structs — they enforce per-host and total connection limits and pick the best idle connection for reuse. dnscache.h and dnscache.c hold resolved addresses keyed by host+port, evicting entries past their TTL. hsts.h and hsts.c enforce HTTP Strict Transport Security by recording preloaded and observed HSTS policies and upgrading http:// URLs automatically. curl_share.h and curl_share.c provide the CURLSH share object that lets multiple easy handles safely share any of the above caches across threads.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "dns-resolution"
+      ],
+      "files": [
+        "lib/cookie.h",
+        "lib/cookie.c",
+        "lib/conncache.h",
+        "lib/conncache.c",
+        "lib/hsts.h",
+        "lib/hsts.c",
+        "lib/curl_share.h",
+        "lib/curl_threads.h",
+        "lib/curl_threads.c",
+        "lib/curl_share.c"
+      ]
+    },
+    {
+      "id": "ftp-protocol",
+      "name": "FTP: control channel, directory listings & SASL login",
+      "shortDescription": "FTP protocol handler — control/data channel state machines, LIST output parser, and the shared ping-pong command framework used by email protocols.",
+      "longDescription": "FTP is one of curl's oldest and most complex protocol handlers. pingpong.h and pingpong.c implement the shared command-response framework used by FTP, IMAP, POP3, and SMTP: they read multi-line responses, handle continuation lines, and manage timeouts. ftp.h declares the FTP-specific state machine constants. ftplistparser.h and ftplistparser.c parse Unix-style and DOS-style LIST output into a sequence of Curl_fileinfo entries consumed by wildcard glob transfers. The module teaches the pattern of managing two simultaneous connections (control and data), pasv/active mode negotiation, and directory traversal in a purely event-driven style.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "authentication"
+      ],
+      "files": [
+        "lib/pingpong.c",
+        "lib/ftp.h",
+        "lib/ftplistparser.h",
+        "lib/ftplistparser.c"
+      ]
+    },
+    {
+      "id": "email-protocols",
+      "name": "Email protocols: IMAP, POP3 & SMTP",
+      "shortDescription": "Full protocol handlers for IMAP, POP3, and SMTP, all built on the shared ping-pong command framework and SASL authentication.",
+      "longDescription": "Email protocols in libcurl share the pingpong command-response engine and the curl_sasl SASL state machine from earlier bundles. imap.c drives the IMAP state machine through CAPABILITY, LOGIN/AUTHENTICATE, SELECT, FETCH, APPEND, and LOGOUT commands, with IMAP IDLE support. pop3.c handles POP3: CAPA, AUTH/USER+PASS, LIST, RETR, DELE, and QUIT. smtp.c drives SMTP: EHLO capability discovery, STARTTLS upgrade, AUTH, MAIL FROM, RCPT TO, DATA, and QUIT. All three handlers hook into the same Curl_handler vtable, demonstrating how a new text-based protocol is added to libcurl.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "authentication",
+        "ftp-protocol"
+      ],
+      "files": ["lib/imap.c", "lib/pop3.c", "lib/smtp.c"]
+    },
+    {
+      "id": "misc-protocols",
+      "name": "Miscellaneous protocols: MQTT, WebSocket, RTSP, SMB, DICT, FILE, TFTP & Gopher",
+      "shortDescription": "A tour of curl's smaller protocol handlers, each illustrating a distinct framing style and connection model.",
+      "longDescription": "curl supports a rich set of protocols beyond HTTP and email, each implemented as a self-contained Curl_handler. mqtt.c implements MQTT 3.1.1: CONNECT, PUBLISH, SUBSCRIBE, and DISCONNECT framing over a raw TCP socket. ws.c implements RFC 6455 WebSocket on top of HTTP Upgrade, adding frame masking, opcode dispatch, and ping/pong. rtsp.c handles RTSP 1.0 — DESCRIBE, SETUP, PLAY, PAUSE, TEARDOWN — reusing much of the HTTP infrastructure. smb.c drives SMBv1 sessions for file transfer over Windows shares. dict.c is the simplest handler: a single DEFINE request over the plain-text DICT protocol. file.c reads from and writes to local files and satisfies file:// URLs. tftp.c implements the UDP-based TFTP protocol with DATA/ACK block sequencing and timeout retransmission. gopher.c handles Gopher menu navigation. Together these files demonstrate every variation of the handler contract.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "connection-filter-chain",
+        "http-core-request-response"
+      ],
+      "files": [
+        "lib/dict.c",
+        "lib/curl_range.h",
+        "lib/curl_range.c",
+        "lib/file.c",
+        "lib/gopher.c",
+        "lib/tftp.c",
+        "lib/rtsp.c",
+        "lib/smb.c",
+        "lib/mqtt.c",
+        "lib/ws.c"
+      ]
+    },
+    {
+      "id": "mime-form-data",
+      "name": "MIME multipart, form data & netrc parsing",
+      "shortDescription": "libcurl's MIME engine for building multipart/form-data bodies, the legacy form API, and .netrc credential parsing.",
+      "longDescription": "Sending files and form fields requires building MIME bodies. mime.h and mime.c implement the full curl_mime API: nested multipart structures, file attachments with automatic base64/quoted-printable encoding, custom headers on parts, and chunked streaming to the HTTP send pipeline. formdata.h and formdata.c provide the older curl_formadd legacy interface and act as an adapter that populates a curl_mime tree. netrc.h and netrc.c parse the ~/.netrc file to supply automatic login credentials for FTP and HTTP requests. bufref.h ties the three together as the zero-copy buffer abstraction passed between MIME parts and the transfer layer.",
+      "buildsOn": [
+        "libcurl-core-data-structures",
+        "utility-primitives",
+        "http-core-request-response"
+      ],
+      "files": [
+        "lib/mime.h",
+        "lib/mime.c",
+        "lib/formdata.h",
+        "lib/formdata.c",
+        "lib/netrc.h",
+        "lib/netrc.c"
+      ]
+    },
+    {
+      "id": "cli-tool-core",
+      "name": "curl CLI: configuration, operation & I/O callbacks",
+      "shortDescription": "The curl command-line tool's config model, per-URL operation driver, and all I/O callbacks that bridge libcurl events to the terminal.",
+      "longDescription": "The curl binary wraps libcurl with an elaborate configuration and operation layer. tool_setup.h is the CLI equivalent of curl_setup.h — it sets cross-platform feature macros. tool_cfgable.h declares the OperationConfig struct, which stores every value a user can set on the command line for a single URL. tool_cfgable.c allocates and frees OperationConfig instances. tool_operate.h and tool_operate.c are the heart of the tool: they iterate over URLs, create easy handles, call config2setopts.c to translate OperationConfig fields into CURLOPT_* calls, then run curl_easy_perform or add to a multi handle. The callback files wire libcurl events to the terminal: tool_cb_dbg.c formats debug output; tool_cb_hdr.c processes response headers, writes them to --dump-header files, and implements --location follow; tool_cb_wrt.c writes body bytes to output files; tool_cb_rea.c feeds body data from stdin. tool_msgs.c emits warnings and errors. tool_ssls.c handles SSL session export.",
+      "buildsOn": [],
+      "files": [
+        "src/tool_setup.h",
+        "src/tool_msgs.h",
+        "src/tool_msgs.c",
+        "src/tool_cfgable.h",
+        "src/tool_cfgable.c",
+        "src/tool_operate.h",
+        "src/tool_cb_dbg.h",
+        "src/tool_cb_dbg.c",
+        "src/tool_cb_hdr.h",
+        "src/tool_cb_hdr.c",
+        "src/tool_cb_wrt.h",
+        "src/tool_cb_wrt.c",
+        "src/tool_cb_rea.c",
+        "src/tool_libinfo.h",
+        "src/tool_doswin.h",
+        "src/tool_doswin.c",
+        "src/config2setopts.c",
+        "src/tool_ssls.c",
+        "src/tool_operate.c"
+      ]
+    },
+    {
+      "id": "cli-tool-params-output",
+      "name": "curl CLI: parameter parsing, URL globbing & --write-out",
+      "shortDescription": "How the curl tool parses command-line arguments, expands URL glob patterns, and formats structured output with --write-out.",
+      "longDescription": "Translating command-line flags into OperationConfig fields is the job of a deep stack of parsing helpers. tool_getparam.h enumerates every recognized option. tool_paramhlp.h and tool_paramhlp.c validate and convert individual option values — parsing byte sizes like '100k', time values like '5m', and protocol strings. tool_parsecfg.h and tool_parsecfg.c read curl config files (--config / ~/.curlrc), tokenizing name=value pairs. tool_urlglob.h and tool_urlglob.c expand URL templates like 'http://example.com/[1-100]' or '{a,b,c}' into sequences of URLs, enabling bulk operations with a single command. var.h and var.c implement the --variable system for parameterized config. tool_writeout.h and tool_writeout.c implement --write-out, formatting a template string with transfer metadata variables after each request completes. tool_writeout_json.c handles the --json output variant. tool_help.c renders the man-page-style help and --expand-help output. tool_getpass.c prompts for passwords securely on each platform.",
+      "buildsOn": ["cli-tool-core"],
+      "files": [
+        "src/tool_getparam.h",
+        "src/var.h",
+        "src/var.c",
+        "src/slist_wc.h",
+        "src/slist_wc.c",
+        "src/tool_getpass.h",
+        "src/tool_getpass.c",
+        "src/tool_parsecfg.h",
+        "src/tool_parsecfg.c",
+        "src/tool_paramhlp.h",
+        "src/tool_paramhlp.c",
+        "src/tool_urlglob.h",
+        "src/tool_urlglob.c",
+        "src/tool_writeout_json.h",
+        "src/tool_writeout_json.c",
+        "src/tool_writeout.h",
+        "src/tool_writeout.c",
+        "src/tool_help.h",
+        "src/tool_listhelp.c",
+        "src/tool_help.c"
+      ]
+    },
+    {
+      "id": "cli-tool-utilities",
+      "name": "curl CLI: progress display, easysrc generator & utility helpers",
+      "shortDescription": "Terminal progress bars, the --libcurl C-code generator, output redirection, and miscellaneous CLI helpers.",
+      "longDescription": "The final layer of the curl tool adds user-visible polish. terminal.h and terminal.c detect terminal width and whether colour output is available. tool_cb_prg.h and tool_cb_prg.c render the transfer progress bar, adapting its layout to the terminal width and switching to --silent mode when output is redirected. tool_progress.h and tool_progress.c compute human-readable speed and ETA strings. tool_easysrc.h and tool_easysrc.c implement --libcurl: they intercept every CURLOPT_* set during the transfer and emit compilable C source code that replicates the request. tool_formparse.h and tool_formparse.c parse --form arguments into curl_mime parts. tool_helpers.h and tool_helpers.c provide small utilities like URL sanitization and JSON-safe escaping. tool_findfile.h and tool_findfile.c search config-file locations in a platform-specific order. tool_dirhie.h and tool_dirhie.c create output directory hierarchies for --output-dir. tool_filetime.h and tool_filetime.c implement --remote-time by setting file mtime from the server's Last-Modified. tool_main.c is the entry point: it initializes libcurl, parses arguments, and dispatches to the operation loop.",
+      "buildsOn": ["cli-tool-core", "cli-tool-params-output"],
+      "files": [
+        "src/terminal.h",
+        "src/terminal.c",
+        "src/tool_cb_prg.h",
+        "src/tool_cb_prg.c",
+        "src/tool_cb_see.h",
+        "src/tool_cb_see.c",
+        "src/tool_cb_soc.h",
+        "src/tool_cb_soc.c",
+        "src/tool_cb_rea.h",
+        "src/tool_progress.h",
+        "src/tool_progress.c",
+        "src/tool_easysrc.h",
+        "src/tool_easysrc.c",
+        "src/tool_formparse.h",
+        "src/tool_formparse.c",
+        "src/tool_helpers.h",
+        "src/tool_helpers.c",
+        "src/tool_findfile.h",
+        "src/tool_findfile.c",
+        "src/tool_dirhie.h",
+        "src/tool_dirhie.c",
+        "src/tool_filetime.h",
+        "src/tool_filetime.c",
+        "src/tool_ipfs.c",
+        "src/tool_stderr.h",
+        "src/tool_stderr.c",
+        "src/tool_util.h",
+        "src/tool_sdecls.h",
+        "src/tool_setopt.h",
+        "src/tool_setopt.c",
+        "src/tool_vms.h",
+        "src/tool_vms.c",
+        "src/tool_operhlp.c",
+        "src/tool_main.c"
+      ]
+    }
+  ]
+}

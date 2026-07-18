@@ -1,0 +1,603 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "godot",
+  "commit": "72cc0fc9a75bf041e84b9d37e7e31e17cb114a9e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "godot-core-types",
+      "name": "Core type system: typedefs, errors, memory & strings",
+      "shortDescription": "Godot's foundational C++ type layer: primitive typedefs, error macros, custom allocator, and the engine's Unicode string types.",
+      "longDescription": "Every Godot translation unit starts here. `core/typedefs.h` defines the canonical integer aliases (`int32_t` shorthands), real-number precision switches, and portability macros. `core/error/error_macros.h` wraps ERR_FAIL, CRASH_NOW, and assertion helpers on top of the error enum. `core/os/memory.h` provides the overloaded `memalloc`/`memfree` and the `memnew`/`memdelete` shorthands that drive the entire engine's allocations. `core/string/ustring.h` is the heavyweight `String` class — a copy-on-write UTF-32 sequence with full Unicode operations — while `core/string/string_name.h` adds the interned, hash-cached `StringName` used for property names and signal identifiers throughout the codebase. Together these five headers form the alphabet from which all other Godot types are spelled.",
+      "buildsOn": [],
+      "files": [
+        "core/typedefs.h",
+        "core/error/error_macros.h",
+        "core/os/memory.h",
+        "core/string/ustring.h",
+        "core/string/string_name.h"
+      ]
+    },
+    {
+      "id": "godot-core-templates",
+      "name": "Core containers: hash maps, vectors, lists & safe refcount",
+      "shortDescription": "Godot's standard-library-replacement containers — intrusive list, dynamic array, open-addressing hash map, hash set, and the lock-free reference counter.",
+      "longDescription": "Having established the string and memory foundation, Godot builds its own STL-free container library. `core/templates/safe_refcount.h` implements an atomic reference counter used by every ref-counted heap object. `core/templates/list.h` is the intrusive doubly-linked list (with its test); `core/templates/vector.h` is the COW dynamic array (with test); `core/templates/hash_map.h` is the open-addressing hash map (test follows); `core/templates/hash_set.h` is its set counterpart (test follows); `core/templates/a_hash_map.h` is the arena-backed alternative map (test follows); and `core/templates/local_vector.h` is the stack-favoring small-buffer vector (with test). Typing through these implementations reveals how Godot avoids STL allocators and achieves cache-friendly data structures across all platforms.",
+      "buildsOn": ["godot-core-types"],
+      "files": [
+        "core/templates/safe_refcount.h",
+        "core/templates/list.h",
+        "tests/core/templates/test_list.cpp",
+        "core/templates/vector.h",
+        "tests/core/templates/test_vector.cpp",
+        "core/templates/hash_map.h",
+        "tests/core/templates/test_hash_map.cpp",
+        "core/templates/hash_set.h",
+        "tests/core/templates/test_hash_set.cpp",
+        "core/templates/a_hash_map.h",
+        "tests/core/templates/test_a_hash_map.cpp",
+        "core/templates/local_vector.h",
+        "tests/core/templates/test_local_vector.cpp"
+      ]
+    },
+    {
+      "id": "godot-core-math",
+      "name": "Math library: scalars, vectors, color & 2D geometry",
+      "shortDescription": "Godot's built-in math layer from floating-point utilities through 2D/3D vectors, colors, transforms, and planar geometry algorithms.",
+      "longDescription": "Godot ships its entire math library in `core/math`. `core/math/math_defs.h` pins CMP_EPSILON and coordinate-system constants; `core/math/math_funcs.h` (enormous, with test) provides the inline math helpers — lerp, snapped, is_equal_approx, etc. — used everywhere. `core/math/vector2.h` (with test) and `core/math/vector2i.h` (test) cover 2D float and integer vectors; `core/math/rect2.h` (test) and `core/math/transform_2d.h` (test) follow. `core/math/vector3.h` (test) extends to 3D. `core/math/color.h` plus `core/math/color.cpp` (test) define RGBA with full HSV/HTML conversion; `core/math/geometry_2d.h` (test) and `core/math/geometry_3d.h` (test) round out with polygon, segment, and convex-hull algorithms. Typing this sequence internalizes Godot's entire spatial vocabulary.",
+      "buildsOn": ["godot-core-types"],
+      "files": [
+        "core/math/math_defs.h",
+        "core/math/math_funcs.h",
+        "tests/core/math/test_math_funcs.cpp",
+        "core/math/vector2.h",
+        "tests/core/math/test_vector2.cpp",
+        "core/math/vector2i.h",
+        "tests/core/math/test_vector2i.cpp",
+        "core/math/rect2.h",
+        "tests/core/math/test_rect2.cpp",
+        "core/math/transform_2d.h",
+        "tests/core/math/test_transform_2d.cpp",
+        "core/math/vector3.h",
+        "tests/core/math/test_vector3.cpp",
+        "core/math/color.h",
+        "core/math/color.cpp",
+        "tests/core/math/test_color.cpp",
+        "core/math/geometry_2d.h",
+        "tests/core/math/test_geometry_2d.cpp",
+        "core/math/geometry_3d.h",
+        "tests/core/math/test_geometry_3d.cpp"
+      ]
+    },
+    {
+      "id": "godot-object-system",
+      "name": "Object & class registration: Object, ClassDB, RefCounted & Variant",
+      "shortDescription": "Godot's reflection runtime — Object base class, ClassDB registration tables, RefCounted smart pointers, and the Variant tagged union.",
+      "longDescription": "This bundle is the heart of Godot's runtime type system. `core/object/object_id.h` introduces the opaque 64-bit ID that uniquely identifies every live Object. `core/object/object.h` declares the Object base — property setters/getters, signal emission, notification dispatch, and the `_bind_methods` convention — and `core/object/object.cpp` implements it (test follows). `core/object/ref_counted.h` wraps Object into a reference-counted subtype; the engine's `Ref<T>` smart pointer keys on this. `core/object/class_db.h` is the static registry that stores every class's methods, signals, and properties for the editor inspector and GDScript reflection (test follows). `core/variant/callable.h` (with test) encapsulates a bound method call; `core/object/callable_mp.h` and its `.cpp` convert C++ member-function pointers into Callables. Finally `core/variant/variant.h` (with test) defines the 27-type tagged union that flows through every GDScript assignment and signal argument. Typing through this sequence reveals how Godot ties C++ classes to its scripting layer.",
+      "buildsOn": ["godot-core-types", "godot-core-templates"],
+      "files": [
+        "core/object/object_id.h",
+        "core/object/ref_counted.h",
+        "core/object/object.h",
+        "core/object/object.cpp",
+        "tests/core/object/test_object.cpp",
+        "core/object/class_db.h",
+        "tests/core/object/test_class_db.cpp",
+        "core/variant/callable.h",
+        "tests/core/variant/test_callable.cpp",
+        "core/object/callable_mp.h",
+        "core/object/callable_mp.cpp",
+        "core/variant/variant.h",
+        "tests/core/variant/test_variant.cpp"
+      ]
+    },
+    {
+      "id": "godot-os-layer",
+      "name": "OS abstraction: OS, MainLoop, engine config & file/dir access",
+      "shortDescription": "Godot's platform abstraction layer — the OS singleton, MainLoop lifecycle contract, Engine config, and cross-platform file and directory access.",
+      "longDescription": "Godot abstracts every OS interaction behind a set of interfaces that platform ports implement. `core/config/engine.h` exposes the Engine singleton: version info, max FPS, frame count, and the list of singletons registered at startup. `core/os/main_loop.h` defines the pure-virtual interface — `initialize`, `physics_process`, `process`, `finalize` — that every application loop implements. `core/os/os.h` is the largest abstraction: process management, display queries, filesystem paths, cursor control, and the render/audio driver enumeration (with its test). `core/io/file_access.h` provides the virtual file reading/writing API (with test); `core/io/dir_access.h` handles directory traversal. Taken together these headers define the contract every Godot platform port — Windows, Linux, Android, Web — must satisfy.",
+      "buildsOn": [
+        "godot-core-types",
+        "godot-core-templates",
+        "godot-object-system"
+      ],
+      "files": [
+        "core/config/engine.h",
+        "core/os/main_loop.h",
+        "core/os/os.h",
+        "tests/core/os/test_os.cpp",
+        "core/io/file_access.h",
+        "tests/core/io/test_file_access.cpp",
+        "core/io/dir_access.h"
+      ]
+    },
+    {
+      "id": "godot-io-resources",
+      "name": "Resource system: Resource, loader/saver, UID & config file",
+      "shortDescription": "Godot's serializable asset system — the Resource base class, the loader/saver dispatch pipeline, resource UIDs, and the INI-style ConfigFile.",
+      "longDescription": "Everything stored to disk in Godot is a Resource. `core/io/resource.h` declares the base — uuid, path, import path — and `core/io/resource.cpp` implements reference counting and duplication (test follows). `core/io/resource_loader.h` is the format-dispatcher that tries each registered ResourceFormatLoader until one recognises the file; `core/io/resource_saver.h` mirrors that for saves. `core/io/resource_uid.h` and `core/io/resource_uid.cpp` maintain the stable integer UIDs that decouple resource references from filesystem paths (test follows). `core/io/config_file.h` is the lightweight INI/section reader used for `project.godot` and editor settings (test follows). Finally `core/io/json.h` and `core/io/xml_parser.h` plus `core/io/xml_parser.cpp` complete the text-format I/O palette (tests follow). Typing through this flow explains why moving a Godot file rarely breaks scene references.",
+      "buildsOn": ["godot-os-layer"],
+      "files": [
+        "core/io/resource.h",
+        "core/io/resource.cpp",
+        "tests/core/io/test_resource.cpp",
+        "core/io/resource_loader.h",
+        "core/io/resource_saver.h",
+        "core/io/resource_uid.h",
+        "core/io/resource_uid.cpp",
+        "tests/core/io/test_resource_uid.cpp",
+        "core/io/config_file.h",
+        "tests/core/io/test_config_file.cpp",
+        "core/io/json.h",
+        "tests/core/io/test_json.cpp",
+        "core/io/xml_parser.h",
+        "core/io/xml_parser.cpp",
+        "tests/core/io/test_xml_parser.cpp"
+      ]
+    },
+    {
+      "id": "godot-project-settings",
+      "name": "Project settings & class registration bootstrap",
+      "shortDescription": "How Godot reads project.godot at startup, registers engine singletons, and resolves feature overrides — the bridge between disk config and the live Object registry.",
+      "longDescription": "At launch, after the OS layer initialises, Godot parses `project.godot` via `core/config/project_settings.h` (test follows) — loading properties, feature tags, input maps, and auto-load scripts. `core/string/node_path.h` (test follows) introduces the `/Node/Child:property` addressing syntax that scene paths and property access rely on. `core/io/marshalls.h` (test follows) provides binary encode/decode for Variants — the wire format used both in resource files and network packets. `core/profiling/profiling.h` adds the PROFILE_SCOPE macro infrastructure used across the engine for time-based profiling of the main loop. Taken together this bundle covers the complete boot-up configuration flow from disk to a running engine.",
+      "buildsOn": ["godot-os-layer", "godot-io-resources"],
+      "files": [
+        "core/config/project_settings.h",
+        "tests/core/config/test_project_settings.cpp",
+        "core/string/node_path.h",
+        "tests/core/string/test_node_path.cpp",
+        "core/io/marshalls.h",
+        "tests/core/io/test_marshalls.cpp",
+        "core/profiling/profiling.h"
+      ]
+    },
+    {
+      "id": "godot-debugger",
+      "name": "Engine debugger & profiler: EngineDebugger, ScriptDebugger & profiler",
+      "shortDescription": "Godot's runtime debugging infrastructure — the EngineDebugger message bus, script breakpoint handler, and profiler capture framework.",
+      "longDescription": "Debugging in Godot goes through a layered system that can relay messages to an IDE. `core/debugger/engine_debugger.h` and `core/debugger/engine_debugger.cpp` implement the singleton that routes debug messages between the running game and any attached debugger clients; capture handlers register themselves here. `core/debugger/engine_profiler.h` and `core/debugger/engine_profiler.cpp` extend this to profiling — clients snapshot counters and call-graphs each frame. `core/debugger/script_debugger.h` owns the GDScript/C# breakpoint state: step mode, breakpoint table, and the protocol for pausing execution and inspecting stack frames. `core/io/logger.h` rounds out the bundle as the abstract sink for log output that the debugger and console both write through. This flow shows exactly how a print() in GDScript reaches the editor's Output panel.",
+      "buildsOn": ["godot-os-layer", "godot-object-system"],
+      "files": [
+        "core/io/logger.h",
+        "tests/core/io/test_logger.cpp",
+        "core/debugger/engine_profiler.h",
+        "core/debugger/engine_profiler.cpp",
+        "core/debugger/engine_debugger.h",
+        "core/debugger/engine_debugger.cpp",
+        "core/debugger/script_debugger.h"
+      ]
+    },
+    {
+      "id": "godot-threading",
+      "name": "Threading primitives: Thread, Mutex, Semaphore & WorkerThreadPool",
+      "shortDescription": "Godot's threading layer — OS thread wrapper, mutexes, semaphores, and the task-graph work-stealing pool used for background loading and physics.",
+      "longDescription": "Most Godot subsystems run work off the main thread. `core/os/thread.h` wraps platform threads behind a thin POSIX-style interface. `core/os/mutex.h` provides the standard and safe-binary mutex variants; `core/os/semaphore.h` adds the counting semaphore used in producer-consumer queues. `core/templates/self_list.h` (test follows) is the intrusive list used by the thread pool to queue tasks without heap allocation. `core/object/message_queue.h` is the main-thread deferred-call queue that lets background threads safely post property changes or signal emissions. `core/object/worker_thread_pool.h` and `core/object/worker_thread_pool.cpp` (test follows) implement the engine's work-stealing pool used by the resource loader, physics, and navigation bakers.",
+      "buildsOn": [
+        "godot-core-types",
+        "godot-core-templates",
+        "godot-object-system"
+      ],
+      "files": [
+        "core/os/mutex.h",
+        "core/os/semaphore.h",
+        "core/templates/self_list.h",
+        "tests/core/templates/test_self_list.cpp",
+        "core/object/message_queue.h",
+        "core/object/worker_thread_pool.h",
+        "core/object/worker_thread_pool.cpp",
+        "tests/core/threads/test_worker_thread_pool.cpp"
+      ]
+    },
+    {
+      "id": "godot-input-system",
+      "name": "Input system: keyboard codes, InputEvent hierarchy & Input singleton",
+      "shortDescription": "Godot's input pipeline from raw OS keycode constants through the polymorphic InputEvent type tree to the Input singleton that polls and remaps actions.",
+      "longDescription": "Player input flows top-down through this subsystem. `core/input/input_enums.h` defines the JoyButton, JoyAxis, MouseButton, and HatDir enumerations shared by all event types. `core/os/keyboard.h` maps OS key codes to Godot's KeyModifierMask and Key enum. `core/input/input_event.h` (with test) declares the entire InputEvent class hierarchy: InputEventKey, InputEventMouseButton, InputEventMouseMotion, InputEventJoypadButton, etc. `core/input/input_map.h` stores the action name→event binding table that the project configures and that GDScript queries with `Input.is_action_pressed`. `core/input/input.h` is the Input singleton itself: polling state, action strength, mouse mode, vibration. Typing through this flow reveals how a physical keypress becomes a named game action.",
+      "buildsOn": ["godot-os-layer", "godot-object-system"],
+      "files": [
+        "core/input/input_enums.h",
+        "core/os/keyboard.h",
+        "core/input/input_event.h",
+        "tests/core/input/test_input_event.cpp",
+        "core/input/input_map.h",
+        "core/input/input.h"
+      ]
+    },
+    {
+      "id": "godot-scene-nodes",
+      "name": "Scene graph: Node lifecycle, SceneTree & Window",
+      "shortDescription": "Godot's scene graph runtime — the Node parent/child tree, the SceneTree main-loop driver, and the Window root that hosts every 2D/3D viewport.",
+      "longDescription": "Godot games are trees of Nodes orchestrated by a SceneTree. `scene/main/node.h` (with test) is the 6352-token declaration of Node: parent pointer, child list, groups, owner, name, process callbacks, signals (`tree_entered`, `child_entered_tree`), and the RPCs used by multiplayer. `scene/main/scene_tree.h` owns the running tree: it calls `_process` and `_physics_process` on every node each frame, handles `change_scene_to_file`, and drives the idle and physics tick rates. `scene/main/window.h` (with test) is the root CanvasItem for the main viewport — it relays OS window resize and input events down into the node tree. Together these three files are the execution substrate everything else sits on top of.",
+      "buildsOn": [
+        "godot-os-layer",
+        "godot-object-system",
+        "godot-input-system"
+      ],
+      "files": [
+        "scene/main/node.h",
+        "tests/scene/test_node.cpp",
+        "scene/main/scene_tree.h",
+        "scene/main/window.h",
+        "tests/scene/test_window.cpp"
+      ]
+    },
+    {
+      "id": "godot-scene-gui",
+      "name": "GUI controls: Control, Label, Button, Tree & Container widgets",
+      "shortDescription": "Godot's GUI layer — the Control layout system and the most commonly used built-in widgets: Label, Button, BoxContainer, Tree, and dialogs.",
+      "longDescription": "Godot's entire in-game and editor UI is built from Control nodes. `scene/gui/control.h` (with test) is the foundation: minimum-size negotiation, anchor/margin layout, focus, theme property resolution, and mouse-filter. `scene/gui/label.h` (with test) renders UTF-32 text with autowrap and alignment. `scene/gui/button.h` (with test) adds the clickable button base with text/icon. `scene/gui/box_container.h` (with test) arranges children linearly with stretch ratios. `scene/gui/tree.h` (with test) provides the multi-column tree view used by the editor's filesystem and scene docks. `scene/gui/dialogs.h` adds AcceptDialog and ConfirmationDialog; `scene/gui/menu_button.h` provides the popup-menu trigger. Typing through these widgets internalizes how Godot's theme and layout systems compose.",
+      "buildsOn": ["godot-scene-nodes", "godot-os-layer"],
+      "files": [
+        "scene/gui/control.h",
+        "tests/scene/test_control.cpp",
+        "scene/gui/label.h",
+        "tests/scene/test_label.cpp",
+        "scene/gui/button.h",
+        "tests/scene/test_button.cpp",
+        "scene/gui/box_container.h",
+        "tests/scene/test_box_container.cpp",
+        "scene/gui/tree.h",
+        "tests/scene/test_tree.cpp",
+        "scene/gui/dialogs.h",
+        "scene/gui/menu_button.h"
+      ]
+    },
+    {
+      "id": "godot-main-bootstrap",
+      "name": "Engine bootstrap: main/main.h & GDExtension runtime",
+      "shortDescription": "How Godot initialises from OS entry point through GDExtension loading to the running main loop.",
+      "longDescription": "The bootstrap flow ties together everything in the core. `main/main.h` declares the static `Main` class whose `setup`, `setup2`, `start`, and `cleanup` phases drive the entire engine lifecycle: they instantiate servers, load the project, register GDExtensions, and hand control to the MainLoop. `core/extension/gdextension_manager.h` manages the set of loaded `.gdextension` libraries — maintaining per-library function tables and firing the initialize/deinitialize callbacks on each phase boundary. `core/extension/gdextension.h` and `core/extension/gdextension.cpp` represent a single loaded extension library: parsing the `.gdextension` file, dlopen-ing the shared library, and populating the GDExtensionInterface vtable that the extension uses to call back into the engine.",
+      "buildsOn": [
+        "godot-os-layer",
+        "godot-io-resources",
+        "godot-object-system"
+      ],
+      "files": [
+        "core/extension/gdextension_manager.h",
+        "core/extension/gdextension.h",
+        "core/extension/gdextension.cpp",
+        "main/main.h"
+      ]
+    },
+    {
+      "id": "godot-rendering-server",
+      "name": "Rendering server: RenderingServer API, GLES3 rasterizer & RID storage",
+      "shortDescription": "Godot's renderer abstraction — the RenderingServer command API, RID ownership model, GLES3 rasterizer pipeline, and the RenderingDevice abstraction.",
+      "longDescription": "All rendering commands in Godot go through `servers/rendering/rendering_server.h` — a 12 000-token interface that covers mesh, texture, shader, material, environment, light, shadow, and canvas commands. `core/templates/rid_owner.h` is the data-structure backing every server resource: a pool-allocated handle store that maps opaque RIDs to concrete objects. `servers/rendering/rendering_server_enums.h` and `rendering_server_types.h` define the enum vocabulary (TextureType, ShaderMode, LightType, etc.) used throughout. For the GLES3 path: `drivers/gles3/rasterizer_gles3.h` is the compositor entry point; `drivers/gles3/storage/texture_storage.h`, `mesh_storage.h`, `light_storage.h`, and `particles_storage.h` each own a resource type's GPU state; `drivers/gles3/shader_gles3.h` compiles and caches GLSL programs. `servers/rendering/rendering_device.h` is the cross-API RenderingDevice contract used by the Vulkan and Metal backends. Typing through this sequence shows why Godot's multi-API renderer can target GLES3, Vulkan, Metal, and D3D12 from shared scene data.",
+      "buildsOn": [
+        "godot-io-resources",
+        "godot-object-system",
+        "godot-core-templates"
+      ],
+      "files": [
+        "core/templates/rid_owner.h",
+        "servers/rendering/rendering_server_enums.h",
+        "servers/rendering/rendering_server_types.h",
+        "servers/rendering/rendering_server.h",
+        "drivers/gles3/shader_gles3.h",
+        "drivers/gles3/storage/texture_storage.h",
+        "drivers/gles3/storage/mesh_storage.h",
+        "drivers/gles3/storage/light_storage.h",
+        "drivers/gles3/storage/particles_storage.h",
+        "drivers/gles3/rasterizer_gles3.h",
+        "servers/rendering/rendering_device.h"
+      ]
+    },
+    {
+      "id": "godot-rendering-rd",
+      "name": "RenderingDevice backend: framebuffers, pipelines & scene render buffers",
+      "shortDescription": "The RenderingDevice (Vulkan/Metal/D3D12) renderer — framebuffer cache, pipeline cache, material/mesh/texture storage, sky/GI environments, and scene render buffers.",
+      "longDescription": "Above the raw RenderingDevice API sits the `renderer_rd` layer that implements Godot's high-quality renderer. `servers/rendering/renderer_rd/framebuffer_cache_rd.h` caches RenderingDevice framebuffer objects keyed on attachment signatures; `pipeline_cache_rd.h` does the same for full pipeline state objects. `servers/rendering/renderer_compositor.h` is the abstract compositor that the RD and GLES3 renderers both implement. The storage sub-layer — `storage_rd/mesh_storage.h`, `texture_storage.h`, `material_storage.h`, `light_storage.h`, `particles_storage.h` — mirrors the GLES3 storage layer but operates on RD resource IDs. `storage_rd/render_scene_buffers_rd.h` manages the multi-sample/TAA render target chain; `environment/sky.h` and `environment/gi.h` own sky and voxel-GI computation; `renderer_scene_render_rd.h` orchestrates the full deferred + forward opaque/transparent pass sequence. `renderer_compositor_rd.h` ties it all together.",
+      "buildsOn": ["godot-rendering-server"],
+      "files": [
+        "servers/rendering/renderer_compositor.h",
+        "servers/rendering/renderer_rd/framebuffer_cache_rd.h",
+        "servers/rendering/renderer_rd/pipeline_cache_rd.h",
+        "servers/rendering/renderer_rd/storage_rd/mesh_storage.h",
+        "servers/rendering/renderer_rd/storage_rd/texture_storage.h",
+        "servers/rendering/renderer_rd/storage_rd/material_storage.h",
+        "servers/rendering/renderer_rd/storage_rd/light_storage.h",
+        "servers/rendering/renderer_rd/storage_rd/particles_storage.h",
+        "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h",
+        "servers/rendering/renderer_rd/environment/sky.h",
+        "servers/rendering/renderer_rd/environment/sky.cpp",
+        "servers/rendering/renderer_rd/environment/gi.h",
+        "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
+        "servers/rendering/renderer_rd/renderer_compositor_rd.h"
+      ]
+    },
+    {
+      "id": "godot-audio-server",
+      "name": "Audio server: AudioServer, AudioStream, AudioEffect & 2D player",
+      "shortDescription": "Godot's audio pipeline — the AudioServer mixer, the AudioStream/AudioStreamPlayback resource pair, effects, and the AudioStreamPlayer2D scene node.",
+      "longDescription": "Sound in Godot flows through a resource–server–scene-node pipeline. `servers/audio/audio_stream.h` defines the AudioStream resource (a source of PCM samples) and AudioStreamPlayback (the stateful playback instance); `servers/audio/audio_effect.h` defines the AudioEffect chain slot. `core/math/audio_frame.h` is the stereo float frame type all mixing operates on. `servers/audio/audio_server.h` is the singleton that owns audio buses, applies effects, and drives the audio driver thread; `servers/audio/audio_server.cpp` implements the mix loop (test from project_settings follows). `scene/2d/audio_stream_player_2d.cpp` shows how a scene node drives the server by pushing playback instances onto buses, handling panning by listener position.",
+      "buildsOn": ["godot-scene-nodes", "godot-io-resources"],
+      "files": [
+        "core/math/audio_frame.h",
+        "servers/audio/audio_stream.h",
+        "servers/audio/audio_effect.h",
+        "servers/audio/audio_server.h",
+        "servers/audio/audio_server.cpp",
+        "scene/2d/audio_stream_player_2d.cpp"
+      ]
+    },
+    {
+      "id": "godot-network-io",
+      "name": "Network I/O: TCP, UDP, packet peers & IP resolution",
+      "shortDescription": "Godot's low-level network layer — TCP stream peer, UDP packet peer, socket server, and the IP resolver, each with their full test suites.",
+      "longDescription": "Godot wraps BSD-socket networking behind a polymorphic StreamPeer/PacketPeer abstraction. `core/io/net_socket.h` and `core/io/net_socket.cpp` provide the cross-platform socket primitive. `core/io/stream_peer_tcp.h` (with test) and `core/io/tcp_server.h` (with test) implement a non-blocking TCP stream peer and accept server. `core/io/stream_peer_socket.h` and `core/io/socket_server.h` wrap the raw socket. `core/io/packet_peer_udp.h` (implemented in `packet_peer_udp.cpp`) provides datagram delivery; `core/io/udp_server.h` (test follows) is the UDP accept loop. `core/io/ip.h` (with test) resolves hostnames synchronously and asynchronously. `core/io/packet_peer.h` (with test) is the base PacketPeer used by both UDP and ENet. Typing through this sequence shows how Godot's multiplayer peers compose from these primitives.",
+      "buildsOn": ["godot-io-resources", "godot-threading"],
+      "files": [
+        "core/io/net_socket.h",
+        "core/io/net_socket.cpp",
+        "core/io/stream_peer_tcp.h",
+        "tests/core/io/test_stream_peer_tcp.cpp",
+        "core/io/tcp_server.h",
+        "tests/core/io/test_tcp_server.cpp",
+        "core/io/stream_peer_socket.h",
+        "core/io/socket_server.h",
+        "core/io/packet_peer.h",
+        "tests/core/io/test_packet_peer.cpp",
+        "core/io/packet_peer_udp.h",
+        "core/io/packet_peer_udp.cpp",
+        "core/io/udp_server.h",
+        "tests/core/io/test_udp_server.cpp",
+        "core/io/ip.h",
+        "tests/core/io/test_ip.cpp"
+      ]
+    },
+    {
+      "id": "godot-crypto-http",
+      "name": "Crypto & HTTPS: crypto core, AES, TLS stream peer & HTTP client",
+      "shortDescription": "Godot's cryptography stack — AES context, HMAC/SHA hashing, TLS stream peer, and the HTTP client built on top of them.",
+      "longDescription": "Secure communication in Godot is built on its own crypto primitives. `core/crypto/crypto_core.h` and `core/crypto/crypto_core.cpp` implement MD5, SHA1, SHA256, and AES-256 entirely in C++ without platform dependencies. `core/crypto/aes_context.h` and `aes_context.cpp` expose AES encrypt/decrypt to GDScript; `core/crypto/hashing_context.h` and `hashing_context.cpp` expose incremental hashing. `core/crypto/crypto.h` and `core/crypto/crypto.cpp` add the high-level API: RSA key generation, X.509 handling. `core/io/stream_peer_tls.h` wraps mbedTLS into a StreamPeer; `core/io/http_client.h` (with test) and `core/io/http_client_tcp.h` with `http_client_tcp.cpp` implement the full HTTP/1.1 client used by HTTPRequest and the asset library. Typing this bundle shows how one GET request travels from URL string to decrypted bytes.",
+      "buildsOn": ["godot-network-io"],
+      "files": [
+        "core/crypto/crypto_core.h",
+        "core/crypto/crypto_core.cpp",
+        "core/crypto/aes_context.h",
+        "core/crypto/aes_context.cpp",
+        "core/crypto/hashing_context.h",
+        "core/crypto/hashing_context.cpp",
+        "core/crypto/crypto.h",
+        "core/crypto/crypto.cpp",
+        "core/io/stream_peer_tls.h",
+        "core/io/http_client.h",
+        "tests/core/io/test_http_client.cpp",
+        "core/io/http_client_tcp.h",
+        "core/io/http_client_tcp.cpp"
+      ]
+    },
+    {
+      "id": "godot-multiplayer",
+      "name": "Multiplayer: SceneMultiplayer, replication, RPC & cache interfaces",
+      "shortDescription": "Godot's high-level multiplayer system — SceneMultiplayer authority model, object replication, RPC dispatch, and the peer-ID cache interface.",
+      "longDescription": "Godot's multiplayer builds on its scene graph. `modules/multiplayer/scene_multiplayer.h` and `scene_multiplayer.cpp` (test follows) own the MultiplayerAPI implementation: peer connections, authority rules, and the clock-sync protocol. `modules/multiplayer/scene_replication_interface.cpp` handles property replication — deciding which nodes are visible to which peers and serialising their state. `modules/multiplayer/scene_rpc_interface.cpp` implements the @rpc call dispatch: routing the encoded method name and arguments to the correct peer. `modules/multiplayer/scene_cache_interface.cpp` maintains the per-peer node-path → integer ID cache that compresses network packets. Typing this flow explains how `@rpc` in GDScript becomes a deterministic packet on the wire.",
+      "buildsOn": ["godot-scene-nodes", "godot-network-io", "godot-debugger"],
+      "files": [
+        "modules/multiplayer/scene_multiplayer.h",
+        "modules/multiplayer/scene_multiplayer.cpp",
+        "modules/multiplayer/tests/test_scene_multiplayer.h",
+        "modules/multiplayer/scene_replication_interface.cpp",
+        "modules/multiplayer/scene_rpc_interface.cpp",
+        "modules/multiplayer/scene_cache_interface.cpp"
+      ]
+    },
+    {
+      "id": "godot-gdscript",
+      "name": "GDScript: parser, function bytecode & debugger integration",
+      "shortDescription": "The GDScript language implementation — the parser AST, function bytecode representation, and debug-breakpoint integration with the engine debugger.",
+      "longDescription": "GDScript is Godot's built-in scripting language. `modules/gdscript/gdscript.h` is the top-level GDScript resource and ScriptLanguage implementation: it owns the global constants table, the parser cache, and the ClassDB bindings for script classes. `modules/gdscript/gdscript_parser.h` defines the full AST node hierarchy produced by the recursive-descent parser — expressions, statements, annotations, and type specifiers. `modules/gdscript/gdscript_function.h` represents a compiled function: its constant pool, local variable count, bytecode opcode array, and the stack-frame layout that the VM executes. `core/debugger/script_debugger.h` ties back to the engine debugger for breakpoints, step-in/out, and stack inspection. The GDScript tests (`modules/gdscript/tests/test_gdscript.cpp` and its header) exercise the full parser-to-bytecode pipeline.",
+      "buildsOn": [
+        "godot-object-system",
+        "godot-debugger",
+        "godot-io-resources"
+      ],
+      "files": [
+        "core/object/script_language.h",
+        "modules/gdscript/gdscript.h",
+        "modules/gdscript/gdscript_parser.h",
+        "modules/gdscript/gdscript_function.h",
+        "modules/gdscript/tests/test_gdscript.h",
+        "modules/gdscript/tests/test_gdscript.cpp"
+      ]
+    },
+    {
+      "id": "godot-editor-core",
+      "name": "Editor core: EditorNode, EditorSettings & EditorInterface",
+      "shortDescription": "The Godot editor's central hub — EditorNode orchestrator, per-project EditorSettings, and the EditorInterface API exposed to editor plugins.",
+      "longDescription": "The Godot editor is itself a Godot game. `editor/editor_node.h` is the nerve centre: it owns the main menu, the docks, the run toolbar, and the plugin registry; every editor plugin ultimately calls into EditorNode to show dialogs or modify the scene. `editor/settings/editor_settings.h` persists user preferences (theme, shortcuts, external editor path) separately from the project and exposes them through the standard property API so the Settings dialog can display them. `editor/editor_interface.h` is the stable, versioned API that GDExtension-based editor plugins use to interact with the editor without depending on EditorNode internals. `editor/editor_string_names.h` pre-interns the StringNames most used internally (like `EditorSettings` and signal names) so they don't hash on every access. This bundle is the first required stop before exploring any editor subsystem.",
+      "buildsOn": ["godot-scene-gui", "godot-io-resources", "godot-gdscript"],
+      "files": [
+        "editor/editor_string_names.h",
+        "editor/settings/editor_settings.h",
+        "editor/editor_interface.h",
+        "editor/editor_node.h"
+      ]
+    },
+    {
+      "id": "godot-editor-docks",
+      "name": "Editor docks: dock manager, filesystem dock & inspector dock",
+      "shortDescription": "The Godot editor's dockable-panel system — EditorDockManager layout persistence, FilesystemDock asset browser, and InspectorDock property editor.",
+      "longDescription": "The editor's side panels are managed by a flexible docking system. `editor/docks/editor_dock.h` is the abstract base that every dockable panel inherits; `editor/docks/dock_tab_container.h` is the tabbed container that can hold multiple docks side by side; `editor/docks/editor_dock_manager.h` persists dock positions and allows users to detach docks into floating windows. `editor/docks/filesystem_dock.h` is the project file browser — it watches the filesystem for changes, displays the resource tree, and drives the import system when files appear. `editor/docks/inspector_dock.h` hosts the EditorInspector and the History buttons. `editor/inspector/editor_inspector.h` is the property-grid itself: it instantiates EditorProperty widgets for each property and routes edits through the undo/redo manager. `editor/editor_undo_redo_manager.h` is the cross-scene undo stack that coordinates `EditorUndoRedoManager` operations.",
+      "buildsOn": ["godot-editor-core", "godot-scene-gui"],
+      "files": [
+        "editor/docks/editor_dock.h",
+        "editor/docks/dock_tab_container.h",
+        "editor/docks/editor_dock_manager.h",
+        "editor/docks/filesystem_dock.h",
+        "editor/docks/inspector_dock.h",
+        "editor/inspector/editor_inspector.h",
+        "editor/editor_undo_redo_manager.h"
+      ]
+    },
+    {
+      "id": "godot-editor-debugger",
+      "name": "Editor debugger: EditorDebuggerNode, profiler & visual profiler",
+      "shortDescription": "The Godot editor's built-in debugger — the debugger node that connects to running games, the frame-time profiler, and the visual shader profiler.",
+      "longDescription": "When you press F5 in Godot the editor spawns a debug server. `editor/debugger/editor_debugger_node.h` owns all active debugger sessions, routing messages between the editor and potentially multiple running game instances. `editor/debugger/editor_profiler.h` renders the per-frame CPU profiler timeline that shows script, physics, and draw call costs. `editor/debugger/editor_visual_profiler.h` does the same for GPU shader passes using timing data from RenderingDevice. `editor/debugger/editor_debugger_inspector.h` shows the current breakpoint's variable state in an Inspector panel. This bundle shows the full path from a GDScript breakpoint hit to a visual stack frame in the editor.",
+      "buildsOn": ["godot-editor-core", "godot-debugger"],
+      "files": [
+        "editor/debugger/editor_debugger_node.h",
+        "editor/debugger/editor_profiler.h",
+        "editor/debugger/editor_visual_profiler.h",
+        "editor/debugger/editor_debugger_inspector.h"
+      ]
+    },
+    {
+      "id": "godot-editor-3d",
+      "name": "3D editor: Node3DEditorPlugin, gizmos & skeleton editor",
+      "shortDescription": "The Godot 3D editor viewport — the Node3DEditorPlugin main panel, gizmo rendering system, and the Skeleton3D bone editor plugin.",
+      "longDescription": "The 3D editor viewport is one of the most complex subsystems in the editor. `editor/scene/3d/node_3d_editor_plugin.h` is the top-level 3D editor: it owns the viewport cameras, the transform gizmo, the grid, and the per-node plugin dispatch. `editor/scene/3d/node_3d_editor_gizmos.h` and the matching `node_3d_editor_gizmos.cpp` define the EditorNode3DGizmoPlugin system: each plugin registers shape handles and billboards that appear around selected nodes in the viewport. `core/math/dynamic_bvh.h` backs the gizmo pick ray — a bounding-volume hierarchy for sub-millisecond hit-testing. `scene/3d/node_3d.h` is the scene-side spatial node that the editor manipulates. `scene/3d/camera_3d.h` (with test) is the primary camera class; `scene/3d/skeleton_3d.h` (with test) and `editor/scene/3d/skeleton_3d_editor_plugin.h` enable bone weight and rest-pose editing. `editor/scene/3d/mesh_instance_3d_editor_plugin.h` rounds out the common 3D mesh tools.",
+      "buildsOn": ["godot-editor-core", "godot-core-math"],
+      "files": [
+        "core/math/dynamic_bvh.h",
+        "scene/3d/node_3d.h",
+        "scene/3d/camera_3d.h",
+        "tests/scene/test_camera_3d.cpp",
+        "scene/3d/skeleton_3d.h",
+        "tests/scene/test_skeleton_3d.cpp",
+        "editor/scene/3d/node_3d_editor_gizmos.h",
+        "editor/scene/3d/node_3d_editor_gizmos.cpp",
+        "editor/scene/3d/node_3d_editor_plugin.h",
+        "editor/scene/3d/skeleton_3d_editor_plugin.h"
+      ]
+    },
+    {
+      "id": "godot-editor-animation",
+      "name": "Animation editor: track editor plugins, blend tree & state machine",
+      "shortDescription": "The Godot animation editor — track-editor plugins for individual property types, the AnimationBlendTree node graph, and the AnimationStateMachine editor.",
+      "longDescription": "Animating properties in Godot goes through a multi-layer editor stack. `editor/animation/animation_track_editor_plugins.cpp` is a single large file implementing every specialised track editor — Transform, Bezier, Audio, Animation, Method — each knowing how to display and edit its own timeline row. `editor/animation/animation_blend_tree_editor_plugin.cpp` renders the node graph for AnimationNodeBlendTree, where mixers, blend-spaces, and one-shot nodes are wired together visually. `editor/animation/animation_state_machine_editor.cpp` shows and edits the state-machine graph, with nodes for each animation state and edges for transitions. `editor/animation/animation_tree_editor_plugin.h` is the container plugin that hosts all three sub-editors. Together this bundle demonstrates Godot's GraphEdit-based editor plugin pattern at scale.",
+      "buildsOn": ["godot-editor-core", "godot-scene-gui"],
+      "files": [
+        "editor/animation/animation_track_editor_plugins.cpp",
+        "editor/animation/animation_blend_tree_editor_plugin.cpp",
+        "editor/animation/animation_state_machine_editor.cpp",
+        "editor/animation/animation_tree_editor_plugin.h"
+      ]
+    },
+    {
+      "id": "godot-editor-import",
+      "name": "Import pipeline: ResourceImporter, scene importer & editor import plugin",
+      "shortDescription": "The Godot asset import pipeline — the ResourceImporter base, the 3D scene importer, and the EditorImportPlugin hook that drives the filesystem watcher.",
+      "longDescription": "Every asset in Godot goes through an import pipeline before it reaches the game. `core/io/resource_importer.h` is the abstract ResourceImporter: it declares `get_import_options`, `get_preset_count`, and `import` — the three methods that a concrete importer must implement. `editor/import/editor_import_plugin.h` is the GDScript-accessible facade that lets GDExtension-based importers register themselves via the EditorPlugin API. `editor/import/3d/resource_importer_scene.h` is the built-in 3D scene importer that drives GLTF and FBX: it instantiates post-import plugins, generates collision meshes, bakes LODs, and stores the packed scene. `editor/plugins/editor_plugin.cpp` is the base EditorPlugin implementation that wires all of the above into the editor's startup registration flow.",
+      "buildsOn": ["godot-editor-core", "godot-io-resources"],
+      "files": [
+        "core/io/resource_importer.h",
+        "editor/import/editor_import_plugin.h",
+        "editor/import/3d/resource_importer_scene.h",
+        "editor/plugins/editor_plugin.cpp"
+      ]
+    },
+    {
+      "id": "godot-gltf",
+      "name": "GLTF/FBX import: GLTFDocument, extensions & editor integration",
+      "shortDescription": "Godot's GLTF 2.0 and FBX importer — the GLTFDocument parser, extension system, skin/state structures, and the editor scene-import plugins.",
+      "longDescription": "Godot's GLTF support is unusually thorough. `modules/gltf/gltf_defines.h` pins the enum table. `modules/gltf/gltf_state.h` accumulates all parsed data — accessors, buffers, meshes, skins, cameras, lights, animations — before they are converted to Godot scene nodes. `modules/gltf/structures/gltf_skin.h` represents a GLTF skin binding; `modules/gltf/extensions/gltf_document_extension.h` is the hook point for custom extensions (e.g., physics shapes, KTX textures). `modules/gltf/gltf_document.h` (with test) is the core parser/writer; `modules/fbx/fbx_state.h` and `fbx_document.h` parallel these for FBX. On the editor side, `modules/gltf/editor/editor_scene_importer_gltf.h` and `editor_scene_importer_gltf.cpp` register the importer, `editor_scene_exporter_gltf_plugin.h` and `editor_scene_exporter_gltf_plugin.cpp` add the export menu, and `modules/gltf/register_types.cpp` bootstraps all of the above.",
+      "buildsOn": ["godot-editor-import", "godot-editor-3d"],
+      "files": [
+        "modules/gltf/gltf_defines.h",
+        "modules/gltf/gltf_state.h",
+        "modules/gltf/structures/gltf_skin.h",
+        "modules/gltf/extensions/gltf_document_extension.h",
+        "modules/gltf/gltf_document.h",
+        "tests/scene/test_gltf_document.cpp",
+        "modules/fbx/fbx_state.h",
+        "modules/fbx/fbx_document.h",
+        "modules/gltf/editor/editor_scene_importer_gltf.h",
+        "modules/gltf/editor/editor_scene_importer_gltf.cpp",
+        "modules/gltf/editor/editor_scene_exporter_gltf_plugin.h",
+        "modules/gltf/editor/editor_scene_exporter_gltf_plugin.cpp",
+        "modules/gltf/register_types.cpp"
+      ]
+    },
+    {
+      "id": "godot-physics-3d",
+      "name": "3D physics: PhysicsServer3D, Jolt backend — bodies, spaces & joints",
+      "shortDescription": "Godot's 3D physics abstraction and the Jolt Physics module — body integration, space queries, and the full joint type hierarchy.",
+      "longDescription": "Godot's 3D physics routes through an abstract `servers/physics_3d/physics_server_3d.h` server API, and the Jolt module provides a high-performance implementation. `modules/jolt_physics/jolt_physics_server_3d.h` and `jolt_physics_server_3d.cpp` are the entry point — they implement every PhysicsServer3D method by delegating to Jolt objects. `modules/jolt_physics/spaces/jolt_space_3d.h` and `jolt_space_3d.cpp` own a discrete physics world: stepping, contact reporting, and ray/shape queries. `modules/jolt_physics/objects/jolt_body_3d.h` and `jolt_body_3d.cpp` wrap a Jolt Body: linear/angular velocity, friction, and collision layers. `modules/jolt_physics/misc/jolt_type_conversions.h` handles Godot↔Jolt vector/quaternion conversion. The joint subsystem (`jolt_joint_3d.h/.cpp`, `jolt_pin_joint_3d.h/.cpp`, `jolt_hinge_joint_3d.h/.cpp`, `jolt_cone_twist_joint_3d.h/.cpp`, `jolt_slider_joint_3d.h/.cpp`, `jolt_generic_6dof_joint_3d.h/.cpp`) implements each PhysicsJoint3D constraint type. Typing through this bundle internalises how Godot's constraint system maps to Jolt's underlying API.",
+      "buildsOn": ["godot-scene-nodes", "godot-core-math"],
+      "files": [
+        "modules/jolt_physics/misc/jolt_type_conversions.h",
+        "modules/jolt_physics/jolt_physics_server_3d.h",
+        "modules/jolt_physics/jolt_physics_server_3d.cpp",
+        "modules/jolt_physics/spaces/jolt_space_3d.h",
+        "modules/jolt_physics/spaces/jolt_space_3d.cpp",
+        "modules/jolt_physics/spaces/jolt_physics_direct_space_state_3d.cpp",
+        "modules/jolt_physics/objects/jolt_body_3d.h",
+        "modules/jolt_physics/objects/jolt_body_3d.cpp",
+        "modules/jolt_physics/joints/jolt_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_joint_3d.cpp",
+        "modules/jolt_physics/joints/jolt_pin_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_pin_joint_3d.cpp",
+        "modules/jolt_physics/joints/jolt_hinge_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_hinge_joint_3d.cpp",
+        "modules/jolt_physics/joints/jolt_cone_twist_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_cone_twist_joint_3d.cpp",
+        "modules/jolt_physics/joints/jolt_slider_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_slider_joint_3d.cpp",
+        "modules/jolt_physics/joints/jolt_generic_6dof_joint_3d.h",
+        "modules/jolt_physics/joints/jolt_generic_6dof_joint_3d.cpp"
+      ]
+    },
+    {
+      "id": "godot-xr",
+      "name": "XR/OpenXR: XRServer, tracker hierarchy & spatial entity extensions",
+      "shortDescription": "Godot's XR layer — the XRServer tracker registry, positional/controller tracker types, the OpenXR API wrapper, and spatial-entity extension implementations.",
+      "longDescription": "Godot's XR (AR/VR) support is built around an abstract XRServer that OpenXR (and other backends) implement. `servers/xr/xr_server.h` and `xr_server.cpp` maintain the registry of active XR interfaces and the primary head transform. `servers/xr/xr_tracker.h`, `xr_positional_tracker.h`, `xr_positional_tracker.cpp`, and `xr_controller_tracker.h` define the tracker type hierarchy — from generic tracked objects to 6-DOF controllers. `modules/openxr/openxr_api.h` wraps the native OpenXR handle types and function table. The spatial-entity extension (`modules/openxr/extensions/spatial_entities/openxr_spatial_entity_extension.h` and `.cpp`) adds AR anchors, plane tracking (`openxr_spatial_plane_tracking.cpp`), and marker tracking (`openxr_spatial_marker_tracking.cpp`). `scene/3d/xr/xr_hand_modifier_3d.cpp` shows how XR skeleton data feeds into Godot's Skeleton3D at the scene level.",
+      "buildsOn": ["godot-scene-nodes", "godot-object-system"],
+      "files": [
+        "servers/xr/xr_tracker.h",
+        "servers/xr/xr_positional_tracker.h",
+        "servers/xr/xr_positional_tracker.cpp",
+        "servers/xr/xr_controller_tracker.h",
+        "servers/xr/xr_server.h",
+        "servers/xr/xr_server.cpp",
+        "modules/openxr/openxr_api.h",
+        "modules/openxr/extensions/spatial_entities/openxr_spatial_entity_extension.h",
+        "modules/openxr/extensions/spatial_entities/openxr_spatial_entity_extension.cpp",
+        "modules/openxr/extensions/spatial_entities/openxr_spatial_anchor.cpp",
+        "modules/openxr/extensions/spatial_entities/openxr_spatial_plane_tracking.cpp",
+        "modules/openxr/extensions/spatial_entities/openxr_spatial_marker_tracking.cpp",
+        "scene/3d/xr/xr_hand_modifier_3d.cpp"
+      ]
+    },
+    {
+      "id": "godot-metal-driver",
+      "name": "Metal rendering driver: device properties, objects & RenderingDevice",
+      "shortDescription": "Godot's Apple Metal rendering backend — device capability detection, shared Metal objects, the RenderingDevice driver implementation, and MetalFX upscaling.",
+      "longDescription": "When running on macOS or iOS, Godot uses its own Metal RenderingDevice driver. `drivers/metal/metal_utils.h` provides Objective-C++ bridge utilities. `drivers/metal/metal_device_properties.h` and `metal_device_properties.cpp` query the GPU tier, texture limits, and feature support; `drivers/metal/metal_objects_shared.h` and `metal_objects_shared.cpp` define shared MTL object wrappers for buffers, textures, and samplers. `drivers/metal/metal3_objects.h` and `metal3_objects.cpp` add Metal 3–specific acceleration structures. `drivers/metal/rendering_context_driver_metal.h` and `rendering_context_driver_metal.cpp` manage the CAMetalLayer swap chain; `drivers/metal/rendering_device_driver_metal.h` and `rendering_device_driver_metal3.h` and their implementations (`rendering_device_driver_metal3.cpp`) implement the full RenderingDeviceDriver interface — command buffers, render passes, compute dispatches, and barriers. `servers/rendering/renderer_rd/effects/metal_fx.h` adds MetalFX spatial and temporal upscaling. Typing through this driver reveals how Godot's platform-agnostic renderer maps to Metal's explicit API.",
+      "buildsOn": ["godot-rendering-rd"],
+      "files": [
+        "drivers/metal/metal_utils.h",
+        "drivers/metal/metal_device_properties.h",
+        "drivers/metal/metal_device_properties.cpp",
+        "drivers/metal/metal_objects_shared.h",
+        "drivers/metal/metal_objects_shared.cpp",
+        "drivers/metal/metal3_objects.h",
+        "drivers/metal/metal3_objects.cpp",
+        "drivers/metal/rendering_context_driver_metal.h",
+        "drivers/metal/rendering_context_driver_metal.cpp",
+        "drivers/metal/rendering_device_driver_metal.h",
+        "drivers/metal/rendering_device_driver_metal3.h",
+        "drivers/metal/rendering_device_driver_metal3.cpp",
+        "servers/rendering/renderer_rd/effects/metal_fx.h"
+      ]
+    },
+    {
+      "id": "godot-a-star-expression",
+      "name": "Pathfinding & expression evaluator: A* and the math Expression class",
+      "shortDescription": "Two self-contained algorithmic modules — the A* graph pathfinder and the runtime math expression parser/evaluator.",
+      "longDescription": "These two files represent Godot's independently usable algorithmic gems. `core/math/a_star.h` and `core/math/a_star.cpp` implement the generic A* and AStarGrid2D pathfinders: a priority-queue search on an explicitly registered point graph, returning the lowest-cost path. The implementation is notable for its use of an open/closed RBMap and its support for custom heuristics. `core/math/expression.h` and `core/math/expression.cpp` (with test) implement a recursive-descent math expression parser and evaluator that GDScript exposes via `Expression.execute` — supporting operator precedence, function calls into the math library, and variable substitution from a dictionary context. Typing through these two implementations builds strong intuition for Godot's C++ algorithmic style.",
+      "buildsOn": ["godot-core-math", "godot-object-system"],
+      "files": [
+        "core/math/a_star.h",
+        "core/math/a_star.cpp",
+        "core/math/expression.h",
+        "core/math/expression.cpp",
+        "tests/core/math/test_expression.cpp"
+      ]
+    }
+  ]
+}

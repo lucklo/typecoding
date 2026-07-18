@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "fmt",
+  "commit": "9afcd929ba675d942371de8ca1832f9d5d09b4bd",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "ostream-integration",
+      "name": "std::ostream & POSIX file output",
+      "shortDescription": "How fmt bridges its formatting engine to C++ standard ostream types and raw POSIX file descriptors.",
+      "longDescription": "ostream.h is the adapter that lets fmt format any type that has an operator<< overload for std::ostream. The test file walks every edge of the integration: printing to cout, formatting into ostringstream, handling custom ostream-printable types, and verifying that fmt's error model applies correctly even when the underlying stream raises exceptions. os.h then extends the same idea to POSIX: it defines fmt's own file and buffered_file wrappers that bypass the C++ iostream layer and write directly to file descriptors. src/os.cc provides the platform-specific implementation of those wrappers, including the Windows HANDLE path and the POSIX read/write/seek primitives. test/os-test.cc confirms the full surface: opening files, writing formatted output, error propagation on bad descriptors, and platform differences. Typing all four files together teaches the pattern fmt uses throughout — a small header that wires a new I/O surface onto the core engine — and shows it at both the std and POSIX layers.",
+      "buildsOn": [],
+      "files": [
+        "include/fmt/ostream.h",
+        "test/ostream-test.cc",
+        "include/fmt/os.h",
+        "src/os.cc",
+        "test/os-test.cc"
+      ]
+    },
+    {
+      "id": "ranges-formatting",
+      "name": "Ranges, containers & compile-time format strings",
+      "shortDescription": "How fmt detects and formats C++ ranges, containers, tuples, and pairs — and how compile-time format-string checking enforces spec correctness.",
+      "longDescription": "ranges.h implements the machinery that makes fmt able to print any range or container without extra boilerplate. You begin with the is_range detection trait and the range_format_kind enum that distinguishes sequences, maps, sets, and string-like ranges. The range_formatter class shows how delimiters, element formatters, and nested format specs are composed through a single format_spec. Tuple and pair support follows, using index_sequence expansion to format each element. ranges-test.cc exhaustively exercises vectors, maps, sets, nested ranges, custom delimiters, format spec forwarding to elements, and C++23 ranges::views. compile.h then shows the other side of safety: the FMT_STRING macro and format_string<Args...> wrapper that lock a format string to its argument types at compile time, so a mismatched format spec for a range element is a compile error rather than a runtime crash. compile-test.cc verifies that compile-time checking fires for all the types ranges.h introduces, as well as for plain scalar format strings. Typing this bundle teaches how fmt extends its type-erasure model to generic container types and how to enforce correct usage of complex format specs at compile time.",
+      "buildsOn": [],
+      "files": [
+        "include/fmt/ranges.h",
+        "test/ranges-test.cc",
+        "include/fmt/compile.h",
+        "test/compile-test.cc"
+      ]
+    },
+    {
+      "id": "std-type-formatters",
+      "name": "Standard-library type formatters (variant, optional, filesystem) & dynamic args",
+      "shortDescription": "How fmt adds first-class formatting support for variant, optional, expected, and filesystem::path — and how dynamic_format_arg_store builds type-erased argument lists at runtime.",
+      "longDescription": "args.h introduces dynamic_format_arg_store, the runtime counterpart to the compile-time argument pack. You type through the store's push_back overloads, the format_arg_store wrapper, and the make_format_args helper — all of which feed into the same vformat path that the static API uses internally. args-test.cc verifies storing and retrieving scalars, strings, and custom-formatted types, as well as the edge cases around lifetime and copying. std.h then registers formatters for the C++ standard library types that have no natural operator<< or that need locale-independent rendering. The header opens with the filesystem::path formatter, which handles the UTF-8/UTF-16 transcoding needed on Windows. It then provides formatters for std::variant (dispatched via std::visit), std::optional (rendered as 'none' or the wrapped value), and std::expected. The monostate, bitset, and thread::id formatters round out the file. std-test.cc verifies each formatter, including the ostream path, exception types, and interaction with nested format specs. Seeing dynamic_format_arg_store alongside the std-type formatters shows how runtime argument lists and custom formatter specializations cooperate in the same vformat pipeline.",
+      "buildsOn": ["ostream-integration"],
+      "files": [
+        "include/fmt/args.h",
+        "include/fmt/std.h",
+        "test/args-test.cc",
+        "test/std-test.cc"
+      ]
+    },
+    {
+      "id": "chrono-time-formatting",
+      "name": "Chrono & calendar formatting with compile-time spec checking",
+      "shortDescription": "How fmt formats durations, time_points, and calendar types using strftime-style format specs — and how compile-time checking catches bad specs before they reach runtime.",
+      "longDescription": "chrono.h is the largest single extension header in fmt. You start with the low-level time utilities — is_duration, safe_duration_cast, and the locale-aware month/weekday name tables. The duration_formatter template shows how each duration unit (hours, minutes, seconds, subseconds) maps to a strftime-style conversion specifier and how mixed-unit display (e.g. '1h 30m') is assembled. The time_point and sys_time paths demonstrate UTC offsetting and local-time conversion. struct tm support follows, giving a direct bridge to POSIX time. chrono-test.cc then verifies hundreds of formatting combinations: all duration types, all chrono clocks, glibc/MSVC locale quirks, and calendar types from C++20. Because chrono format specs mirror strftime's dense alphabet of conversion specifiers, a mistyped specifier is an easy mistake — compile.h provides the FMT_STRING macro and format_string<Args...> wrapper that turn such errors into compile-time failures. compile-test.cc shows the checking in action for duration and time_point arguments alongside plain scalars. Typing this bundle teaches both the chrono data model, the spec-directed dispatch pattern fmt uses for complex types, and the discipline of locking format strings to their argument types at compile time.",
+      "buildsOn": [],
+      "files": [
+        "include/fmt/chrono.h",
+        "test/chrono-test.cc",
+        "include/fmt/compile.h",
+        "test/compile-test.cc"
+      ]
+    },
+    {
+      "id": "wide-char-and-library-entry",
+      "name": "ANSI color, wide-character support & precompiled library entry point",
+      "shortDescription": "How fmt encodes RGB and named colors into ANSI escape sequences, exposes a wchar_t API via xchar.h, and compiles the full extension set into one translation unit.",
+      "longDescription": "color.h introduces the color/bg/emphasis vocabulary that fmt uses for terminal styling. You first type through the rgb and color structs, the color_type discriminated union, and the text_style composer that lets you combine foreground color, background color, and emphasis flags. The format_to overloads show how fmt wraps formatted output in the appropriate ANSI escape prefix and reset suffix. color-test.cc confirms the exact escape sequences emitted for named colors, true-color RGB values, bold/italic emphasis, and combined styles. xchar.h then provides the wchar_t surface of the fmt API. You type through the wformat_context alias, the overloads of format, format_to, print, and println that accept wstring_view format strings, and the to_wstring/to_string conversion helpers. The header also re-exports the wide-string variants of the color and ranges formatters so callers do not need separate includes. xchar-test.cc validates wide-string formatting for integers, floats, chrono durations, ranges, colors, and ostream integration — revealing how fmt parameterizes its engine on the character type throughout and how the narrow and wide surfaces share a single implementation layer. Finally, src/fmt.cc is the compilation-unit entry point for the non-header-only build: it includes every extension header (chrono, color, ostream, ranges, std, xchar) exactly once, triggering the explicit-instantiation strategy that keeps compile times low for library consumers. Typing this trio teaches the data model of terminal styling, the escape-sequence protocol fmt targets, the character-type parameterization of the whole API, and how the library packages itself for precompiled use.",
+      "buildsOn": [
+        "ostream-integration",
+        "ranges-formatting",
+        "std-type-formatters",
+        "chrono-time-formatting"
+      ],
+      "files": [
+        "include/fmt/color.h",
+        "test/color-test.cc",
+        "include/fmt/xchar.h",
+        "test/xchar-test.cc",
+        "src/fmt.cc"
+      ]
+    }
+  ]
+}

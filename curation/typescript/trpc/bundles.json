@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "language": "typescript",
+  "codebase": "trpc",
+  "commit": "c7360d4eb3c89c336468809a293e5cda4b302d4b",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "trpc-server-core",
+      "name": "Server core: initTRPC, procedure builder & router",
+      "shortDescription": "Learn how tRPC bootstraps a server \u2014 from rootConfig and initTRPC through middleware, procedure building, and router composition.",
+      "longDescription": "Start with the leaf types and utilities (types.ts, utils.ts) that every other server file depends on. rootConfig.ts wires the user-supplied context and transformer into a typed configuration object. transformer.ts handles (de)serialisation of inputs and outputs. middleware.ts introduces the middleware chain that wraps each procedure call. procedure.ts defines the minimal procedure shape, while procedureBuilder.ts is the fluent builder that attaches middleware and validators. router.ts composes procedures into a nested router tree, and its test shows how merging and prefixing work. Finally, initTRPC.ts ties everything together, exposing the t.router / t.procedure / t.middleware factories that users call in application code.",
+      "buildsOn": [],
+      "files": [
+        "packages/server/src/unstable-core-do-not-import/types.ts",
+        "packages/server/src/unstable-core-do-not-import/utils.ts",
+        "packages/server/src/unstable-core-do-not-import/rootConfig.ts",
+        "packages/server/src/unstable-core-do-not-import/transformer.ts",
+        "packages/server/src/unstable-core-do-not-import/middleware.ts",
+        "packages/server/src/unstable-core-do-not-import/procedure.ts",
+        "packages/server/src/unstable-core-do-not-import/procedureBuilder.ts",
+        "packages/server/src/unstable-core-do-not-import/procedureBuilder.test.ts",
+        "packages/server/src/unstable-core-do-not-import/router.ts",
+        "packages/server/src/unstable-core-do-not-import/router.test.ts",
+        "packages/server/src/unstable-core-do-not-import/initTRPC.ts",
+        "packages/server/src/unstable-core-do-not-import/initTRPC.test.ts"
+      ]
+    },
+    {
+      "id": "trpc-error-handling",
+      "name": "Error handling: TRPCError, formatter & HTTP status codes",
+      "shortDescription": "Trace how a thrown TRPCError becomes a well-shaped JSON error response with the correct HTTP status code.",
+      "longDescription": "utils.ts (already typed in the previous bundle) provides the TRPC_ERROR_CODES map that every error file references. TRPCError.ts is the custom error class that carries a code and optional cause. formatter.ts transforms a raw TRPCError into a serialisable shape by calling the user-supplied errorFormatter. getErrorShape.ts assembles the full error envelope sent to the client, pulling in formatter output and the procedure's meta. getHTTPStatusCode.ts maps tRPC error codes to HTTP status codes, and the rpc/index.ts barrel re-exports the codes used on both server and client sides.",
+      "buildsOn": ["trpc-server-core"],
+      "files": [
+        "packages/server/src/unstable-core-do-not-import/error/TRPCError.ts",
+        "packages/tests/server/TRPCError.test.ts",
+        "packages/server/src/unstable-core-do-not-import/error/formatter.ts",
+        "packages/server/src/unstable-core-do-not-import/error/getErrorShape.ts",
+        "packages/server/src/unstable-core-do-not-import/rpc/index.ts",
+        "packages/server/src/unstable-core-do-not-import/http/getHTTPStatusCode.ts"
+      ]
+    },
+    {
+      "id": "trpc-http-handler",
+      "name": "HTTP request handler: content-type parsing & response resolution",
+      "shortDescription": "Follow an HTTP request from raw bytes through content-type negotiation, procedure dispatch, and streaming response writing.",
+      "longDescription": "http/types.ts declares the ResponseMeta and HandlerOptions contracts that all adapters share. parseConnectionParams.ts extracts query-string and header connection parameters used in batched and streaming calls. contentType.ts implements the multi-format body parser \u2014 it detects JSON, form-data, and JSONL bodies and hands each to the right codec. resolveResponse.ts is the core HTTP handler that dispatches to the correct procedure, streams iterables, and calls getErrorShape on failures. The unstable-core-do-not-import barrel re-exports everything so adapters can reach it with a single import. The public server entry points (@trpc/server/index.ts, @trpc/server/http.ts, server/index.ts) round out what users actually import.",
+      "buildsOn": ["trpc-server-core", "trpc-error-handling"],
+      "files": [
+        "packages/server/src/unstable-core-do-not-import/http/types.ts",
+        "packages/server/src/unstable-core-do-not-import/http/parseConnectionParams.ts",
+        "packages/server/src/unstable-core-do-not-import/http/contentType.ts",
+        "packages/server/src/unstable-core-do-not-import/http/resolveResponse.ts",
+        "packages/server/src/unstable-core-do-not-import.ts",
+        "packages/server/src/@trpc/server/http.ts",
+        "packages/server/src/@trpc/server/index.ts",
+        "packages/server/src/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-streaming",
+      "name": "Streaming primitives: JSONL codec & SSE envelope",
+      "shortDescription": "Understand tRPC's streaming layer \u2014 the JSONL stream codec and the Server-Sent Events envelope used for subscriptions.",
+      "longDescription": "createDeferred.ts provides a lightweight Promise-with-resolve handle used throughout async streaming code. jsonl.ts implements a full duplex JSONL stream encoder/decoder that batches procedure results over a single response body; its test exercises edge-cases like mid-stream errors and backpressure. sse.ts builds the SSE (Server-Sent Events) transport on top of JSONL \u2014 it formats data as `event: data\\n` lines, handles connection teardown, and drives the observable that feeds client subscription links. The sse test validates reconnection semantics and heartbeat behaviour.",
+      "buildsOn": [
+        "trpc-server-core",
+        "trpc-error-handling",
+        "trpc-http-handler"
+      ],
+      "files": [
+        "packages/server/src/unstable-core-do-not-import/stream/utils/createDeferred.ts",
+        "packages/server/src/unstable-core-do-not-import/stream/jsonl.ts",
+        "packages/server/src/unstable-core-do-not-import/stream/jsonl.test.ts",
+        "packages/server/src/unstable-core-do-not-import/stream/sse.ts",
+        "packages/server/src/unstable-core-do-not-import/stream/sse.test.ts"
+      ]
+    },
+    {
+      "id": "trpc-server-adapters",
+      "name": "Server adapters: node-http, Express, Fastify, fetch, WS & more",
+      "shortDescription": "See how tRPC's generic HTTP handler plugs into every major Node.js server framework through thin adapter shims.",
+      "longDescription": "node-http/types.ts defines the NodeHTTPRequest/Response generics shared by all Node.js-based adapters. incomingMessageToRequest.ts converts a Node.js IncomingMessage into a Web API Request object so the framework-agnostic resolveResponse can process it; its test covers multipart, streaming, and binary bodies. writeResponse.ts serialises a Web API Response back to a Node.js ServerResponse. nodeHTTPRequestHandler.ts wires those two together and is the entry point for Express/Next.js. wsEncoder.ts serialises tRPC messages over WebSocket frames, and ws.ts implements the full WebSocket server adapter \u2014 connection lifecycle, ping/pong, subscription fanout, and graceful shutdown. express.ts and standalone.ts are thin wrappers around the node-http handler; fastify/fastifyRequestHandler.ts and fastifyTRPCPlugin.ts adapt Fastify's request model; fetch/fetchRequestHandler.ts targets Cloudflare Workers and Deno. adapters/next.ts integrates with Next.js pages-router API routes. adapters/next-app-dir/nextAppDirCaller.ts exposes a server-action caller for the App Router. aws-lambda/index.ts converts Lambda event payloads. The @trpc/server rpc.ts barrel exports the RPC envelope types.",
+      "buildsOn": [
+        "trpc-server-core",
+        "trpc-error-handling",
+        "trpc-http-handler",
+        "trpc-streaming"
+      ],
+      "files": [
+        "packages/server/src/adapters/node-http/types.ts",
+        "packages/server/src/adapters/node-http/incomingMessageToRequest.ts",
+        "packages/server/src/adapters/node-http/incomingMessageToRequest.test.ts",
+        "packages/server/src/adapters/node-http/writeResponse.ts",
+        "packages/server/src/adapters/node-http/nodeHTTPRequestHandler.ts",
+        "packages/server/src/adapters/node-http/index.ts",
+        "packages/server/src/adapters/wsEncoder.ts",
+        "packages/server/src/adapters/ws.ts",
+        "packages/server/src/adapters/express.ts",
+        "packages/tests/server/adapters/express.test.tsx",
+        "packages/server/src/adapters/standalone.ts",
+        "packages/tests/server/adapters/standalone.test.ts",
+        "packages/server/src/adapters/fastify/fastifyRequestHandler.ts",
+        "packages/server/src/adapters/fastify/fastifyTRPCPlugin.ts",
+        "packages/server/src/adapters/fetch/types.ts",
+        "packages/server/src/adapters/fetch/fetchRequestHandler.ts",
+        "packages/server/src/adapters/next.ts",
+        "packages/tests/server/adapters/next.test.ts",
+        "packages/server/src/adapters/next-app-dir/nextAppDirCaller.ts",
+        "packages/server/src/adapters/aws-lambda/index.ts",
+        "packages/server/src/@trpc/server/rpc.ts",
+        "packages/server/src/http.ts"
+      ]
+    },
+    {
+      "id": "trpc-client-core",
+      "name": "Client core: observable, error class & typed client factory",
+      "shortDescription": "Trace the path from server router type to a fully-typed client \u2014 observable primitives, error representation, and createTRPCClient.",
+      "longDescription": "The observable package (observable.ts, index.ts) provides the reactive primitive used by every link and subscription; its test validates subscription teardown and error propagation. On the client side, internals/types.ts declares the RequestResolver and PromiseAndCancel generics used by links. TRPCClientError.ts wraps server-returned error shapes into a typed exception that carries the original data and HTTP meta. internals/transformer.ts handles client-side data (de)serialisation mirroring the server's transformer. internals/signals.ts provides AbortSignal helpers. createTRPCUntypedClient.ts is the raw procedureCall dispatcher that manages the link chain subscription. createTRPCClient.ts wraps it with the Proxy that turns `trpc.user.getById.query(...)` calls into typed link invocations. client/index.ts and client/unstable-internals.ts are the package entry points.",
+      "buildsOn": [
+        "trpc-server-core",
+        "trpc-error-handling",
+        "trpc-http-handler"
+      ],
+      "files": [
+        "packages/server/src/observable/observable.ts",
+        "packages/server/src/observable/observable.test.ts",
+        "packages/server/src/observable/index.ts",
+        "packages/client/src/internals/types.ts",
+        "packages/client/src/internals/types.test.ts",
+        "packages/client/src/TRPCClientError.ts",
+        "packages/client/src/internals/transformer.ts",
+        "packages/client/src/internals/signals.ts",
+        "packages/client/src/getFetch.ts",
+        "packages/client/src/unstable-internals.ts",
+        "packages/client/src/internals/TRPCUntypedClient.ts",
+        "packages/client/src/createTRPCUntypedClient.ts",
+        "packages/client/src/createTRPCClient.ts",
+        "packages/client/src/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-link-chain",
+      "name": "Link chain: createChain, dedupeLink & splitLink",
+      "shortDescription": "Learn how tRPC's middleware-like link chain is composed, how duplicate requests are coalesced, and how traffic is routed by operation type.",
+      "longDescription": "links/types.ts defines the TRPCLink interface \u2014 a function that receives an observable of operations and returns an observable of results. createChain.ts wires an ordered array of links into a single observable pipeline by tail-recursively composing each link's terminator; its test verifies that links see operations in order and can short-circuit. dedupeLink.ts intercepts identical in-flight queries and subscribes both callers to the same upstream observable, preventing redundant network requests; its test covers race conditions and early unsubscription. splitLink.ts routes operations to one of two sub-chains based on a predicate \u2014 the key primitive for separating queries from subscriptions; its test covers both branches. retryLink.ts adds configurable exponential back-off for failed operations.",
+      "buildsOn": ["trpc-client-core"],
+      "files": [
+        "packages/client/src/links/types.ts",
+        "packages/client/src/links/internals/createChain.ts",
+        "packages/client/src/links/internals/createChain.test.ts",
+        "packages/client/src/links/internals/dedupeLink.ts",
+        "packages/client/src/links/internals/dedupeLink.test.ts",
+        "packages/client/src/links/splitLink.ts",
+        "packages/client/src/links/splitLink.test.ts",
+        "packages/client/src/links/retryLink.ts"
+      ]
+    },
+    {
+      "id": "trpc-http-links",
+      "name": "HTTP transport links: httpLink, httpBatchLink & httpBatchStreamLink",
+      "shortDescription": "Examine the three HTTP transport links \u2014 plain, batched, and streaming-batched \u2014 and the shared httpUtils that drives them all.",
+      "longDescription": "links/internals/httpUtils.ts is the shared HTTP fetch layer: it serialises operations into query params or JSON bodies, attaches headers, handles AbortSignals, and parses the JSON or JSONL response. HTTPBatchLinkOptions.ts declares the options shared by both batch variants. httpLink.ts is the simplest transport \u2014 one fetch per operation, no batching. httpBatchLink.ts collects operations that arrive within the same microtask tick, merges them into a single POST, and fans the response back to each caller. httpBatchStreamLink.ts extends batching with JSONL streaming so results arrive incrementally rather than waiting for the slowest procedure in the batch.",
+      "buildsOn": ["trpc-client-core", "trpc-link-chain"],
+      "files": [
+        "packages/client/src/links/internals/httpUtils.ts",
+        "packages/client/src/links/HTTPBatchLinkOptions.ts",
+        "packages/client/src/links/httpLink.ts",
+        "packages/client/src/links/httpBatchLink.ts",
+        "packages/client/src/links/httpBatchStreamLink.ts"
+      ]
+    },
+    {
+      "id": "trpc-ws-transport",
+      "name": "WebSocket transport: wsClient connection management & wsLink",
+      "shortDescription": "Explore the WebSocket transport \u2014 how tRPC maintains a persistent connection, queues requests, encodes messages, and reconnects automatically.",
+      "longDescription": "links/internals/urlWithConnectionParams.ts builds the WebSocket URL with any connection-level parameters (e.g. auth tokens). links/internals/subscriptions.ts holds the TRPCSubscriptionObserver type referenced by every subscription link. wsClient/encoder.ts converts tRPC operation objects to/from the wire JSON format. wsClient/options.ts declares the full WsClient configuration including reconnect delays and connection-params factory. wsClient/utils.ts provides helpers for tracking pending request state. wsClient/wsConnection.ts manages a single WebSocket connection: open/close lifecycle, message routing, and idle detection. wsClient/wsClient.ts is the top-level manager that adds reconnect logic on top of wsConnection, routing subscription observables to their registered handlers. createWsClient.ts is the public factory, and wsLink/wsLink.ts wraps the client in a TRPCLink interface.",
+      "buildsOn": ["trpc-client-core", "trpc-link-chain"],
+      "files": [
+        "packages/client/src/links/internals/urlWithConnectionParams.ts",
+        "packages/client/src/links/internals/subscriptions.ts",
+        "packages/client/src/links/wsLink/wsClient/encoder.ts",
+        "packages/client/src/links/wsLink/wsClient/options.ts",
+        "packages/client/src/links/wsLink/wsClient/utils.ts",
+        "packages/client/src/links/wsLink/wsClient/wsConnection.ts",
+        "packages/client/src/links/wsLink/wsClient/wsClient.ts",
+        "packages/client/src/links/wsLink/createWsClient.ts",
+        "packages/client/src/links/wsLink/wsLink.ts"
+      ]
+    },
+    {
+      "id": "trpc-sse-link",
+      "name": "SSE, logger & local links",
+      "shortDescription": "Study the SSE subscription link, the logger link for debugging, and the local link for server-side calling without HTTP.",
+      "longDescription": "httpSubscriptionLink.ts implements server-sent events (EventSource) subscriptions on the client \u2014 it opens an SSE connection, converts incoming events to the tRPC observable protocol, and handles reconnection. loggerLink.ts is a passthrough link that logs operation direction, type, and result to any console-like sink, helping debug the link chain during development. localLink.ts bypasses the network entirely and calls the tRPC router directly, useful for server-side data fetching and testing. links.ts is the client package re-export barrel that surfaces all link factories.",
+      "buildsOn": ["trpc-client-core", "trpc-link-chain", "trpc-http-links"],
+      "files": [
+        "packages/client/src/links/httpSubscriptionLink.ts",
+        "packages/client/src/links/loggerLink.ts",
+        "packages/client/src/links/localLink.ts",
+        "packages/client/src/links/localLink.test.ts",
+        "packages/client/src/links.ts"
+      ]
+    },
+    {
+      "id": "trpc-react-query-core",
+      "name": "React Query integration: query keys, context & hook type contracts",
+      "shortDescription": "Understand how tRPC maps procedure paths to TanStack Query cache keys and wires a typed query client into React context.",
+      "longDescription": "internals/getQueryKey.ts converts a procedure path and input into a stable TanStack Query cache key array; its unit test and integration test verify key generation for queries, mutations, and subscriptions. shared/index.ts is the barrel that re-exports shared context, hook types, and proxies consumed by both createTRPCReact and createTRPCNext. shared/hooks/types.ts declares the exhaustive union of hook option overloads \u2014 UseTRPCQueryOptions, UseTRPCMutationOptions, etc. \u2014 that give users full TanStack Query API surface through tRPC's proxy. internals/context.tsx implements the React context that holds the tRPC client and query client, and provides utility methods (fetchQuery, invalidate, setData) with tRPC-typed signatures. shared/polymorphism/queryLike.ts defines the structural type that lets tRPC proxies accept either a tRPC procedure or a plain TanStack Query options object. utils/inferReactQueryProcedure.ts exports the inference helpers used in user-land for typing query results.",
+      "buildsOn": ["trpc-client-core", "trpc-link-chain", "trpc-http-links"],
+      "files": [
+        "packages/react-query/src/internals/getQueryKey.ts",
+        "packages/react-query/src/internals/getQueryKey.test.ts",
+        "packages/react-query/src/internals/getClientArgs.ts",
+        "packages/react-query/src/shared/hooks/types.ts",
+        "packages/react-query/src/shared/polymorphism/queryLike.ts",
+        "packages/react-query/src/utils/inferReactQueryProcedure.ts",
+        "packages/react-query/src/internals/context.tsx",
+        "packages/react-query/src/shared/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-react-query-hooks",
+      "name": "React Query hooks: createHooksInternal, proxies & createTRPCReact",
+      "shortDescription": "See how tRPC generates the full useTRPCQuery/useTRPCMutation/useTRPCSubscription hook surface via a typed Proxy.",
+      "longDescription": "shared/types.ts declares the shared utility and query-client method signatures. internals/trpcResult.ts wraps a TanStack Query result with the extra tRPC fields (trpc.path, trpc.context). shared/proxy/decorationProxy.ts builds the recursive Proxy that maps `trpc.user` path segments to the correct hook invocation. shared/proxy/utilsProxy.ts implements the trpcContext.utils proxy \u2014 invalidate, setData, fetchInfinite, etc. \u2014 mapping procedure paths to TanStack Query client methods. shared/proxy/useQueriesProxy.ts implements the useQueries multi-fetch proxy. internals/useQueries.ts provides the useQueries hook. shared/hooks/createHooksInternal.tsx is the factory that creates all the typed hooks (useQuery, useMutation, useSubscription, useInfiniteQuery) and wires them to the context. utils/createUtilityFunctions.ts assembles the utility accessor. server/ssgProxy.ts creates an SSG helper for pre-fetching via getStaticProps. rsc.tsx provides server-component helpers. createTRPCQueryUtils.tsx assembles the procedural query-utils accessor. createTRPCReact.tsx is the final top-level factory that combines all hooks and utils into the `trpc` namespace object users call. react-query/index.ts is the public package entry point.",
+      "buildsOn": [
+        "trpc-client-core",
+        "trpc-link-chain",
+        "trpc-http-links",
+        "trpc-react-query-core"
+      ],
+      "files": [
+        "packages/react-query/src/shared/types.ts",
+        "packages/react-query/src/internals/trpcResult.ts",
+        "packages/react-query/src/shared/proxy/decorationProxy.ts",
+        "packages/react-query/src/shared/proxy/utilsProxy.ts",
+        "packages/react-query/src/shared/proxy/useQueriesProxy.ts",
+        "packages/react-query/src/internals/useQueries.ts",
+        "packages/react-query/src/shared/hooks/createHooksInternal.tsx",
+        "packages/react-query/src/utils/createUtilityFunctions.ts",
+        "packages/react-query/src/server/ssgProxy.ts",
+        "packages/react-query/src/rsc.tsx",
+        "packages/react-query/src/createTRPCQueryUtils.tsx",
+        "packages/react-query/src/createTRPCReact.tsx",
+        "packages/react-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-next-integration",
+      "name": "Next.js integration: withTRPC, createTRPCNext & App Router",
+      "shortDescription": "Understand how tRPC integrates with both the Next.js pages router (withTRPC) and the App Router (server/client entry points).",
+      "longDescription": "next/src/app-dir/types.ts declares the shared type contracts for the App Router integration. next/src/app-dir/shared.ts provides the utilities shared between the server and client halves \u2014 type inference helpers and the createCallerFactory wrapper. next/src/app-dir/links/nextHttp.ts is an HTTP link variant that routes tRPC calls through Next.js's own fetch cache for ISR/revalidation. next/src/app-dir/links/nextCache.ts wraps calls in Next.js's `cache()` for request deduplication in RSC. next/src/app-dir/server.ts is the server-side entry point that creates a tRPC caller usable in Server Components and Route Handlers. next/src/app-dir/create-action-hook.tsx wires a tRPC mutation into a React Server Action. next/src/app-dir/client.ts is the client-side entry point that creates the tRPC React client for App Router. withTRPC.tsx is the higher-order component that wraps a Next.js App with the tRPC and TanStack Query providers and handles SSR state serialisation. createTRPCNext.tsx provides the pages-router helper that exposes the same hook API as createTRPCReact but with Next.js-specific SSR and SSG support. ssrPrepass.ts pre-fetches all tRPC queries during server rendering so the hydrated page is never stale.",
+      "buildsOn": [
+        "trpc-client-core",
+        "trpc-link-chain",
+        "trpc-http-links",
+        "trpc-react-query-core",
+        "trpc-react-query-hooks"
+      ],
+      "files": [
+        "packages/next/src/app-dir/types.ts",
+        "packages/next/src/app-dir/shared.ts",
+        "packages/next/src/app-dir/links/nextHttp.ts",
+        "packages/next/src/app-dir/links/nextCache.ts",
+        "packages/next/src/app-dir/server.ts",
+        "packages/next/src/app-dir/create-action-hook.tsx",
+        "packages/next/src/app-dir/client.ts",
+        "packages/next/src/app-dir/client.test.tsx",
+        "packages/next/src/withTRPC.tsx",
+        "packages/react-query/test/withTRPC.test.tsx",
+        "packages/next/src/createTRPCNext.tsx",
+        "packages/next/src/ssrPrepass.ts"
+      ]
+    },
+    {
+      "id": "trpc-tanstack-react-query",
+      "name": "TanStack React Query adapter: options proxy & typed hooks",
+      "shortDescription": "Explore the first-party @trpc/tanstack-react-query package \u2014 a lighter, options-based alternative to the classic @trpc/react-query.",
+      "longDescription": "tanstack-react-query/src/internals/types.ts defines the typed options and result generics for the new adapter. internals/utils.ts provides shared helpers for key construction and result normalisation. internals/queryOptions.ts builds the typed queryOptions factory that wraps a tRPC query procedure in a TanStack Query compatible options object. internals/infiniteQueryOptions.ts does the same for infinite queries with cursor support. internals/mutationOptions.ts wraps a mutation procedure into a typed mutationOptions object. internals/subscriptionOptions.ts generates subscription options for TanStack Query's experimental subscription support. internals/createOptionsProxy.ts is the core: a Proxy that maps procedure paths to the correct options factory, letting users write `trpc.user.getById.queryOptions({ id: 1 })`. internals/Context.tsx holds the React context and provider. index.ts is the package entry point.",
+      "buildsOn": ["trpc-client-core", "trpc-link-chain", "trpc-http-links"],
+      "files": [
+        "packages/tanstack-react-query/src/internals/types.ts",
+        "packages/tanstack-react-query/src/internals/utils.ts",
+        "packages/tanstack-react-query/src/internals/queryOptions.ts",
+        "packages/tanstack-react-query/src/internals/infiniteQueryOptions.ts",
+        "packages/tanstack-react-query/src/internals/mutationOptions.ts",
+        "packages/tanstack-react-query/src/internals/subscriptionOptions.ts",
+        "packages/tanstack-react-query/src/internals/createOptionsProxy.ts",
+        "packages/tanstack-react-query/src/internals/Context.tsx",
+        "packages/tanstack-react-query/src/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-openapi",
+      "name": "OpenAPI generation: schema extraction & spec output",
+      "shortDescription": "See how tRPC routers are introspected and transformed into an OpenAPI 3.x specification document.",
+      "longDescription": "openapi/src/types.ts defines the OpenApiMeta interface that annotates procedures with HTTP method, path, and summary. schemaExtraction.ts walks a tRPC router's procedure tree, extracts Zod schemas from each input/output validator, and converts them to JSON Schema objects suitable for the OpenAPI spec. generate.ts is the main code-gen engine: it iterates every procedure, maps its tRPC type (query/mutation) to an HTTP verb, serialises path parameters, and builds the full OpenAPI paths/components object. index.ts is the package entry point that re-exports generateOpenApiDocument. The tests exercise the full round-trip from an annotated tRPC router to a valid OpenAPI document.",
+      "buildsOn": [
+        "trpc-server-core",
+        "trpc-error-handling",
+        "trpc-http-handler"
+      ],
+      "files": [
+        "packages/openapi/src/types.ts",
+        "packages/openapi/src/schemaExtraction.ts",
+        "packages/openapi/test/schemaExtraction.test.ts",
+        "packages/openapi/src/generate.ts",
+        "packages/openapi/test/generate.test.ts",
+        "packages/openapi/src/index.ts"
+      ]
+    },
+    {
+      "id": "trpc-www-landing",
+      "name": "Marketing site: landing page & OG image generation",
+      "shortDescription": "Explore the tRPC marketing website \u2014 React components, animated sections, and server-rendered OG image API routes.",
+      "longDescription": "www/src/utils/cn.ts is a tiny Tailwind class-name merge helper used throughout the site. www/src/animations/popIn.ts defines a Framer-Motion pop-in keyframe variant reused by multiple sections. Button.tsx is the shared CTA button component. SectionTitle.tsx renders animated section headings. GithubStarsButton.tsx fetches and displays the live GitHub star count. Features.tsx renders the feature grid. CompaniesUsing.tsx shows the adopter logo strip. QuickIntro.tsx is the animated hero code walkthrough. TwitterWall/index.tsx renders the testimonials mosaic. www/src/pages/index.tsx composes all components into the landing page. On the OG image side, og-image/utils/zodParams.ts parses and validates query-string parameters with Zod. og-image/utils/fetchFont.ts fetches font data for Satori rendering. The api/ routes (blog.tsx, docs.tsx, landing.tsx, font.ts) each generate a PNG social card. og-image/pages/index.tsx renders a preview. www/src/pages/pricing.tsx and the doc/blog Metadata swizzle components use the OG utils to inject correct meta tags.",
+      "buildsOn": [],
+      "files": [
+        "www/src/utils/cn.ts",
+        "www/src/animations/popIn.ts",
+        "www/src/components/Button.tsx",
+        "www/src/components/SectionTitle.tsx",
+        "www/src/components/GithubStarsButton.tsx",
+        "www/src/components/Features.tsx",
+        "www/src/components/CompaniesUsing.tsx",
+        "www/src/components/QuickIntro.tsx",
+        "www/src/components/TwitterWall/index.tsx",
+        "www/src/pages/index.tsx",
+        "www/og-image/utils/zodParams.ts",
+        "www/og-image/utils/fetchFont.ts",
+        "www/src/utils/useEnv.ts",
+        "www/og-image/pages/api/font.ts",
+        "www/og-image/pages/api/blog.tsx",
+        "www/og-image/pages/api/docs.tsx",
+        "www/og-image/pages/api/landing.tsx",
+        "www/og-image/pages/index.tsx",
+        "www/src/pages/pricing.tsx",
+        "www/src/theme/BlogPostPage/Metadata/index.tsx",
+        "www/src/theme/DocItem/Metadata/index.tsx"
+      ]
+    },
+    {
+      "id": "trpc-upgrade-tool",
+      "name": "Upgrade CLI: AST transforms & package manager helpers",
+      "shortDescription": "Study the codemod tooling that migrates tRPC v10 hook-based code to v11 options-based patterns.",
+      "longDescription": "upgrade/src/lib/execa.ts is a minimal typed wrapper around the execa subprocess runner used by git and package-manager commands. upgrade/src/lib/git.ts provides helpers for checking uncommitted changes and creating commits during a migration. upgrade/src/lib/pkgmgr.ts detects the active package manager (npm/pnpm/yarn) and runs install commands. upgrade/src/lib/ast/modifiers.ts provides TypeScript compiler-API helpers that insert, remove, and replace AST nodes. upgrade/src/lib/ast/walkers.ts provides traversal helpers for visiting specific node kinds. upgrade/src/transforms/hooksToOptions.ts is the main codemod: it finds useQuery/useMutation/useSubscription call sites and rewrites them to the new queryOptions/mutationOptions API, using the modifiers and walkers for precise source-map-preserving edits.",
+      "buildsOn": [],
+      "files": [
+        "packages/upgrade/src/lib/execa.ts",
+        "packages/upgrade/src/lib/git.ts",
+        "packages/upgrade/src/lib/pkgmgr.ts",
+        "packages/upgrade/src/lib/ast/modifiers.ts",
+        "packages/upgrade/src/lib/ast/walkers.ts",
+        "packages/upgrade/src/transforms/hooksToOptions.ts"
+      ]
+    }
+  ]
+}

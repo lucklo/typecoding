@@ -1,0 +1,293 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "arrow",
+  "commit": "5b3db44c73ff1cda844e02828427b6b5b000fee4",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "arrow-core-data-types",
+      "name": "Core data types: Option, Either, NonEmptyList & NonEmptySet",
+      "shortDescription": "Arrow's foundational ADTs that model optional values, success/failure, and non-empty collections.",
+      "longDescription": "Arrow centres on a small set of algebraic data types that make common patterns type-safe. NonEmptyCollection defines the shared interface, then NonEmptyList and NonEmptySet specialise it. Option models a value that may or may not exist, replacing null checks with explicit map/flatMap chains. Either<E, A> models a computation that either fails with error type E or succeeds with A — the left/right convention plus rich combinators are established here. The test files follow each source file immediately and show idiomatic usage with property-based tests.",
+      "buildsOn": [],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/NonEmptyCollection.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/NonEmptyList.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/NonEmptyListTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/NonEmptySet.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/NonEmptySetTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Option.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/OptionTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Either.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/EitherTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-core-ior-result",
+      "name": "Ior & Result: inclusive-or and stdlib Result integration",
+      "shortDescription": "Ior models both-or-either values for accumulating warnings alongside a result; Result bridges Arrow and the Kotlin stdlib.",
+      "longDescription": "After mastering Either, you encounter Ior<E, A> — the inclusive-or type that can hold a Left error, Right success, or Both (partial result + accumulated warnings). This is essential for validation flows where you want to collect all problems while still producing a partial result. The Result.kt file is a thin adapter that brings Kotlin stdlib's Result into the Arrow ecosystem, providing toEither/toOption and raise-based conversions. Typing Ior.kt followed by its test then Result.kt and its test builds intuition for when to reach for each type.",
+      "buildsOn": ["arrow-core-data-types"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Ior.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/IorTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Result.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/ResultTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-raise-core",
+      "name": "Typed error handling with Raise DSL",
+      "shortDescription": "The Raise<E> interface and its builder functions let you write error-handling code in a direct, imperative style.",
+      "longDescription": "The Raise module is Arrow's modern typed-error DSL. Raise.kt defines the core interface with its raise(e) and bind() operations, plus the extension functions that let every Arrow type participate in raise-style computation. Effect.kt wraps a suspend lambda in a Raise context, enabling coroutine-integrated error handling. RaiseAccumulate.kt builds on top to support parallel error accumulation — multiple independent validations can all fail, and every error is collected into a NonEmptyList. Builders.kt exposes the top-level entry points (either { }, nullable { }, ior { }), Fold.kt handles how computation results are reduced to a final value, and Mappers.kt provides the conversion helpers between Raise context and concrete types. The spec files are non-test helpers that demonstrate each builder in action and serve as executable documentation. Result4k.kt closes the bundle with a real-world integration example: a handful of extension functions that let Result4k's Result<V, E> type bind inside an Arrow Raise context, showing exactly how the integration pattern works. Result4KTest.kt confirms the round-trip semantics.",
+      "buildsOn": ["arrow-core-data-types", "arrow-core-ior-result"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/Raise.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/Effect.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/RaiseAccumulate.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/Fold.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/Mappers.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/Builders.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/ErrorHandlers.kt",
+        "arrow-libs/integrations/arrow-core-result4k/src/main/kotlin/arrow/core/raise/Result4k.kt",
+        "arrow-libs/integrations/arrow-core-result4k/src/test/kotlin/arrow/core/raise/result4k/Result4KTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-raise-context",
+      "name": "Context-receiver Raise API",
+      "shortDescription": "RaiseContext and its accumulate variant expose the Raise DSL via Kotlin context receivers for cleaner call-site syntax.",
+      "longDescription": "Kotlin's context receivers allow Raise<E> to be declared as a context parameter rather than an explicit receiver, keeping function signatures clean while still granting full raise access. RaiseContext.kt defines the context-based wrappers for the core Either/Option/Ior builders. RaiseAccumulateContext.kt mirrors those for parallel-accumulation scenarios, collecting all errors before returning. Builders.kt in the context sub-package wires everything together with the `context(Raise<E>)` entry points. The test file confirms correct accumulation semantics under context receivers.",
+      "buildsOn": ["arrow-raise-core"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/context/RaiseContext.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/context/RaiseAccumulateContext.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/raise/context/RaiseAccumulateContextTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/raise/context/Builders.kt"
+      ]
+    },
+    {
+      "id": "arrow-core-collections",
+      "name": "Functional collection extensions: Iterable, Sequence & Map",
+      "shortDescription": "Arrow adds raise-aware, parallel-validating combinators to Kotlin's standard Iterable, Sequence, and Map types.",
+      "longDescription": "Arrow extends every standard Kotlin collection type with FP-inspired higher-order functions. Iterable.kt is the most comprehensive: it adds traverse, sequence, zip, flatMap, and error-accumulating variants that work inside a Raise context. Sequence.kt mirrors these for lazy sequences. map.kt covers Map<K, V> with traverse, zip, and alignment combinators. Typing these files shows how the core types (Either, Option, NonEmptyList) compose with collections — map { }.sequence() collapsing a list of Eithers is a pattern you will encounter constantly. The test files (IterableTest, and optics MapTest) validate every combinator against concrete examples.",
+      "buildsOn": ["arrow-raise-core"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Iterable.kt",
+        "arrow-libs/core/arrow-core/src/commonTest/kotlin/arrow/core/IterableTest.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Sequence.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/map.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/std/MapTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-core-utilities",
+      "name": "Utility types: Tuples, Pair, Triple, Comparison & predicates",
+      "shortDescription": "Arrow's extended tuple types (4–9) and small utility extensions round out the core module.",
+      "longDescription": "Kotlin's built-in Pair and Triple stop at two and three elements. Arrow adds Tuple4 through Tuple9 and a TupleN factory object so that data pipelines can combine results without forcing unnecessary data classes. Pair.kt and Triple.kt add Arrow extension functions (bimap, mapLeft, etc.) to the standard types. Comparison.kt provides typed Comparator combinators and order utilities. predef.kt holds global aliases and identity/const functions. string.kt and utils.kt are minimal helpers. These files are best typed after the main types — they reference Option, Either, and NonEmptyList but add no new conceptual weight.",
+      "buildsOn": ["arrow-core-data-types"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Pair.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Triple.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple4.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple5.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple6.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple7.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple8.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Tuple9.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/TupleN.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/Comparison.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/predef.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/string.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/utils.kt"
+      ]
+    },
+    {
+      "id": "arrow-optics-core",
+      "name": "Optics: Lens, Prism, Optional & Traversal",
+      "shortDescription": "The four core optics types give composable read/write access to deeply-nested immutable data structures.",
+      "longDescription": "Arrow Optics is a lens library for Kotlin. Lens<S, A> focuses on a single field inside a structure S, letting you get, set, and modify without destructuring. Prism<S, A> focuses on one branch of a sealed class — it can fail to match, returning Option. Optional<S, A> unifies Lens and Prism: it may or may not find a focus. Traversal<S, A> generalises all three by focusing on zero or more elements inside S, supporting map/fold/set over all of them. Each type has a corresponding KSP plugin test file that shows code-generation scenarios alongside the hand-written optics tests.",
+      "buildsOn": ["arrow-core-data-types"],
+      "files": [
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Lens.kt",
+        "arrow-libs/optics/arrow-optics-ksp-plugin/src/test/kotlin/arrow/optics/plugin/LensTests.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/LensTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Prism.kt",
+        "arrow-libs/optics/arrow-optics-ksp-plugin/src/test/kotlin/arrow/optics/plugin/PrismTests.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/PrismTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Optional.kt",
+        "arrow-libs/optics/arrow-optics-ksp-plugin/src/test/kotlin/arrow/optics/plugin/OptionalTests.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/OptionalTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Traversal.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/TraversalTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-optics-iso-every",
+      "name": "Optics: Iso & Every — isomorphisms and whole-structure traversal",
+      "shortDescription": "Iso captures lossless bidirectional conversions; Every combines Traversal with fold-like operations across all elements.",
+      "longDescription": "Iso<S, A> represents a lossless isomorphism between two types — you can convert in both directions without losing information. This is the strictest optic and enables efficient representation changes (e.g. wrapping a String in a value class). Every<S, A> is the dual of Traversal from an applicative perspective — it can modify every element while collecting results via monoid operations. The KSP test file for Iso shows how the compiler plugin generates Iso instances for simple wrappers. Every is wired directly to NonEmptyList, NonEmptySet, Tuple4–Tuple9, and Option, so typing it consolidates knowledge of all the core types.",
+      "buildsOn": ["arrow-optics-core"],
+      "files": [
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Iso.kt",
+        "arrow-libs/optics/arrow-optics-ksp-plugin/src/test/kotlin/arrow/optics/plugin/IsoTests.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/IsoTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/Every.kt"
+      ]
+    },
+    {
+      "id": "arrow-optics-dsl",
+      "name": "Optics DSL: at, index, filterIndex & collection extensions",
+      "shortDescription": "Arrow's optics DSL brings convenient dot-notation composition to the standard collection and sum types.",
+      "longDescription": "The typeclasses At, Index, FilterIndex, and Snoc generalise map/list/set operations as optics. At<S, I, A> provides a Lens to a key inside an associative structure. Index<S, I, A> provides an Optional at a position. FilterIndex<S, I, A> provides a Traversal of all elements matching a predicate on the index. Snoc<S, A> appends to and peeks at the tail of a structure. The dsl/ package turns these into extension properties that compose naturally: `address.streetName.get(person)` instead of `person.address.streetName`. Files are ordered: typeclasses first (At, Index, FilterIndex, Snoc), then the DSL entry points (at.kt, index.kt, filterIndex.kt) and the remaining extensions (nullable.kt, option.kt, either.kt, delicate.kt). Optics std tests for NonEmptyList, Option, and String are included as they exercise the DSL extensions.",
+      "buildsOn": ["arrow-optics-iso-every"],
+      "files": [
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/typeclasses/At.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/typeclasses/Index.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/typeclasses/FilterIndex.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/typeclasses/Snoc.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/at.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/index.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/filterIndex.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/nullable.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/option.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/either.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/every.kt",
+        "arrow-libs/optics/arrow-optics/src/commonMain/kotlin/arrow/optics/dsl/delicate.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/std/NonEmptyListTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/std/OptionTest.kt",
+        "arrow-libs/optics/arrow-optics/src/commonTest/kotlin/arrow/optics/std/StringTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-atomic",
+      "name": "Atomic references: cross-platform Atomic, AtomicBoolean, AtomicInt & AtomicLong",
+      "shortDescription": "Arrow Atomic provides a uniform multiplatform API over JVM AtomicReference and native/JS equivalents.",
+      "longDescription": "Kotlin Multiplatform requires platform-specific atomic implementations. Arrow Atomic solves this with a common Atomic<V> interface backed by AtomicReference on JVM/Android and a lock-based implementation on native/JS. AtomicBoolean and AtomicLong provide specialised variants. The commonMain source files define the interface and the fallback implementation; the androidAndJvmMain and nonJvmMain source sets provide the platform-specific actuals. Typing across all three source sets makes the expect/actual pattern concrete — a pattern that reappears throughout Arrow's multiplatform modules.",
+      "buildsOn": [],
+      "files": [
+        "arrow-libs/core/arrow-atomic/src/commonMain/kotlin/arrow/atomic/Atomic.kt",
+        "arrow-libs/core/arrow-atomic/src/androidAndJvmMain/kotlin/arrow/atomic/Atomic.kt",
+        "arrow-libs/core/arrow-atomic/src/nonJvmMain/kotlin/arrow/atomic/Atomic.kt",
+        "arrow-libs/core/arrow-atomic/src/commonMain/kotlin/arrow/atomic/AtomicBoolean.kt",
+        "arrow-libs/core/arrow-atomic/src/commonTest/kotlin/arrow/atomic/AtomicBooleanTest.kt",
+        "arrow-libs/core/arrow-atomic/src/commonMain/kotlin/arrow/atomic/AtomicLong.kt",
+        "arrow-libs/core/arrow-atomic/src/androidAndJvmMain/kotlin/arrow/atomic/AtomicLong.kt",
+        "arrow-libs/core/arrow-atomic/src/nonJvmMain/kotlin/arrow/atomic/AtomicLong.kt",
+        "arrow-libs/core/arrow-atomic/src/commonTest/kotlin/arrow/atomic/AtomicLongTest.kt",
+        "arrow-libs/core/arrow-atomic/src/commonMain/kotlin/arrow/atomic/AtomicInt.kt",
+        "arrow-libs/core/arrow-atomic/src/androidAndJvmMain/kotlin/arrow/atomic/AtomicInt.kt",
+        "arrow-libs/core/arrow-atomic/src/nonJvmMain/kotlin/arrow/atomic/AtomicInt.kt"
+      ]
+    },
+    {
+      "id": "arrow-fx-coroutines-racing",
+      "name": "Coroutine racing & parallel combinators",
+      "shortDescription": "Racing.kt and ParMap.kt implement structured concurrency patterns for racing and mapping coroutines in parallel.",
+      "longDescription": "Arrow FX Coroutines adds structured concurrency on top of kotlinx.coroutines. Racing.kt exposes raceN combinators that launch N coroutines and return the first to complete, cancelling the rest — internally it uses RaiseCancellationException to propagate the raise signal across coroutine boundaries. The platform-specific RaiseCancellationException actuals (JVM, JS, and non-JVM-non-JS) follow immediately. ParMap.kt provides parMap, parZip, and similar helpers that run independent computations in parallel and collect all results, again using the raise/error mechanism for failure propagation. Racing tests and ParMap tests demonstrate the expected cancellation and parallel semantics.",
+      "buildsOn": ["arrow-atomic", "arrow-raise-core"],
+      "files": [
+        "arrow-libs/core/arrow-core/src/androidAndJvmMain/kotlin/arrow/core/raise/RaiseCancellationException.kt",
+        "arrow-libs/core/arrow-core/src/jsMain/kotlin/arrow/core/raise/RaiseCancellationException.kt",
+        "arrow-libs/core/arrow-core/src/nonJvmAndJsMain/kotlin/arrow/core/raise/RaiseCancellationException.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/Racing.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonTest/kotlin/arrow/fx/coroutines/RacingTest.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/ParMap.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonTest/kotlin/arrow/fx/coroutines/ParMapTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-fx-coroutines-synchronization",
+      "name": "Coroutine synchronization: CountDownLatch & CyclicBarrier",
+      "shortDescription": "CountDownLatch and CyclicBarrier bring classic JVM concurrency primitives to Kotlin coroutines in a suspend-friendly form.",
+      "longDescription": "CountDownLatch suspends coroutines until a counter reaches zero — useful for coordinating N concurrent tasks before proceeding. It is built on AtomicLong and uses Kotlin's Channel internally. CyclicBarrier suspends a group of coroutines until all have arrived at a synchronisation point, then releases them together; it is built on Atomic<V>. Typing these two files right after the Atomic module shows how higher-level concurrency abstractions compose from the atomic primitives.",
+      "buildsOn": ["arrow-fx-coroutines-racing"],
+      "files": [
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/CountDownLatch.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/CyclicBarrier.kt"
+      ]
+    },
+    {
+      "id": "arrow-fx-resource",
+      "name": "Resource management: AutoCloseScope & Resource",
+      "shortDescription": "AutoCloseScope and Resource provide bracket/use-style resource management that composes and is safe under cancellation.",
+      "longDescription": "Safe resource management — acquiring a resource, using it, and guaranteeing release even on error or cancellation — is one of FP's classic hard problems. Arrow solves it in two layers. AutoCloseScope.kt defines an interface whose install function registers any AutoCloseable for deterministic cleanup when the scope exits. ThrowIfFatal.kt wraps non-fatal exception filtering. Resource.kt builds a rich DSL on top: it models resource acquisition and release as a coroutine-integrated bracket operation. Resource.bind() inside a resource { } builder ensures that every registered release handler runs in LIFO order. AwaitAllScope.kt composes multiple concurrent resources, waiting for all to complete. ResourceTest.kt is a thorough test suite that covers nested resources, error in acquisition, and cancellation mid-use.",
+      "buildsOn": ["arrow-fx-coroutines-synchronization"],
+      "files": [
+        "arrow-libs/core/arrow-exception-utils/src/commonMain/kotlin/arrow/core/nonFatalOrThrow.kt",
+        "arrow-libs/core/arrow-autoclose/src/commonMain/kotlin/arrow/ThrowIfFatal.kt",
+        "arrow-libs/core/arrow-autoclose/src/commonMain/kotlin/arrow/AutoCloseScope.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/Resource.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonTest/kotlin/arrow/fx/coroutines/ResourceTest.kt",
+        "arrow-libs/fx/arrow-fx-coroutines/src/commonMain/kotlin/arrow/fx/coroutines/await/AwaitAllScope.kt"
+      ]
+    },
+    {
+      "id": "arrow-functions-memoization",
+      "name": "Function composition & memoization",
+      "shortDescription": "Arrow Functions extends Kotlin lambdas with composition operators and thread-safe memoize() backed by Atomic.",
+      "longDescription": "composition.kt (common) and its JS/JVM counterparts add andThen / compose infix operators to function types, making point-free pipelines natural in Kotlin. memoization.kt is the more substantial file: it provides memoize() overloads for functions of 1–9 arguments, storing results in a thread-safe AtomicReference-backed map. MemoizedDeepRecursiveFunction.kt adapts Kotlin's DeepRecursiveFunction to the Atomic-backed memo. These files are small but dense with type-level patterns — function type variances, generic delegation, and the Atomic read/update loop.",
+      "buildsOn": ["arrow-atomic"],
+      "files": [
+        "arrow-libs/core/arrow-functions/src/commonMain/kotlin/arrow/core/composition.kt",
+        "arrow-libs/core/arrow-functions/src/androidAndJvmMain/kotlin/arrow/core/composition-jvm.kt",
+        "arrow-libs/core/arrow-functions/src/nonJvmMain/kotlin/arrow/core/composition-js.kt",
+        "arrow-libs/core/arrow-core/src/commonMain/kotlin/arrow/core/MemoizedDeepRecursiveFunction.kt",
+        "arrow-libs/core/arrow-functions/src/commonMain/kotlin/arrow/core/memoization.kt",
+        "arrow-libs/core/arrow-functions/src/commonTest/kotlin/arrow/core/MemoizationTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-resilience",
+      "name": "Resilience: Schedule, CircuitBreaker & Saga",
+      "shortDescription": "Arrow Resilience provides composable retry schedules, circuit breakers, and compensating transaction sagas.",
+      "longDescription": "Schedule<Input, Output> is a composable description of when and how to retry an operation — exponential back-off, jitter, maximum attempts, and schedule composition via andThen/zip are all expressed as first-class values. ScheduleTest.kt exercises every combinator. CircuitBreaker.kt implements the classic three-state machine (Closed → Open → HalfOpen) using Atomic state transitions and a time-based back-off. CircuitBreakerTest.kt covers the full transition matrix. Saga.kt models a sequence of compensating transactions: each action registers its undo operation, and on failure the saga unwinds in reverse. All three rely on Arrow's Atomic and raise machinery, making this bundle a natural culmination of the concurrency and error-handling flows.",
+      "buildsOn": ["arrow-fx-resource", "arrow-raise-core"],
+      "files": [
+        "arrow-libs/resilience/arrow-resilience/src/commonMain/kotlin/arrow/resilience/Schedule.kt",
+        "arrow-libs/resilience/arrow-resilience/src/commonTest/kotlin/arrow/resilience/ScheduleTest.kt",
+        "arrow-libs/resilience/arrow-resilience/src/commonMain/kotlin/arrow/resilience/CircuitBreaker.kt",
+        "arrow-libs/resilience/arrow-resilience/src/commonTest/kotlin/arrow/resilience/CircuitBreakerTest.kt",
+        "arrow-libs/resilience/arrow-resilience/src/commonMain/kotlin/arrow/resilience/Saga.kt"
+      ]
+    },
+    {
+      "id": "arrow-stm",
+      "name": "Software Transactional Memory: TVar & STM runtime",
+      "shortDescription": "TVar and the STM runtime provide composable, lock-free transactional state management for coroutines.",
+      "longDescription": "Software Transactional Memory (STM) lets you compose atomic operations on shared mutable state without explicit locks. TVar.kt is the central mutable reference type — each TVar holds a value and participates in transactions. Impl.kt contains the STM runtime: transaction execution, conflict detection, and the retry/orElse combinators. Transactions are started with stm { } and committed with atomically { }. The TVar/Impl pair is tightly coupled — reading Impl shows how the optimistic concurrency model works under the hood, and TVar shows the public API that client code uses.",
+      "buildsOn": ["arrow-atomic"],
+      "files": [
+        "arrow-libs/fx/arrow-fx-stm/src/commonMain/kotlin/arrow/fx/stm/TVar.kt",
+        "arrow-libs/fx/arrow-fx-stm/src/commonMain/kotlin/arrow/fx/stm/internal/Impl.kt"
+      ]
+    },
+    {
+      "id": "arrow-collectors",
+      "name": "Parallel collectors",
+      "shortDescription": "Collector, Collect, and Collectors model parallel and sequential data collection strategies as composable, reusable values.",
+      "longDescription": "Inspired by Java's Collector, Arrow's collectors module defines a composable Collector<Input, State, Output> that describes how to gather and reduce values — but extends the idea with parallel collection strategies backed on Atomic counters. Collector.kt is the core type and its combinators (map, zip, contramap); Collect.kt provides the top-level collect/collectWithSuspend entry points that execute a Collector over an Iterable or Flow; Collectors.kt is the standard-library companion that ships ready-made collectors (counting, summing, averaging, joining) built from those primitives. Collectors can be combined via zip (collect two things at once) and mapped to transform the result. CollectorsTest.kt shows representative examples of combining collectors and running them over lists. This bundle is best typed after the Atomic module whose primitives Collector.kt depends on for parallel state.",
+      "buildsOn": ["arrow-atomic"],
+      "files": [
+        "arrow-libs/fx/arrow-collectors/src/commonMain/kotlin/arrow/collectors/Collector.kt",
+        "arrow-libs/fx/arrow-collectors/src/commonMain/kotlin/arrow/collectors/Collect.kt",
+        "arrow-libs/fx/arrow-collectors/src/commonMain/kotlin/arrow/collectors/Collectors.kt",
+        "arrow-libs/fx/arrow-collectors/src/commonTest/kotlin/arrow/collectors/CollectorsTest.kt"
+      ]
+    },
+    {
+      "id": "arrow-jackson-integration",
+      "name": "Integration adapters: Cache4k and Jackson serializers",
+      "shortDescription": "Cache4k wraps an expiring cache behind Arrow-idiomatic Option lookups; the Jackson modules serialize NonEmpty collections to JSON.",
+      "longDescription": "This bundle collects two self-contained adapter modules that show Arrow's pattern for integrating third-party libraries. Cache4k.kt is a thin bridge to the cache4k multiplatform library: it exposes get/put/invalidate as suspend functions and returns Option<V> for misses rather than null, letting callers stay in the Arrow idiom without touching the underlying cache API. Cache4kTest.kt exercises basic hits, misses, and time-based eviction. The Jackson integration follows: when Arrow types appear in REST APIs or configuration files, JSON serialization must preserve non-empty invariants. The arrow-core-jackson module targets Jackson 2.x (the widely-used version) and the arrow-core-jackson2 module is an updated variant for Jackson 3 compatibility. Typing Cache4k.kt first and then both NonEmptyCollections.kt files back-to-back highlights how Arrow's integration pattern — a thin delegation layer over a third-party API — scales from a single-file cache adapter to a full serialization module.",
+      "buildsOn": ["arrow-core-data-types"],
+      "files": [
+        "arrow-libs/core/arrow-cache4k/src/commonMain/kotlin/arrow/core/Cache4k.kt",
+        "arrow-libs/core/arrow-cache4k/src/commonTest/kotlin/arrow/core/Cache4kTest.kt",
+        "arrow-libs/integrations/arrow-core-jackson/src/main/kotlin/arrow/integrations/jackson/module/NonEmptyCollections.kt",
+        "arrow-libs/integrations/arrow-core-jackson2/src/main/kotlin/arrow/integrations/jackson/module/NonEmptyCollections.kt"
+      ]
+    }
+  ]
+}

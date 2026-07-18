@@ -1,0 +1,397 @@
+{
+  "version": 1,
+  "language": "php",
+  "codebase": "monolog",
+  "commit": "04c3499db98d7471abd9261dc83232f8fe1a252d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-logger-and-log-record",
+      "name": "Core logger, log record & level system",
+      "shortDescription": "The entry point of Monolog: Level enum, LogRecord value-object, Logger dispatcher, and the ResettableInterface contract.",
+      "longDescription": "Everything starts here. Level defines Monolog's severity constants (DEBUG through EMERGENCY) as a PHP 8.1 enum, giving the rest of the codebase a type-safe handle on log levels. LogRecord is the immutable value-object that travels through the entire pipeline — it carries the channel, level, message, context, extra, and timestamp. JsonSerializableDateTimeImmutable (used by LogRecord) adds proper JSON serialisation to DateTimeImmutable. Logger is the main entry point applications interact with: it accepts pushHandler/pushProcessor calls, then on each log() call creates a LogRecord and fans it out through the handler stack. ResettableInterface is the contract that handlers and processors implement to clear their state between requests. HandlerInterface and Handler round out the contracts a handler must fulfill. The test suite for Logger exercises the full dispatch pipeline end-to-end.",
+      "buildsOn": [],
+      "files": [
+        "src/Monolog/Level.php",
+        "src/Monolog/ResettableInterface.php",
+        "src/Monolog/JsonSerializableDateTimeImmutable.php",
+        "src/Monolog/DateTimeImmutable.php",
+        "src/Monolog/LogRecord.php",
+        "src/Monolog/Handler/HandlerInterface.php",
+        "src/Monolog/Handler/Handler.php",
+        "src/Monolog/Processor/ProcessorInterface.php",
+        "src/Monolog/Logger.php",
+        "tests/Monolog/LoggerTest.php"
+      ]
+    },
+    {
+      "id": "handler-abstraction-layer",
+      "name": "Handler abstraction layer & processing traits",
+      "shortDescription": "The abstract base classes and composable traits that every real handler builds on: AbstractHandler, AbstractProcessingHandler, FormattableHandlerTrait, and ProcessableHandlerTrait.",
+      "longDescription": "Real handlers rarely implement HandlerInterface from scratch; they extend AbstractHandler which handles level filtering and bubble propagation. AbstractProcessingHandler adds the write() template-method pattern so subclasses only implement write(). FormattableHandlerInterface and FormattableHandlerTrait bolt on getFormatter/setFormatter so any handler can lazily acquire a formatter. ProcessableHandlerInterface and ProcessableHandlerTrait add the processor pipeline (pushProcessor/popProcessor/processRecord) that feeds extra context into a record before formatting. The AbstractProcessingHandlerTest and AbstractHandlerTest verify the level/bubble/formatter contract. This bundle is the dependency every concrete handler in the rest of the codebase carries.",
+      "buildsOn": ["core-logger-and-log-record"],
+      "files": [
+        "src/Monolog/Handler/FormattableHandlerInterface.php",
+        "src/Monolog/Handler/FormattableHandlerTrait.php",
+        "src/Monolog/Handler/ProcessableHandlerInterface.php",
+        "src/Monolog/Handler/ProcessableHandlerTrait.php",
+        "src/Monolog/Handler/AbstractHandler.php",
+        "tests/Monolog/Handler/AbstractHandlerTest.php",
+        "src/Monolog/Handler/AbstractProcessingHandler.php",
+        "tests/Monolog/Handler/AbstractProcessingHandlerTest.php"
+      ]
+    },
+    {
+      "id": "formatter-pipeline",
+      "name": "Formatter pipeline: normaliser, line, and JSON",
+      "shortDescription": "The formatter hierarchy that turns a LogRecord into a string or array: FormatterInterface, NormalizerFormatter, LineFormatter, and JsonFormatter.",
+      "longDescription": "Formatters are the output stage of the pipeline. FormatterInterface defines the contract: format() for a single record and formatBatch() for multiple. NormalizerFormatter is the root of the class tree: it recursively normalises PHP values (objects, exceptions, arrays) into JSON-safe scalars, using JsonSerializableDateTimeImmutable for dates. LineFormatter extends NormalizerFormatter and produces the classic human-readable log line (optionally with a context JSON suffix). JsonFormatter also extends NormalizerFormatter and serialises the entire record as a JSON object, used by many structured-logging handlers. The test suites are large and deliberately cover edge-cases like nested exceptions, non-UTF-8 strings, and custom date formats. After this bundle a learner can attach any formatter to any handler.",
+      "buildsOn": ["core-logger-and-log-record"],
+      "files": [
+        "src/Monolog/Formatter/FormatterInterface.php",
+        "src/Monolog/Formatter/NormalizerFormatter.php",
+        "tests/Monolog/Formatter/NormalizerFormatterTest.php",
+        "src/Monolog/Formatter/LineFormatter.php",
+        "tests/Monolog/Formatter/LineFormatterTest.php",
+        "src/Monolog/Formatter/JsonFormatter.php",
+        "tests/Monolog/Formatter/JsonFormatterTest.php"
+      ]
+    },
+    {
+      "id": "stream-and-file-handlers",
+      "name": "Stream & rotating file handlers",
+      "shortDescription": "StreamHandler writes log records to any PHP stream resource; RotatingFileHandler adds daily rotation with configurable retention.",
+      "longDescription": "StreamHandler is the most commonly used Monolog handler: it opens a stream resource (file path, php://stderr, etc.), formats the record with the configured formatter (defaulting to LineFormatter), and writes it. It handles stream creation, locking, and error recovery. RotatingFileHandler extends StreamHandler to add a rotation mechanism: on each write it checks whether the date has changed and, if so, rotates the current file by appending a date suffix and pruning old files beyond maxFiles. The test suites confirm rotation logic, concurrent write safety, and the useLocking option.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Handler/StreamHandler.php",
+        "tests/Monolog/Handler/StreamHandlerTest.php",
+        "src/Monolog/Handler/RotatingFileHandler.php",
+        "tests/Monolog/Handler/RotatingFileHandlerTest.php"
+      ]
+    },
+    {
+      "id": "buffering-and-filter-strategies",
+      "name": "Buffering, filtering & fingers-crossed strategies",
+      "shortDescription": "Advanced flow-control handlers that accumulate, gate, deduplicate, or conditionally flush records: BufferHandler, FilterHandler, FingersCrossedHandler, and DeduplicationHandler.",
+      "longDescription": "These handlers compose around an inner handler to add sophisticated routing logic. BufferHandler accumulates records in memory and flushes them in one batch on close() or when the buffer limit is reached — useful for bulk writes or for reducing HTTP round-trips. FilterHandler wraps another handler and only passes records whose level (or custom callable) matches; it can be configured to either pass matching records or to block all others. FingersCrossedHandler holds records in RAM until a trigger condition is met (an activation strategy): once triggered it flushes all buffered records and then passes subsequent ones directly. The two built-in strategies — ErrorLevelActivationStrategy and ChannelLevelActivationStrategy — implement ActivationStrategyInterface and can be found in the FingersCrossed sub-namespace. DeduplicationHandler extends BufferHandler and suppresses repeated identical messages within a configurable time window, storing a dedup state file on disk. Together these four handlers cover the most important production flow-control patterns.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Handler/BufferHandler.php",
+        "tests/Monolog/Handler/BufferHandlerTest.php",
+        "src/Monolog/Handler/FilterHandler.php",
+        "tests/Monolog/Handler/FilterHandlerTest.php",
+        "src/Monolog/Handler/FingersCrossed/ActivationStrategyInterface.php",
+        "src/Monolog/Handler/FingersCrossed/ErrorLevelActivationStrategy.php",
+        "src/Monolog/Handler/FingersCrossed/ChannelLevelActivationStrategy.php",
+        "src/Monolog/Handler/FingersCrossedHandler.php",
+        "tests/Monolog/Handler/FingersCrossedHandlerTest.php",
+        "src/Monolog/Handler/DeduplicationHandler.php",
+        "tests/Monolog/Handler/DeduplicationHandlerTest.php"
+      ]
+    },
+    {
+      "id": "multi-handler-routing",
+      "name": "Multi-handler routing: group, fallback, overflow & sampling",
+      "shortDescription": "Handlers that fan out, fall back, throttle, or sample across multiple inner handlers: GroupHandler, FallbackGroupHandler, WhatFailureGroupHandler, OverflowHandler, and SamplingHandler.",
+      "longDescription": "This bundle covers the handler-composition patterns that make Monolog's pipeline configurable at runtime. GroupHandler broadcasts a record to all handlers in a list and is the foundation for the other group variants. FallbackGroupHandler tries handlers in order and stops at the first one that succeeds. WhatFailureGroupHandler is the inverse: it continues to the next handler whenever one throws an exception, collecting failures without stopping the chain. OverflowHandler acts as a leaky-bucket gate: it counts records per level and only passes them once a threshold is exceeded — preventing alert storms. SamplingHandler passes only a random sample (1-in-N) of records to its inner handler, useful for high-volume trace logging. HandlerWrapper wraps a single handler and delegates every method call to it; it is the thin delegation base both for external wrappers and for the PSR bridge.",
+      "buildsOn": ["handler-abstraction-layer"],
+      "files": [
+        "src/Monolog/Handler/GroupHandler.php",
+        "tests/Monolog/Handler/GroupHandlerTest.php",
+        "src/Monolog/Handler/FallbackGroupHandler.php",
+        "tests/Monolog/Handler/FallbackGroupHandlerTest.php",
+        "src/Monolog/Handler/WhatFailureGroupHandler.php",
+        "tests/Monolog/Handler/WhatFailureGroupHandlerTest.php",
+        "src/Monolog/Handler/OverflowHandler.php",
+        "tests/Monolog/Handler/OverflowHandlerTest.php",
+        "src/Monolog/Handler/SamplingHandler.php",
+        "tests/Monolog/Handler/SamplingHandlerTest.php",
+        "src/Monolog/Handler/HandlerWrapper.php",
+        "tests/Monolog/Handler/HandlerWrapperTest.php"
+      ]
+    },
+    {
+      "id": "null-noop-psr-test-handlers",
+      "name": "Null, noop, PSR bridge & test handler",
+      "shortDescription": "Utility handlers for testing, bridging, and no-op suppression: NullHandler, NoopHandler, PsrHandler, and TestHandler.",
+      "longDescription": "NullHandler silently discards all records — it is the simplest handler and is commonly used in tests or to disable logging without restructuring handler stacks. NoopHandler also discards records but is slightly different in that it always returns false (does not bubble). PsrHandler bridges Monolog into any other PSR-3 compatible logger: it translates Monolog's level enum back to PSR-3 level strings and forwards the formatted message to the wrapped PSR logger. TestHandler stores records in memory for assertion in unit tests; it exposes hasRecord/hasRecordThatContains/getRecords helpers that the rest of Monolog's own test suite relies on.",
+      "buildsOn": ["handler-abstraction-layer"],
+      "files": [
+        "src/Monolog/Handler/NullHandler.php",
+        "tests/Monolog/Handler/NullHandlerTest.php",
+        "src/Monolog/Handler/NoopHandler.php",
+        "tests/Monolog/Handler/NoopHandlerTest.php",
+        "src/Monolog/Handler/PsrHandler.php",
+        "tests/Monolog/Handler/PsrHandlerTest.php",
+        "src/Monolog/Handler/TestHandler.php",
+        "tests/Monolog/Handler/TestHandlerTest.php"
+      ]
+    },
+    {
+      "id": "processors",
+      "name": "Built-in processors: enriching log records with context",
+      "shortDescription": "The full set of processors that automatically inject extra context (web request data, memory usage, PID, Git branch, UID, tags, etc.) into every log record.",
+      "longDescription": "Processors implement ProcessorInterface — a single __invoke(LogRecord): LogRecord method — and are pushed onto either a Logger or a handler. This bundle covers all built-in processors. PsrLogMessageProcessor interpolates {placeholder} tokens in the message from the context array, making Monolog PSR-3 compliant for message formatting. WebProcessor appends the current HTTP request URI, referrer, IP, method, and server name from $_SERVER. MemoryProcessor is the base for MemoryUsageProcessor and MemoryPeakUsageProcessor which record current and peak PHP memory usage in the extra field. TagProcessor lets you attach static tags/metadata to every record. UidProcessor generates a unique ID per request. ProcessIdProcessor adds the OS process ID. HostnameProcessor adds the server hostname. IntrospectionProcessor walks the PHP call stack to find the originating class/method/file/line. GitProcessor resolves the current Git branch and commit. MercurialProcessor does the same for Mercurial. LoadAverageProcessor records the system load average. ClosureContextProcessor allows lazy-evaluated context closures.",
+      "buildsOn": ["core-logger-and-log-record"],
+      "files": [
+        "src/Monolog/Processor/ProcessorInterface.php",
+        "src/Monolog/Processor/PsrLogMessageProcessor.php",
+        "tests/Monolog/Processor/PsrLogMessageProcessorTest.php",
+        "src/Monolog/Processor/WebProcessor.php",
+        "tests/Monolog/Processor/WebProcessorTest.php",
+        "src/Monolog/Processor/MemoryProcessor.php",
+        "src/Monolog/Processor/MemoryUsageProcessor.php",
+        "tests/Monolog/Processor/MemoryUsageProcessorTest.php",
+        "src/Monolog/Processor/MemoryPeakUsageProcessor.php",
+        "tests/Monolog/Processor/MemoryPeakUsageProcessorTest.php",
+        "src/Monolog/Processor/TagProcessor.php",
+        "tests/Monolog/Processor/TagProcessorTest.php",
+        "src/Monolog/Processor/UidProcessor.php",
+        "tests/Monolog/Processor/UidProcessorTest.php",
+        "src/Monolog/Processor/ProcessIdProcessor.php",
+        "tests/Monolog/Processor/ProcessIdProcessorTest.php",
+        "src/Monolog/Processor/HostnameProcessor.php",
+        "tests/Monolog/Processor/HostnameProcessorTest.php",
+        "src/Monolog/Processor/IntrospectionProcessor.php",
+        "tests/Monolog/Processor/IntrospectionProcessorTest.php",
+        "src/Monolog/Processor/GitProcessor.php",
+        "tests/Monolog/Processor/GitProcessorTest.php",
+        "src/Monolog/Processor/MercurialProcessor.php",
+        "tests/Monolog/Processor/MercurialProcessorTest.php",
+        "src/Monolog/Processor/LoadAverageProcessor.php",
+        "tests/Monolog/Processor/LoadAverageProcessorTest.php",
+        "src/Monolog/Processor/ClosureContextProcessor.php",
+        "tests/Monolog/Processor/ClosureContextProcessorTest.php"
+      ]
+    },
+    {
+      "id": "socket-based-handlers",
+      "name": "Socket-based handlers: Pushover, Slack, InsightOps & FlowDock",
+      "shortDescription": "Handlers that deliver log records over raw TCP sockets: SocketHandler as the base, plus Pushover, Slack (legacy), InsightOps, LogEntries, and Flowdock.",
+      "longDescription": "SocketHandler opens a persistent or transient socket connection (stream_socket_client) and writes formatted records to it. It handles connection timeouts, reconnection on failure, persistent connections, and optional TLS. SlackHandler and its FlowdockFormatter counterpart use SocketHandler to post to Slack/FlowDock over a socket rather than HTTP. InsightOpsHandler and LogEntriesHandler send records to the Rapid7 InsightOps / LogEntries HTTPS TCP endpoint. PushoverHandler delivers mobile push notifications via the Pushover API over HTTPS. MissingExtensionException is the shared exception thrown when a required PHP extension (e.g. sockets) is absent. FlowdockFormatter formats records as the JSON payload expected by Flowdock.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Handler/MissingExtensionException.php",
+        "src/Monolog/Handler/SocketHandler.php",
+        "tests/Monolog/Handler/SocketHandlerTest.php",
+        "src/Monolog/Formatter/FlowdockFormatter.php",
+        "tests/Monolog/Formatter/FlowdockFormatterTest.php",
+        "src/Monolog/Handler/FlowdockHandler.php",
+        "tests/Monolog/Handler/FlowdockHandlerTest.php",
+        "src/Monolog/Handler/InsightOpsHandler.php",
+        "tests/Monolog/Handler/InsightOpsHandlerTest.php",
+        "src/Monolog/Handler/LogEntriesHandler.php",
+        "tests/Monolog/Handler/LogEntriesHandlerTest.php",
+        "src/Monolog/Handler/PushoverHandler.php",
+        "tests/Monolog/Handler/PushoverHandlerTest.php",
+        "src/Monolog/Handler/SlackHandler.php",
+        "tests/Monolog/Handler/SlackHandlerTest.php"
+      ]
+    },
+    {
+      "id": "curl-webhook-handlers",
+      "name": "cURL & webhook handlers: Slack Webhook, Telegram, Loggly & friends",
+      "shortDescription": "Handlers that use cURL to post records to HTTP webhook endpoints: Slack Webhook, Telegram, Loggly, Logmatic, IFTTT, SendGrid, and Cube.",
+      "longDescription": "Curl/Util is a small helper that executes a cURL request and optionally waits for the response. All of these handlers depend on it and on MissingExtensionException for absent-extension signalling. SlackWebhookHandler posts a formatted JSON payload to a Slack incoming-webhook URL using its own SlackRecord value-object (which lives in the Handler/Slack sub-namespace and handles attachment formatting). TelegramBotHandler delivers messages via the Telegram Bot API, with support for parse mode and disable-notification. LogglyHandler posts batches of JSON events to the Loggly API using LogglyFormatter (which wraps each record in the expected envelope). LogmaticHandler posts to the Logmatic.io ingest endpoint using LogmaticFormatter. IFTTTHandler triggers IFTTT webhooks. SendGridHandler sends email via the SendGrid v3 API. CubeHandler posts JSON events to a Cube analytics endpoint. Together these handlers illustrate how MissingExtensionException, Curl/Util, and custom formatters combine to support a wide range of cloud log services.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Handler/MissingExtensionException.php",
+        "src/Monolog/Handler/Curl/Util.php",
+        "src/Monolog/Formatter/LogglyFormatter.php",
+        "tests/Monolog/Formatter/LogglyFormatterTest.php",
+        "src/Monolog/Formatter/LogmaticFormatter.php",
+        "tests/Monolog/Formatter/LogmaticFormatterTest.php",
+        "src/Monolog/Handler/Slack/SlackRecord.php",
+        "tests/Monolog/Handler/Slack/SlackRecordTest.php",
+        "src/Monolog/Handler/SlackWebhookHandler.php",
+        "tests/Monolog/Handler/SlackWebhookHandlerTest.php",
+        "src/Monolog/Handler/TelegramBotHandler.php",
+        "tests/Monolog/Handler/TelegramBotHandlerTest.php",
+        "src/Monolog/Handler/LogglyHandler.php",
+        "src/Monolog/Handler/LogmaticHandler.php",
+        "tests/Monolog/Handler/LogmaticHandlerTest.php",
+        "src/Monolog/Handler/IFTTTHandler.php",
+        "src/Monolog/Handler/SendGridHandler.php",
+        "src/Monolog/Handler/CubeHandler.php"
+      ]
+    },
+    {
+      "id": "mail-handlers",
+      "name": "Mail handlers: native mail, Symfony Mailer & Mandrill",
+      "shortDescription": "Handlers that send log records as emails: the MailHandler base class, NativeMailerHandler (PHP mail()), SymfonyMailerHandler, and MandrillHandler.",
+      "longDescription": "MailHandler is the abstract base that buffers records and calls the abstract send() method on flush/close; it uses the BufferHandler pattern but is independent of it. NativeMailerHandler implements send() using PHP's built-in mail() function, with configurable To/From/Subject and optional HTML rendering. SymfonyMailerHandler implements send() using a Symfony Mailer instance, allowing full MIME composition. MandrillHandler uses the Mandrill (Mailchimp Transactional) API via cURL/Util to send transactional email. All three mail handlers default to HtmlFormatter or LineFormatter for the email body. The NativeMailerHandler test suite validates header injection prevention and multi-recipient addressing.",
+      "buildsOn": [
+        "handler-abstraction-layer",
+        "formatter-pipeline",
+        "curl-webhook-handlers"
+      ],
+      "files": [
+        "src/Monolog/Handler/MailHandler.php",
+        "tests/Monolog/Handler/MailHandlerTest.php",
+        "src/Monolog/Handler/NativeMailerHandler.php",
+        "tests/Monolog/Handler/NativeMailerHandlerTest.php",
+        "src/Monolog/Handler/SymfonyMailerHandler.php",
+        "tests/Monolog/Handler/SymfonyMailerHandlerTest.php",
+        "src/Monolog/Handler/MandrillHandler.php"
+      ]
+    },
+    {
+      "id": "syslog-handlers",
+      "name": "Syslog handlers: local syslog, remote UDP syslog",
+      "shortDescription": "AbstractSyslogHandler maps RFC 5424 facilities/severities; SyslogHandler uses openlog/syslog; SyslogUdpHandler sends RFC 5424 datagrams over UDP.",
+      "longDescription": "AbstractSyslogHandler translates Monolog's Level enum to POSIX syslog severity codes (LOG_DEBUG through LOG_CRIT) and encodes facility constants; it is the shared base for the two syslog handlers. SyslogHandler calls the C-level openlog()/syslog()/closelog() functions, making it the simplest way to write to the OS syslog daemon. SyslogUdpHandler instead formats records as RFC 5424 syslog messages (with PRI, VERSION, TIMESTAMP, HOSTNAME, APPNAME, PROCID, MSGID, and STRUCTURED-DATA fields) and sends them as UDP datagrams to a remote syslog server; UdpSocket is its tiny UDP wrapper. SyslogFormatter completes the picture by formatting a record body into the RFC 5424 MSG field.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Formatter/SyslogFormatter.php",
+        "tests/Monolog/Formatter/SyslogFormatterTest.php",
+        "src/Monolog/Handler/AbstractSyslogHandler.php",
+        "src/Monolog/Handler/SyslogHandler.php",
+        "tests/Monolog/Handler/SyslogHandlerTest.php",
+        "src/Monolog/Handler/SyslogUdp/UdpSocket.php",
+        "tests/Monolog/Handler/UdpSocketTest.php",
+        "src/Monolog/Handler/SyslogUdpHandler.php",
+        "tests/Monolog/Handler/SyslogUdpHandlerTest.php"
+      ]
+    },
+    {
+      "id": "structured-log-formatters",
+      "name": "Structured log formatters: Logstash, GELF, Elasticsearch & more",
+      "shortDescription": "Formatters for structured platforms: Logstash, GELF, Elasticsearch, Elastica, Google Cloud Logging, HTML email bodies, and scalar flattening.",
+      "longDescription": "LogstashFormatter encodes records in the Logstash/OpenSearch JSON schema (v1). GelfMessageFormatter converts records to GELF (Graylog Extended Log Format) objects, mapping Monolog levels to GELF severity codes and serialising exceptions as GELF additional fields. ElasticsearchFormatter adds index/type metadata to a JSON record for bulk-indexing into Elasticsearch. ElasticaFormatter produces Elastica Document objects directly. GoogleCloudLoggingFormatter rekeys records to match the Cloud Logging structured JSON spec (severity, message, etc.). HtmlFormatter renders a coloured HTML table suitable for email bodies. ScalarFormatter recursively flattens all record fields to scalar values for handlers (like error_log) that cannot accept nested arrays. All extend NormalizerFormatter and demonstrate the extensibility of the formatter hierarchy.",
+      "buildsOn": ["formatter-pipeline"],
+      "files": [
+        "src/Monolog/Formatter/LogstashFormatter.php",
+        "tests/Monolog/Formatter/LogstashFormatterTest.php",
+        "src/Monolog/Formatter/GelfMessageFormatter.php",
+        "tests/Monolog/Formatter/GelfMessageFormatterTest.php",
+        "src/Monolog/Formatter/ElasticsearchFormatter.php",
+        "tests/Monolog/Formatter/ElasticsearchFormatterTest.php",
+        "src/Monolog/Formatter/ElasticaFormatter.php",
+        "tests/Monolog/Formatter/ElasticaFormatterTest.php",
+        "src/Monolog/Formatter/GoogleCloudLoggingFormatter.php",
+        "tests/Monolog/Formatter/GoogleCloudLoggingFormatterTest.php",
+        "src/Monolog/Formatter/HtmlFormatter.php",
+        "src/Monolog/Formatter/ScalarFormatter.php",
+        "tests/Monolog/Formatter/ScalarFormatterTest.php"
+      ]
+    },
+    {
+      "id": "cloud-and-db-handlers",
+      "name": "Cloud & database handlers: Elasticsearch, MongoDB, Redis, AMQP, DynamoDB & SQS",
+      "shortDescription": "Handlers targeting cloud infrastructure and databases: Elasticsearch, MongoDB, CouchDB, Redis, AMQP, DynamoDB, SQS, Rollbar, and subprocess via ProcessHandler.",
+      "longDescription": "ElasticsearchHandler sends records to Elasticsearch (≥7.x) via the official PHP client, using ElasticsearchFormatter to build the bulk-indexing document. ElasticaHandler uses the Elastica ORM client and ElasticaFormatter. MongoDBHandler inserts records as MongoDB documents using the MongoDB PHP library, with MongoDBFormatter mapping nested PHP types to BSON-compatible values. CouchDBHandler POSTs records to a CouchDB REST endpoint. DoctrineCouchDBHandler uses the Doctrine CouchDB ODM client. RedisHandler pushes records to a Redis list (optionally capping its length with LTRIM). RedisPubSubHandler publishes records to a Redis channel. AmqpHandler publishes records to an AMQP exchange (RabbitMQ or any AMQP 0-9-1 broker) with configurable routing key. DynamoDbHandler writes records to a DynamoDB table using the AWS SDK. SqsHandler sends records as SQS messages. RollbarHandler sends exceptions and log records to the Rollbar error-tracking service. ProcessHandler forks a subprocess and writes formatted records to its stdin.",
+      "buildsOn": [
+        "handler-abstraction-layer",
+        "formatter-pipeline",
+        "structured-log-formatters"
+      ],
+      "files": [
+        "src/Monolog/Formatter/MongoDBFormatter.php",
+        "tests/Monolog/Formatter/MongoDBFormatterTest.php",
+        "src/Monolog/Handler/ElasticsearchHandler.php",
+        "tests/Monolog/Handler/ElasticsearchHandlerTest.php",
+        "src/Monolog/Handler/ElasticaHandler.php",
+        "tests/Monolog/Handler/ElasticaHandlerTest.php",
+        "src/Monolog/Handler/MongoDBHandler.php",
+        "tests/Monolog/Handler/MongoDBHandlerTest.php",
+        "src/Monolog/Handler/CouchDBHandler.php",
+        "tests/Monolog/Handler/CouchDBHandlerTest.php",
+        "src/Monolog/Handler/DoctrineCouchDBHandler.php",
+        "tests/Monolog/Handler/DoctrineCouchDBHandlerTest.php",
+        "src/Monolog/Handler/RedisHandler.php",
+        "tests/Monolog/Handler/RedisHandlerTest.php",
+        "src/Monolog/Handler/RedisPubSubHandler.php",
+        "tests/Monolog/Handler/RedisPubSubHandlerTest.php",
+        "src/Monolog/Handler/AmqpHandler.php",
+        "tests/Monolog/Handler/AmqpHandlerTest.php",
+        "src/Monolog/Handler/DynamoDbHandler.php",
+        "tests/Monolog/Handler/DynamoDbHandlerTest.php",
+        "src/Monolog/Handler/SqsHandler.php",
+        "src/Monolog/Handler/RollbarHandler.php",
+        "tests/Monolog/Handler/RollbarHandlerTest.php",
+        "src/Monolog/Handler/ProcessHandler.php",
+        "tests/Monolog/Handler/ProcessHandlerTest.php"
+      ]
+    },
+    {
+      "id": "debug-and-browser-handlers",
+      "name": "Debug & browser handlers: ChromePHP, FirePHP, BrowserConsole & APM",
+      "shortDescription": "Handlers for developer tooling: Chrome DevTools, Firebug, browser console injection, PHPConsole, New Relic APM, and Zend Server.",
+      "longDescription": "This bundle covers handlers that integrate Monolog with developer-tooling rather than production log stores. ChromePHPHandler injects log records into HTTP response headers using the ChromePHP protocol (X-ChromePhp-Data), paired with ChromePHPFormatter which produces the expected base64-encoded JSON. FirePHPHandler uses the Wildfire/FirePHP protocol (X-Wf-* headers) to stream records to the Firebug FirePHP extension, paired with WildfireFormatter. BrowserConsoleHandler defers records until response shutdown then injects them as console.log()/console.warn() calls via a <script> block. PHPConsoleHandler integrates with the PHPConsole debugger over WebSockets. NewRelicHandler calls the newrelic_notice_error()/newrelic_add_custom_parameter() C extension functions to forward log data to New Relic APM. ZendMonitorHandler calls zend_monitor_custom_event() to fire custom events in Zend Server.",
+      "buildsOn": ["handler-abstraction-layer", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Formatter/ChromePHPFormatter.php",
+        "tests/Monolog/Formatter/ChromePHPFormatterTest.php",
+        "src/Monolog/Handler/ChromePHPHandler.php",
+        "tests/Monolog/Handler/ChromePHPHandlerTest.php",
+        "src/Monolog/Formatter/WildfireFormatter.php",
+        "tests/Monolog/Formatter/WildfireFormatterTest.php",
+        "src/Monolog/Handler/FirePHPHandler.php",
+        "tests/Monolog/Handler/FirePHPHandlerTest.php",
+        "src/Monolog/Handler/BrowserConsoleHandler.php",
+        "tests/Monolog/Handler/BrowserConsoleHandlerTest.php",
+        "src/Monolog/Handler/PHPConsoleHandler.php",
+        "tests/Monolog/Handler/PHPConsoleHandlerTest.php",
+        "src/Monolog/Handler/NewRelicHandler.php",
+        "tests/Monolog/Handler/NewRelicHandlerTest.php",
+        "src/Monolog/Handler/ZendMonitorHandler.php",
+        "tests/Monolog/Handler/ZendMonitorHandlerTest.php"
+      ]
+    },
+    {
+      "id": "error-and-signal-integration",
+      "name": "Error & signal integration: PHP error handler, GelfHandler & ErrorLogHandler",
+      "shortDescription": "ErrorHandler hooks PHP's global error/exception system; SignalHandler intercepts POSIX signals; ErrorLogHandler writes to error_log(); GelfHandler ships to Graylog.",
+      "longDescription": "ErrorHandler is a standalone class (not a Handler subclass) that registers itself as PHP's global error handler, exception handler, and/or fatal error shutdown function. It maps PHP's E_* error constants to Monolog levels and delegates to a Logger. SignalHandler registers signal handlers via pcntl_signal() so SIGTERM, SIGUSR1, etc. can flush or rotate log handlers gracefully. ErrorLogHandler writes formatted records to PHP's error_log() function (or a specific file), making it the fallback handler of last resort. GelfHandler wraps a Gelf\\Transport to ship records to a Graylog server; it uses GelfMessageFormatter and the graylog2/gelf-php library. The ErrorHandler and SignalHandler tests cover the lifecycle of registering and unregistering system-level hooks.",
+      "buildsOn": [
+        "core-logger-and-log-record",
+        "handler-abstraction-layer",
+        "formatter-pipeline",
+        "structured-log-formatters"
+      ],
+      "files": [
+        "src/Monolog/ErrorHandler.php",
+        "tests/Monolog/ErrorHandlerTest.php",
+        "src/Monolog/SignalHandler.php",
+        "tests/Monolog/SignalHandlerTest.php",
+        "src/Monolog/Handler/ErrorLogHandler.php",
+        "tests/Monolog/Handler/ErrorLogHandlerTest.php",
+        "src/Monolog/Handler/GelfHandler.php",
+        "tests/Monolog/Handler/GelfHandlerTest.php"
+      ]
+    },
+    {
+      "id": "registry-utils-and-fluent",
+      "name": "Registry, Utils, Fluentd formatter & web request trait",
+      "shortDescription": "Cross-cutting utilities: Registry (named-logger store), Utils (string/exception helpers), FluentdFormatter, and WebRequestRecognizerTrait.",
+      "longDescription": "Registry is a static registry that maps channel names to Logger instances, allowing global access to named loggers without dependency injection. Utils provides static helpers used throughout the codebase: converting values to strings for log context, detecting whether a stream is a TTY, and safely encoding exceptions. FluentdFormatter produces the Fluentd forward-protocol payload used by fluent-bit/fluentd collectors. WebRequestRecognizerTrait is mixed into handlers that should only run in an HTTP request context (it checks the SAPI). UtilsTest and RegistryTest round out this bundle.",
+      "buildsOn": ["core-logger-and-log-record", "formatter-pipeline"],
+      "files": [
+        "src/Monolog/Utils.php",
+        "tests/Monolog/UtilsTest.php",
+        "src/Monolog/Registry.php",
+        "tests/Monolog/RegistryTest.php",
+        "src/Monolog/Formatter/FluentdFormatter.php",
+        "tests/Monolog/Formatter/FluentdFormatterTest.php",
+        "src/Monolog/Handler/WebRequestRecognizerTrait.php"
+      ]
+    },
+    {
+      "id": "test-utilities-and-attributes",
+      "name": "Test utilities, PSR-3 compat & PHP 8 attributes",
+      "shortDescription": "Monolog's shared test infrastructure and PHP 8 attribute classes: TestCase, MonologTestCase, AsMonologProcessor, WithMonologChannel, and the PSR-3 compatibility test.",
+      "longDescription": "MonologTestCase and its parent TestCase are base classes for Monolog's own test suite: they provide factory helpers (getRecord, getMultipleRecords) that create LogRecord fixtures with sane defaults, avoiding boilerplate in every test file. AsMonologProcessor is a PHP 8 attribute that marks a class as a Monolog processor, enabling frameworks (like Symfony) to auto-wire it. WithMonologChannel is a class-level attribute that binds a service to a specific Monolog channel. PsrLogCompatTest validates that the Logger passes the PSR-3 specification's own compatibility test suite. This bundle is useful for developers extending Monolog or integrating it into a framework.",
+      "buildsOn": ["core-logger-and-log-record"],
+      "files": [
+        "src/Monolog/Test/TestCase.php",
+        "src/Monolog/Test/MonologTestCase.php",
+        "src/Monolog/Attribute/AsMonologProcessor.php",
+        "tests/Monolog/Attribute/AsMonologProcessorTest.php",
+        "src/Monolog/Attribute/WithMonologChannel.php",
+        "tests/Monolog/Attribute/WithMonologChannelTest.php",
+        "tests/Monolog/PsrLogCompatTest.php"
+      ]
+    }
+  ]
+}

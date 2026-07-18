@@ -1,0 +1,338 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "coil",
+  "commit": "45a5f5b1f9f108f6f8ee64c5bc4472a254cbba8a",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-data-model",
+      "name": "Core data model: Image, Size, Extras & PlatformContext",
+      "shortDescription": "The foundational value types every Coil component depends on: images, dimensions, scale, and extras.",
+      "longDescription": "Before any request is built or loader configured, Coil defines a small set of shared value types. PlatformContext abstracts the Android/non-Android runtime. Image is the cross-platform output type that all decoders and fetchers ultimately produce. Size, Dimension, Scale, Precision, and SizeResolver describe how big the decoded bitmap should be and how strictly it must match. Extras provides a type-safe heterogeneous map for per-request extension data. Reading these files in order gives a complete picture of the primitive vocabulary every higher layer speaks.",
+      "buildsOn": [],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/PlatformContext.kt",
+        "coil-core/src/androidMain/kotlin/coil3/PlatformContext.kt",
+        "coil-core/src/nonAndroidMain/kotlin/coil3/PlatformContext.kt",
+        "coil-core/src/commonMain/kotlin/coil3/Image.kt",
+        "coil-core/src/commonMain/kotlin/coil3/size/Dimension.kt",
+        "coil-core/src/commonMain/kotlin/coil3/size/Size.kt",
+        "coil-core/src/commonMain/kotlin/coil3/size/Scale.kt",
+        "coil-core/src/commonMain/kotlin/coil3/size/Precision.kt",
+        "coil-core/src/commonMain/kotlin/coil3/size/SizeResolver.kt",
+        "coil-core/src/commonMain/kotlin/coil3/Extras.kt"
+      ]
+    },
+    {
+      "id": "request-lifecycle",
+      "name": "Request lifecycle: ImageRequest, Options, ImageResult & EventListener",
+      "shortDescription": "How a single image load is described, configured, and reported back to the caller.",
+      "longDescription": "ImageRequest is the user-facing builder that captures everything about a single image load: the data source, target view, size constraints, placeholder/error drawables, transformations, and completion callbacks. Options packages the resolved subset of those settings that is passed into every Fetcher and Decoder. ImageResult (Success and Error sealed subtypes) carries the outcome back through the call chain. Disposable lets callers cancel or await a running request. EventListener provides a hooks interface for observing each stage of the lifecycle. The test for ImageRequest rounds out the bundle by exercising all major builder features.",
+      "buildsOn": ["core-data-model"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/request/Options.kt",
+        "coil-core/src/commonMain/kotlin/coil3/request/ImageRequest.kt",
+        "coil-core/src/androidUnitTest/kotlin/coil3/request/ImageRequestTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/request/ImageResult.kt",
+        "coil-core/src/commonMain/kotlin/coil3/request/Disposable.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/request/DisposableTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/EventListener.kt",
+        "coil-core/src/androidMain/kotlin/coil3/EventListener.kt",
+        "coil-core/src/nonAndroidMain/kotlin/coil3/EventListener.kt"
+      ]
+    },
+    {
+      "id": "image-loader-api",
+      "name": "ImageLoader API & RealImageLoader implementation",
+      "shortDescription": "The central coordinator that receives requests, manages concurrency, and drives the pipeline.",
+      "longDescription": "ImageLoader is the public API for executing requests: it exposes enqueue, execute, and newBuilder methods that encapsulate all caching and dispatch details. RealImageLoader is the concrete implementation; its platform-specific files (android and nonAndroid) add deduplication, request-attaching-to-View lifecycle, and memory-pressure callbacks via SystemCallbacks. ComponentRegistry holds the ordered lists of Mappers, Keyers, Fetchers, Decoders, and Interceptors that RealImageLoader uses to route and process each request. The singleton helpers in the coil module expose the global loader that most apps share.",
+      "buildsOn": ["request-lifecycle"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/ComponentRegistry.kt",
+        "coil-core/src/commonMain/kotlin/coil3/ImageLoader.kt",
+        "coil-core/src/commonMain/kotlin/coil3/RealImageLoader.kt",
+        "coil-core/src/commonTest/kotlin/coil3/RealImageLoaderTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/RealImageLoader.android.kt",
+        "coil-core/src/nonAndroidMain/kotlin/coil3/RealImageLoader.nonAndroid.kt",
+        "coil-core/src/commonMain/kotlin/coil3/util/SystemCallbacks.kt",
+        "coil-core/src/androidMain/kotlin/coil3/util/SystemCallbacks.kt",
+        "coil-core/src/nonAndroidMain/kotlin/coil3/util/SystemCallbacks.kt",
+        "coil/src/androidMain/kotlin/coil3/singletonImageLoaders.android.kt"
+      ]
+    },
+    {
+      "id": "interceptor-chain",
+      "name": "Interceptor chain & engine interceptor",
+      "shortDescription": "The OkHttp-style middleware chain that drives cache lookups, fetching, and decoding.",
+      "longDescription": "Interceptor is a simple interface—one method that receives a Chain and returns an ImageResult—mirroring OkHttp's design. RealInterceptorChain threads the call through each registered interceptor in order, ensuring each one can call proceed(). EngineInterceptor sits at the end of the chain and does the real work: it checks the memory cache, resolves the size via RequestService, dispatches to a Fetcher via ComponentRegistry, and then to a Decoder, finally storing the result. Its test validates the interaction between the memory service and the engine. RequestService and its platform variants translate the raw ImageRequest into Options, filling in defaults like the target size.",
+      "buildsOn": ["image-loader-api"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/intercept/Interceptor.kt",
+        "coil-core/src/commonMain/kotlin/coil3/intercept/RealInterceptorChain.kt",
+        "coil-core/src/commonTest/kotlin/coil3/intercept/RealInterceptorChainTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/request/RequestService.kt",
+        "coil-core/src/androidMain/kotlin/coil3/request/RequestService.android.kt",
+        "coil-core/src/androidUnitTest/kotlin/coil3/request/RequestServiceTest.kt",
+        "coil-core/src/nonAndroidMain/kotlin/coil3/request/RequestService.nonAndroid.kt",
+        "coil-core/src/commonMain/kotlin/coil3/intercept/EngineInterceptor.kt",
+        "coil-core/src/androidUnitTest/kotlin/coil3/intercept/EngineInterceptorTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/util/utils.kt"
+      ]
+    },
+    {
+      "id": "memory-cache",
+      "name": "Memory cache: MemoryCache & MemoryCacheService",
+      "shortDescription": "The in-process LRU cache that prevents redundant decodes for recently loaded images.",
+      "longDescription": "MemoryCache is the public API for the in-process bitmap cache, exposing a typed Key/Value store backed by an LRU eviction policy, with maximum size configuration and listener callbacks. MemoryCacheService is the internal helper consumed by EngineInterceptor: it attempts a cache hit before dispatching the request, stores results after a successful decode, and handles invalidation logic for transformed bitmaps. The extensive test file exercises every hit, miss, and eviction scenario that the engine can encounter.",
+      "buildsOn": ["interceptor-chain"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/memory/MemoryCache.kt",
+        "coil-core/src/commonMain/kotlin/coil3/memory/MemoryCacheService.kt",
+        "coil-core/src/androidUnitTest/kotlin/coil3/memory/MemoryCacheServiceTest.kt"
+      ]
+    },
+    {
+      "id": "disk-cache",
+      "name": "Disk cache: DiskCache API & RealDiskCache implementation",
+      "shortDescription": "The on-disk LRU cache used to persist encoded image bytes between app sessions.",
+      "longDescription": "DiskCache is Coil's on-disk cache, built on top of Okio's file system abstraction. Its Builder lets callers configure the directory, maximum size, and file system implementation. The read/write API is snapshot-based: a Snapshot provides an atomic view of a cached entry while an Editor lets the caller write or discard an entry transactionally, ensuring no partial writes are ever committed. FaultHidingSink wraps an Okio Sink and swallows I/O exceptions during disk writes so that a failing write marks the entry dirty without crashing the process. RealDiskCache is the concrete implementation of the DiskCache interface: it initialises the underlying DiskLruCache, implements the Snapshot/Editor protocol, and delegates all file-system I/O through FaultHidingSink. The test file covers the full lifecycle of creating, reading, updating, and evicting cache entries.",
+      "buildsOn": ["interceptor-chain"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/disk/FaultHidingSink.kt",
+        "coil-core/src/commonMain/kotlin/coil3/disk/DiskCache.kt",
+        "coil-core/src/commonMain/kotlin/coil3/disk/RealDiskCache.kt",
+        "coil-core/src/commonTest/kotlin/coil3/disk/DiskCacheTest.kt"
+      ]
+    },
+    {
+      "id": "mapper-keyer",
+      "name": "Data mappers & cache keyers: Uri, Mapper, Keyer",
+      "shortDescription": "How arbitrary input types are normalized to a coil Uri and converted to stable cache keys.",
+      "longDescription": "Coil accepts many data types (String, File, URL, Android Uri, NSUrl) and normalizes them before the Fetcher sees them. Mapper is the single-method interface that converts one type to another. StringMapper and PathMapper convert common JVM types to Coil's own Uri. FileMapper handles java.io.File. AndroidUriMapper and ResourceIntMapper convert Android-specific types. NSURLMapper handles Apple URLs. Uri is Coil's own multiplatform URL type: parsing is exercised in UriTest. FileUriKeyer and AndroidResourceUriKeyer show how the resolved Uri is converted to a stable cache key string.",
+      "buildsOn": ["image-loader-api"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/Uri.kt",
+        "coil-core/src/commonTest/kotlin/coil3/UriTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/map/Mapper.kt",
+        "coil-core/src/commonMain/kotlin/coil3/map/StringMapper.kt",
+        "coil-core/src/commonMain/kotlin/coil3/map/PathMapper.kt",
+        "coil-core/src/commonTest/kotlin/coil3/map/PathMapperTest.kt",
+        "coil-core/src/jvmCommonMain/kotlin/coil3/map/FileMapper.kt",
+        "coil-core/src/jvmCommonTest/kotlin/coil3/map/FileMapperTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/map/AndroidUriMapper.kt",
+        "coil-core/src/androidMain/kotlin/coil3/map/ResourceIntMapper.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/map/ResourceIntMapperTest.kt",
+        "coil-core/src/appleMain/kotlin/coil3/map/NSURLMapper.kt",
+        "coil-core/src/appleTest/kotlin/coil3/map/NSURLMapperTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/key/FileUriKeyer.kt",
+        "coil-core/src/commonTest/kotlin/coil3/key/FileUriKeyerTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/key/AndroidResourceUriKeyer.kt"
+      ]
+    },
+    {
+      "id": "fetcher-types",
+      "name": "Fetcher SPI & built-in fetchers",
+      "shortDescription": "The Fetcher interface and all bundled implementations that read data from files, assets, and byte arrays.",
+      "longDescription": "Fetcher is the component that loads raw bytes from a data source and wraps them as a FetchResult (either a SourceResult with an ImageSource, or an ImageResult if the fetcher itself can decode). FetchResult and DataSource describe the provenance of the loaded bytes, which the memory cache uses for cache-eligibility decisions. ImageSource is the multiplatform byte-stream abstraction that Decoders then consume; its Android and JVM variants wrap platform sources. The built-in fetchers cover every common source: ByteArrayFetcher, DataUriFetcher, FileUriFetcher, AssetUriFetcher, ContentUriFetcher, ResourceUriFetcher (Android), ByteBufferFetcher, JarFileFetcher (JVM). Each fetcher is paired with its integration test.",
+      "buildsOn": ["mapper-keyer"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/decode/DataSource.kt",
+        "coil-core/src/commonMain/kotlin/coil3/decode/ImageSource.kt",
+        "coil-core/src/androidMain/kotlin/coil3/decode/ImageSource.kt",
+        "coil-core/src/jvmCommonMain/kotlin/coil3/decode/ImageSource.kt",
+        "coil-core/src/commonMain/kotlin/coil3/fetch/FetchResult.kt",
+        "coil-core/src/commonMain/kotlin/coil3/fetch/Fetcher.kt",
+        "coil-core/src/commonMain/kotlin/coil3/fetch/ByteArrayFetcher.kt",
+        "coil-core/src/commonMain/kotlin/coil3/fetch/DataUriFetcher.kt",
+        "coil-core/src/commonTest/kotlin/coil3/decode/DataUriFetcherTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/fetch/FileUriFetcher.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/fetch/FileUriFetcherTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/fetch/AssetUriFetcher.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/fetch/AssetUriFetcherTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/fetch/ContentUriFetcher.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/fetch/ContentUriFetcherTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/fetch/ResourceUriFetcher.kt",
+        "coil-core/src/androidInstrumentedTest/kotlin/coil3/fetch/ResourceUriFetcherTest.kt",
+        "coil-core/src/jvmCommonMain/kotlin/coil3/fetch/ByteBufferFetcher.kt",
+        "coil-core/src/jvmCommonTest/kotlin/coil3/fetch/ByteBufferFetcherTest.kt",
+        "coil-core/src/jvmCommonMain/kotlin/coil3/fetch/JarFileFetcher.kt",
+        "coil-core/src/jvmCommonTest/kotlin/coil3/fetch/JarFileFetcherTest.kt"
+      ]
+    },
+    {
+      "id": "decoder-types",
+      "name": "Decoder SPI, DecodeUtils & decode helpers",
+      "shortDescription": "The Decoder interface, the DecodeUtils sizing math, and core decode plumbing.",
+      "longDescription": "Decoder receives an ImageSource and Options and returns a DecodeResult wrapping an Image. DecodeResult carries both the image and a boolean indicating whether the result was sampled (i.e. decoded at a smaller size than the original). DecodeUtils is a companion of math utilities for calculating sample sizes and scale factors that all platform decoders use. The ImageSource platform variants (common, Android, JVM) model the byte stream that flows into the decoder, backed by either an Okio BufferedSource or a platform-specific handle. Reading these files teaches the contract every custom Decoder must fulfill and the sizing algebra it must apply.",
+      "buildsOn": ["fetcher-types"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/decode/DecodeResult.kt",
+        "coil-core/src/commonMain/kotlin/coil3/decode/DecodeUtils.kt",
+        "coil-core/src/commonTest/kotlin/coil3/decode/DecodeUtilsTest.kt",
+        "coil-core/src/commonMain/kotlin/coil3/decode/Decoder.kt"
+      ]
+    },
+    {
+      "id": "network-core",
+      "name": "Network fetching core: NetworkFetcher, NetworkClient & CacheStrategy",
+      "shortDescription": "The protocol-agnostic network fetcher that delegates HTTP to a pluggable NetworkClient.",
+      "longDescription": "NetworkFetcher is Coil's HTTP fetching layer, decoupled from any specific HTTP client through the NetworkClient interface. NetworkHeaders wraps request and response headers. CacheStrategy decides whether a cached disk response can be used or the network must be consulted, and the DefaultCacheStrategy encodes the standard Cache-Control logic. The imageRequests extension functions expose network-specific builder methods. The internal utils file adapts NetworkResponse bytes into the ImageSource format that Decoders expect. NetworkFetcherTest exercises the full cache-hit, cache-miss, and conditional-request scenarios. ConnectivityChecker and ConcurrentRequestStrategy add online-gating and request deduplication.",
+      "buildsOn": ["disk-cache", "fetcher-types"],
+      "files": [
+        "coil-network-core/src/commonMain/kotlin/coil3/network/NetworkHeaders.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/NetworkClient.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/ConnectivityChecker.kt",
+        "coil-network-core/src/androidMain/kotlin/coil3/network/ConnectivityChecker.kt",
+        "coil-network-core/src/nonAndroidMain/kotlin/coil3/network/ConnectivityChecker.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/CacheStrategy.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/internal/DefaultCacheStrategy.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/internal/utils.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/ConcurrentRequestStrategy.kt",
+        "coil-network-core/src/commonTest/kotlin/coil3/network/ConcurrentRequestStrategyTest.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/imageRequests.kt",
+        "coil-network-core/src/commonMain/kotlin/coil3/network/NetworkFetcher.kt",
+        "coil-network-core/src/commonTest/kotlin/coil3/network/NetworkFetcherTest.kt"
+      ]
+    },
+    {
+      "id": "network-okhttp",
+      "name": "OkHttp network client integration",
+      "shortDescription": "The OkHttp-backed NetworkClient that Coil ships as the default HTTP engine on Android.",
+      "longDescription": "OkHttpNetworkFetcher is a convenience factory that wires up an OkHttp Call.Factory as a NetworkClient, installing it into the ImageLoader builder. CallFactoryNetworkClient is the actual adapter that converts OkHttp Requests and Responses into Coil's NetworkRequest/NetworkResponse types, handling cancellation and streaming. The test covers success, error, and cancellation code paths through the OkHttp layer.",
+      "buildsOn": ["network-core"],
+      "files": [
+        "coil-network-okhttp/src/commonMain/kotlin/coil3/network/okhttp/internal/CallFactoryNetworkClient.kt",
+        "coil-network-okhttp/src/commonMain/kotlin/coil3/network/okhttp/OkHttpNetworkFetcher.kt",
+        "coil-network-okhttp/src/commonTest/kotlin/coil3/network/okhttp/OkHttpNetworkFetcherTest.kt"
+      ]
+    },
+    {
+      "id": "network-ktor",
+      "name": "Ktor network client integration (Ktor 2 & Ktor 3)",
+      "shortDescription": "The Ktor-backed NetworkClient adapters for multiplatform HTTP in Coil.",
+      "longDescription": "KtorNetworkFetcher (available for both Ktor 2 and Ktor 3) is a factory that installs a Ktor HttpClient as Coil's HTTP engine. The internal utils file adapts Ktor's ByteReadChannel into Coil's NetworkResponseBody. KtorNetworkFetcherServiceLoaderTarget stubs let the service-loader mechanism discover the Ktor fetcher without requiring Ktor on the classpath when not in use. The Ktor 2 and Ktor 3 modules are structurally identical; reading both shows the minimal delta between the two Ktor generations.",
+      "buildsOn": ["network-core"],
+      "files": [
+        "coil-network-ktor3/src/commonMain/kotlin/coil3/network/ktor3/internal/utils.kt",
+        "coil-network-ktor3/src/commonMain/kotlin/coil3/network/ktor3/internal/KtorNetworkFetcherServiceLoaderTarget.kt",
+        "coil-network-ktor3/src/commonMain/kotlin/coil3/network/ktor3/KtorNetworkFetcher.kt",
+        "coil-network-ktor2/src/commonMain/kotlin/coil3/network/ktor2/internal/utils.kt",
+        "coil-network-ktor2/src/commonMain/kotlin/coil3/network/ktor2/internal/KtorNetworkFetcherServiceLoaderTarget.kt",
+        "coil-network-ktor2/src/commonMain/kotlin/coil3/network/ktor2/KtorNetworkFetcher.kt"
+      ]
+    },
+    {
+      "id": "network-cache-control",
+      "name": "HTTP Cache-Control cache strategy",
+      "shortDescription": "The opt-in Cache-Control header parser that replaces Coil's default cache strategy with RFC 7234 semantics.",
+      "longDescription": "CacheControlCacheStrategy replaces the default network cache behaviour with full HTTP/1.1 Cache-Control semantics. The internal CacheControl data class parses the complete set of Cache-Control directives (max-age, no-cache, no-store, must-revalidate, stale-while-revalidate, etc.) from a NetworkResponse's headers. CacheControlCacheStrategy uses that parsed structure to decide whether to use a cached disk response, issue a conditional GET (If-None-Match / If-Modified-Since), or fetch unconditionally. The test file is the most thorough in the codebase and exercises the full matrix of cache directive combinations against mock responses.",
+      "buildsOn": ["network-core"],
+      "files": [
+        "coil-network-cache-control/src/commonMain/kotlin/coil3/network/cachecontrol/internal/CacheControl.kt",
+        "coil-network-cache-control/src/commonMain/kotlin/coil3/network/cachecontrol/CacheControlCacheStrategy.kt",
+        "coil-network-cache-control/src/commonTest/kotlin/coil3/network/cachecontrol/CacheControlCacheStrategyTest.kt"
+      ]
+    },
+    {
+      "id": "android-drawing",
+      "name": "Android drawing: DecodeUtils, transformations & crossfade transition",
+      "shortDescription": "Bitmap math utilities, built-in Android transformations, and the crossfade drawable transition.",
+      "longDescription": "DecodeUtils provides the platform-independent math for calculating BitmapFactory inSampleSize, EXIF rotation, and srcWidth/srcHeight scaling—used by every Android bitmap decoder. The transformations module defines the Transformation interface and the RoundedCornersTransformation implementation, which applies a Canvas round-rect clip to the decoded bitmap. CrossfadeDrawable animates between a placeholder and the decoded image using a configurable alpha fade, and its test covers frame interpolation and cancellation. MovieDrawable (from coil-gif) also belongs here: it wraps Android's legacy Movie API to render GIF frames as a Drawable.",
+      "buildsOn": ["decoder-types"],
+      "files": [
+        "coil-core/src/commonMain/kotlin/coil3/decode/DecodeUtils.kt",
+        "coil-core/src/commonTest/kotlin/coil3/decode/DecodeUtilsTest.kt",
+        "coil-core/src/androidMain/kotlin/coil3/transform/RoundedCornersTransformation.kt",
+        "coil-core/src/androidMain/kotlin/coil3/transform/transformations.kt",
+        "coil-core/src/androidMain/kotlin/coil3/transition/CrossfadeDrawable.kt",
+        "coil-core/src/androidUnitTest/kotlin/coil3/drawable/CrossfadeDrawableTest.kt",
+        "coil-gif/src/main/java/coil3/gif/MovieDrawable.kt",
+        "coil-gif/src/test/java/coil3/gif/DecodeUtilsTest.kt"
+      ]
+    },
+    {
+      "id": "svg-decoder",
+      "name": "SVG decoder",
+      "shortDescription": "The cross-platform SVG decoder that renders vector graphics into Coil's Image type.",
+      "longDescription": "Svg is the cross-platform data class that holds a parsed SVG tree. parseSvg.kt declares the expect function; the Android actual uses AndroidSVG to parse bytes into a Picture and compute natural dimensions, while the non-Android actual uses an Okio-based XML parser. SvgDecoder implements the Decoder interface: it checks that the ImageSource contains valid SVG bytes, parses the tree, and delegates to platform-specific rendering. The internal utils file provides shared SVG byte-detection heuristics, and the decoder test verifies dimensions, content-scaling, and CSS injection.",
+      "buildsOn": ["decoder-types"],
+      "files": [
+        "coil-svg/src/commonMain/kotlin/coil3/svg/internal/parseSvg.kt",
+        "coil-svg/src/androidMain/kotlin/coil3/svg/internal/parseSvg.android.kt",
+        "coil-svg/src/nonAndroidMain/kotlin/coil3/svg/internal/parseSvg.nonAndroid.kt",
+        "coil-svg/src/commonMain/kotlin/coil3/svg/internal/utils.kt",
+        "coil-svg/src/androidMain/kotlin/coil3/svg/internal/utils.android.kt",
+        "coil-svg/src/nonAndroidMain/kotlin/coil3/svg/internal/utils.nonAndroid.kt",
+        "coil-svg/src/commonMain/kotlin/coil3/svg/Svg.kt",
+        "coil-svg/src/commonMain/kotlin/coil3/svg/SvgDecoder.kt",
+        "coil-svg/src/commonTest/kotlin/coil3/svg/SvgDecoderTest.kt"
+      ]
+    },
+    {
+      "id": "gif-decoder",
+      "name": "GIF & animated image decoding",
+      "shortDescription": "AnimatedImageDecoder (API 28+) and GifDecoder for GIF playback on Android.",
+      "longDescription": "Coil ships two GIF decoders for Android. AnimatedImageDecoder uses the ImageDecoder API available on Android 9+ to decode GIF and WebP animations natively, supporting hardware acceleration. GifDecoder is the fallback for API 28 and below, using Android's BitmapFactory to extract individual frames. imageRequests.kt adds builder extension functions for controlling animation loop counts, start positions, and speed factors. Both decoders integrate with the Drawable animation loop, so the animated Drawable only runs while its View is visible.",
+      "buildsOn": ["android-drawing"],
+      "files": [
+        "coil-gif/src/main/java/coil3/gif/AnimatedImageDecoder.kt",
+        "coil-gif/src/main/java/coil3/gif/GifDecoder.kt",
+        "coil-gif/src/main/java/coil3/gif/imageRequests.kt"
+      ]
+    },
+    {
+      "id": "video-decoder",
+      "name": "Video frame decoding",
+      "shortDescription": "Extract a still frame from a video file or MediaDataSource using Android's MediaMetadataRetriever.",
+      "longDescription": "VideoFrameDecoder uses Android's MediaMetadataRetriever to extract a single video frame at a requested timestamp, scaling it to the target Size. imageRequests.kt adds builder DSL to choose the frame time and extraction option. MediaDataSourceFetcher fetches video data from a custom MediaDataSource (useful for encrypted or in-memory video). The internal plumbing (FileHandleMediaDataSource, service-loader stubs) connects the Okio FileHandle abstraction to Android's MediaDataSource interface so the decoder can be driven from any byte source Coil's Fetchers can produce.",
+      "buildsOn": ["decoder-types"],
+      "files": [
+        "coil-video/src/main/java/coil3/video/internal/FileHandleMediaDataSource.kt",
+        "coil-video/src/main/java/coil3/video/internal/utils.kt",
+        "coil-video/src/main/java/coil3/video/internal/MediaDataSourceFetcherServiceLoaderTarget.kt",
+        "coil-video/src/main/java/coil3/video/internal/VideoFrameDecoderServiceLoaderTarget.kt",
+        "coil-video/src/main/java/coil3/video/MediaDataSourceFetcher.kt",
+        "coil-video/src/androidTest/java/coil3/video/MediaDataSourceFetcherTest.kt",
+        "coil-video/src/main/java/coil3/video/VideoFrameDecoder.kt",
+        "coil-video/src/androidTest/java/coil3/video/VideoFrameDecoderTest.kt",
+        "coil-video/src/main/java/coil3/video/imageRequests.kt"
+      ]
+    },
+    {
+      "id": "compose-painter",
+      "name": "Compose integration: AsyncImagePainter & state management",
+      "shortDescription": "The Painter that bridges Coil's coroutine-based loading with Compose's rendering model.",
+      "longDescription": "AsyncImagePainter is the core Compose integration: it implements Painter, launches a coroutine to execute the ImageRequest, and emits Loading/Success/Error states as a StateFlow that Composables observe. ConstraintsSizeResolver maps Compose layout Constraints to Coil's Size type so the request is always sized correctly for its container. LocalPlatformContext provides the ambient PlatformContext to composables that don't receive it explicitly. The platform-specific ImagePainter files adapt the Image output type (Bitmap on Android, ImageBitmap on non-Android) back into a Compose Painter. The large AsyncImagePainterTest validates coroutine cancellation, state transitions, and recomposition.",
+      "buildsOn": ["image-loader-api", "interceptor-chain"],
+      "files": [
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/LocalPlatformContext.kt",
+        "coil-compose-core/src/nonAndroidMain/kotlin/coil3/compose/LocalPlatformContext.nonAndroid.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/ImagePainter.kt",
+        "coil-compose-core/src/androidMain/kotlin/coil3/compose/ImagePainter.android.kt",
+        "coil-compose-core/src/nonAndroidMain/kotlin/coil3/compose/ImagePainter.nonAndroid.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/ConstraintsSizeResolver.kt",
+        "coil-compose-core/src/commonTest/kotlin/coil3/compose/ConstraintsSizeResolverTest.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/imageRequests.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/AsyncImagePainter.kt",
+        "coil-compose-core/src/androidInstrumentedTest/kotlin/coil3/compose/AsyncImagePainterTest.kt"
+      ]
+    },
+    {
+      "id": "compose-image",
+      "name": "Compose image composables: AsyncImage & SubcomposeAsyncImage",
+      "shortDescription": "The ready-to-use composable widgets that load and display remote images in Compose UI.",
+      "longDescription": "AsyncImage is the high-level composable most apps use: it accepts a model and parameters identical to Compose's Image composable, internally creating an AsyncImagePainter and an Image slot. ConstraintsSizeResolver (reused from the painter bundle) is wired in via ContentPainterModifier, which intercepts Compose layout constraints to pass the exact display size to the request before painting starts. SubcomposeAsyncImage exposes a slot-based API that lets callers compose different UI for the loading, success, and error states. ContentPainterModifier holds the low-level Compose modifier that performs constraint-to-size translation and clip-to-bounds. SingletonAsyncImage and singletonImageLoaders provide the zero-configuration entry point for apps that use the global ImageLoader.",
+      "buildsOn": ["compose-painter"],
+      "files": [
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/internal/utils.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/internal/ContentPainterModifier.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/AsyncImage.kt",
+        "coil-compose-core/src/androidInstrumentedTest/kotlin/coil3/compose/AsyncImageTest.kt",
+        "coil-compose-core/src/commonMain/kotlin/coil3/compose/SubcomposeAsyncImage.kt",
+        "coil-compose/src/commonMain/kotlin/coil3/compose/SingletonAsyncImage.kt",
+        "coil-compose/src/commonMain/kotlin/coil3/compose/singletonImageLoaders.kt"
+      ]
+    }
+  ]
+}

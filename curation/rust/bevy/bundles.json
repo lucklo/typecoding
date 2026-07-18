@@ -1,0 +1,956 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "bevy",
+  "commit": "ab14619d1924c4395435ad9ca13554e5bd41345d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "platform-utils",
+      "name": "Platform Abstractions & Utilities",
+      "shortDescription": "Bevy's foundational platform utilities: cfg flags, collections, sync primitives, and general-purpose helpers.",
+      "longDescription": "Every Bevy crate depends on bevy_platform and bevy_utils. This bundle covers the platform-cfg macro system, the HashMap/HashSet wrappers, mutex and rwlock abstractions, the Default derivation helper, the DebugInfo type, and the map utilities. Typing this first gives you the vocabulary that all subsequent crates use.",
+      "buildsOn": [],
+      "files": [
+        "crates/bevy_platform/src/lib.rs",
+        "crates/bevy_platform/src/cfg.rs",
+        "crates/bevy_platform/src/collections/mod.rs",
+        "crates/bevy_platform/src/sync/mod.rs",
+        "crates/bevy_platform/src/sync/mutex.rs",
+        "crates/bevy_platform/src/sync/rwlock.rs",
+        "crates/bevy_utils/src/lib.rs",
+        "crates/bevy_utils/src/default.rs",
+        "crates/bevy_utils/src/debug_info.rs",
+        "crates/bevy_utils/src/map.rs"
+      ]
+    },
+    {
+      "id": "ecs-core",
+      "name": "ECS Core: World, Entities & Systems",
+      "shortDescription": "The heart of Bevy ECS — world, entity identity, system traits, and schedule wiring.",
+      "longDescription": "Bevy's Entity Component System is the architectural backbone of every game. This bundle introduces the three most-imported modules: bevy_ecs/src/lib.rs (the public surface), system/mod.rs (IntoSystem, system params, piping), and schedule/mod.rs (Schedules, sets, order constraints). Reading these files in order reveals how a plain Rust function becomes a parallelisable game-logic unit.",
+      "buildsOn": ["platform-utils"],
+      "files": [
+        "crates/bevy_ecs/src/lib.rs",
+        "crates/bevy_ecs/src/system/mod.rs",
+        "crates/bevy_ecs/src/schedule/mod.rs"
+      ]
+    },
+    {
+      "id": "ecs-entity-component",
+      "name": "ECS Entities, Components & Bundles",
+      "shortDescription": "Entity identity, component storage, bundle spawning, and the ptr abstraction layer.",
+      "longDescription": "Entities are lightweight IDs into the World. Components attach data to entities. Bundles group components for ergonomic spawn calls. This bundle walks through entity/mod.rs (generation, EntitySet), component/mod.rs (Component trait, registration), bundle/mod.rs, bundle/writer.rs, spawn.rs, bevy_ptr/src/lib.rs (type-erased pointer safety), and lifecycle.rs (add/remove/despawn hooks). Together they show how the archetype graph is built from type-erased data.",
+      "buildsOn": ["ecs-core"],
+      "files": [
+        "crates/bevy_ptr/src/lib.rs",
+        "crates/bevy_ecs/src/entity/mod.rs",
+        "crates/bevy_ecs/src/component/mod.rs",
+        "crates/bevy_ecs/src/component/clone.rs",
+        "crates/bevy_ecs/src/bundle/mod.rs",
+        "crates/bevy_ecs/src/bundle/writer.rs",
+        "crates/bevy_ecs/src/spawn.rs",
+        "crates/bevy_ecs/src/lifecycle.rs"
+      ]
+    },
+    {
+      "id": "ecs-query-change-detection",
+      "name": "ECS Queries & Change Detection",
+      "shortDescription": "Query filters, Res/ResMut, Mut wrappers, and entity-disabling — how Bevy tracks what changed.",
+      "longDescription": "Queries are the primary way systems read and write component data. This bundle covers query/mod.rs (WorldQuery, QueryState, iter), change_detection/mod.rs (Mut, Ref, Added/Changed/Removed filters, Ticks), resource.rs (Resource trait, typed resource access), and entity_disabling.rs. Understanding change detection is crucial for writing efficient Bevy systems that only react to mutations.",
+      "buildsOn": ["ecs-entity-component"],
+      "files": [
+        "crates/bevy_ecs/src/resource.rs",
+        "crates/bevy_ecs/src/change_detection/mod.rs",
+        "crates/bevy_ecs/src/query/mod.rs",
+        "crates/bevy_ecs/src/entity_disabling.rs"
+      ]
+    },
+    {
+      "id": "ecs-scheduling-executor",
+      "name": "ECS Scheduling & Execution",
+      "shortDescription": "Schedule graph construction, multi-threaded executor, run conditions, and system registry.",
+      "longDescription": "Schedules define a directed graph of systems and system sets. The executor walks that graph — either on a single thread or across a Rayon thread pool — respecting ordering, ambiguities, and apply-deferred barriers. This bundle covers schedule/schedule.rs (the Schedule type), schedule/set.rs, schedule/condition.rs, executor/mod.rs, executor/multi_threaded.rs, executor/single_threaded.rs, auto_insert_apply_deferred.rs, system/system.rs, system/combinator.rs, and system/system_registry.rs.",
+      "buildsOn": ["ecs-query-change-detection"],
+      "files": [
+        "crates/bevy_ecs/src/schedule/schedule.rs",
+        "crates/bevy_ecs/src/schedule/set.rs",
+        "crates/bevy_ecs/src/schedule/condition.rs",
+        "crates/bevy_ecs/src/schedule/stepping.rs",
+        "crates/bevy_ecs/src/schedule/auto_insert_apply_deferred.rs",
+        "crates/bevy_ecs/src/schedule/executor/mod.rs",
+        "crates/bevy_ecs/src/schedule/executor/multi_threaded.rs",
+        "crates/bevy_ecs/src/schedule/executor/single_threaded.rs",
+        "crates/bevy_ecs/src/system/system.rs",
+        "crates/bevy_ecs/src/system/combinator.rs",
+        "crates/bevy_ecs/src/system/builder.rs",
+        "crates/bevy_ecs/src/system/system_registry.rs"
+      ]
+    },
+    {
+      "id": "ecs-relationships-hierarchy",
+      "name": "ECS Relationships & Hierarchy",
+      "shortDescription": "First-class entity relationships, the parent–child hierarchy, entity cloning, and entity sets.",
+      "longDescription": "Bevy 0.15+ introduces typed Relationships as a generalization of the parent–child hierarchy. This bundle traces relationship/mod.rs (Relationship trait, RelationshipTarget, cleanup policies), relationship/related_methods.rs, relationship_source_collection.rs, hierarchy.rs (Children, Parent, despawn_with_children), entity/clone_entities.rs, entity/entity_set.rs, and bevy_app/src/hierarchy.rs (the plugin). This is how scene trees, parent transforms, and UI layouts compose.",
+      "buildsOn": ["ecs-entity-component"],
+      "files": [
+        "crates/bevy_ecs/src/relationship/mod.rs",
+        "crates/bevy_ecs/src/relationship/related_methods.rs",
+        "crates/bevy_ecs/src/relationship/relationship_source_collection.rs",
+        "crates/bevy_ecs/src/entity/entity_set.rs",
+        "crates/bevy_ecs/src/entity/clone_entities.rs",
+        "crates/bevy_ecs/src/hierarchy.rs",
+        "crates/bevy_app/src/hierarchy.rs"
+      ]
+    },
+    {
+      "id": "ecs-events-messages",
+      "name": "ECS Events & Messages",
+      "shortDescription": "Event sending and reading, the message bus, and ECS macros.",
+      "longDescription": "Bevy events are double-buffered channels threaded through the world. Messages are a lighter-weight variant for single-frame signals. This bundle covers event/mod.rs, message/mod.rs, message/message_reader.rs, the ECS proc-macro crate (bevy_ecs/macros/src/lib.rs), and the name component (name.rs). Events and messages are the primary cross-system communication pattern.",
+      "buildsOn": ["ecs-scheduling-executor"],
+      "files": [
+        "crates/bevy_ecs/macros/src/lib.rs",
+        "crates/bevy_ecs/src/name.rs",
+        "crates/bevy_ecs/src/event/mod.rs",
+        "crates/bevy_ecs/src/message/mod.rs",
+        "crates/bevy_ecs/src/message/message_reader.rs"
+      ]
+    },
+    {
+      "id": "ecs-reflect",
+      "name": "ECS Reflection & Templates",
+      "shortDescription": "Reflect integration for ECS types, the template system, and world-level reflect access.",
+      "longDescription": "Bevy's reflection layer lets you inspect and mutate ECS data by string name at runtime — essential for serialization, the inspector, and scripting. This bundle covers bevy_ecs/src/reflect/mod.rs (ReflectComponent, ReflectResource, ReflectBundle helpers) and bevy_ecs/src/template.rs (the Template/Patch abstraction for zero-cost world mutations).",
+      "buildsOn": ["ecs-relationships-hierarchy"],
+      "files": [
+        "crates/bevy_ecs/src/reflect/mod.rs",
+        "crates/bevy_ecs/src/template.rs",
+        "crates/bevy_ecs/src/error/mod.rs"
+      ]
+    },
+    {
+      "id": "app-plugin-system",
+      "name": "App & Plugin System",
+      "shortDescription": "The App builder, Plugin trait, PluginGroup, schedule runner, task-pool plugin, and hotpatch support.",
+      "longDescription": "bevy_app wraps the ECS World behind an App builder that wires plugins together. This bundle reads app.rs (App::build, world access, runner config), plugin.rs (Plugin trait, PluginGroup, build ordering), task_pool_plugin.rs (how Bevy sizes its thread pools at startup), schedule_runner.rs (the headless runner), plugin_group.rs, propagate.rs (the generic tree-propagation system), and hotpatch.rs (live-reload stubs). After typing this bundle you understand how a DefaultPlugins application boots.",
+      "buildsOn": ["ecs-events-messages"],
+      "files": [
+        "crates/bevy_app/src/lib.rs",
+        "crates/bevy_app/src/app.rs",
+        "crates/bevy_app/src/plugin.rs",
+        "crates/bevy_app/src/plugin_group.rs",
+        "crates/bevy_app/src/task_pool_plugin.rs",
+        "crates/bevy_app/src/schedule_runner.rs",
+        "crates/bevy_app/src/propagate.rs",
+        "crates/bevy_app/src/hotpatch.rs"
+      ]
+    },
+    {
+      "id": "bevy-tasks",
+      "name": "Task Pool & Async Executors",
+      "shortDescription": "Bevy's multi-threaded task pool, async executors, and parallel slice iterators.",
+      "longDescription": "bevy_tasks provides the thread pool that the ECS executor uses. This bundle covers task_pool.rs (the main TaskPool: spawn, scope, thread_num), thread_executor.rs, single_threaded_task_pool.rs (WASM fallback), executor.rs and edge_executor.rs (async task driving), usages.rs (IoTaskPool / ComputeTaskPool / AsyncComputeTaskPool), slice.rs (parallel slice operations), and iter/mod.rs + iter/adapters.rs (parallel iterators). platform/sync primitives back the whole thing.",
+      "buildsOn": ["platform-utils"],
+      "files": [
+        "crates/bevy_platform/src/sync/mod.rs",
+        "crates/bevy_platform/src/sync/mutex.rs",
+        "crates/bevy_platform/src/sync/rwlock.rs",
+        "crates/bevy_tasks/src/lib.rs",
+        "crates/bevy_tasks/src/executor.rs",
+        "crates/bevy_tasks/src/edge_executor.rs",
+        "crates/bevy_tasks/src/task_pool.rs",
+        "crates/bevy_tasks/src/thread_executor.rs",
+        "crates/bevy_tasks/src/single_threaded_task_pool.rs",
+        "crates/bevy_tasks/src/usages.rs",
+        "crates/bevy_tasks/src/slice.rs",
+        "crates/bevy_tasks/src/iter/mod.rs",
+        "crates/bevy_tasks/src/iter/adapters.rs"
+      ]
+    },
+    {
+      "id": "bevy-reflect-derive",
+      "name": "Reflect Derive Macros",
+      "shortDescription": "Proc-macro internals that generate Reflect, FromReflect, and related impls.",
+      "longDescription": "The #[derive(Reflect)] macro is the entry point for Bevy's reflection system. This bundle reads through the entire derive crate: container_attributes.rs (type-level attributes), field_attributes.rs, derive_data.rs (parsing the input struct/enum), from_reflect.rs, generics.rs, where_clause_options.rs, enum_utility.rs, serialization.rs, remote.rs (reflect remote types), the impls/ directory (common, structs, enums, opaque), documentation.rs, and the lib.rs dispatcher. bevy_macro_utils provides the shared label, fq_std, and path_type helpers.",
+      "buildsOn": ["platform-utils"],
+      "files": [
+        "crates/bevy_macro_utils/src/lib.rs",
+        "crates/bevy_macro_utils/src/symbol.rs",
+        "crates/bevy_macro_utils/src/attrs.rs",
+        "crates/bevy_macro_utils/src/fq_std.rs",
+        "crates/bevy_macro_utils/src/label.rs",
+        "crates/bevy_macro_utils/src/path_type.rs",
+        "crates/bevy_reflect/derive/src/lib.rs",
+        "crates/bevy_reflect/derive/src/documentation.rs",
+        "crates/bevy_reflect/derive/src/container_attributes.rs",
+        "crates/bevy_reflect/derive/src/field_attributes.rs",
+        "crates/bevy_reflect/derive/src/derive_data.rs",
+        "crates/bevy_reflect/derive/src/from_reflect.rs",
+        "crates/bevy_reflect/derive/src/generics.rs",
+        "crates/bevy_reflect/derive/src/where_clause_options.rs",
+        "crates/bevy_reflect/derive/src/enum_utility.rs",
+        "crates/bevy_reflect/derive/src/serialization.rs",
+        "crates/bevy_reflect/derive/src/remote.rs",
+        "crates/bevy_reflect/derive/src/impls/mod.rs",
+        "crates/bevy_reflect/derive/src/impls/common.rs",
+        "crates/bevy_reflect/derive/src/impls/structs.rs",
+        "crates/bevy_reflect/derive/src/impls/enums.rs",
+        "crates/bevy_reflect/derive/src/impls/opaque.rs"
+      ]
+    },
+    {
+      "id": "bevy-reflect-func",
+      "name": "Reflect Function Registry",
+      "shortDescription": "Runtime-callable reflected functions: args, signatures, dynamic dispatch, and the function registry.",
+      "longDescription": "bevy_reflect's function subsystem lets you store and call arbitrary Rust functions by name at runtime. This bundle covers the func/ module in full: args/mod.rs, args/count.rs, args/error.rs, signature.rs, into_function.rs, into_function_mut.rs, function.rs, dynamic_function.rs, dynamic_function_mut.rs, dynamic_function_internal.rs, error.rs, registry.rs, and mod.rs. The platform/embedded_watcher side-file also appears here.",
+      "buildsOn": ["bevy-reflect-derive"],
+      "files": [
+        "crates/bevy_asset/src/io/embedded/embedded_watcher.rs",
+        "crates/bevy_reflect/src/func/mod.rs",
+        "crates/bevy_reflect/src/func/args/mod.rs",
+        "crates/bevy_reflect/src/func/args/count.rs",
+        "crates/bevy_reflect/src/func/args/error.rs",
+        "crates/bevy_reflect/src/func/signature.rs",
+        "crates/bevy_reflect/src/func/error.rs",
+        "crates/bevy_reflect/src/func/into_function.rs",
+        "crates/bevy_reflect/src/func/into_function_mut.rs",
+        "crates/bevy_reflect/src/func/function.rs",
+        "crates/bevy_reflect/src/func/dynamic_function.rs",
+        "crates/bevy_reflect/src/func/dynamic_function_mut.rs",
+        "crates/bevy_reflect/src/func/dynamic_function_internal.rs",
+        "crates/bevy_reflect/src/func/registry.rs"
+      ]
+    },
+    {
+      "id": "bevy-math-core",
+      "name": "Math: Primitives, Directions & Transforms",
+      "shortDescription": "Bevy's math library: geometric primitives, directions, rays, rects, isometry, and common traits.",
+      "longDescription": "bevy_math wraps glam and adds game-focused geometry types. This bundle covers lib.rs, ops.rs (portable float ops), common_traits.rs (FloatOps, NNormalized), direction.rs (Dir2/Dir3), ray.rs (Ray2d/Ray3d), rotation2d.rs, isometry.rs (Isometry2d/Isometry3d), compass.rs, primitives/mod.rs, primitives/dim2.rs (Circle, Rectangle, Triangle2d, …), primitives/dim3.rs (Sphere, Cuboid, Cylinder, …), primitives/polygon.rs, primitives/half_space.rs, primitives/view_frustum.rs, rects/mod.rs, rects/rect.rs, rects/irect.rs, rects/urect.rs.",
+      "buildsOn": ["platform-utils"],
+      "files": [
+        "crates/bevy_math/src/lib.rs",
+        "crates/bevy_math/src/ops.rs",
+        "crates/bevy_math/src/common_traits.rs",
+        "crates/bevy_math/src/direction.rs",
+        "crates/bevy_math/src/ray.rs",
+        "crates/bevy_math/src/rotation2d.rs",
+        "crates/bevy_math/src/isometry.rs",
+        "crates/bevy_math/src/compass.rs",
+        "crates/bevy_math/src/primitives/mod.rs",
+        "crates/bevy_math/src/primitives/dim2.rs",
+        "crates/bevy_math/src/primitives/dim3.rs",
+        "crates/bevy_math/src/primitives/polygon.rs",
+        "crates/bevy_math/src/primitives/half_space.rs",
+        "crates/bevy_math/src/primitives/view_frustum.rs",
+        "crates/bevy_math/src/rects/mod.rs",
+        "crates/bevy_math/src/rects/rect.rs",
+        "crates/bevy_math/src/rects/irect.rs",
+        "crates/bevy_math/src/rects/urect.rs"
+      ]
+    },
+    {
+      "id": "bevy-math-curves",
+      "name": "Math: Curves, Splines & Bounding",
+      "shortDescription": "Parametric curves, cubic splines, easing, bounding volumes, and 2D/3D raycast.",
+      "longDescription": "This bundle extends bevy_math with the curve and spline subsystems. curve/mod.rs defines the Curve trait. curve/interval.rs, curve/cores.rs, curve/adaptors.rs, curve/derivatives/mod.rs, curve/derivatives/adaptor_impls.rs, curve/easing.rs, and curve/sample_curves.rs elaborate the combinator pipeline. cubic_splines/mod.rs and cubic_splines/curve_impls.rs cover Bézier, Hermite, B-spline, and Catmull-Rom splines. The bounding module provides AABB/BoundingSphere for 2D (bounded2d/mod.rs, primitive_impls.rs) and 3D (bounded3d/mod.rs, primitive_impls.rs, extrusion.rs), plus raycast3d.rs.",
+      "buildsOn": ["bevy-math-core"],
+      "files": [
+        "crates/bevy_math/src/curve/mod.rs",
+        "crates/bevy_math/src/curve/interval.rs",
+        "crates/bevy_math/src/curve/cores.rs",
+        "crates/bevy_math/src/curve/adaptors.rs",
+        "crates/bevy_math/src/curve/derivatives/mod.rs",
+        "crates/bevy_math/src/curve/derivatives/adaptor_impls.rs",
+        "crates/bevy_math/src/curve/easing.rs",
+        "crates/bevy_math/src/curve/sample_curves.rs",
+        "crates/bevy_math/src/cubic_splines/mod.rs",
+        "crates/bevy_math/src/cubic_splines/curve_impls.rs",
+        "crates/bevy_math/src/bounding/mod.rs",
+        "crates/bevy_math/src/bounding/bounded2d/mod.rs",
+        "crates/bevy_math/src/bounding/bounded2d/primitive_impls.rs",
+        "crates/bevy_math/src/bounding/bounded3d/mod.rs",
+        "crates/bevy_math/src/bounding/bounded3d/primitive_impls.rs",
+        "crates/bevy_math/src/bounding/bounded3d/extrusion.rs",
+        "crates/bevy_math/src/bounding/raycast3d.rs"
+      ]
+    },
+    {
+      "id": "bevy-color",
+      "name": "Color Types & Palettes",
+      "shortDescription": "Strongly-typed color spaces (sRGB, Linear, HSL, OKLab, …), palettes, blending, and gradients.",
+      "longDescription": "bevy_color gives every color a type — you can't accidentally mix linear and gamma-encoded colors. This bundle covers lib.rs, color.rs (the Color enum), color_ops.rs (trait for mixing/darken/lighten), interpolate.rs (smooth interpolation), and all the concrete color-space structs: srgba, linear_rgba, hsla, hsva, hwba, laba, lcha, oklaba, oklcha, xyza. Then the palettes (basic named colors, CSS named colors, Tailwind palette), color_range.rs (lerp across a range), and color_gradient.rs. Finally test_colors.rs shows representative round-trip examples.",
+      "buildsOn": ["bevy-math-curves"],
+      "files": [
+        "crates/bevy_color/src/lib.rs",
+        "crates/bevy_color/src/color.rs",
+        "crates/bevy_color/src/color_ops.rs",
+        "crates/bevy_color/src/interpolate.rs",
+        "crates/bevy_color/src/linear_rgba.rs",
+        "crates/bevy_color/src/srgba.rs",
+        "crates/bevy_color/src/hsla.rs",
+        "crates/bevy_color/src/hsva.rs",
+        "crates/bevy_color/src/hwba.rs",
+        "crates/bevy_color/src/laba.rs",
+        "crates/bevy_color/src/lcha.rs",
+        "crates/bevy_color/src/oklaba.rs",
+        "crates/bevy_color/src/oklcha.rs",
+        "crates/bevy_color/src/xyza.rs",
+        "crates/bevy_color/src/palettes/mod.rs",
+        "crates/bevy_color/src/palettes/basic.rs",
+        "crates/bevy_color/src/palettes/css.rs",
+        "crates/bevy_color/src/palettes/tailwind.rs",
+        "crates/bevy_color/src/color_range.rs",
+        "crates/bevy_color/src/color_gradient.rs",
+        "crates/bevy_color/src/test_colors.rs"
+      ]
+    },
+    {
+      "id": "bevy-transform",
+      "name": "Transform & GlobalTransform",
+      "shortDescription": "Local and global transforms, the transform-propagation system, and the ECS integration.",
+      "longDescription": "Transforms are among the most frequently read ECS components. bevy_transform/src/lib.rs is the crate root. components/mod.rs defines Transform (position + rotation + scale). components/global_transform.rs defines GlobalTransform (cached world-space matrix). systems.rs implements the propagation system that walks the parent–child tree to sync global transforms with local ones every frame.",
+      "buildsOn": ["ecs-relationships-hierarchy", "bevy-math-core"],
+      "files": [
+        "crates/bevy_transform/src/lib.rs",
+        "crates/bevy_transform/src/components/mod.rs",
+        "crates/bevy_transform/src/components/global_transform.rs",
+        "crates/bevy_transform/src/systems.rs"
+      ]
+    },
+    {
+      "id": "bevy-time",
+      "name": "Time, Timers & Fixed Timestep",
+      "shortDescription": "Bevy's time abstraction: real time, virtual time, timers, fixed-update loop, and time-gated commands.",
+      "longDescription": "Reliable time management is critical for frame-rate-independent game logic. This bundle covers lib.rs, time.rs (the generic Time<T> resource), real.rs (Time<Real>), virt.rs (Time<Virtual> — pauseable, scaled), timer.rs (Timer, Stopwatch), fixed.rs (Time<Fixed> for the fixed timestep loop), common_conditions.rs (system run conditions based on timers), delayed_commands.rs, and bevy_platform/src/time/mod.rs (the underlying monotonic clock).",
+      "buildsOn": ["app-plugin-system"],
+      "files": [
+        "crates/bevy_platform/src/time/mod.rs",
+        "crates/bevy_time/src/lib.rs",
+        "crates/bevy_time/src/time.rs",
+        "crates/bevy_time/src/real.rs",
+        "crates/bevy_time/src/virt.rs",
+        "crates/bevy_time/src/timer.rs",
+        "crates/bevy_time/src/fixed.rs",
+        "crates/bevy_time/src/common_conditions.rs",
+        "crates/bevy_time/src/delayed_commands.rs"
+      ]
+    },
+    {
+      "id": "bevy-asset",
+      "name": "Asset System: I/O & Processor",
+      "shortDescription": "Bevy's asset pipeline: embedded assets, async I/O backends, processing, and the asset saver.",
+      "longDescription": "Assets are the bridge between the filesystem and the ECS. This bundle focuses on the I/O and processing layer: io/mod.rs (the AssetReader/Writer traits), io/memory.rs (in-memory asset provider), io/wasm.rs (WASM fetch), io/web.rs, io/embedded/mod.rs, io/embedded/embedded_watcher.rs, server/loaders.rs (AssetLoader registry), asset_changed.rs (detecting stale assets), saver.rs (AssetSaver), processor/mod.rs (the background asset processor), processor/process.rs, processor/log.rs, and processor/tests.rs.",
+      "buildsOn": ["bevy-tasks", "app-plugin-system"],
+      "files": [
+        "crates/bevy_asset/src/io/mod.rs",
+        "crates/bevy_asset/src/io/memory.rs",
+        "crates/bevy_asset/src/io/wasm.rs",
+        "crates/bevy_asset/src/io/web.rs",
+        "crates/bevy_asset/src/io/embedded/mod.rs",
+        "crates/bevy_asset/src/io/embedded/embedded_watcher.rs",
+        "crates/bevy_asset/src/asset_changed.rs",
+        "crates/bevy_asset/src/saver.rs",
+        "crates/bevy_asset/src/server/loaders.rs",
+        "crates/bevy_asset/src/processor/log.rs",
+        "crates/bevy_asset/src/processor/process.rs",
+        "crates/bevy_asset/src/processor/mod.rs",
+        "crates/bevy_asset/src/processor/tests.rs"
+      ]
+    },
+    {
+      "id": "bevy-state",
+      "name": "Game States & State-Scoped Entities",
+      "shortDescription": "State machine, computed states, state-scoped entities, and state-driven run conditions.",
+      "longDescription": "bevy_state lets you model game flow as a state machine layered on top of the ECS. This bundle covers lib.rs, state/mod.rs (the States trait, transition events), state/computed_states.rs (deriving one state from another), state/resources.rs (NextState, CurrentState), app.rs (how states wire into an App), condition.rs (run conditions like in_state), reflect.rs (reflect integration), state_scoped.rs (entities that despawn on state exit), state_scoped_events.rs, and macros/src/lib.rs.",
+      "buildsOn": ["app-plugin-system", "ecs-reflect"],
+      "files": [
+        "crates/bevy_state/macros/src/lib.rs",
+        "crates/bevy_state/src/lib.rs",
+        "crates/bevy_state/src/state/mod.rs",
+        "crates/bevy_state/src/state/computed_states.rs",
+        "crates/bevy_state/src/state/resources.rs",
+        "crates/bevy_state/src/app.rs",
+        "crates/bevy_state/src/condition.rs",
+        "crates/bevy_state/src/reflect.rs",
+        "crates/bevy_state/src/state_scoped.rs",
+        "crates/bevy_state/src/state_scoped_events.rs"
+      ]
+    },
+    {
+      "id": "bevy-input",
+      "name": "Input: Keyboard, Mouse & Touch",
+      "shortDescription": "Input reading for keyboard, mouse, touch, and gamepad, plus axis abstraction and run conditions.",
+      "longDescription": "bevy_input normalises OS input events into ECS resources. lib.rs is the plugin root. keyboard.rs (KeyCode, ScanCode, keyboard events), mouse.rs (MouseButton, MouseMotion, MouseWheel), touch.rs (touchscreen events and state), axis.rs (the generic Axis<T> resource for analog values), and common_conditions.rs (system run conditions like input_just_pressed). This is the bundle that teaches idiomatic Bevy input handling.",
+      "buildsOn": ["app-plugin-system"],
+      "files": [
+        "crates/bevy_input/src/lib.rs",
+        "crates/bevy_input/src/keyboard.rs",
+        "crates/bevy_input/src/mouse.rs",
+        "crates/bevy_input/src/touch.rs",
+        "crates/bevy_input/src/axis.rs",
+        "crates/bevy_input/src/common_conditions.rs"
+      ]
+    },
+    {
+      "id": "bevy-window-winit",
+      "name": "Window Abstraction & winit Integration",
+      "shortDescription": "Window and cursor types, winit event loop, window-creation systems, and input converters.",
+      "longDescription": "bevy_window is a platform-agnostic description of windows and cursors. bevy_winit bridges those types to the winit OS event loop. This bundle covers window/src/lib.rs, window/src/window.rs (Window component, WindowResolution, PresentMode, …), cursor/mod.rs, cursor/custom_cursor.rs, winit/src/lib.rs, winit/src/state.rs (WinitAppRunnerState, the main event loop), winit/src/system.rs (Bevy systems for window management), winit/src/converters.rs, and winit/src/winit_windows.rs.",
+      "buildsOn": ["bevy-input", "app-plugin-system"],
+      "files": [
+        "crates/bevy_window/src/lib.rs",
+        "crates/bevy_window/src/window.rs",
+        "crates/bevy_window/src/cursor/mod.rs",
+        "crates/bevy_window/src/cursor/custom_cursor.rs",
+        "crates/bevy_winit/src/lib.rs",
+        "crates/bevy_winit/src/state.rs",
+        "crates/bevy_winit/src/system.rs",
+        "crates/bevy_winit/src/converters.rs",
+        "crates/bevy_winit/src/winit_windows.rs",
+        "crates/bevy_winit/src/cursor/mod.rs",
+        "crates/bevy_winit/src/cursor/custom_cursor.rs"
+      ]
+    },
+    {
+      "id": "bevy-camera-core",
+      "name": "Camera, Visibility & Projections",
+      "shortDescription": "Camera components, projections, frustum culling, visibility ranges, and clear-color.",
+      "longDescription": "The camera determines what the render world sees. This bundle reads bevy_camera/src/lib.rs, camera.rs (Camera component, render target, viewport), projection.rs (Projection, OrthographicProjection, PerspectiveProjection), primitives.rs (Frustum, Aabb), visibility/mod.rs (Visibility, VisibilityClass, ComputedVisibility, check_visibility system), visibility/range.rs (VisibilityRange for LOD-style distance culling), and clear_color.rs (ClearColor, ClearColorConfig).",
+      "buildsOn": ["bevy-transform", "ecs-core"],
+      "files": [
+        "crates/bevy_camera/src/lib.rs",
+        "crates/bevy_camera/src/camera.rs",
+        "crates/bevy_camera/src/projection.rs",
+        "crates/bevy_camera/src/primitives.rs",
+        "crates/bevy_camera/src/clear_color.rs",
+        "crates/bevy_camera/src/visibility/mod.rs",
+        "crates/bevy_camera/src/visibility/range.rs"
+      ]
+    },
+    {
+      "id": "bevy-image",
+      "name": "Image Loading & Texture Atlas",
+      "shortDescription": "Image loading (PNG/DDS/KTX2/HDR/EXR/Basis), texture atlases, and image serialization.",
+      "longDescription": "Images are the most common asset type in a game. This bundle covers the full bevy_image crate: lib.rs, image_loader.rs (the main ImagePlugin + AssetLoader), image_texture_conversion.rs (GPU formats), dds.rs, ktx2.rs, basis.rs, exr_texture_loader.rs, hdr_texture_loader.rs, compressed_image_saver.rs, serialized_image.rs, texture_atlas.rs (TextureAtlas layout), texture_atlas_builder.rs (runtime atlas packing), dynamic_texture_atlas_builder.rs (dynamic growth), and saver.rs.",
+      "buildsOn": ["bevy-asset"],
+      "files": [
+        "crates/bevy_image/src/lib.rs",
+        "crates/bevy_image/src/image_loader.rs",
+        "crates/bevy_image/src/image_texture_conversion.rs",
+        "crates/bevy_image/src/dds.rs",
+        "crates/bevy_image/src/ktx2.rs",
+        "crates/bevy_image/src/basis.rs",
+        "crates/bevy_image/src/exr_texture_loader.rs",
+        "crates/bevy_image/src/hdr_texture_loader.rs",
+        "crates/bevy_image/src/compressed_image_saver.rs",
+        "crates/bevy_image/src/serialized_image.rs",
+        "crates/bevy_image/src/texture_atlas.rs",
+        "crates/bevy_image/src/texture_atlas_builder.rs",
+        "crates/bevy_image/src/dynamic_texture_atlas_builder.rs",
+        "crates/bevy_image/src/saver.rs"
+      ]
+    },
+    {
+      "id": "bevy-mesh",
+      "name": "Mesh Primitives & Skinning",
+      "shortDescription": "Mesh vertex layout, index buffers, morph targets, skinning, mikktspace tangents, and 3D primitives.",
+      "longDescription": "Meshes are the 3D data that the render world draws. lib.rs is the root. vertex.rs (VertexAttributeValues, MeshVertexAttribute), index.rs (Indices, index buffer types), conversions.rs, morph.rs (morph targets/weights), skinning.rs (JointIndices, JointWeights, SkinnedMesh), mikktspace.rs (tangent generation), primitives/mod.rs, primitives/dim2.rs (2D mesh shapes), primitives/extrusion.rs, and the full dim3 set: capsule, cone, conical_frustum, cuboid, cylinder, plane, polyline3d, segment3d, tetrahedron, triangle3d, and the dim3 mod.",
+      "buildsOn": ["bevy-math-curves"],
+      "files": [
+        "crates/bevy_mesh/src/lib.rs",
+        "crates/bevy_mesh/src/vertex.rs",
+        "crates/bevy_mesh/src/index.rs",
+        "crates/bevy_mesh/src/conversions.rs",
+        "crates/bevy_mesh/src/morph.rs",
+        "crates/bevy_mesh/src/skinning.rs",
+        "crates/bevy_mesh/src/mikktspace.rs",
+        "crates/bevy_mesh/src/primitives/mod.rs",
+        "crates/bevy_mesh/src/primitives/dim2.rs",
+        "crates/bevy_mesh/src/primitives/extrusion.rs",
+        "crates/bevy_mesh/src/primitives/dim3/mod.rs",
+        "crates/bevy_mesh/src/primitives/dim3/capsule.rs",
+        "crates/bevy_mesh/src/primitives/dim3/cone.rs",
+        "crates/bevy_mesh/src/primitives/dim3/conical_frustum.rs",
+        "crates/bevy_mesh/src/primitives/dim3/cuboid.rs",
+        "crates/bevy_mesh/src/primitives/dim3/cylinder.rs",
+        "crates/bevy_mesh/src/primitives/dim3/plane.rs",
+        "crates/bevy_mesh/src/primitives/dim3/polyline3d.rs",
+        "crates/bevy_mesh/src/primitives/dim3/segment3d.rs",
+        "crates/bevy_mesh/src/primitives/dim3/tetrahedron.rs",
+        "crates/bevy_mesh/src/primitives/dim3/triangle3d.rs"
+      ]
+    },
+    {
+      "id": "bevy-render-core",
+      "name": "Render World & Resource Extraction",
+      "shortDescription": "The render world, sync_world extraction, RenderApp, render resources, and the extract plugin.",
+      "longDescription": "Bevy uses a pipelined renderer: the main world and the render world run in parallel. This bundle covers render/src/lib.rs (RenderPlugin, RenderApp), render/src/sync_world.rs (RenderEntity, SyncToRenderWorld, extract logic), render/src/camera.rs (ExtractedCamera), render/src/extract_plugin.rs, render/src/extract_instances.rs, render/src/view/mod.rs (ExtractedView, ViewTarget, ViewUniform), render/src/renderer/mod.rs (RenderDevice, RenderQueue, RenderAdapterInfo), render/src/renderer/render_context.rs, and render/src/render_resource/ (bind_group.rs, storage_buffer.rs, mod.rs).",
+      "buildsOn": ["bevy-camera-core", "app-plugin-system"],
+      "files": [
+        "crates/bevy_render/src/lib.rs",
+        "crates/bevy_render/src/sync_world.rs",
+        "crates/bevy_render/src/camera.rs",
+        "crates/bevy_render/src/extract_plugin.rs",
+        "crates/bevy_render/src/extract_instances.rs",
+        "crates/bevy_render/src/view/mod.rs",
+        "crates/bevy_render/src/renderer/mod.rs",
+        "crates/bevy_render/src/renderer/render_context.rs",
+        "crates/bevy_render/src/render_resource/mod.rs",
+        "crates/bevy_render/src/render_resource/bind_group.rs",
+        "crates/bevy_render/src/render_resource/storage_buffer.rs"
+      ]
+    },
+    {
+      "id": "bevy-shader",
+      "name": "Shader Compilation & Cache",
+      "shortDescription": "Shader loading, hot-reloading, the shader cache, FXAA node, and depth mip-map generation.",
+      "longDescription": "bevy_shader manages WGSL/GLSL/SPIRV shaders as assets. shader.rs (Shader asset, includes, defs), shader_cache.rs (specialisation, pipeline caching, hot-reload), and lib.rs. The FXAA fast-approximate anti-aliasing (fxaa/mod.rs, fxaa/node.rs) is included as a simple example of a full-screen post-process pass. mip_generation/mod.rs and mip_generation/experimental/depth.rs show compute-driven downsampling.",
+      "buildsOn": ["bevy-render-core"],
+      "files": [
+        "crates/bevy_shader/src/lib.rs",
+        "crates/bevy_shader/src/shader.rs",
+        "crates/bevy_shader/src/shader_cache.rs",
+        "crates/bevy_anti_alias/src/fxaa/mod.rs",
+        "crates/bevy_anti_alias/src/fxaa/node.rs",
+        "crates/bevy_core_pipeline/src/mip_generation/mod.rs",
+        "crates/bevy_core_pipeline/src/mip_generation/experimental/depth.rs"
+      ]
+    },
+    {
+      "id": "bevy-core-pipeline",
+      "name": "Core 2D/3D Pipeline",
+      "shortDescription": "Bevy's built-in render graphs: 2D and 3D pass nodes, tonemapping, OIT, skybox, blit, and upscaling.",
+      "longDescription": "The core pipeline defines the default render graph structure shared by all Bevy projects. This bundle covers core_pipeline/src/lib.rs, schedule.rs (render graph node ordering), core_2d/mod.rs (the 2D graph, Camera2d), core_2d/main_opaque_pass_2d_node.rs, core_2d/main_transparent_pass_2d_node.rs, core_3d/mod.rs (Camera3d, the 3D graph), core_3d/main_opaque_pass_3d_node.rs, tonemapping/mod.rs (tonemapping LUT node), blit/mod.rs, upscaling/mod.rs, skybox/mod.rs, oit/mod.rs (order-independent transparency), and oit/resolve/mod.rs.",
+      "buildsOn": ["bevy-shader"],
+      "files": [
+        "crates/bevy_core_pipeline/src/lib.rs",
+        "crates/bevy_core_pipeline/src/schedule.rs",
+        "crates/bevy_core_pipeline/src/core_2d/mod.rs",
+        "crates/bevy_core_pipeline/src/core_2d/main_opaque_pass_2d_node.rs",
+        "crates/bevy_core_pipeline/src/core_2d/main_transparent_pass_2d_node.rs",
+        "crates/bevy_core_pipeline/src/core_3d/mod.rs",
+        "crates/bevy_core_pipeline/src/core_3d/main_opaque_pass_3d_node.rs",
+        "crates/bevy_core_pipeline/src/tonemapping/mod.rs",
+        "crates/bevy_core_pipeline/src/blit/mod.rs",
+        "crates/bevy_core_pipeline/src/upscaling/mod.rs",
+        "crates/bevy_core_pipeline/src/skybox/mod.rs",
+        "crates/bevy_core_pipeline/src/oit/mod.rs",
+        "crates/bevy_core_pipeline/src/oit/resolve/mod.rs",
+        "crates/bevy_core_pipeline/src/prepass/mod.rs"
+      ]
+    },
+    {
+      "id": "bevy-anti-alias-post",
+      "name": "Anti-Aliasing & Post-Processing",
+      "shortDescription": "SMAA, TAA, CAS, DLSS, and bloom — the full post-process stack.",
+      "longDescription": "bevy_anti_alias gathers all anti-aliasing and sharpening techniques. lib.rs is the plugin root. smaa/mod.rs (SMAA full implementation), taa/mod.rs (temporal AA), contrast_adaptive_sharpening/mod.rs + node.rs (CAS), dlss/mod.rs + extract.rs + prepare.rs + node.rs (NVIDIA DLSS). bevy_post_process contains bloom (bloom/mod.rs, bloom/downsampling_pipeline.rs, bloom/upsampling_pipeline.rs) and the chromatic aberration effect_stack (effect_stack/mod.rs, effect_stack/chromatic_aberration.rs).",
+      "buildsOn": ["bevy-core-pipeline"],
+      "files": [
+        "crates/bevy_anti_alias/src/lib.rs",
+        "crates/bevy_anti_alias/src/smaa/mod.rs",
+        "crates/bevy_anti_alias/src/taa/mod.rs",
+        "crates/bevy_anti_alias/src/contrast_adaptive_sharpening/mod.rs",
+        "crates/bevy_anti_alias/src/contrast_adaptive_sharpening/node.rs",
+        "crates/bevy_anti_alias/src/dlss/mod.rs",
+        "crates/bevy_anti_alias/src/dlss/extract.rs",
+        "crates/bevy_anti_alias/src/dlss/prepare.rs",
+        "crates/bevy_anti_alias/src/dlss/node.rs",
+        "crates/bevy_post_process/src/bloom/mod.rs",
+        "crates/bevy_post_process/src/bloom/downsampling_pipeline.rs",
+        "crates/bevy_post_process/src/bloom/upsampling_pipeline.rs",
+        "crates/bevy_post_process/src/effect_stack/mod.rs",
+        "crates/bevy_post_process/src/effect_stack/chromatic_aberration.rs"
+      ]
+    },
+    {
+      "id": "bevy-pbr",
+      "name": "PBR Materials, Lighting & Prepass",
+      "shortDescription": "PBR material system, deferred rendering, prepass, meshlet, atmosphere, and light probes.",
+      "longDescription": "bevy_pbr is Bevy's physically-based renderer. lib.rs wires together a large plugin. material.rs (Material trait, material pipeline, specialization). prepass/mod.rs (depth, normals, and motion vector prepasses). deferred/mod.rs (G-buffer accumulation). meshlet/mod.rs and instance_manager.rs (virtual geometry streaming). atmosphere/mod.rs + atmosphere/resources.rs (sky/atmosphere rendering). light_probe/mod.rs and environment_map.rs (reflection captures). render/mesh_bindings.rs (GPU mesh bind groups).",
+      "buildsOn": ["bevy-core-pipeline", "bevy-mesh"],
+      "files": [
+        "crates/bevy_pbr/src/lib.rs",
+        "crates/bevy_pbr/src/material.rs",
+        "crates/bevy_pbr/src/prepass/mod.rs",
+        "crates/bevy_pbr/src/deferred/mod.rs",
+        "crates/bevy_pbr/src/meshlet/mod.rs",
+        "crates/bevy_pbr/src/meshlet/instance_manager.rs",
+        "crates/bevy_pbr/src/atmosphere/mod.rs",
+        "crates/bevy_pbr/src/atmosphere/resources.rs",
+        "crates/bevy_pbr/src/light_probe/mod.rs",
+        "crates/bevy_pbr/src/light_probe/environment_map.rs",
+        "crates/bevy_pbr/src/render/mesh_bindings.rs"
+      ]
+    },
+    {
+      "id": "bevy-light",
+      "name": "Lights & Light Clustering",
+      "shortDescription": "Light types, the tiled light cluster algorithm, atmosphere helpers, and light gizmos.",
+      "longDescription": "bevy_light defines all light-emitter ECS components and the tiled-clustering system that makes them GPU-efficient. lib.rs is the plugin root with PointLight, SpotLight, DirectionalLight, and ambient types. cluster/mod.rs implements the tile/cluster data structures used to limit per-fragment light queries. cluster/assign.rs handles the light-to-cluster assignment pass. atmosphere.rs defines atmosphere scattering inputs used by both the light and the atmosphere renderer. gizmos.rs draws light debug shapes.",
+      "buildsOn": ["bevy-camera-core"],
+      "files": [
+        "crates/bevy_light/src/lib.rs",
+        "crates/bevy_light/src/atmosphere.rs",
+        "crates/bevy_light/src/cluster/mod.rs",
+        "crates/bevy_light/src/cluster/assign.rs",
+        "crates/bevy_light/src/gizmos.rs"
+      ]
+    },
+    {
+      "id": "bevy-material",
+      "name": "Material Trait & Bind Group Utilities",
+      "shortDescription": "Material abstraction, bind group layout entries, alpha mode, and specialization.",
+      "longDescription": "bevy_material provides the generic Material trait that PBR and custom materials implement. lib.rs and specialize.rs define MaterialPipeline and how materials specialize the render pipeline. bind_group_layout_entries.rs provides ergonomic builder helpers for WGPU bind group layouts. alpha.rs provides AlphaMode (Opaque, Mask, Blend, …), a near-universal material parameter.",
+      "buildsOn": ["bevy-render-core"],
+      "files": [
+        "crates/bevy_material/src/lib.rs",
+        "crates/bevy_material/src/alpha.rs",
+        "crates/bevy_material/src/bind_group_layout_entries.rs",
+        "crates/bevy_material/src/specialize.rs"
+      ]
+    },
+    {
+      "id": "bevy-sprite",
+      "name": "Sprites, Texture Slicing & 2D Text",
+      "shortDescription": "2D sprite rendering, 9-slice texture, sprite meshes, picking backend, and Text2d.",
+      "longDescription": "bevy_sprite is the primary 2D rendering plugin. lib.rs registers the Sprite component and its systems. sprite.rs (Sprite, Anchor, ImageScaleMode). texture_slice/mod.rs and texture_slice/slicer.rs implement 9-slice / tiled slicing. texture_slice/border_rect.rs defines the 9-patch border margins. sprite_mesh.rs (SpriteImageMode::Auto mesh generation). picking_backend.rs (pixel-perfect sprite hit testing). text2d.rs (Text2d component for world-space text). The render side is covered separately.",
+      "buildsOn": ["bevy-image", "bevy-transform"],
+      "files": [
+        "crates/bevy_sprite/src/lib.rs",
+        "crates/bevy_sprite/src/sprite.rs",
+        "crates/bevy_sprite/src/texture_slice/mod.rs",
+        "crates/bevy_sprite/src/texture_slice/slicer.rs",
+        "crates/bevy_sprite/src/texture_slice/border_rect.rs",
+        "crates/bevy_sprite/src/sprite_mesh.rs",
+        "crates/bevy_sprite/src/picking_backend.rs",
+        "crates/bevy_sprite/src/text2d.rs"
+      ]
+    },
+    {
+      "id": "bevy-sprite-render",
+      "name": "Sprite Render Pipeline & Tilemap",
+      "shortDescription": "GPU-side sprite batching, 2D mesh rendering, tilemap chunk pipeline, and 2D text GPU pipeline.",
+      "longDescription": "bevy_sprite_render contains the GPU batching that turns ECS sprite components into draw calls. lib.rs is the plugin. render/mod.rs extracts and batches sprites into quads, managing the sprite quad vertex/index buffer. mesh2d/mesh.rs handles arbitrary 2D meshes (Mesh2d). text2d/mod.rs renders Text2d into quads. tilemap_chunk/mod.rs is the efficient tilemap batch renderer.",
+      "buildsOn": ["bevy-sprite", "bevy-core-pipeline"],
+      "files": [
+        "crates/bevy_sprite_render/src/lib.rs",
+        "crates/bevy_sprite_render/src/render/mod.rs",
+        "crates/bevy_sprite_render/src/mesh2d/mesh.rs",
+        "crates/bevy_sprite_render/src/text2d/mod.rs",
+        "crates/bevy_sprite_render/src/tilemap_chunk/mod.rs"
+      ]
+    },
+    {
+      "id": "bevy-text",
+      "name": "Text Layout & Font Pipeline",
+      "shortDescription": "Text shaping with Parley, font atlases, text editing, and the layout pipeline.",
+      "longDescription": "bevy_text integrates the Parley text-shaping library into the Bevy ECS. lib.rs is the plugin root with Text, TextFont, TextLayout, and TextBounds components. font.rs (Font asset). font_atlas_set.rs (managing glyph texture atlases). parley_context.rs (wrapping the Parley shaping context as a resource). pipeline.rs (the text layout pipeline: shape → glyph → atlas → mesh). text.rs (the Text component hierarchy and span model). editing.rs (cursor, selection, IME).",
+      "buildsOn": ["bevy-image", "bevy-asset"],
+      "files": [
+        "crates/bevy_text/src/lib.rs",
+        "crates/bevy_text/src/font.rs",
+        "crates/bevy_text/src/text.rs",
+        "crates/bevy_text/src/font_atlas_set.rs",
+        "crates/bevy_text/src/parley_context.rs",
+        "crates/bevy_text/src/pipeline.rs",
+        "crates/bevy_text/src/editing.rs"
+      ]
+    },
+    {
+      "id": "bevy-animation",
+      "name": "Animation: Curves, Graph & Events",
+      "shortDescription": "Animation asset, animation graph, animation curves, morph targets, gltf curves, and events.",
+      "longDescription": "bevy_animation gives Bevy's ECS a first-class animation system. lib.rs is the root — it defines AnimationPlayer, AnimationTransitions, and the playback systems. util.rs. animatable.rs (the Animatable trait for interpolatable component fields). animation_curves.rs (AnimatableCurve wrappers). graph.rs (AnimationGraph asset with node blending). transition.rs (cross-fade transitions between clips). morph.rs (morph-target weight animation). gltf_curves.rs (GLTF interpolation modes mapped to Bevy curves). animation_event.rs (events fired from clips). The macros crate (macros/src/lib.rs, macros/src/animation_event.rs) provides the AnimationEvent derive.",
+      "buildsOn": ["bevy-math-curves", "bevy-asset"],
+      "files": [
+        "crates/bevy_animation/macros/src/lib.rs",
+        "crates/bevy_animation/macros/src/animation_event.rs",
+        "crates/bevy_animation/src/lib.rs",
+        "crates/bevy_animation/src/util.rs",
+        "crates/bevy_animation/src/animatable.rs",
+        "crates/bevy_animation/src/animation_curves.rs",
+        "crates/bevy_animation/src/animation_event.rs",
+        "crates/bevy_animation/src/graph.rs",
+        "crates/bevy_animation/src/transition.rs",
+        "crates/bevy_animation/src/morph.rs",
+        "crates/bevy_animation/src/gltf_curves.rs"
+      ]
+    },
+    {
+      "id": "bevy-gltf",
+      "name": "GLTF Assets & Material Import",
+      "shortDescription": "GLTF asset types, material asset import, and clipboard abstraction.",
+      "longDescription": "bevy_gltf loads GLTF/GLB files as Bevy assets. lib.rs is the plugin root. assets.rs defines GltfAssetLabel, GltfMesh, GltfNode, GltfSkin, GltfAnimationNames, and other GLTF asset types that loaders produce. bevy_clipboard/src/lib.rs provides a thin cross-platform clipboard abstraction used by text editing.",
+      "buildsOn": ["bevy-asset", "bevy-mesh"],
+      "files": [
+        "crates/bevy_gltf/src/lib.rs",
+        "crates/bevy_gltf/src/assets.rs",
+        "crates/bevy_clipboard/src/lib.rs"
+      ]
+    },
+    {
+      "id": "bevy-diagnostic",
+      "name": "Diagnostics & Profiling",
+      "shortDescription": "Diagnostic framework, frame-time measurements, entity-count probe, and the log diagnostics plugin.",
+      "longDescription": "bevy_diagnostic provides a generic runtime measurement framework. lib.rs and diagnostic.rs define DiagnosticPath, Diagnostic, DiagnosticsStore, and RegisterDiagnostic. frame_count.rs (FrameCount resource). frame_time_diagnostics_plugin.rs (FPS, frame time smoothing). entity_count_diagnostics_plugin.rs (entity count per tick). log_diagnostics_plugin.rs (logs measurements to the console). system_information_diagnostics_plugin.rs (CPU/memory stats).",
+      "buildsOn": ["bevy-time", "ecs-core"],
+      "files": [
+        "crates/bevy_diagnostic/src/lib.rs",
+        "crates/bevy_diagnostic/src/diagnostic.rs",
+        "crates/bevy_diagnostic/src/frame_count.rs",
+        "crates/bevy_diagnostic/src/frame_time_diagnostics_plugin.rs",
+        "crates/bevy_diagnostic/src/entity_count_diagnostics_plugin.rs",
+        "crates/bevy_diagnostic/src/log_diagnostics_plugin.rs",
+        "crates/bevy_diagnostic/src/system_information_diagnostics_plugin.rs"
+      ]
+    },
+    {
+      "id": "bevy-picking",
+      "name": "Picking: Pointer, Events & Mesh Ray Cast",
+      "shortDescription": "Pointer abstraction, picking backend trait, hover tracking, picking events, and mesh ray-casting.",
+      "longDescription": "bevy_picking is a modular input-picking framework. lib.rs ties everything together. backend.rs (PickingBackend trait — anything can implement hit detection). pointer.rs (PointerInput, PointerLocation, PointerId). events.rs (Pointer<Click>, Pointer<Over>, Pointer<Drag>, …). hover.rs (HoverMap, entity hover state). mesh_picking/mod.rs (the 3D mesh picking plugin). mesh_picking/ray_cast/mod.rs + intersections.rs (BVH-based mesh ray casting). dev_tools/picking_debug.rs provides a debug overlay for picking.",
+      "buildsOn": ["bevy-camera-core"],
+      "files": [
+        "crates/bevy_picking/src/lib.rs",
+        "crates/bevy_picking/src/backend.rs",
+        "crates/bevy_picking/src/pointer.rs",
+        "crates/bevy_picking/src/events.rs",
+        "crates/bevy_picking/src/hover.rs",
+        "crates/bevy_picking/src/mesh_picking/mod.rs",
+        "crates/bevy_picking/src/mesh_picking/ray_cast/mod.rs",
+        "crates/bevy_picking/src/mesh_picking/ray_cast/intersections.rs"
+      ]
+    },
+    {
+      "id": "bevy-input-focus",
+      "name": "Input Focus & Navigation",
+      "shortDescription": "Keyboard/gamepad focus, tab navigation, directional navigation, autofocus, and focus events.",
+      "longDescription": "bevy_input_focus manages which entity currently owns keyboard input — essential for menus, forms, and game UI. lib.rs (InputFocus resource, IsFocused query filter, dispatch systems). tab_navigation.rs (tab-order traversal, TabIndex). directional_navigation.rs (D-pad / arrow-key navigation graph). autofocus.rs (automatically focusing an entity on spawn). gained_and_lost.rs (FocusGained / FocusLost events for styling). navigator.rs (the focused-widget navigator).",
+      "buildsOn": ["bevy-input", "ecs-relationships-hierarchy"],
+      "files": [
+        "crates/bevy_input_focus/src/lib.rs",
+        "crates/bevy_input_focus/src/tab_navigation.rs",
+        "crates/bevy_input_focus/src/directional_navigation.rs",
+        "crates/bevy_input_focus/src/autofocus.rs",
+        "crates/bevy_input_focus/src/gained_and_lost.rs"
+      ]
+    },
+    {
+      "id": "bevy-camera-controller",
+      "name": "Camera Controllers",
+      "shortDescription": "Free-fly camera controller and pan/orbit camera controller for 3D scenes.",
+      "longDescription": "bevy_camera_controller provides ready-made camera controllers. lib.rs is the plugin. free_camera.rs implements a first-person-style fly camera driven by keyboard + mouse look. pan_camera.rs implements a trackball/pan-orbit camera useful for inspecting 3D scenes. Both systems read bevy_input resources and write Transform.",
+      "buildsOn": ["bevy-input", "bevy-camera-core"],
+      "files": [
+        "crates/bevy_camera_controller/src/lib.rs",
+        "crates/bevy_camera_controller/src/free_camera.rs",
+        "crates/bevy_camera_controller/src/pan_camera.rs"
+      ]
+    },
+    {
+      "id": "bevy-ui-core",
+      "name": "UI Layout & Core Components",
+      "shortDescription": "Flexbox/grid layout, UI transform, UI surface, widget viewport, and the UI update systems.",
+      "longDescription": "bevy_ui implements a retained-mode UI layout engine on top of the ECS. lib.rs is the plugin root with Node, Style, BackgroundColor, BorderColor, etc. layout/mod.rs drives the taffy-based layout pass. layout/ui_surface.rs bridges ECS nodes to taffy's layout tree. ui_transform.rs propagates UI positions to GlobalTransform. update.rs keeps Node sizes in sync after layout. stack.rs computes z-order stacking. widget/mod.rs and widget/viewport.rs define the camera viewport widget.",
+      "buildsOn": ["bevy-transform", "ecs-relationships-hierarchy"],
+      "files": [
+        "crates/bevy_ui/src/lib.rs",
+        "crates/bevy_ui/src/layout/mod.rs",
+        "crates/bevy_ui/src/layout/ui_surface.rs",
+        "crates/bevy_ui/src/ui_transform.rs",
+        "crates/bevy_ui/src/update.rs",
+        "crates/bevy_ui/src/stack.rs",
+        "crates/bevy_ui/src/widget/mod.rs",
+        "crates/bevy_ui/src/widget/viewport.rs"
+      ]
+    },
+    {
+      "id": "bevy-ui-render",
+      "name": "UI Render Pipelines",
+      "shortDescription": "GPU pipelines for UI quads, box shadows, gradients, texture slices, material UI, and debug overlay.",
+      "longDescription": "bevy_ui_render contains everything that turns ECS UI nodes into GPU draw calls. lib.rs is the plugin root. box_shadow.rs (the box-shadow render pipeline). gradient.rs (linear/radial/conic gradient rendering). text.rs (UI text batching). ui_texture_slice_pipeline.rs (9-slice texture rendering). ui_material_pipeline.rs (custom material UI nodes, analogous to bevy_pbr materials). debug_overlay.rs (the debug wireframe overlay for visualising layout bounds).",
+      "buildsOn": ["bevy-ui-core", "bevy-core-pipeline", "bevy-text"],
+      "files": [
+        "crates/bevy_ui_render/src/lib.rs",
+        "crates/bevy_ui_render/src/box_shadow.rs",
+        "crates/bevy_ui_render/src/gradient.rs",
+        "crates/bevy_ui_render/src/text.rs",
+        "crates/bevy_ui_render/src/ui_texture_slice_pipeline.rs",
+        "crates/bevy_ui_render/src/ui_material_pipeline.rs",
+        "crates/bevy_ui_render/src/debug_overlay.rs"
+      ]
+    },
+    {
+      "id": "bevy-ui-widgets",
+      "name": "UI Widgets: Button, Checkbox, Slider & More",
+      "shortDescription": "Ready-made interactive UI widgets: button, checkbox, radio, slider, scrollbar, popover, text input, menu.",
+      "longDescription": "bevy_ui_widgets provides accessible, composable UI widgets built directly on bevy_ui and bevy_input_focus. lib.rs. button.rs (Button component, click handling). checkbox.rs (Checkbox with checked state). radio.rs (RadioGroup + RadioButton). slider.rs (range slider). scrollbar.rs (scroll container with scrollbar). popover.rs (tooltip/popover overlay). text_input.rs (single-line text editor with cursor). menu.rs (drop-down menu).",
+      "buildsOn": ["bevy-ui-core", "bevy-input-focus", "bevy-picking"],
+      "files": [
+        "crates/bevy_ui_widgets/src/lib.rs",
+        "crates/bevy_ui_widgets/src/button.rs",
+        "crates/bevy_ui_widgets/src/checkbox.rs",
+        "crates/bevy_ui_widgets/src/radio.rs",
+        "crates/bevy_ui_widgets/src/slider.rs",
+        "crates/bevy_ui_widgets/src/scrollbar.rs",
+        "crates/bevy_ui_widgets/src/popover.rs",
+        "crates/bevy_ui_widgets/src/text_input.rs",
+        "crates/bevy_ui_widgets/src/menu.rs"
+      ]
+    },
+    {
+      "id": "bevy-feathers",
+      "name": "Feathers: Styled UI Component Library",
+      "shortDescription": "Bevy's high-level styled UI controls: buttons, color picker, toggles, menus, and a dark theme.",
+      "longDescription": "bevy_feathers is Bevy's own design-system library, layering a consistent visual language on top of bevy_ui_widgets. lib.rs (FeathersPlugin). dark_theme.rs (the dark color scheme resource). focus.rs (focus ring styling). controls/mod.rs (the controls plugin). controls/button.rs, checkbox.rs, disclosure_toggle.rs, menu.rs (interactive controls). color_plane.rs and color_slider.rs (HSV color picker components). number_input.rs, radio.rs, slider.rs, text_input.rs, toggle_switch.rs (form elements). virtual_keyboard.rs (on-screen keyboard for touch devices).",
+      "buildsOn": ["bevy-ui-widgets"],
+      "files": [
+        "crates/bevy_feathers/src/lib.rs",
+        "crates/bevy_feathers/src/dark_theme.rs",
+        "crates/bevy_feathers/src/focus.rs",
+        "crates/bevy_feathers/src/controls/mod.rs",
+        "crates/bevy_feathers/src/controls/button.rs",
+        "crates/bevy_feathers/src/controls/checkbox.rs",
+        "crates/bevy_feathers/src/controls/color_plane.rs",
+        "crates/bevy_feathers/src/controls/color_slider.rs",
+        "crates/bevy_feathers/src/controls/disclosure_toggle.rs",
+        "crates/bevy_feathers/src/controls/menu.rs",
+        "crates/bevy_feathers/src/controls/number_input.rs",
+        "crates/bevy_feathers/src/controls/radio.rs",
+        "crates/bevy_feathers/src/controls/slider.rs",
+        "crates/bevy_feathers/src/controls/text_input.rs",
+        "crates/bevy_feathers/src/controls/toggle_switch.rs",
+        "crates/bevy_feathers/src/controls/virtual_keyboard.rs"
+      ]
+    },
+    {
+      "id": "bevy-gizmos",
+      "name": "Gizmos: Debug Drawing",
+      "shortDescription": "Immediate-mode debug lines and shapes for AABBs, frustums, skinned mesh bounds, and transforms.",
+      "longDescription": "bevy_gizmos provides a high-level API for drawing debug shapes without allocating meshes. lib.rs (GizmoPlugin, the Gizmos<Config> system param). global.rs (GizmoConfigStore resource). transform_gizmo.rs (the transform-handle gizmo). aabb.rs (draws entity AABB boxes). frustum.rs (draws camera/light frustums). skinned_mesh_bounds.rs (draws skinned mesh AABB bounds, with a test). bevy_gizmos_render provides the GPU pipelines: lib.rs, pipeline_2d.rs, pipeline_3d.rs.",
+      "buildsOn": ["bevy-core-pipeline"],
+      "files": [
+        "crates/bevy_gizmos/src/lib.rs",
+        "crates/bevy_gizmos/src/global.rs",
+        "crates/bevy_gizmos/src/transform_gizmo.rs",
+        "crates/bevy_gizmos/src/aabb.rs",
+        "crates/bevy_gizmos/src/frustum.rs",
+        "crates/bevy_gizmos/src/skinned_mesh_bounds.rs",
+        "tests/3d/test_skinned_mesh_bounds.rs",
+        "crates/bevy_gizmos_render/src/lib.rs",
+        "crates/bevy_gizmos_render/src/pipeline_2d.rs",
+        "crates/bevy_gizmos_render/src/pipeline_3d.rs"
+      ]
+    },
+    {
+      "id": "bevy-scene-bsn",
+      "name": "Scene, BSN Macros & World Serialization",
+      "shortDescription": "Scene assets, the BSN scene-description macro, dynamic world building, and world serialization.",
+      "longDescription": "bevy_scene handles scene files: lib.rs (ScenePlugin). macros/src/lib.rs and the bsn/ module (types.rs, parse.rs, codegen.rs, mod.rs) implement the bsn! macro — Bevy's declarative scene-description DSL. bevy_world_serialization provides the serialization layer: lib.rs, components.rs (component reflection registry), dynamic_world.rs (a snapshot of the world), dynamic_world_builder.rs (building snapshots from ECS), serde.rs (serialization to/from RON), world_asset_spawner.rs (spawning scene assets into the world).",
+      "buildsOn": ["ecs-reflect", "bevy-asset"],
+      "files": [
+        "crates/bevy_scene/src/lib.rs",
+        "crates/bevy_scene/macros/src/lib.rs",
+        "crates/bevy_scene/macros/src/bsn/mod.rs",
+        "crates/bevy_scene/macros/src/bsn/types.rs",
+        "crates/bevy_scene/macros/src/bsn/parse.rs",
+        "crates/bevy_scene/macros/src/bsn/codegen.rs",
+        "crates/bevy_world_serialization/src/lib.rs",
+        "crates/bevy_world_serialization/src/components.rs",
+        "crates/bevy_world_serialization/src/dynamic_world.rs",
+        "crates/bevy_world_serialization/src/dynamic_world_builder.rs",
+        "crates/bevy_world_serialization/src/serde.rs",
+        "crates/bevy_world_serialization/src/world_asset_spawner.rs"
+      ]
+    },
+    {
+      "id": "bevy-audio",
+      "name": "Audio Playback",
+      "shortDescription": "Audio source components, sink management, and the audio output plugin.",
+      "longDescription": "bevy_audio provides spatial and non-spatial audio playback through rodio. lib.rs (AudioPlugin). audio.rs (AudioPlayer component, PlaybackSettings, AudioBundle). audio_output.rs (the backend resource wrapping rodio's OutputStream, driving sink update). sinks.rs (AudioSink / SpatialAudioSink with volume/speed/pause control).",
+      "buildsOn": ["bevy-asset", "app-plugin-system"],
+      "files": [
+        "crates/bevy_audio/src/lib.rs",
+        "crates/bevy_audio/src/audio.rs",
+        "crates/bevy_audio/src/audio_output.rs",
+        "crates/bevy_audio/src/sinks.rs"
+      ]
+    },
+    {
+      "id": "bevy-gilrs",
+      "name": "Gamepad Input (gilrs)",
+      "shortDescription": "gilrs-backed gamepad support and force-feedback rumble.",
+      "longDescription": "bevy_gilrs bridges the gilrs gamepad library into Bevy's input system. lib.rs (GilrsPlugin, gamepad event conversion into Bevy's Gamepad resource). rumble.rs (force-feedback rumble intensity/duration control). The state resources are managed by bevy_input; this crate just drives the OS layer. bevy_state/src/state/resources.rs is a companion that covers NextState / State resources used alongside the gilrs gamepad state.",
+      "buildsOn": ["bevy-input"],
+      "files": [
+        "crates/bevy_gilrs/src/lib.rs",
+        "crates/bevy_gilrs/src/rumble.rs",
+        "crates/bevy_state/src/state/resources.rs"
+      ]
+    },
+    {
+      "id": "bevy-solari",
+      "name": "Solari: Realtime Ray-Traced Lighting",
+      "shortDescription": "Bevy's experimental realtime ray-tracing plugin: scene acceleration structure and realtime GI.",
+      "longDescription": "bevy_solari is Bevy's cutting-edge path-tracing / ray-traced global illumination crate. lib.rs (SolariPlugin). scene/mod.rs (builds a TLAS acceleration structure from scene meshes for GPU ray queries). realtime/mod.rs (the realtime indirect illumination renderer using ReSTIR DI). This is the most graphics-advanced bundle and requires a DXR/VK_KHR_ray_tracing capable GPU.",
+      "buildsOn": ["bevy-render-core"],
+      "files": [
+        "crates/bevy_solari/src/lib.rs",
+        "crates/bevy_solari/src/scene/mod.rs",
+        "crates/bevy_solari/src/realtime/mod.rs"
+      ]
+    },
+    {
+      "id": "bevy-remote",
+      "name": "Bevy Remote Protocol (BRP)",
+      "shortDescription": "HTTP server for the Bevy Remote Protocol, builtin methods, and JSON/OpenRPC schemas.",
+      "longDescription": "bevy_remote exposes Bevy's ECS over a local HTTP+JSON-RPC channel used by editor tooling. lib.rs (RemotePlugin, BrpRequest, BrpResponse). http.rs (the BRP HTTP server powered by tokio + tiny_http). builtin_methods.rs (bevy/get, bevy/query, bevy/insert, bevy/remove, bevy/spawn, bevy/destroy, bevy/list, bevy/reparent). schemas/mod.rs, schemas/json_schema.rs (JSON Schema generation for component types), schemas/open_rpc.rs (OpenRPC service description). schedule_data/serde.rs is a dev-tools companion for serializing schedule graphs.",
+      "buildsOn": ["ecs-reflect", "bevy-asset"],
+      "files": [
+        "crates/bevy_remote/src/lib.rs",
+        "crates/bevy_remote/src/http.rs",
+        "crates/bevy_remote/src/builtin_methods.rs",
+        "crates/bevy_remote/src/schemas/mod.rs",
+        "crates/bevy_remote/src/schemas/json_schema.rs",
+        "crates/bevy_remote/src/schemas/open_rpc.rs",
+        "crates/bevy_dev_tools/src/schedule_data/serde.rs"
+      ]
+    },
+    {
+      "id": "bevy-dev-tools",
+      "name": "Dev Tools: CI, FPS Overlay & Screenshot",
+      "shortDescription": "CI automation, FPS overlay, frame-time graph, easy screenshot, and picking debug overlay.",
+      "longDescription": "bevy_dev_tools bundles quality-of-life tools for development. lib.rs (DevToolsPlugin). ci_testing/mod.rs + config.rs + systems.rs (scripted CI playback that drives input events from a YAML config). fps_overlay.rs (a configurable on-screen FPS display). frame_time_graph/mod.rs (rolling frame-time graph). easy_screenshot.rs (press F12 to save a screenshot). picking_debug.rs (debug overlay for the picking system). bevy_app/src/hotpatch.rs provides live-reload stubs.",
+      "buildsOn": ["bevy-diagnostic", "bevy-ui-render"],
+      "files": [
+        "crates/bevy_dev_tools/src/lib.rs",
+        "crates/bevy_dev_tools/src/ci_testing/mod.rs",
+        "crates/bevy_dev_tools/src/ci_testing/config.rs",
+        "crates/bevy_dev_tools/src/ci_testing/systems.rs",
+        "crates/bevy_dev_tools/src/fps_overlay.rs",
+        "crates/bevy_dev_tools/src/frame_time_graph/mod.rs",
+        "crates/bevy_dev_tools/src/easy_screenshot.rs",
+        "crates/bevy_dev_tools/src/picking_debug.rs"
+      ]
+    },
+    {
+      "id": "bevy-settings-a11y",
+      "name": "Settings, Accessibility & Internal Wiring",
+      "shortDescription": "App-level settings persistence, accessibility metadata, and the bevy_internal default-plugins wiring.",
+      "longDescription": "Three small but important crates complete the Bevy codebase picture. bevy_settings/src/lib.rs provides a typed, persistable settings resource. bevy_a11y/src/lib.rs exposes AccessibilityNode (wrapping AccessKit) for screen-reader support. bevy_internal/src/lib.rs and default_plugins.rs show how every Bevy crate is assembled into DefaultPlugins — it is the canonical reference for how all plugins snap together. bevy_log/src/lib.rs provides the tracing/env-filter log subscriber. bevy_derive/src/lib.rs and bevy_encase_derive/src/lib.rs are low-level proc-macro crates used across the engine.",
+      "buildsOn": ["app-plugin-system"],
+      "files": [
+        "crates/bevy_log/src/lib.rs",
+        "crates/bevy_a11y/src/lib.rs",
+        "crates/bevy_settings/src/lib.rs",
+        "crates/bevy_derive/src/lib.rs",
+        "crates/bevy_encase_derive/src/lib.rs",
+        "crates/bevy_android/src/lib.rs",
+        "crates/bevy_dylib/src/lib.rs",
+        "crates/bevy_internal/src/lib.rs",
+        "crates/bevy_internal/src/default_plugins.rs"
+      ]
+    }
+  ]
+}

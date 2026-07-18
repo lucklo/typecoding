@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "kotlinx-datetime",
+  "commit": "2443a61a00c406d85d96e418115a713596cdd9a4",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-date-time-primitives",
+      "name": "Core date/time value types",
+      "shortDescription": "Learn the fundamental civil-time types: Month, DayOfWeek, LocalDate, LocalTime, and LocalDateTime.",
+      "longDescription": "The library's public API is built on a small set of immutable value types. You start with Month and DayOfWeek — simple enums that carry calendar semantics — then move to LocalDate, which represents a calendar date without a time or zone. LocalTime adds the clock face (hours, minutes, seconds, nanoseconds). Finally LocalDateTime combines both halves into a full civil datetime. Typing these four files in order lays down the algebraic structure — constructors, comparisons, arithmetic helpers, and ISO-8601 parse/format — that every other bundle builds on. The paired test files exercise every edge case and make the API contract concrete.",
+      "buildsOn": [],
+      "files": [
+        "core/common/src/Month.kt",
+        "core/common/test/MonthTest.kt",
+        "core/common/src/DayOfWeek.kt",
+        "core/common/test/DayOfWeekTest.kt",
+        "core/common/src/LocalDate.kt",
+        "core/common/test/LocalDateTest.kt",
+        "core/common/src/LocalTime.kt",
+        "core/common/test/LocalTimeTest.kt",
+        "core/common/src/LocalDateTime.kt",
+        "core/common/test/LocalDateTimeTest.kt"
+      ]
+    },
+    {
+      "id": "instant-clock-timezone",
+      "name": "Instants, Clocks, and TimeZones",
+      "shortDescription": "Understand physical time (Instant), how to obtain it (Clock), and how to bridge it to civil time via TimeZone and UtcOffset.",
+      "longDescription": "Where the first bundle covers civil (wall-clock) time, this bundle covers physical time. Instant represents an unambiguous point on the timeline; Exceptions defines the error vocabulary used when instants are out of range. Clock is the minimal interface for obtaining the current instant, with a System implementation and a test-friendly Fixed variant. TimeZone bridges physical and civil time: you can convert an Instant to a LocalDateTime using a named zone, or go the other way. UtcOffset represents a fixed-offset zone and is what you get when you inspect a moment's civil offset. Reading these three files together — Exceptions first because it is depended on by all, then Instant, then Clock, then TimeZone and UtcOffset — reveals the full physical-time model before diving into any arithmetic.",
+      "buildsOn": ["core-date-time-primitives"],
+      "files": [
+        "core/common/src/Exceptions.kt",
+        "core/common/src/Instant.kt",
+        "core/common/test/InstantTest.kt",
+        "core/common/src/Clock.kt",
+        "core/common/src/TimeZone.kt",
+        "core/common/test/TimeZoneTest.kt",
+        "core/common/src/UtcOffset.kt",
+        "core/common/test/UtcOffsetTest.kt"
+      ]
+    },
+    {
+      "id": "date-time-arithmetic",
+      "name": "Date/time arithmetic: periods and units",
+      "shortDescription": "Learn how to express and apply durations with DateTimeUnit and DateTimePeriod for calendar-aware arithmetic.",
+      "longDescription": "Adding durations to dates and times is more nuanced than adding plain numbers — months have variable lengths, days can be 23 or 25 hours long near DST transitions, and you need to decide whether to operate in calendar units or physical seconds. DateTimeUnit provides the atom: a single time unit (NANOSECOND through CENTURY) or a TimeBased quantity wrapping a raw Duration. DateTimePeriod composes multiple units into a compound period (e.g. '2 years, 3 months, 4 days, 5 hours') that can be added to or subtracted from a LocalDate, LocalDateTime, or Instant. The test files cover arithmetic edge cases including leap-year months, period negation, and the interaction with TimeZone rules. Typing these two source files and their tests shows exactly how the library's arithmetic API is layered on top of the primitives.",
+      "buildsOn": ["core-date-time-primitives", "instant-clock-timezone"],
+      "files": [
+        "core/common/src/DateTimeUnit.kt",
+        "core/common/test/DateTimeUnitTest.kt",
+        "core/common/src/DateTimePeriod.kt",
+        "core/common/test/DateTimePeriodTest.kt"
+      ]
+    },
+    {
+      "id": "year-month-and-ranges",
+      "name": "YearMonth, LocalDateRange, and YearMonthRange",
+      "shortDescription": "Explore month-granularity date handling and iterable ranges of dates and year-months.",
+      "longDescription": "Not every use case needs a full date — billing cycles, report periods, and calendar grids often need only a year and month. YearMonth provides this abstraction with its own arithmetic and comparison semantics. LocalDateRange and YearMonthRange extend Kotlin's range/progression protocols to allow looping over every date or month between two endpoints; they implement Iterable and support step-based progression. Typing YearMonth first, then LocalDateRange, then YearMonthRange shows the consistent pattern used for both. The three test files are dense with edge cases: start > end (empty ranges), step directions, and containment checks.",
+      "buildsOn": ["core-date-time-primitives"],
+      "files": [
+        "core/common/src/YearMonth.kt",
+        "core/common/test/YearMonthTest.kt",
+        "core/common/src/LocalDateRange.kt",
+        "core/common/test/LocalDateRangeTest.kt",
+        "core/common/src/YearMonthRange.kt",
+        "core/common/test/YearMonthRangeTest.kt"
+      ]
+    },
+    {
+      "id": "format-engine-internals",
+      "name": "Internal format parser/formatter engine",
+      "shortDescription": "Understand the low-level parser and formatter machinery that backs the public formatting API.",
+      "longDescription": "The public formatting API (DateTimeFormat and its builder) sits on top of a composable internal engine. FieldSpec defines how a single calendar field is mapped to a string fragment. FieldFormatDirective pairs a spec with formatting parameters. Predicate, ParseResult, and NumberConsumer handle the parser combinators. ParserOperation and Parser chain these into a full backtracking recursive-descent parser. On the output side, FormatterOperation and Formatter produce the string from a list of field values. FormatStructure and Builder assemble all of these pieces into a reified format description that can be both parsed and formatted. Typing the internals before the public API makes the public API's design obvious — every builder call just appends a FieldFormatDirective to a FormatStructure.",
+      "buildsOn": ["core-date-time-primitives"],
+      "files": [
+        "core/common/src/internal/math.kt",
+        "core/common/src/internal/util.kt",
+        "core/common/src/internal/dateCalculations.kt",
+        "core/common/src/internal/toKotlinCode.kt",
+        "core/common/src/internal/format/FieldSpec.kt",
+        "core/common/src/internal/format/FieldFormatDirective.kt",
+        "core/common/src/internal/format/Predicate.kt",
+        "core/common/src/internal/format/parser/ParseResult.kt",
+        "core/common/src/internal/format/parser/NumberConsumer.kt",
+        "core/common/src/internal/format/parser/ParserOperation.kt",
+        "core/common/src/internal/format/parser/Parser.kt",
+        "core/common/src/internal/format/formatter/FormatterOperation.kt",
+        "core/common/src/internal/format/formatter/Formatter.kt",
+        "core/common/src/internal/format/FormatStructure.kt",
+        "core/common/src/internal/format/Builder.kt"
+      ]
+    },
+    {
+      "id": "iso-week-date",
+      "name": "ISO week-date calendar system",
+      "shortDescription": "Learn the ISO 8601 week-date view (year-week-dayOfWeek), the format-builder DSL for expressing it, and its mapping to LocalDate.",
+      "longDescription": "The ISO week-date calendar is a derived view of the Gregorian calendar where weeks are the primary unit: a year has 52 or 53 full weeks and the first week of the year is the one that contains Thursday. DateTimeFormatBuilder defines the type-safe DSL used to construct format patterns for all date/time types, including the week-date-specific directives (appendIsoWeekBasedYear, appendWeekOfWeekBasedYear, appendDayOfWeek) that are needed to parse and format ISO week-date strings. Typing the builder first establishes the formatting vocabulary. LocalIsoWeekDate then puts it to use: it encapsulates the triple (isoYear, weekOfYear, dayOfWeek) and provides lossless round-trip conversion with LocalDate. Together the two files show how an alternative calendar projection is defined and how the formatting DSL is extended to cover it. The common test file covers boundary cases (first and last weeks of the year, leap-week years), and the JVM test confirms the same contracts against java.time.",
+      "buildsOn": ["core-date-time-primitives", "format-engine-internals"],
+      "files": [
+        "core/common/src/format/DateTimeFormatBuilder.kt",
+        "core/common/src/LocalIsoWeekDate.kt",
+        "core/common/test/LocalIsoWeekDateTest.kt",
+        "core/jvm/test/LocalIsoWeekDateTest.kt"
+      ]
+    },
+    {
+      "id": "public-formatting-api",
+      "name": "Public date/time formatting & parsing API",
+      "shortDescription": "Type the DateTimeFormat builder, DateTimeComponents container, and the per-type format helpers for LocalDate, LocalTime, LocalDateTime, UtcOffset, and YearMonth.",
+      "longDescription": "Built on the internal engine, the public API provides a type-safe DSL for constructing format patterns. DateTimeFormat is the core interface: given a format instance you can format a value to String or parse a String back to a value. DateTimeFormatBuilder defines the DSL operators (appendYear, appendMonthNumber, appendLiteral, etc.). DateTimeComponents is a mutable bag of all possible calendar fields — it lets you parse into a neutral container first and then pick out what you need, which is the foundation for the custom-serializer support. The remaining files (LocalDateFormat, LocalTimeFormat, LocalDateTimeFormat, UtcOffsetFormat, YearMonthFormat, Unicode) each add DSL convenience methods specific to their type, including a Unicode-pattern adapter. The test files exercise locale-independent formatting, partial-field parsing, and round-trip invariants.",
+      "buildsOn": [
+        "core-date-time-primitives",
+        "instant-clock-timezone",
+        "year-month-and-ranges",
+        "format-engine-internals"
+      ],
+      "files": [
+        "core/common/src/format/DateTimeFormat.kt",
+        "core/common/test/format/DateTimeFormatTest.kt",
+        "core/common/src/format/DateTimeComponents.kt",
+        "core/common/test/format/DateTimeComponentsTest.kt",
+        "core/common/src/format/LocalDateFormat.kt",
+        "core/common/test/format/LocalDateFormatTest.kt",
+        "core/common/src/format/LocalTimeFormat.kt",
+        "core/common/test/format/LocalTimeFormatTest.kt",
+        "core/common/src/format/LocalDateTimeFormat.kt",
+        "core/common/test/format/LocalDateTimeFormatTest.kt",
+        "core/common/src/format/UtcOffsetFormat.kt",
+        "core/common/test/format/UtcOffsetFormatTest.kt",
+        "core/common/src/format/YearMonthFormat.kt",
+        "core/common/test/format/YearMonthFormatTest.kt",
+        "core/common/src/format/Unicode.kt"
+      ]
+    },
+    {
+      "id": "kotlinx-serialization-support",
+      "name": "kotlinx.serialization support for all types",
+      "shortDescription": "See how every date/time type gets a kotlinx.serialization descriptor, with ISO-string and component-based strategies.",
+      "longDescription": "Each datetime type ships with a kotlinx.serialization serializer so it can be embedded in JSON, CBOR, and other formats. The pattern is repeated ten times across the serializers package: define a KSerializer<T>, set the descriptor (typically a String primitive), and delegate serialize/deserialize to the public parsing/formatting API. InstantSerializers demonstrates the richer variant: because Instant can be serialized either as an ISO string or as a pair of (epochSeconds, nanosecondAdjustment) longs, two strategies coexist in one file. YearMonthSerializers and LocalDateSerializers show how the format API is used for custom text representations. DateTimePeriodSerializers and DateTimeUnitSerializers use component-based descriptors. Typing all serializers together cements the pattern and shows how the library integrates with the wider Kotlin ecosystem.",
+      "buildsOn": [
+        "core-date-time-primitives",
+        "instant-clock-timezone",
+        "date-time-arithmetic",
+        "year-month-and-ranges",
+        "public-formatting-api"
+      ],
+      "files": [
+        "core/common/src/serializers/InstantSerializers.kt",
+        "core/common/src/serializers/LocalDateSerializers.kt",
+        "core/common/src/serializers/LocalTimeSerializers.kt",
+        "core/common/src/serializers/LocalDateTimeSerializers.kt",
+        "core/common/src/serializers/UtcOffsetSerializers.kt",
+        "core/common/src/serializers/TimeZoneSerializers.kt",
+        "core/common/src/serializers/YearMonthSerializers.kt",
+        "core/common/src/serializers/MonthSerializers.kt",
+        "core/common/src/serializers/DayOfWeekSerializers.kt",
+        "core/common/src/serializers/DateTimePeriodSerializers.kt",
+        "core/common/src/serializers/DateTimeUnitSerializers.kt"
+      ]
+    },
+    {
+      "id": "timezone-rules-internals",
+      "name": "TimeZone rules engine: tzfile parsing and DST transitions",
+      "shortDescription": "Trace how named IANA timezone rules are loaded, parsed from TZif binary files, and applied to compute UTC offsets.",
+      "longDescription": "Named time zones (like 'America/New_York') are defined by IANA's tz database; the library ships a Kotlin-native implementation that reads the binary TZif format at runtime. The internal utilities (math, dateCalculations) provide the arithmetic primitives. BinaryDataReader is the low-level byte reader used to parse the TZif binary structure. MonthDayTime represents a DST transition rule entry (e.g. 'last Sunday of March at 02:00'). OffsetInfo records the result of a lookup: for a given LocalDateTime, what UTC offset applies, and whether the time is in a gap or overlap? RegionTimeZone is the live region-based TimeZone implementation backed by the loaded rules. TimeZoneRules is the central algorithm: given a sorted list of transitions, binary-search to resolve any Instant or LocalDateTime to an offset. TimeZoneDatabase is the interface for fetching rules by zone ID. TimeZoneRulesTest validates the core lookup algorithm with hand-crafted transitions.",
+      "buildsOn": ["instant-clock-timezone"],
+      "files": [
+        "core/common/src/internal/BinaryDataReader.kt",
+        "core/commonKotlin/src/internal/MonthDayTime.kt",
+        "core/commonKotlin/src/internal/OffsetInfo.kt",
+        "core/commonKotlin/src/internal/RegionTimeZone.kt",
+        "core/commonKotlin/src/internal/TimeZoneDatabase.kt",
+        "core/commonKotlin/src/internal/TimeZoneRules.kt",
+        "core/commonKotlin/test/TimeZoneRulesTest.kt"
+      ]
+    },
+    {
+      "id": "platform-implementations",
+      "name": "Platform-specific type implementations (JVM, Darwin, commonKotlin)",
+      "shortDescription": "Explore how the expect/actual pattern wires the common API to java.time on JVM and to native Kotlin on other platforms.",
+      "longDescription": "kotlinx-datetime is a Kotlin Multiplatform library: the common module declares expect classes/functions, and each platform provides actual implementations. The JVM side (Converters.kt, LocalDate.kt, LocalDateTimeJvm.kt, LocalTimeJvm.kt, MonthJvm.kt, DayOfWeekJvm.kt, TimeZoneJvm.kt, UtcOffsetJvm.kt, YearMonthJvm.kt, Instant.kt) delegates almost entirely to java.time, converting between kotlinx types and their java.time counterparts via extension functions. The commonKotlin side (LocalDate, LocalDateTime, LocalTime, TimeZone, UtcOffset, YearMonth, Month — all in core/commonKotlin/src) provides pure-Kotlin actuals used on JS, Native, and wasmWasi targets. The Darwin Converters and TimeZoneNative show how the Apple Foundation calendar APIs are adapted. Typing the JVM actuals first, then the commonKotlin actuals, makes the expect/actual boundary and the trade-offs of each approach visible side by side.",
+      "buildsOn": [
+        "core-date-time-primitives",
+        "instant-clock-timezone",
+        "timezone-rules-internals"
+      ],
+      "files": [
+        "core/jvm/src/Converters.kt",
+        "core/jvm/src/LocalDate.kt",
+        "core/jvm/src/LocalDateTimeJvm.kt",
+        "core/jvm/src/LocalTimeJvm.kt",
+        "core/jvm/src/MonthJvm.kt",
+        "core/jvm/src/DayOfWeekJvm.kt",
+        "core/jvm/src/TimeZoneJvm.kt",
+        "core/jvm/src/UtcOffsetJvm.kt",
+        "core/jvm/src/YearMonthJvm.kt",
+        "core/jvm/src/Instant.kt",
+        "core/commonKotlin/src/LocalDate.kt",
+        "core/commonKotlin/src/LocalDateTime.kt",
+        "core/commonKotlin/src/LocalTime.kt",
+        "core/commonKotlin/src/TimeZone.kt",
+        "core/commonKotlin/src/UtcOffset.kt",
+        "core/commonKotlin/src/YearMonth.kt",
+        "core/commonKotlin/src/Month.kt",
+        "core/darwin/src/Converters.kt",
+        "core/darwin/src/internal/TimeZoneRulesFoundation.kt",
+        "core/darwin/src/internal/TimeZoneNative.kt"
+      ]
+    }
+  ]
+}

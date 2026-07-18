@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "garnet",
+  "commit": "e5ae3e8e943297b6f343c18dd5aacf0153cc942e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "server-bootstrap",
+      "name": "Server bootstrap & entry points",
+      "shortDescription": "Program.cs entry points and the Windows hosted-service worker that start Garnet, plus the core shared types that every layer above depends on.",
+      "longDescription": "Garnet can run as a standalone console process (main/GarnetServer/Program.cs) or as a Windows Service (hosting/Windows/Garnet.worker/Worker.cs + Program.cs). This bundle traces the startup path from the OS process boundary down into GarnetServer.cs, the host-layer class that creates the server instance and applies configuration from Options.cs. ServerConfig.cs defines every configuration knob exposed by the server, and StoreWrapper.cs is the central composition root that holds the Tsavorite store, the AOF, the cluster provider, and all managers. GarnetServerOptions.cs is the strongly-typed settings class bound to appsettings. Together these six files form the skeleton every other bundle builds on.",
+      "buildsOn": [],
+      "files": [
+        "main/GarnetServer/Program.cs",
+        "hosting/Windows/Garnet.worker/Program.cs",
+        "hosting/Windows/Garnet.worker/Worker.cs",
+        "libs/host/Configuration/Options.cs",
+        "libs/host/GarnetServer.cs",
+        "libs/server/Servers/GarnetServerOptions.cs",
+        "libs/server/ServerConfig.cs",
+        "libs/server/StoreWrapper.cs"
+      ]
+    },
+    {
+      "id": "networking-core",
+      "name": "Networking core: TaskToApm, NetworkHandler & TCP stack",
+      "shortDescription": "The foundational async-IO primitives that every connection in Garnet runs through: the APM bridge, the generic network handler, and the TCP base classes.",
+      "longDescription": "Garnet's networking layer is built on a small set of reusable types. TaskToApm.cs bridges Task-based async to the Begin/End APM pattern required by .NET Sockets. NetworkHandler.cs is the generic pipeline that owns a receive buffer, drives the read loop, and dispatches parsed frames to a session. TcpNetworkHandlerBase.cs adds TCP-specific accept/connect lifecycle. TcpNetworkHandler.cs is the concrete non-TLS variant. NetworkHandlerStream.cs wraps the handler as a System.IO.Stream for code that expects a stream interface. BatchHeader.cs defines the fixed header written at the start of every RESP batch, and LightClientRequest.cs models a single outgoing request. ClientBase.cs is the abstract base shared by both the server-side and client-side connection objects. LimitedFixedBufferPool.cs and PoolEntry.cs / PoolEntryTypes.cs implement the pooled memory used to avoid allocations on the hot path.",
+      "buildsOn": ["server-bootstrap"],
+      "files": [
+        "libs/common/Networking/TaskToApm.cs",
+        "libs/common/Networking/NetworkHandler.cs",
+        "libs/common/Networking/TcpNetworkHandlerBase.cs",
+        "libs/common/Networking/TcpNetworkHandler.cs",
+        "libs/common/Networking/NetworkHandlerStream.cs",
+        "libs/common/Networking/BatchHeader.cs",
+        "libs/common/ClientBase.cs",
+        "libs/common/LightClientRequest.cs",
+        "libs/common/Memory/PoolEntryTypes.cs",
+        "libs/common/Memory/PoolEntry.cs",
+        "libs/common/Memory/LimitedFixedBufferPool.cs"
+      ]
+    },
+    {
+      "id": "light-client",
+      "name": "LightClient: low-level RESP client & TCP sender",
+      "shortDescription": "The thin RESP-over-TCP client used internally for replication, migration, and gossip: LightClient, GarnetTcpNetworkSender, and supporting transport types.",
+      "longDescription": "LightClient.cs is Garnet's internal client — a compact, allocation-minimal RESP client used wherever Garnet nodes talk to each other (replication handshake, AOF sync, slot migration). It owns a socket, a send buffer, and a simple state machine that writes commands and reads replies. GarnetTcpNetworkSender.cs is the concrete ISendNetworkHandler that wraps a socket and drives the send path for the server side. LightClientTcpNetworkHandler.cs is the matching network handler wired into LightClient. ClientTcpNetworkSender.cs is the GarnetClient-side sender. NetworkWriter.cs provides a low-level byte-writer over the send pipeline. RespMemoryWriter.cs adds RESP framing on top of NetworkWriter. GarnetClientMetrics.cs tracks per-connection counters. ExceptionTypes.cs and GarnetException.cs define the exception hierarchy used throughout the network and cluster code.",
+      "buildsOn": ["networking-core"],
+      "files": [
+        "libs/common/GarnetException.cs",
+        "libs/client/ExceptionTypes.cs",
+        "libs/common/ExceptionUtils.cs",
+        "libs/common/Networking/GarnetTcpNetworkSender.cs",
+        "libs/common/LightClientTcpNetworkHandler.cs",
+        "libs/common/LightClient.cs",
+        "libs/client/NetworkWriter.cs",
+        "libs/common/RespMemoryWriter.cs",
+        "libs/client/ClientTcpNetworkSender.cs",
+        "libs/client/GarnetClientMetrics.cs"
+      ]
+    },
+    {
+      "id": "resp-parsing",
+      "name": "RESP wire protocol: parsing & response utilities",
+      "shortDescription": "The RESP serialization layer: readers, writers, utilities and the server-session entry point that dispatches every incoming command.",
+      "longDescription": "Every byte that crosses the wire in Garnet is RESP (Redis Serialization Protocol). RespReadUtils.cs is the hot-path parser — it reads bulk strings, integers, arrays, and inline commands directly from a pinned byte span. RespParsingException.cs is the exception thrown on malformed input. RespReadResponseUtils.cs adds client-side response decoding on top of RespReadUtils. Format.cs provides RESP and ASCII formatting helpers used throughout the server when writing responses. AsciiUtils.cs is the lower-level ASCII string helper (digit parsing, case folding). ConvertUtils.cs bridges CLR numeric types to RESP byte representations. RespServerSession.cs is the top-level dispatch hub that receives a parsed RESP frame and routes it to the correct sub-handler. BasicCommands.cs implements GET, SET, and their variants — the simplest end-to-end slice through the server. The test for RespReadUtils validates every parsing path.",
+      "buildsOn": ["networking-core"],
+      "files": [
+        "libs/common/AsciiUtils.cs",
+        "libs/common/Format.cs",
+        "libs/common/ConvertUtils.cs",
+        "libs/common/Parsing/RespParsingException.cs",
+        "libs/common/RespReadUtils.cs",
+        "test/standalone/Garnet.test/Resp/RespReadUtilsTests.cs",
+        "libs/client/RespReadResponseUtils.cs",
+        "libs/server/Resp/RespServerSession.cs",
+        "libs/server/Resp/BasicCommands.cs"
+      ]
+    },
+    {
+      "id": "garnet-client-api",
+      "name": "GarnetClient: public API surface & process-replies loop",
+      "shortDescription": "The GarnetClient class and all its command-set partial classes: the full high-level .NET client API for Garnet.",
+      "longDescription": "GarnetClient.cs is Garnet's public .NET client — comparable to StackExchange.Redis's ConnectionMultiplexer. It manages a pool of AsyncGarnetClientSession objects, dispatches commands, and handles multiplexing. GarnetClientProcessReplies.cs contains the response-processing loop that matches replies to pending TcsWrapper continuations. The API is split across command-set partials: GarnetClientBasicRespCommands.cs (GET/SET/DEL), GarnetClientListCommands.cs (LPUSH/RPOP etc.), GarnetClientSortedSetCommands.cs (ZADD/ZRANGE etc.), GarnetClientAdminCommands.cs (CONFIG/DEBUG), GarnetClientClusterCommands.cs (CLUSTER INFO/MEET/FORGET), and GarnetClientExecuteAPI.cs (raw RESP execution for extension commands). ExceptionInjectionHelper.cs and the GarnetClientTests test file complete the picture with fault-injection and integration tests.",
+      "buildsOn": ["light-client", "resp-parsing"],
+      "files": [
+        "libs/common/AsyncUtils.cs",
+        "libs/client/LightEpoch.cs",
+        "libs/client/PageAsyncResultTypes.cs",
+        "libs/client/CompletionEvent.cs",
+        "libs/client/TcsWrapper.cs",
+        "libs/client/GarnetClientProcessReplies.cs",
+        "libs/client/GarnetClientAPI/GarnetClientBasicRespCommands.cs",
+        "libs/client/GarnetClientAPI/GarnetClientListCommands.cs",
+        "libs/client/GarnetClientAPI/GarnetClientSortedSetCommands.cs",
+        "libs/client/GarnetClientAPI/GarnetClientAdminCommands.cs",
+        "libs/client/GarnetClientAPI/GarnetClientClusterCommands.cs",
+        "libs/client/GarnetClientAPI/GarnetClientExecuteAPI.cs",
+        "libs/client/GarnetClient.cs",
+        "libs/common/Testing/ExceptionInjectionHelper.cs",
+        "test/standalone/Garnet.test/GarnetClientTests.cs"
+      ]
+    },
+    {
+      "id": "client-session",
+      "name": "Client session: async pooling, TCP handler & RESP session",
+      "shortDescription": "The per-connection session layer inside GarnetClient: async pool, session TCP network handler, incremental flushing, and replication extensions.",
+      "longDescription": "GarnetClient dispatches work through a pool of AsyncGarnetClientSession objects. AsyncPool.cs is the generic async object pool that backs this — callers await RentAsync() and return objects when done. GarnetClientSession.cs is the base session, while AsyncGarnetClientSession.cs adds async send/receive cycling. GarnetClientSessionIncremental.cs adds incremental-flush behavior for high-throughput streaming. GarnetClientSessionTcpNetworkHandler.cs is the TcpNetworkHandler specialization wired into a session. GarnetClientTcpNetworkHandler.cs is the client-side network handler used by GarnetClient directly. GarnetClientSessionReplicationExtensions.cs adds replication-specific RPC methods (PSYNC, REPLCONF) on top of a session. GarnetClientSessionMigrationExtensions.cs adds slot-migration RPCs. LeaderFollowerBarrier.cs is a lightweight synchronization primitive used to coordinate the session's send and receive threads.",
+      "buildsOn": ["garnet-client-api"],
+      "files": [
+        "libs/client/ClientSession/AsyncPool.cs",
+        "libs/common/Synchronization/LeaderFollowerBarrier.cs",
+        "libs/client/ClientSession/GarnetClientSession.cs",
+        "libs/client/ClientSession/AsyncGarnetClientSession.cs",
+        "libs/client/ClientSession/GarnetClientSessionIncremental.cs",
+        "libs/client/ClientSession/GarnetClientSessionTcpNetworkHandler.cs",
+        "libs/client/GarnetClientTcpNetworkHandler.cs",
+        "libs/client/ClientSession/GarnetClientSessionReplicationExtensions.cs",
+        "libs/client/ClientSession/GarnetClientSessionMigrationExtensions.cs"
+      ]
+    },
+    {
+      "id": "server-api-layer",
+      "name": "Server API layer: GarnetApi, object commands & watch API",
+      "shortDescription": "The server-side API façade that RespServerSession calls into: the four GarnetApi partial classes that dispatch to the Tsavorite store.",
+      "longDescription": "Between the RESP session and the Tsavorite storage engine sits the GarnetApi layer. IGarnetAdvancedApi.cs defines the extended contract — expiring, locking, and scanning operations beyond vanilla GET/SET. GarnetApi.cs implements the core scalar-key operations (GET, SET, EXPIRE, SCAN) against the main store. GarnetApiObjectCommands.cs covers complex-type commands (HSET, SADD, ZADD, LRANGE) that target the object store. GarnetWatchApi.cs adds multi-key watch semantics used by MULTI/EXEC transactions. GarnetApiUnifiedCommands.cs provides the unified interface that combines scalar and object operations behind one call site. EnumUtils.cs and HashUtils.cs are the small utility types used by the command dispatch tables.",
+      "buildsOn": ["resp-parsing"],
+      "files": [
+        "libs/common/EnumUtils.cs",
+        "libs/common/HashUtils.cs",
+        "libs/server/API/IGarnetAdvancedApi.cs",
+        "libs/server/API/GarnetApi.cs",
+        "libs/server/API/GarnetApiObjectCommands.cs",
+        "libs/server/API/GarnetWatchApi.cs",
+        "libs/server/API/GarnetApiUnifiedCommands.cs"
+      ]
+    },
+    {
+      "id": "aof-durability",
+      "name": "AOF durability: append-only file & sharded log",
+      "shortDescription": "Garnet's write-ahead log system: the AOF address space, entry types, the sharded log, the append-only file, and the recovery path.",
+      "longDescription": "Garnet provides Redis-compatible AOF durability. AofAddress.cs and AofEntryType.cs define the binary layout of every AOF record. AofHeader.cs describes the file-level header. GarnetLog.cs is the low-level log segment that maps onto a Tsavorite device. ShardedLog.cs fans a single logical log across multiple physical segments to reduce lock contention on multi-core writes. GarnetAppendOnlyFile.cs is the public API — it receives committed write-sets from GarnetApi, encodes them, and appends them to the sharded log. AofProcessor.cs replays a stream of AOF records back into the store (used on recovery and by replicas). AofRecover.cs is the startup recovery path. AofReplayContext.cs and ReplayBatchContext.cs carry per-batch state through the replay loop. AofReplayCoordinator.cs orchestrates multi-shard replay ordering.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/server/AOF/AofAddress.cs",
+        "libs/server/AOF/AofEntryType.cs",
+        "libs/server/AOF/AofHeader.cs",
+        "libs/server/AOF/GarnetLog.cs",
+        "libs/server/AOF/ShardedLog.cs",
+        "libs/server/AOF/GarnetAppendOnlyFile.cs",
+        "libs/server/AOF/AofProcessor.cs",
+        "libs/server/AOF/Recover/AofRecover.cs",
+        "libs/server/AOF/ReplayCoordinator/AofReplayContext.cs",
+        "libs/server/AOF/ReplayBatchContext.cs",
+        "libs/server/AOF/ReplayCoordinator/AofReplayCoordinator.cs"
+      ]
+    },
+    {
+      "id": "cluster-config",
+      "name": "Cluster configuration: config, factory & provider",
+      "shortDescription": "The cluster layer's configuration types, factory, provider, and the IClusterSession / IClusterProvider contracts that the server depends on.",
+      "longDescription": "Garnet's cluster subsystem is isolated behind two key interfaces. IClusterProvider.cs is the server-layer interface for everything cluster-aware — slot lookups, migration, replication, gossip. IClusterSession.cs is the per-connection counterpart. ClusterConfig.cs holds the immutable cluster topology snapshot: the 16 384-slot map, node roles, and epoch. ClusterFactory.cs creates the live cluster objects from config. ClusterProvider.cs is the concrete IClusterProvider. ClusterManager.cs coordinates config updates, gossip rounds, and failover. ClusterManagerWorkerState.cs tracks the background worker that drives gossip ticks. HashSlotUtils.cs converts between keys and slot numbers (CRC16 hash). HashUtils.cs provides hash helpers. The ClusterConfigTests exercise slot-map serialization and config merge.",
+      "buildsOn": ["server-bootstrap"],
+      "files": [
+        "libs/common/HashUtils.cs",
+        "libs/common/HashSlotUtils.cs",
+        "libs/server/Cluster/IClusterSession.cs",
+        "libs/server/Cluster/IClusterProvider.cs",
+        "libs/cluster/ClusterFactory.cs",
+        "libs/cluster/Server/ClusterConfig.cs",
+        "test/cluster/Garnet.test.cluster/ClusterConfigTests.cs",
+        "libs/cluster/Server/ClusterProvider.cs",
+        "libs/cluster/Server/ClusterManager.cs",
+        "libs/cluster/Server/ClusterManagerWorkerState.cs"
+      ]
+    },
+    {
+      "id": "cluster-session",
+      "name": "Cluster session: RESP routing & cluster command handlers",
+      "shortDescription": "The per-connection cluster session that intercepts CLUSTER commands, enforces slot ownership, and routes cross-slot requests.",
+      "longDescription": "Every incoming RESP connection can issue cluster commands. ClusterSession.cs is the IClusterSession implementation that sits alongside RespServerSession — it checks slot ownership for every key-bearing command and, if the key belongs to another node, sends a MOVED or ASK redirect. ClusterKeyIterationFunctions.cs provides the Tsavorite scan callbacks used when iterating keys during slot migration. RespClusterReplicationCommands.cs handles REPLCONF and PSYNC on the server side. RespClusterMigrateCommands.cs handles CLUSTER MIGRATE slot operations. ReplicaOfCommand.cs and FailoverCommand.cs handle REPLICAOF and CLUSTER FAILOVER. MigrateCommand.cs is the MIGRATE command handler. AsyncProcessor.cs is the async RESP command dispatcher used by the server session for commands that must not block the IO thread.",
+      "buildsOn": ["cluster-config", "resp-parsing"],
+      "files": [
+        "libs/cluster/Session/ClusterSession.cs",
+        "libs/cluster/Session/ClusterKeyIterationFunctions.cs",
+        "libs/cluster/Session/RespClusterReplicationCommands.cs",
+        "libs/cluster/Session/RespClusterMigrateCommands.cs",
+        "libs/cluster/Session/ReplicaOfCommand.cs",
+        "libs/cluster/Session/FailoverCommand.cs",
+        "libs/cluster/Session/MigrateCommand.cs",
+        "libs/server/Resp/AsyncProcessor.cs"
+      ]
+    },
+    {
+      "id": "cluster-gossip-failover",
+      "name": "Cluster gossip & failover: topology propagation and leader election",
+      "shortDescription": "The gossip protocol that propagates cluster topology, the node-state machine, and the primary/replica failover sessions.",
+      "longDescription": "Garnet nodes learn about each other through a gossip-style protocol. GarnetServerNode.cs models one remote node's last-known state (address, role, epoch, ping/pong timestamps). GarnetClusterConnectionStore.cs maintains the pool of GarnetClient connections to all other cluster nodes. Gossip.cs implements the gossip tick: selecting random nodes, sending CLUSTER GOSSIP messages, and merging received node maps. GarnetClientExtensions.cs adds gossip-specific RPC methods to GarnetClient. FailoverManager.cs coordinates failover state transitions. PrimaryFailoverSession.cs and ReplicaFailoverSession.cs run the primary and replica sides of a CLUSTER FAILOVER. FailoverSession.cs is the shared base. FailoverOption.cs is the enum of failover modes (FORCE, TAKEOVER, etc.).",
+      "buildsOn": ["cluster-session", "client-session"],
+      "files": [
+        "libs/common/FailoverOption.cs",
+        "libs/cluster/Server/Gossip/GarnetServerNode.cs",
+        "libs/cluster/Server/Gossip/GarnetClusterConnectionStore.cs",
+        "libs/cluster/Server/Gossip/GarnetClientExtensions.cs",
+        "libs/cluster/Server/Gossip/Gossip.cs",
+        "libs/cluster/Server/Failover/FailoverSession.cs",
+        "libs/cluster/Server/Failover/FailoverManager.cs",
+        "libs/cluster/Server/Failover/PrimaryFailoverSession.cs",
+        "libs/cluster/Server/Failover/ReplicaFailoverSession.cs"
+      ]
+    },
+    {
+      "id": "cluster-migration",
+      "name": "Cluster migration: moving slots between nodes",
+      "shortDescription": "The slot-migration subsystem that moves key-value data between cluster nodes while serving live traffic.",
+      "longDescription": "Redis-compatible slot migration lets the operator redistribute load without downtime. MigrateSession.cs orchestrates one migration job: it owns the target connection, tracks which slots are being migrated, and coordinates key enumeration with key delivery. MigrateSessionCommonUtils.cs provides shared byte-manipulation helpers. MigrateSessionKeys.cs handles key-by-key migration using Tsavorite iterators. MigrateSessionSlots.cs handles bulk slot-range migration. MigrateSessionKeyAccess.cs implements the safe concurrent-access discipline needed while a slot is being migrated (reads still succeed, writes are redirected). MigrateSessionTaskStore.cs schedules and tracks the background migration tasks. MigrateOperation.cs is the command object submitted to the task store. MigrateScanFunctions.cs are the Tsavorite IFunctions callbacks that yield keys during the scan. MigrationManager.cs is the top-level coordinator that receives CLUSTER SETSLOT / MIGRATE commands and spins up MigrateSession jobs. Sketch.cs is the count-min sketch used to estimate key counts per slot before migration starts.",
+      "buildsOn": ["cluster-session"],
+      "files": [
+        "libs/common/FixedSpanByteKey.cs",
+        "libs/common/GarnetKeyComparer.cs",
+        "libs/common/Collections/ElasticCircularBuffer.cs",
+        "libs/cluster/Server/Migration/Sketch.cs",
+        "libs/cluster/Server/Migration/MigrateOperation.cs",
+        "libs/cluster/Server/Migration/MigrateSessionCommonUtils.cs",
+        "libs/cluster/Server/Migration/MigrateSessionKeys.cs",
+        "libs/cluster/Server/Migration/MigrateSessionSlots.cs",
+        "libs/cluster/Server/Migration/MigrateSessionKeyAccess.cs",
+        "libs/cluster/Server/Migration/MigrateSessionTaskStore.cs",
+        "libs/cluster/Server/Migration/MigrateScanFunctions.cs",
+        "libs/cluster/Server/Migration/MigrateSession.cs",
+        "libs/cluster/Server/Migration/MigrationManager.cs"
+      ]
+    },
+    {
+      "id": "replication-primary",
+      "name": "Replication — primary side: snapshot & AOF streaming to replicas",
+      "shortDescription": "How the primary node sends its state to replicas: checkpoint metadata, disk-based snapshot streaming, diskless streaming, and AOF tail sync.",
+      "longDescription": "When a replica connects, the primary must transfer its current state. ReplicationManager.cs is the entry point — it tracks connected replicas and drives initial-sync vs. ongoing-sync decisions. ReplicateSyncOptions.cs configures whether to use disk-based or diskless replication. CheckpointStore.cs manages the on-disk checkpoint catalog that the primary exposes to replicas. CheckpointEntry.cs represents one checkpoint version. ReplicationHistoryManager.cs tracks which replication epochs have been sent to which replicas. For disk-based replication: ISnapshotTransmitSource.cs and FileTransmitSource.cs / TsavoriteMetadataTransmitSource.cs / RangeIndexFileTransmitSource.cs / RangeIndexFileDataSource.cs / FileDataSource.cs define the source-file hierarchy. SnapshotTransmissionDriver.cs sequences the file sends. For diskless replication: ReplicaSyncSession.cs (diskless) and ReplicationSyncManager.cs coordinate an in-memory stream of Tsavorite log pages. ReplicationSnapshotIterator.cs iterates log pages. PrimarySync.cs is the top-level primary-sync driver. AofSyncDriver.cs / AofSyncTask.cs / AofSyncDriverStore.cs stream the AOF tail after the snapshot completes. ReplicaSyncSessionTaskStore.cs tracks the set of in-flight sync sessions. ReplicationNetworkBufferSettings.cs configures network buffers for the replication stream.",
+      "buildsOn": ["aof-durability", "cluster-gossip-failover"],
+      "files": [
+        "libs/cluster/Server/Replication/ReplicateSyncOptions.cs",
+        "libs/cluster/Server/Replication/ReplicationNetworkBufferSettings.cs",
+        "libs/cluster/Server/Replication/ReplicationHistoryManager.cs",
+        "libs/cluster/Server/Replication/CheckpointEntry.cs",
+        "libs/cluster/Server/Replication/CheckpointStore.cs",
+        "libs/cluster/Server/Replication/ReplicationManager.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/ISnapshotTransmitSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/FileDataSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/FileTransmitSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/RangeIndexFileDataSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/RangeIndexFileTransmitSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/TsavoriteMetadataTransmitSource.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/SnapshotTransmissionDriver.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DiskbasedReplication/ReplicaSyncSession.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DisklessReplication/ReplicationSnapshotIterator.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DisklessReplication/ReplicaSyncSession.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/DisklessReplication/ReplicationSyncManager.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/AofOperations/AofSyncDriver.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/AofOperations/AofSyncTask.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/AofOperations/AofSyncDriverStore.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/ReplicaSyncSessionTaskStore.cs",
+        "libs/cluster/Server/Replication/PrimaryOps/PrimarySync.cs"
+      ]
+    },
+    {
+      "id": "replication-replica",
+      "name": "Replication — replica side: receive, apply & AOF replay",
+      "shortDescription": "How a replica receives checkpoint files, stores them, and replays the AOF stream to catch up with its primary.",
+      "longDescription": "The replica side mirrors the primary's transmission. ReplicaDiskbasedSync.cs and ReplicaDisklessSync.cs handle the two initial-sync modes. ReceiveCheckpointHandler.cs receives checkpoint files written by the primary's SnapshotTransmissionDriver and writes them to the local device. FileDataSink.cs and RangeIndexFileDataSink.cs are the file-writing counterparts of the primary's data-source types. ReplicaReadSessionContext.cs holds per-read-session state for read-your-writes consistency. VirtualSublogReplayState.cs tracks which AOF positions have been durably applied on the replica. ReplicaReplayTask.cs is the background task that applies incoming AOF records. ReplicaReplayDriver.cs orchestrates replay for one replication stream. ReplicaReplayDriverStore.cs tracks multiple drivers when a replica is catching up from multiple primaries. ReplicaReplaySession.cs is the session object representing one replay stream. GarnetClientSessionReplicationExtensions.cs (already in client-session) sends REPLCONF / PSYNC on behalf of the replica.",
+      "buildsOn": ["replication-primary"],
+      "files": [
+        "libs/server/AOF/ReadConsistency/VirtualSublogReplayState.cs",
+        "libs/server/AOF/ReadConsistency/ReplicaReadSessionContext.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/ReplicaDiskbasedSync.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/ReplicaDisklessSync.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/DiskbasedReplication/ReceiveCheckpointHandler.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/DiskbasedReplication/FileDataSink.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/DiskbasedReplication/RangeIndexFileDataSink.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/AOFReplay/ReplicaReplaySession.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/AOFReplay/ReplicaReplayTask.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/AOFReplay/ReplicaReplayDriver.cs",
+        "libs/cluster/Server/Replication/ReplicaOps/AOFReplay/ReplicaReplayDriverStore.cs"
+      ]
+    },
+    {
+      "id": "task-manager-and-pubsub",
+      "name": "Task manager, pub/sub broker & scratch buffers",
+      "shortDescription": "Server-internal concurrency infrastructure: the task manager, pub/sub broker, and the scratch-buffer allocator used to build RESP responses.",
+      "longDescription": "Several server subsystems share concurrency primitives that are worth understanding as a group. TaskManager.cs is Garnet's internal task scheduler — it maintains a work queue and a pool of background threads, used by AOF flushing, replication sends, and migration jobs. TaskManagerTests.cs validates shutdown ordering and task-cancellation semantics. SubscribeBroker.cs implements Redis-compatible PUBLISH/SUBSCRIBE / PSUBSCRIBE fan-out: producers call Publish, and the broker pushes to all matching subscriber callbacks. ScratchBufferAllocator.cs is the per-session bump allocator for building RESP response frames without per-command heap allocations. ScratchBufferBuilder.cs wraps the allocator with a fluent builder API. ScratchBufferAllocatorTests.cs exercises growth, reset, and overflow paths. CollectionItemBroker.cs is the blocking-pop coordinator used by BLPOP / BRPOP — it parks waiting clients and wakes them when a list receives a push.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/server/TaskManager/TaskManager.cs",
+        "test/standalone/Garnet.test/TaskManagerTests.cs",
+        "libs/server/PubSub/SubscribeBroker.cs",
+        "libs/server/ArgSlice/ScratchBufferAllocator.cs",
+        "libs/server/ArgSlice/ScratchBufferBuilder.cs",
+        "test/standalone/Garnet.test.extensions/ScratchBufferAllocatorTests.cs",
+        "libs/server/Objects/ItemBroker/CollectionItemBroker.cs"
+      ]
+    },
+    {
+      "id": "database-manager",
+      "name": "Database manager: single- and multi-database store management",
+      "shortDescription": "The database-manager hierarchy that abstracts one or many Tsavorite store instances behind a common interface used by the server and cluster.",
+      "longDescription": "Garnet can serve multiple logical databases (SELECT 0-15 semantics). IDatabaseManager.cs is the interface that the rest of the server uses to obtain a store reference for a given database index. DatabaseManagerBase.cs provides common logic: checkpoint scheduling, metrics collection, and AOF coordination. SingleDatabaseManager.cs is the simple implementation for the common single-database case. MultiDatabaseManager.cs extends it to maintain an array of stores and route commands by database index. These four files together reveal how Garnet cleanly separates multi-tenancy from the core storage and command logic. GarnetInfoMetrics.cs and HybridLogScanMetrics.cs are the INFO-command metrics providers that expose store internals (memory usage, key count, hit/miss rates) through the database-manager layer.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/server/Databases/IDatabaseManager.cs",
+        "libs/server/Databases/DatabaseManagerBase.cs",
+        "libs/server/Databases/SingleDatabaseManager.cs",
+        "libs/server/Databases/MultiDatabaseManager.cs",
+        "libs/server/Metrics/HybridLogScanMetrics.cs",
+        "libs/server/Metrics/Info/GarnetInfoMetrics.cs",
+        "libs/server/Metrics/GarnetServerMonitor.cs"
+      ]
+    },
+    {
+      "id": "acl-and-auth",
+      "name": "ACL & authentication: access control lists and authenticators",
+      "shortDescription": "Garnet's Redis-compatible ACL system: command permission sets, password hashing, ACL file parsing, and the authenticator chain.",
+      "longDescription": "Garnet supports Redis ACL syntax for fine-grained command authorization. ACLException.cs is the exception type. ACLPassword.cs hashes and compares passwords using SHA-256 with a random salt. CommandPermissionSet.cs is a bitset that encodes which commands a user is allowed to run. AccessControlList.cs maintains the full user table and provides the IsAuthenticated(user, command) check. ACLParser.cs deserializes the on-disk ACL file format (same syntax as Redis). AclParserTests.cs exercises every clause (user rules, command categories, key patterns). On the auth side: GarnetPasswordAuthenticator.cs does plain-password auth. GarnetACLAuthenticator.cs wraps ACL-based auth. GarnetAclWithPasswordAuthenticator.cs combines both. GarnetAadAuthenticator.cs and GarnetAclWithAadAuthenticator.cs add Azure AD token auth. IssuerSigningTokenProvider.cs fetches and caches Azure AD signing keys. The Settings classes (AclAuthenticationPasswordSettings, AclAuthenticationAadSettings, AadAuthenticationSettings) bind the auth config. ACLCommands.cs implements the ACL WHOAMI / LIST / CAT / SETUSER / GETUSER / DELUSER RESP commands.",
+      "buildsOn": ["server-bootstrap"],
+      "files": [
+        "libs/common/Memory/PoolLevel.cs",
+        "libs/server/ACL/ACLException.cs",
+        "libs/server/ACL/ACLPassword.cs",
+        "libs/server/ACL/CommandPermissionSet.cs",
+        "libs/server/ACL/AccessControlList.cs",
+        "libs/server/ACL/ACLParser.cs",
+        "test/standalone/Garnet.test.acl/Resp/ACL/AclParserTests.cs",
+        "libs/server/Auth/Settings/AadAuthenticationSettings.cs",
+        "libs/server/Auth/Settings/AclAuthenticationPasswordSettings.cs",
+        "libs/server/Auth/Settings/AclAuthenticationAadSettings.cs",
+        "libs/server/Auth/Aad/IssuerSigningTokenProvider.cs",
+        "libs/server/Auth/GarnetPasswordAuthenticator.cs",
+        "libs/server/Auth/GarnetACLAuthenticator.cs",
+        "libs/server/Auth/GarnetAclWithPasswordAuthenticator.cs",
+        "libs/server/Auth/GarnetAadAuthenticator.cs",
+        "libs/server/Auth/GarnetAclWithAadAuthenticator.cs",
+        "libs/server/Resp/ACLCommands.cs"
+      ]
+    },
+    {
+      "id": "admin-commands",
+      "name": "Admin commands: CONFIG, DEBUG, INFO & COMMAND",
+      "shortDescription": "The RESP admin command handlers (CONFIG GET/SET/REWRITE, INFO, DEBUG, COMMAND DOCS) that operators use to inspect and tune a live server.",
+      "longDescription": "Operators interact with a live Garnet server through a standard set of admin RESP commands. AdminCommands.cs implements CONFIG GET/SET/REWRITE, DEBUG (reload, sleep, object), COMMAND (count, docs, info), OBJECT ENCODING, LATENCY, and RESET — each delegating to GarnetServerOptions or StoreWrapper as appropriate. Logging.LogFormatter.cs and Logging.FileLoggerProvider.cs bridge Garnet's internal log output to Microsoft.Extensions.Logging sinks, including file rotation. FileUtils.cs provides cross-platform file helpers used by CONFIG REWRITE and AOF. Generator.cs provides a deterministic PRNG used in DEBUG JMAP and cluster load-testing.",
+      "buildsOn": ["server-api-layer", "acl-and-auth"],
+      "files": [
+        "libs/common/Logging/LogFormatter.cs",
+        "libs/common/Logging/FileLoggerProvider.cs",
+        "libs/common/FileUtils.cs",
+        "libs/common/Generator.cs",
+        "libs/server/Resp/AdminCommands.cs"
+      ]
+    },
+    {
+      "id": "custom-commands",
+      "name": "Custom commands & extension API",
+      "shortDescription": "The extension points that let users register custom commands and transactions, plus the built-in extension examples shipped with Garnet.",
+      "longDescription": "Garnet lets operators register custom RESP commands implemented in C#. CustomCommandRegistration.cs is the registration API — it binds a command name to a user-supplied ICustomObjectCommand or ICustomCommand implementation and adds it to the dispatch table. The main/GarnetServer/Extensions directory ships canonical examples: Sum.cs shows a simple read-compute-return command. SetStringAndList.cs demonstrates a command that touches two different data structures. MyDictObject.cs / MyDictSet.cs / MyDictGet.cs implement a custom dictionary object type with its own storage format. ReadWriteTxn.cs, GetTwoKeysNoTxn.cs, SampleUpdateTxn.cs, SampleDeleteTxn.cs, DeleteIfMatch.cs, SetIfPM.cs, MSetPx.cs, MGetIfPM.cs, and SetWPIfPGT.cs are small but instructive transactional and conditional-update extension commands. Together they form a complete tour of the extension API.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/server/Custom/CustomCommandRegistration.cs",
+        "main/GarnetServer/Extensions/Sum.cs",
+        "main/GarnetServer/Extensions/SetStringAndList.cs",
+        "main/GarnetServer/Extensions/MyDictObject.cs",
+        "main/GarnetServer/Extensions/MyDictSet.cs",
+        "main/GarnetServer/Extensions/MyDictGet.cs",
+        "main/GarnetServer/Extensions/ReadWriteTxn.cs",
+        "main/GarnetServer/Extensions/GetTwoKeysNoTxn.cs",
+        "main/GarnetServer/Extensions/SampleUpdateTxn.cs",
+        "main/GarnetServer/Extensions/SampleDeleteTxn.cs",
+        "main/GarnetServer/Extensions/DeleteIfMatch.cs",
+        "main/GarnetServer/Extensions/SetIfPM.cs",
+        "main/GarnetServer/Extensions/MSetPx.cs",
+        "main/GarnetServer/Extensions/MGetIfPM.cs",
+        "main/GarnetServer/Extensions/SetWPIfPGT.cs"
+      ]
+    },
+    {
+      "id": "modules-noop",
+      "name": "NoOp module: loadable module API reference implementation",
+      "shortDescription": "The NoOpModule demonstrates the full loadable-module API surface: object types, read/RMW commands, procedures, and transactions.",
+      "longDescription": "Garnet supports dynamically-loaded modules that register new data types and commands. The NoOpModule is the canonical reference implementation. NoOpModule.cs calls the module-registration APIs. DummyObject.cs is a minimal custom object type. DummyObjectNoOpRead.cs and DummyObjectNoOpRMW.cs implement the read and read-modify-write command callbacks with no-op bodies, making the code signatures easy to follow. NoOpCommandRead.cs and NoOpCommandRMW.cs are the server-side command handlers. NoOpProc.cs registers a stored procedure. NoOpTxn.cs registers a multi-command transaction. Together these seven files are the fastest path to understanding how to write a real Garnet module.",
+      "buildsOn": ["custom-commands"],
+      "files": [
+        "modules/NoOpModule/DummyObject.cs",
+        "modules/NoOpModule/DummyObjectNoOpRead.cs",
+        "modules/NoOpModule/DummyObjectNoOpRMW.cs",
+        "modules/NoOpModule/NoOpCommandRead.cs",
+        "modules/NoOpModule/NoOpCommandRMW.cs",
+        "modules/NoOpModule/NoOpProc.cs",
+        "modules/NoOpModule/NoOpTxn.cs",
+        "modules/NoOpModule/NoOpModule.cs"
+      ]
+    },
+    {
+      "id": "module-garnetjson",
+      "name": "GarnetJSON module: JSON document commands",
+      "shortDescription": "The GarnetJSON loadable module that adds JSONPath-based JSON document storage commands (JSON.SET, JSON.GET, JSON.DEL) to Garnet.",
+      "longDescription": "GarnetJSON is Garnet's production-ready loadable module for JSON storage, analogous to RedisJSON. GarnetJsonObject.cs defines the custom object type that stores a JSON document as a System.Text.Json DOM. JsonModule.cs registers the module and wires JsonCommands.cs command handlers into the dispatch table. JsonCommands.cs implements JSON.SET, JSON.GET, JSON.DEL, JSON.TYPE, JSON.ARRAPPEND, and related commands using JSONPath expressions. JsonCommandsTest.cs exercises every command with round-trip assertions. The module inherits GarnetJsonObject from the same base class as DummyObject, so reading it after the NoOp module bundle reveals how a real module extends the skeleton.",
+      "buildsOn": ["modules-noop"],
+      "files": [
+        "modules/GarnetJSON/GarnetJsonObject.cs",
+        "modules/GarnetJSON/JsonModule.cs",
+        "modules/GarnetJSON/JsonCommands.cs",
+        "test/standalone/Garnet.test.extensions/GarnetJSON/JsonCommandsTest.cs"
+      ]
+    },
+    {
+      "id": "vector-manager",
+      "name": "Vector manager: vector similarity search in Garnet",
+      "shortDescription": "The VectorManager subsystem that adds vector-similarity search (HNSW indexing, cosine/dot-product distances) as a native Garnet feature.",
+      "longDescription": "Garnet ships an experimental vector-similarity search engine implemented as a first-class server subsystem rather than a module. VectorManager.cs is the coordinator: it manages HNSW (Hierarchical Navigable Small World) graph indexes, routes VADD / VSEARCH / VDEL commands, and owns the index lifecycle. VectorElementKey.cs is the typed key used inside the vector index. VectorManager.Cleanup.cs handles index compaction and tombstone removal on delete. VectorManager.Replication.cs implements the replication protocol for vector indexes — streaming index deltas to replicas so vector data survives failover.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/common/VectorElementKey.cs",
+        "libs/server/Resp/Vector/VectorManager.cs",
+        "libs/server/Resp/Vector/VectorManager.Cleanup.cs",
+        "libs/server/Resp/Vector/VectorManager.Replication.cs"
+      ]
+    },
+    {
+      "id": "azure-storage-device",
+      "name": "Azure storage device: cloud-backed Tsavorite checkpoints",
+      "shortDescription": "The Tsavorite IDevice implementation that stores checkpoint files in Azure Blob Storage, enabling cloud-native Garnet deployments.",
+      "longDescription": "Tsavorite's storage engine is abstracted behind IDevice. AzureStorageDevice.cs implements IDevice over Azure Blob Storage: it maps read/write sector operations to Azure page-blob or block-blob I/O. BlobEntry.cs tracks the lifecycle of one in-flight async I/O operation against a blob. BlobManager.cs manages the blob container lifecycle, credential refresh, and retry policy. BlobUtils.cs provides helpers for blob name construction and error classification. AzureCheckpointNamingScheme.cs defines how checkpoint files are named inside the blob container (matching Tsavorite's local naming so checkpoints are portable). StreamProvider.cs abstracts stream creation so the same checkpoint-reading code works against local files, Azure blobs, and other backends.",
+      "buildsOn": ["server-bootstrap"],
+      "files": [
+        "libs/common/StreamProvider.cs",
+        "libs/storage/Tsavorite/cs/src/devices/AzureStorageDevice/AzureCheckpointNamingScheme.cs",
+        "libs/storage/Tsavorite/cs/src/devices/AzureStorageDevice/BlobUtils.cs",
+        "libs/storage/Tsavorite/cs/src/devices/AzureStorageDevice/BlobEntry.cs",
+        "libs/storage/Tsavorite/cs/src/devices/AzureStorageDevice/BlobManager.cs",
+        "libs/storage/Tsavorite/cs/src/devices/AzureStorageDevice/AzureStorageDevice.cs"
+      ]
+    },
+    {
+      "id": "common-utilities",
+      "name": "Common utilities: CRC, bit vectors, collections & pooling",
+      "shortDescription": "The shared utility library: CRC64 checksums, BitVector, ReadOptimizedConcurrentSet, ElasticCircularBuffer, and Tsavorite allocator settings.",
+      "longDescription": "A set of low-level utilities underpins both the server and the cluster subsystems. Crc64.cs implements the 64-bit CRC used to checksum AOF records and replication stream integrity. BitVector.cs is a dense fixed-size bitset used for slot-ownership bitmaps in the cluster. ReadOptimizedConcurrentSet.cs is a lock-free set optimized for high-read / low-write workloads, used for tracking subscribers and open sessions. ElasticCircularBuffer.cs is a resizable ring buffer used by the AOF and migration queues. AllocatorSettings.cs and AllocatorScan.cs are Tsavorite allocator configuration and scan-callback types used when Garnet constructs its stores. AsyncIOContext.cs and AtomicOwner.cs are internal Tsavorite async-I/O tracking types pulled in by the cluster migration flow.",
+      "buildsOn": ["networking-core"],
+      "files": [
+        "libs/common/Crc64.cs",
+        "libs/common/BitVector.cs",
+        "libs/common/Collections/ReadOptimizedConcurrentSet.cs",
+        "libs/common/Collections/ElasticCircularBuffer.cs",
+        "libs/storage/Tsavorite/cs/src/core/Allocator/AllocatorSettings.cs",
+        "libs/storage/Tsavorite/cs/src/core/Allocator/AllocatorScan.cs",
+        "libs/storage/Tsavorite/cs/src/core/Allocator/AsyncIOContext.cs",
+        "libs/storage/Tsavorite/cs/src/core/Allocator/AtomicOwner.cs"
+      ]
+    },
+    {
+      "id": "client-utility",
+      "name": "Client utilities: Lua session cache, task manager & broker helpers",
+      "shortDescription": "Standalone utility types used by the server and client: Lua timeout manager, session script cache, Lua, and miscellaneous helpers.",
+      "longDescription": "This bundle collects the remaining standalone utility types that appear in the candidate clusters but do not fit neatly into a larger flow. Utility.cs in the client library provides collection and string helpers shared by GarnetClient command implementations. GarnetServerMonitor.cs is the background thread that emits periodic INFO-style metrics snapshots. LuaTimeoutManager.cs enforces per-script execution time limits on the Lua engine. SessionScriptCache.cs caches compiled Lua script bytecode per connection to avoid recompiling on EVALSHA. LogFormatter.cs (already in admin-commands) and FileLoggerProvider.cs complete the logging picture.",
+      "buildsOn": ["server-api-layer"],
+      "files": [
+        "libs/client/Utility.cs",
+        "libs/server/Lua/LuaTimeoutManager.cs",
+        "libs/server/Lua/SessionScriptCache.cs"
+      ]
+    }
+  ]
+}

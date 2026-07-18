@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "rectangle",
+  "commit": "10ab2f3289449dd1e8c9b14f42587375387eb938",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "window-action-catalog",
+      "name": "Window action catalog & gap calculation",
+      "shortDescription": "Define every named window action and the gap-aware coordinate math that underlies all positioning.",
+      "longDescription": "Rectangle's entire feature surface is enumerated in WindowAction.swift — a large enum mapping action names to their canonical identifiers, keyboard-shortcut keys, and URL slugs. GapCalculation.swift provides the gap-inset logic that all subsequent geometry calculations delegate to when the user has enabled screen-edge gaps. Together these two files establish the vocabulary (what actions exist) and the arithmetic primitive (how rectangles are inset) that every other bundle depends on.",
+      "buildsOn": [],
+      "files": [
+        "Rectangle/WindowCalculation/GapCalculation.swift",
+        "Rectangle/WindowAction.swift"
+      ]
+    },
+    {
+      "id": "accessibility-screen-detection",
+      "name": "Accessibility element & screen detection",
+      "shortDescription": "Wrap macOS Accessibility APIs to read and write window frames, then detect which screen a window occupies.",
+      "longDescription": "AccessibilityElement.swift is Rectangle's thin wrapper around AXUIElement: it reads a window's current frame, writes the target frame back, and surfaces helpers used throughout the codebase (e.g. checking for Stage Manager). StageUtil.swift encapsulates Stage Manager detection logic that AccessibilityElement depends on. LogViewer.swift records the before/after frames of every move so the user can inspect what happened. ApplicationToggle.swift watches the frontmost app and disables Rectangle's shortcuts when the user has asked to ignore that app. ScreenDetection.swift maps a window's current position to an NSScreen and provides the visible screen frame that all calculations use as their reference rectangle.",
+      "buildsOn": ["window-action-catalog"],
+      "files": [
+        "Rectangle/Utilities/StageUtil.swift",
+        "Rectangle/Logging/LogViewer.swift",
+        "Rectangle/ApplicationToggle.swift",
+        "Rectangle/AccessibilityElement.swift",
+        "Rectangle/ScreenDetection.swift"
+      ]
+    },
+    {
+      "id": "window-calculation-engine",
+      "name": "Window calculation engine & repeated-execution strategies",
+      "shortDescription": "The protocol-based system that turns a WindowAction into a target CGRect, including orientation-aware and cycle-through variants.",
+      "longDescription": "WindowCalculation.swift defines the `WindowCalculation` protocol and the central dispatch table: given a WindowAction, it looks up the right concrete calculator and calls `calcRect`. OrientationAware.swift provides a mixin that flips width/height logic when the screen is in portrait orientation. RepeatedExecutionsCalculation.swift and RepeatedExecutionsInThirdsCalculation.swift implement the 'cycle through sizes on repeated key press' strategy used by halves, thirds, and quarters. The Repeated family files (HorizontalThirdsRepeated, QuartersRepeated, SixthsRepeated, EighthsRepeated, NinthsRepeated, TwelfthsRepeated, SixteenthsRepeated) each extend these base strategies for their specific grid size. NextPrevDisplayCalculation.swift and SpecificDisplayCalculation.swift handle moving a window to another monitor. FixedSizeWindowMover.swift completes the chain by applying a 'fixed size' move when the window already matches the target.",
+      "buildsOn": ["window-action-catalog", "accessibility-screen-detection"],
+      "files": [
+        "Rectangle/WindowCalculation/OrientationAware.swift",
+        "Rectangle/WindowCalculation/WindowCalculation.swift",
+        "Rectangle/WindowCalculation/RepeatedExecutionsCalculation.swift",
+        "Rectangle/WindowCalculation/RepeatedExecutionsInThirdsCalculation.swift",
+        "Rectangle/WindowCalculation/HorizontalThirdsRepeated.swift",
+        "Rectangle/WindowCalculation/QuartersRepeated.swift",
+        "Rectangle/WindowCalculation/SixthsRepeated.swift",
+        "Rectangle/WindowCalculation/EighthsRepeated.swift",
+        "Rectangle/WindowCalculation/NinthsRepeated.swift",
+        "Rectangle/WindowCalculation/TwelfthsRepeated.swift",
+        "Rectangle/WindowCalculation/SixteenthsRepeated.swift",
+        "Rectangle/WindowCalculation/NextPrevDisplayCalculation.swift",
+        "Rectangle/WindowCalculation/SpecificDisplayCalculation.swift",
+        "Rectangle/WindowMover/WindowMover.swift",
+        "Rectangle/WindowMover/FixedSizeWindowMover.swift"
+      ]
+    },
+    {
+      "id": "window-mover",
+      "name": "Window mover: standard, best-effort & history",
+      "shortDescription": "Apply a calculated CGRect to a real window, retrying with best-effort when Accessibility rejects the exact frame, and record history for undo.",
+      "longDescription": "WindowMover.swift defines the `WindowMover` protocol with a single `moveWindowRect` method. StandardWindowMover.swift is the primary implementation: it sets the window's position, then its size, checking whether the Accessibility framework actually honored the requested frame. BestEffortWindowMover.swift handles stubborn windows that silently clamp their size — it measures the discrepancy and adjusts the position so the window at least ends up in the right place. WindowHistory.swift stores the before-frame so the 'restore' action can undo the last move.",
+      "buildsOn": ["window-action-catalog", "accessibility-screen-detection"],
+      "files": [
+        "Rectangle/WindowMover/WindowMover.swift",
+        "Rectangle/WindowMover/StandardWindowMover.swift",
+        "Rectangle/WindowMover/BestEffortWindowMover.swift",
+        "Rectangle/WindowHistory.swift"
+      ]
+    },
+    {
+      "id": "snap-area-model",
+      "name": "Snap area model & compound snap calculations",
+      "shortDescription": "Model the screen-edge drag zones and the multi-step compound calculations that determine which action fires on release.",
+      "longDescription": "SnapAreaModel.swift defines `SnapArea` and the mapping from screen-edge drag zones to WindowActions, including the configurable gap between compound zones. CompoundSnapArea.swift is the abstract base for snap areas that involve a sequence of drags (e.g. drag to left edge, then to center = first-two-thirds); it dispatches to concrete sub-calculators. HalvesCompoundCalculation.swift handles the halves zone, ThirdsCompoundCalculation.swift the thirds, FourthsCompoundCalculation.swift the fourths, SixthsCompoundCalculation.swift the sixths, and EighthsCompoundCalculation.swift the eighths. These files together implement the entire visual-snapping geometry decision tree.",
+      "buildsOn": ["window-action-catalog", "window-calculation-engine"],
+      "files": [
+        "Rectangle/Snapping/SnapAreaModel.swift",
+        "Rectangle/Snapping/CompoundSnapArea/CompoundSnapArea.swift",
+        "Rectangle/Snapping/CompoundSnapArea/HalvesCompoundCalculation.swift",
+        "Rectangle/Snapping/CompoundSnapArea/ThirdsCompoundCalculation.swift",
+        "Rectangle/Snapping/CompoundSnapArea/FourthsCompoundCalculation.swift",
+        "Rectangle/Snapping/CompoundSnapArea/SixthsCompoundCalculation.swift",
+        "Rectangle/Snapping/CompoundSnapArea/EighthsCompoundCalculation.swift"
+      ]
+    },
+    {
+      "id": "snapping-manager",
+      "name": "Snapping manager, footprint overlay & title-bar interactions",
+      "shortDescription": "Track mouse drags across screen edges, draw the footprint preview, fire the resolved action on release, and handle title-bar double-click.",
+      "longDescription": "EventMonitor.swift is a lightweight wrapper around global NSEvent monitors (mouse-moved, mouse-up, flagsChanged). SnappingManager.swift is the heart of drag-to-snap: it installs event monitors when the user presses-and-holds a window, watches the cursor cross screen edges, asks SnapAreaModel which action to fire, shows the footprint overlay, and executes the action on release. FootprintWindow.swift is the transparent highlight window that shows where the window will land. TitleBarManager.swift installs an additional event monitor for title-bar double-clicks and configures which action fires (maximize, maximize-height, or none) based on the user's preference.",
+      "buildsOn": ["accessibility-screen-detection", "snap-area-model"],
+      "files": [
+        "Rectangle/Utilities/EventMonitor.swift",
+        "Rectangle/Snapping/FootprintWindow.swift",
+        "Rectangle/Snapping/SnappingManager.swift",
+        "Rectangle/TitleBarManager.swift"
+      ]
+    },
+    {
+      "id": "defaults-preferences",
+      "name": "UserDefaults layer & app preferences",
+      "shortDescription": "Centralized UserDefaults keys, typed accessors, and migration helpers that every component reads for its configuration.",
+      "longDescription": "Defaults.swift is Rectangle's single-source-of-truth for all persisted preferences: it defines every UserDefaults key as a typed `RectangleDefault<T>` property, handles first-launch defaults, and exposes higher-level helpers like `gapSize` and `snapEdgeMargins`. SubsequentExecutionMode.swift defines the enum controlling what happens when the user triggers the same action twice in a row (cycle, restore, nothing). CycleSize.swift implements the actual 'cycle through sizes' logic used by repeated-execution calculations. MacTilingDefaults.swift reads the system-level macOS window-tiling preference so Rectangle can disable or cooperate with the native tiling.",
+      "buildsOn": ["window-action-catalog"],
+      "files": [
+        "Rectangle/SubsequentExecutionMode.swift",
+        "Rectangle/CycleSize.swift",
+        "Rectangle/Utilities/MacTilingDefaults.swift",
+        "Rectangle/Defaults.swift"
+      ]
+    },
+    {
+      "id": "shortcut-window-manager",
+      "name": "Shortcut registration & window manager dispatch",
+      "shortDescription": "Register global keyboard shortcuts with MASShortcut, receive action triggers, and route them through the calculation + mover pipeline.",
+      "longDescription": "ShortcutManager.swift registers each enabled WindowAction's keyboard shortcut with the MASShortcut framework and sets a handler that posts a notification when a shortcut fires. WindowManager.swift receives those notifications (and URL-scheme triggers), resolves the focused window via AccessibilityElement, calls the appropriate WindowCalculation, then hands the result to a WindowMover to apply. It also drives the 'ignore app' toggle and calls ApplicationToggle to pause shortcuts. AlertUtil.swift provides the 'permission denied' alert sheet that WindowManager shows when Accessibility access has been revoked.",
+      "buildsOn": [
+        "accessibility-screen-detection",
+        "window-calculation-engine",
+        "window-mover",
+        "defaults-preferences"
+      ],
+      "files": [
+        "Rectangle/Utilities/AlertUtil.swift",
+        "Rectangle/ShortcutManager.swift",
+        "Rectangle/WindowManager.swift"
+      ]
+    },
+    {
+      "id": "todo-mode",
+      "name": "Todo mode: focused two-window layout",
+      "shortDescription": "Implement the Todo mode that locks one window to the left half and tiles the remaining windows on the right.",
+      "longDescription": "TodoManager.swift manages Rectangle's Todo mode: when enabled it designates one window as the 'todo' window, locks it to the left half of the screen via LeftTodoCalculation, and tiles all other windows into right-half slots via RightTodoCalculation. It watches for app-activation events to keep the layout consistent as the user switches tasks. LeftTodoCalculation.swift and RightTodoCalculation.swift each implement `WindowCalculation` and apply the gap-aware math for their respective zones.",
+      "buildsOn": ["window-calculation-engine", "defaults-preferences"],
+      "files": [
+        "Rectangle/WindowCalculation/LeftTodoCalculation.swift",
+        "Rectangle/WindowCalculation/RightTodoCalculation.swift",
+        "Rectangle/TodoMode/TodoManager.swift"
+      ]
+    },
+    {
+      "id": "multi-window-operations",
+      "name": "Multi-window tile-all, cascade & reverse",
+      "shortDescription": "Tile every open window across the screen grid, cascade windows like a fan, or reverse the position of all windows.",
+      "longDescription": "MultiWindowManager.swift orchestrates the 'tile-all', 'cascade-all', and 'cascade-active-app' actions: it enumerates all visible windows via ScreenDetection, computes target frames for each window, and calls WindowManager sequentially. ReverseAllManager.swift implements 'reverse-all': it collects the current frame of every window and swaps them so left becomes right and top becomes bottom.",
+      "buildsOn": ["accessibility-screen-detection", "shortcut-window-manager"],
+      "files": [
+        "Rectangle/MultiWindow/ReverseAllManager.swift",
+        "Rectangle/MultiWindow/MultiWindowManager.swift"
+      ]
+    },
+    {
+      "id": "preferences-ui",
+      "name": "Preferences window: settings, shortcuts & snap areas",
+      "shortDescription": "Build the full preferences UI: general settings tab, per-action shortcut recorder, and snap-area configuration.",
+      "longDescription": "Config.swift defines a `Config` struct that loads and saves the JSON configuration file (used for import/export of all shortcuts and settings). SnapAreaViewController.swift drives the Snap Areas tab: it reads SnapAreaModel, renders each zone as a toggle, and writes changes back to UserDefaults. SettingsViewController.swift is the main preferences panel: it handles the General tab (gap size, launch on login, appearance options, Todo mode, etc.) and wires up every control to its Defaults key. Together these three files cover the entire user-facing configuration surface.",
+      "buildsOn": [
+        "snap-area-model",
+        "defaults-preferences",
+        "shortcut-window-manager",
+        "todo-mode"
+      ],
+      "files": [
+        "Rectangle/PrefsWindow/Config.swift",
+        "Rectangle/PrefsWindow/SnapAreaViewController.swift",
+        "Rectangle/PrefsWindow/SettingsViewController.swift"
+      ]
+    },
+    {
+      "id": "app-bootstrap",
+      "name": "App bootstrap, status-bar menu & URL scheme",
+      "shortDescription": "Initialize all subsystems at launch, build the status-bar menu, and handle rectangle:// URL-scheme actions.",
+      "longDescription": "AppDelegate.swift is Rectangle's entry point: it checks Accessibility permission (prompting via AccessibilityAuthorization if absent), instantiates Defaults, ShortcutManager, SnappingManager, TitleBarManager, TodoManager, and the status item, then wires them together. It also registers the rectangle:// URL scheme handler that triggers WindowActions from external callers. RectangleStatusItem.swift constructs the menu-bar icon and its dropdown menu, listing every action with its current shortcut. Together they represent the full startup and command-dispatch flow a developer reads first when learning the app.",
+      "buildsOn": [
+        "shortcut-window-manager",
+        "snapping-manager",
+        "todo-mode",
+        "multi-window-operations",
+        "preferences-ui"
+      ],
+      "files": [
+        "Rectangle/RectangleStatusItem.swift",
+        "Rectangle/AppDelegate.swift"
+      ]
+    }
+  ]
+}

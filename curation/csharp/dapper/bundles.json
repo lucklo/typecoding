@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "dapper",
+  "commit": "72a54c475f75e18cb93cba0809d00a5e6e49efd9",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-command-primitives",
+      "name": "Core command primitives & query identity",
+      "shortDescription": "Foundational types that every Dapper query passes through: flags, settings, nullable annotations, caching keys, and the command wrapper.",
+      "longDescription": "Every Dapper query is described by a CommandDefinition, cached under an Identity key, and shaped by global Settings. This bundle walks those primitives from the ground up. NRT.cs seeds the nullable-reference-type attribute used throughout the codebase. CommandFlags defines the bitfield that controls buffering, pipelining, and transaction behaviour. SqlMapper.Link.cs is the generic lock-free linked-list used by the identity cache. CompiledRegex.cs packages the pre-compiled regexes that strip parameter prefixes and detect list parameters. SqlMapper.Settings.cs exposes the global knobs (command timeout, default buffering, apply-direction policy). SqlMapper.Identity.cs implements the compound equality key — connection type, SQL text, command type, parameter type — that is the heart of Dapper's plan cache. Finally CommandDefinition.cs is the public struct users pass to every Execute/Query overload, tying all the above together.",
+      "buildsOn": [],
+      "files": [
+        "Dapper/NRT.cs",
+        "Dapper/CommandFlags.cs",
+        "Dapper/SqlMapper.Link.cs",
+        "Dapper/CompiledRegex.cs",
+        "Dapper/SqlMapper.Settings.cs",
+        "Dapper/SqlMapper.Identity.cs",
+        "Dapper/CommandDefinition.cs"
+      ]
+    },
+    {
+      "id": "dynamic-parameters",
+      "name": "Dynamic parameters & DbString",
+      "shortDescription": "The parameter-binding contracts and their primary implementations: IDynamicParameters, IParameterLookup, IParameterCallbacks, and the DynamicParameters bag.",
+      "longDescription": "Before Dapper can execute a query it must bind .NET values to ADO.NET parameters. This bundle covers the full parameter pipeline. SqlMapper.IDynamicParameters.cs defines the contract for any object that can add parameters to an IDbCommand. SqlMapper.IParameterCallbacks.cs and SqlMapper.IParameterLookup.cs layer on output-parameter retrieval and by-name lookup. DbString.cs is the first concrete implementation — a string wrapper that carries its own DbType, size, and IsAnsi/IsFixedLength hints. DynamicParameters.cs is the flagship implementation: an anonymous-object or manually-built bag that handles input, output, and return-value parameters, records output values after execution, and delegates to attached IDynamicParameters for composite scenarios. Together these files explain exactly how every anonymous object you pass to Query() is turned into SQL parameters.",
+      "buildsOn": ["core-command-primitives"],
+      "files": [
+        "Dapper/SqlMapper.IDynamicParameters.cs",
+        "Dapper/SqlMapper.IParameterCallbacks.cs",
+        "Dapper/SqlMapper.IParameterLookup.cs",
+        "Dapper/DbString.cs",
+        "Dapper/DynamicParameters.cs"
+      ]
+    },
+    {
+      "id": "sql-builder",
+      "name": "SqlBuilder: composable WHERE / JOIN clauses",
+      "shortDescription": "The SqlBuilder helper that lets callers compose SQL fragments — WHERE, JOIN, ORDER BY — without string concatenation, plus its test suite.",
+      "longDescription": "Dapper.SqlBuilder solves the classic 'dynamic WHERE clause' problem without an ORM query-language. NRT.cs is read first because SqlBuilder.cs references the nullable-reference-type attributes it seeds. SqlBuilder.cs then defines the SqlBuilder class and its inner Template type. A Template wraps a raw SQL string containing /**where**/ and /**join**/ markers; callers add clauses via builder.Where(), builder.Join(), builder.OrderBy(), and so on. When the template is rendered the markers are replaced with the accumulated clauses, separated by AND / , / etc. as appropriate. The companion test file SqlBuilderTests.cs walks every clause type and edge case — empty clauses, multiple AddTemplate calls on the same builder, and the interaction between templates — making it ideal to type immediately after the source to verify understanding.",
+      "buildsOn": ["core-command-primitives"],
+      "files": [
+        "Dapper/NRT.cs",
+        "Dapper.SqlBuilder/SqlBuilder.cs",
+        "tests/Dapper.Tests/SqlBuilderTests.cs"
+      ]
+    },
+    {
+      "id": "type-handler-system",
+      "name": "Type handler system & custom parameter types",
+      "shortDescription": "The extensibility layer that lets Dapper convert arbitrary .NET types to/from database columns: ITypeHandler, TypeHandler, built-in handlers, and the TVP parameter system.",
+      "longDescription": "When Dapper cannot map a column to a CLR type automatically, it delegates to a registered ITypeHandler. SqlMapper.ITypeHandler.cs is the minimal two-method contract (SetValue / Parse). SqlMapper.TypeHandler.cs provides the abstract base class with a default SetValue implementation that calls DbConvert. SqlMapper.TypeHandlerCache.cs is the generic static cache that stores resolved handlers per CLR type and fast-paths the common path. XmlHandlers.cs ships two concrete handlers (XmlDocument and XDocument) so XML columns round-trip cleanly. DataTableHandler.cs handles DataTable-typed parameters (used for SQL Server table-valued parameters). SqlMapper.ICustomQueryParameter.cs is the interface that DataTable and SqlDataRecord lists implement to add themselves to an IDbCommand directly. TableValuedParameter.cs wraps an IEnumerable<SqlDataRecord> for SQL Server TVPs. SqlDataRecordListTVPParameter.cs is the lower-level list wrapper. SqlDataRecordHandler.cs ties ITypeHandler to SqlDataRecord. UdtTypeHandler.cs handles SQL Server CLR UDT types. Finally, Dapper.EntityFramework integrates EF spatial types: DbGeographyHandler.cs and DbGeometryHandler.cs extend TypeHandler<T> for DbGeography/DbGeometry, and Handlers.cs is the static registration entry-point that wires them into Dapper.",
+      "buildsOn": ["core-command-primitives", "dynamic-parameters"],
+      "files": [
+        "Dapper/SqlMapper.ITypeHandler.cs",
+        "Dapper/SqlMapper.TypeHandler.cs",
+        "Dapper/SqlMapper.TypeHandlerCache.cs",
+        "Dapper/XmlHandlers.cs",
+        "Dapper/DataTableHandler.cs",
+        "Dapper/SqlMapper.ICustomQueryParameter.cs",
+        "Dapper/TableValuedParameter.cs",
+        "Dapper/SqlDataRecordListTVPParameter.cs",
+        "Dapper/SqlDataRecordHandler.cs",
+        "Dapper/UdtTypeHandler.cs",
+        "Dapper.EntityFramework/DbGeographyHandler.cs",
+        "Dapper.EntityFramework/DbGeometryHandler.cs",
+        "Dapper.EntityFramework/Handlers.cs"
+      ]
+    },
+    {
+      "id": "async-and-multi-result",
+      "name": "Async query execution & multi-result GridReader",
+      "shortDescription": "Dapper's async API surface and the GridReader that streams multiple result sets from a single QueryMultiple call.",
+      "longDescription": "The sync API is mirrored by a full async surface and an advanced multi-result pattern. SqlMapper.DontMap.cs is the tiny sentinel type returned from GetRowParser when the caller signals a column should be ignored. SqlMapper.Async.cs is the largest file in the bundle — it implements QueryAsync, ExecuteAsync, ExecuteScalarAsync, and all their overloads using ConfigureAwait-free patterns and the same Identity-keyed cache as the sync path; reading it reveals how Dapper bridges ADO.NET's synchronous reader with async/await. SqlMapper.GridReader.cs implements IDisposable streaming over a multi-result IDataReader: each call to Read<T>() / ReadFirst<T>() advances the underlying reader to the next result set, making it possible to map multiple entity types from a single round-trip. Together these three files complete the picture of how Dapper moves data from the database to .NET objects across both sync and async call paths.",
+      "buildsOn": ["core-command-primitives", "dynamic-parameters"],
+      "files": [
+        "Dapper/SqlMapper.DontMap.cs",
+        "Dapper/SqlMapper.Async.cs",
+        "Dapper/SqlMapper.GridReader.cs"
+      ]
+    }
+  ]
+}

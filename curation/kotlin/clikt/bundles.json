@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "language": "kotlin",
+  "codebase": "clikt",
+  "commit": "fa2e48c54995a88d492f05568a64889d99994877",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-context-command",
+      "name": "Context & command base — the execution skeleton",
+      "shortDescription": "Learn how Context carries per-run state and BaseCliktCommand wires parameters, subcommands, and error handling.",
+      "longDescription": "Every Clikt program starts here. CompletionCandidates is a tiny sealed class referenced by parameters throughout the library, so it anchors the file list. HelpFormatter defines the abstract interface for rendering help text that Context and BaseCliktCommand reference. Context is the richest single file: it holds the formatter, value sources, terminal, ancestor chain, and the builder DSL used to configure each command invocation. BaseCliktCommand is the abstract command base that registers options, arguments and groups, manages subcommands, delegates to the parser, and propagates exceptions. exceptions.kt defines the full exception hierarchy (UsageError, BadParameter, MissingArgument, etc.) that the rest of the library throws. ContextJvm extends Context with JVM-specific file-system lookups. ContextTest and ContextJvmTest verify the builder options and resolution logic; ExceptionsTest checks the formatting helpers.",
+      "buildsOn": [],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/completion/CompletionCandidates.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/output/HelpFormatter.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/Context.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/core/ContextTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/core/ContextJvm.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/core/ContextJvmTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/exceptions.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/core/ExceptionsTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/ParameterHolder.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/BaseCliktCommand.kt"
+      ]
+    },
+    {
+      "id": "options-system",
+      "name": "Options — declaration, transformation, and validation pipeline",
+      "shortDescription": "Trace how an option() call becomes a typed, validated Kotlin property via the OptionWithValues transform pipeline.",
+      "longDescription": "This bundle walks the full option lifecycle. TransformContext is a thin context wrapper used by every transform step, bridging the typed value and the current Context. Option is the core interface that BaseCliktCommand stores and the parser drives. ValueWithDefault is a trivial but load-bearing data class that pairs a raw value with its default. OptionWithValues is the main implementation: it holds the three-stage funnel of convert → transformEach → transformAll and wires completions, envvars, and defaults. TransformEach provides the individual-value transform operators (map, pair, triple). TransformAll provides the accumulated-value operators (default, required, multiple, counted). FlagOption builds boolean flag and counted flag variants atop the same pipeline. Validate adds the validate {} and check {} terminal steps. EagerOption implements immediately-evaluated options like --help and --version. Convert adds the public .convert() extension. PromptOptions layers interactive prompting on top. OptionTest is the comprehensive integration test covering every public extension.",
+      "buildsOn": ["core-context-command"],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/transform/TransformContext.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/Option.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/ValueWithDefault.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/OptionWithValues.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/TransformEach.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/TransformAll.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/FlagOption.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/Validate.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/EagerOption.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/Convert.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/options/PromptOptions.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/OptionTest.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/PromptOptionsTest.kt"
+      ]
+    },
+    {
+      "id": "arguments-system",
+      "name": "Arguments — positional parameter declaration and processing",
+      "shortDescription": "Learn how positional arguments are declared, converted, and finalized through the Argument interface and its implementations.",
+      "longDescription": "NullableLateinit is a tiny delegate used by argument (and group) implementations to hold values that are set during parsing but uninitialized before. Argument.kt is the large combined file that defines the Argument interface, its ProcessedArgument wrapper, and all builder extension methods (argument(), optional(), multiple(), default(), pair(), triple(), convert(), validate()). It mirrors the option pipeline but for positional parameters. ArgumentTest exercises every public extension covering optional, vararg, multiple, and conversion scenarios.",
+      "buildsOn": ["core-context-command", "options-system"],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/internal/NullableLateinit.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/arguments/Argument.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/ArgumentTest.kt"
+      ]
+    },
+    {
+      "id": "parameter-types",
+      "name": "Parameter type converters — numeric, boolean, choice, and file types",
+      "shortDescription": "Study the family of built-in type converters that attach to options and arguments via extension functions.",
+      "longDescription": "Every type converter follows the same pattern: call .convert() on the OptionWithValues or ProcessedArgument with a typed lambda. int.kt, long.kt, uint.kt, ulong.kt, float.kt, and double.kt provide numeric converters with optional range-clamping or error messages. boolean.kt converts true/false strings. range.kt adds rangeInt, rangeLong, etc. as constrained numeric converters. choice.kt provides both a string-key enum converter and a generic enum-to-string converter with optional case folding. The JVM-specific file.kt, path.kt, inputStream.kt, and outputStream.kt add file-system converters. Each source file is paired with its test immediately after.",
+      "buildsOn": ["core-context-command", "options-system"],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/int.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/IntTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/long.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/LongTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/uint.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/UIntTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/ulong.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/ULongTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/float.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/FloatTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/double.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/DoubleTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/boolean.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/BooleanTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/range.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/RangeTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/types/choice.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/parameters/types/ChoiceTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/parameters/types/file.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/parameters/types/FileTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/parameters/types/path.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/parameters/types/PathTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/parameters/types/inputStream.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/parameters/types/InputStreamTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/parameters/types/outputStream.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/parameters/types/OutputStreamTest.kt"
+      ]
+    },
+    {
+      "id": "parameter-groups",
+      "name": "Parameter groups — co-occurring, mutually exclusive, and choice-keyed sets",
+      "shortDescription": "Learn how related options are bundled into validated groups using ParameterGroup, CoOccurringOptionGroup, MutuallyExclusiveOption, and ChoiceGroup.",
+      "longDescription": "ParameterGroup is the base interface implemented by all group types; it defines how a group participates in finalization and help rendering. CoOccurringOptionGroup enforces all-or-nothing semantics: all options in the group must be set together or all omitted. MutuallyExclusiveOption wraps several options that conflict; at most one may be provided. ChoiceGroup dispatches to one of several typed option-set subgroups based on a choice option, creating a discriminated union at the CLI level. The OptionGroupsTest file covers all three group types in integration.",
+      "buildsOn": [
+        "core-context-command",
+        "options-system",
+        "arguments-system"
+      ],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/groups/ParameterGroup.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/groups/CoOccurringOptionGroup.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/groups/MutuallyExclusiveOption.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parameters/groups/ChoiceGroup.kt"
+      ]
+    },
+    {
+      "id": "help-output",
+      "name": "Help output — formatters, localization, and Mordant rendering",
+      "shortDescription": "See how Clikt generates help text from the abstract HelpFormatter contract through plaintext and Mordant-styled implementations.",
+      "longDescription": "text.kt provides low-level string utilities (word wrapping, column alignment) used by the formatters. Localization defines every user-visible string as an overridable function, enabling full i18n. AbstractHelpFormatter contains the shared layout logic — grouping parameters, rendering sections, computing column widths — that both concrete formatters inherit. PlaintextHelpFormatter is the default minimal implementation; it is paired with PlaintextHelpFormatterTest. MordantHelpFormatter is the rich styled implementation built on the Mordant terminal library and is paired with MordantHelpFormatterTest. MordantMarkdownHelpFormatter extends that with Markdown rendering support for help strings annotated with Markdown.",
+      "buildsOn": ["core-context-command"],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/output/text.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/output/Localization.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/output/AbstractHelpFormatter.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/output/PlaintextHelpFormatter.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/output/PlaintextHelpFormatterTest.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/output/MordantHelpFormatter.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/output/MordantHelpFormatterTest.kt",
+        "clikt-mordant-markdown/src/commonMain/kotlin/com/github/ajalt/clikt/output/MordantMarkdownHelpFormatter.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/output/MordantMarkdownHelpFormatterTest.kt"
+      ]
+    },
+    {
+      "id": "parsing-pipeline",
+      "name": "Parsing pipeline — tokenizing, invocation records, and parameter finalization",
+      "shortDescription": "Follow a raw argv array through CommandLineParser, Invocation records, internal utilities, and the Finalization pass that fills in defaults.",
+      "longDescription": "Invocation.kt defines the data structures that record which option or argument token was matched and with what raw strings, forming the bridge between the tokenizer and the per-parameter finalization. Util.kt provides shared internal helpers (string normalization, list utilities) used throughout the parsing and option modules. CommandLineParser is the primary public entry point for parsing: it tokenizes argv, dispatches tokens to registered options and arguments, handles subcommand dispatch, and produces the list of Invocation records. Finalization.kt is called after parsing completes; it iterates options, arguments, and groups, calls their finalize() methods to apply defaults and run validation, and collects all UsageErrors.",
+      "buildsOn": [
+        "core-context-command",
+        "options-system",
+        "arguments-system",
+        "parameter-groups"
+      ],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parsers/Invocation.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/internal/Util.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/parsers/CommandLineParser.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/internal/Finalization.kt"
+      ]
+    },
+    {
+      "id": "value-sources",
+      "name": "Value sources — env vars, maps, properties files, and source chaining",
+      "shortDescription": "Learn how Clikt reads option values from non-CLI sources through the ValueSource interface and its built-in implementations.",
+      "longDescription": "ValueSource defines the interface that Context uses to look up option values from any external source (env vars, config files, etc.). ChainedValueSource composes multiple sources with first-match semantics and is paired with ChainedValueSourceTest. MapValueSource wraps a plain Kotlin Map<String, String>, useful for tests; paired with MapValueSourceTest. PropertiesValueSource (JVM only) loads a Java .properties file and is paired with PropertiesValueSourceTest. ValueSourceTest covers the contract helpers shared across implementations.",
+      "buildsOn": ["core-context-command"],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/sources/ValueSource.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/sources/ValueSourceTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/sources/ChainedValueSource.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/sources/ChainedValueSourceTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/sources/MapValueSource.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/sources/MapValueSourceTest.kt",
+        "clikt/src/jvmMain/kotlin/com/github/ajalt/clikt/sources/PropertiesValueSource.kt",
+        "test/src/jvmTest/kotlin/com/github/ajalt/clikt/sources/PropertiesValueSourceTest.kt"
+      ]
+    },
+    {
+      "id": "shell-completion",
+      "name": "Shell completion — candidate model, generator interface, Bash and Fish scripts",
+      "shortDescription": "Explore how Clikt models completion candidates and generates Bash and Fish autocomplete scripts by traversing the command tree.",
+      "longDescription": "CompletionCandidates (already used in bundle 1) defines the sealed candidate model (None, Path, Hostname, Username, Custom, ExternalCommand). CompletionGenerator is the minimal interface that a generator must implement plus the entry-point helper. BashCompletionGenerator walks the command tree recursively and emits a Bash completion script with per-option candidate logic. FishCompletionGenerator does the same for Fish shell syntax. CompletionBuiltins provides the built-in --autocomplete eager option that triggers generation and injects the result into the running shell. CoreChainedCliktCommand and CoreSuspendingCliktCommand are the core-module command variants (no Mordant dependency) that support the chained-result and coroutine execution models respectively.",
+      "buildsOn": [
+        "core-context-command",
+        "options-system",
+        "parsing-pipeline"
+      ],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/completion/CompletionGenerator.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/completion/BashCompletionGenerator.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/completion/FishCompletionGenerator.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/completion/CompletionBuiltins.kt"
+      ]
+    },
+    {
+      "id": "mordant-command-variants",
+      "name": "Mordant command variants — CliktCommand, NoOp, Chained, and Suspending",
+      "shortDescription": "See how the mordant module provides the standard CliktCommand facade and async/chained command variants on top of the core infrastructure.",
+      "longDescription": "CoreCliktCommand is the minimal concrete command class in the core module — no Mordant dependency, just BaseCliktCommand with a run() body. CoreNoOpCliktCommand is its no-op sibling used as a group-only parent command. CliktCommand is the full Mordant-integrated version that sets up a MordantContext by default and is the class most Clikt users extend. NoOpCliktCommand is its no-op counterpart. MordantContext builds a Context configured with the MordantHelpFormatter and the Mordant terminal for styled output. JaroWinkerSimilarity implements the fuzzy-matching algorithm used to suggest correct subcommand names on typos. MordantMarkdownContext extends MordantContext with the Markdown-aware formatter. CoreChainedCliktCommand and ChainedCliktCommand provide the command-result-chaining pattern where each command returns a value passed to the next in the chain. CoreSuspendingCliktCommand and SuspendingCliktCommand offer coroutine-based run() execution. CliktCommandTest, ChainedCliktCommandTest, and SuspendingCliktCommandTest verify these command variants.",
+      "buildsOn": [
+        "core-context-command",
+        "options-system",
+        "parsing-pipeline",
+        "help-output"
+      ],
+      "files": [
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/CoreCliktCommand.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/CoreNoOpCliktCommand.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/core/JaroWinkerSimilarity.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/core/CliktCommand.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/core/CliktCommandTest.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/core/NoOpCliktCommand.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/core/MordantContext.kt",
+        "clikt-mordant-markdown/src/commonMain/kotlin/com/github/ajalt/clikt/core/MordantMarkdownContext.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/command/CoreChainedCliktCommand.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/command/ChainedCliktCommand.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/command/ChainedCliktCommandTest.kt",
+        "clikt/src/commonMain/kotlin/com/github/ajalt/clikt/command/CoreSuspendingCliktCommand.kt",
+        "clikt-mordant/src/commonMain/kotlin/com/github/ajalt/clikt/command/SuspendingCliktCommand.kt",
+        "test/src/commonTest/kotlin/com/github/ajalt/clikt/command/SuspendingCliktCommandTest.kt"
+      ]
+    }
+  ]
+}

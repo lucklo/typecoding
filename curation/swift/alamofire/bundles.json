@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "language": "swift",
+  "codebase": "alamofire",
+  "commit": "7595cbcf59809f9977c5f6378500de2ad73b7ddb",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "foundation-types",
+      "name": "Foundation types: HTTP method, headers, URL conversions & errors",
+      "shortDescription": "The shared value types and error taxonomy that every other Alamofire layer depends on.",
+      "longDescription": "Alamofire's lowest layer defines the vocabulary the whole library speaks. HTTPMethod.swift is a tiny enum-like struct that names every standard HTTP verb. URLConvertible+URLRequestConvertible.swift adds two protocols that let raw strings, URLs, and custom objects convert themselves into URLRequest values. HTTPHeaders.swift builds a case-insensitive header dictionary with predefined constants for Accept, Content-Type, Authorization, and many others. AFError.swift catalogues every failure mode the library can produce — session tasks, parameter encoding, response serialisation, server trust, multipart, URL encoding — as a deeply nested Swift enum with human-readable descriptions. Protected.swift rounds out this layer: it wraps any value with an unfair lock, giving all higher layers a zero-boilerplate way to guard mutable state without data races. Typing these five files together builds the mental model of Alamofire's type system before any networking code appears.",
+      "buildsOn": [],
+      "files": [
+        "Source/Core/HTTPMethod.swift",
+        "Source/Core/URLConvertible+URLRequestConvertible.swift",
+        "Source/Core/HTTPHeaders.swift",
+        "Tests/HTTPHeadersTests.swift",
+        "Source/Core/AFError.swift",
+        "Source/Core/Protected.swift",
+        "Tests/ProtectedTests.swift"
+      ]
+    },
+    {
+      "id": "parameter-encoding",
+      "name": "Parameter encoding: URL query strings, JSON bodies & Encodable support",
+      "shortDescription": "ParameterEncoding and ParameterEncoder translate Swift values into a URLRequest's query string or HTTP body.",
+      "longDescription": "Before a request can be sent, any user-supplied parameters must be serialised into the wire format the server expects. ParameterEncoding.swift defines the ParameterEncoding protocol and ships three concrete encoders: URLEncoding (which percent-encodes key-value pairs into the query string or body with configurable destination and array-bracket style), JSONEncoding (which uses JSONSerialization to write the body), and PropertyListEncoding (which serialises a plist). Each encoder mutates a URLRequest in place and throws an AFError on failure. ParameterEncoder.swift is the modern companion: it defines the ParameterEncoder protocol for Encodable-conforming parameter types and ships URLEncodedFormParameterEncoder (backed by URLEncodedFormEncoder) and JSONParameterEncoder (backed by JSONEncoder), letting callers encode any Swift Codable type directly into a request without manual serialisation. Typing both files shows how Alamofire covers the full spectrum from raw dictionary encoding to first-class Codable support. The test files exercise edge cases — empty dictionaries, nested arrays, special characters, booleans, plist formats, and Codable types — confirming every encoding path.",
+      "buildsOn": ["foundation-types"],
+      "files": [
+        "Source/Core/ParameterEncoding.swift",
+        "Tests/ParameterEncodingTests.swift",
+        "Source/Core/ParameterEncoder.swift",
+        "Tests/ParameterEncoderTests.swift"
+      ]
+    },
+    {
+      "id": "request-interceptor",
+      "name": "Request interceptors: adapt, retry, back-off policies & token refresh",
+      "shortDescription": "RequestInterceptor defines the adapt/retry hooks; RetryPolicy and AuthenticationInterceptor show two production-ready implementations.",
+      "longDescription": "Interceptors are the primary extension point in Alamofire. RequestInterceptor.swift defines three protocols: RequestAdapter (mutates a URLRequest before it is sent), RequestRetrier (decides whether a failed request should be retried and after what delay), and RequestInterceptor which combines both. The file also ships two concrete combiners — Interceptor, which chains an ordered list of adapters and retriers, and trivial AdaptHandler/RetryHandler convenience wrappers. RetryPolicy.swift builds on RequestRetrier to provide a production-ready implementation: it models exponential back-off with jitter, configurable retry limits, allowed HTTP methods and status codes, and integrates network reachability to avoid retrying when offline. AuthenticationInterceptor.swift is the production-ready implementation of RequestInterceptor for token-based authentication. It requires an Authenticator — a protocol the caller implements — that knows how to apply credentials to a URLRequest, to refresh them when they expire, and to determine whether a response indicates an authentication failure. The interceptor serialises concurrent refresh calls so only one refresh request is in flight at a time, queues all requests that arrive during a refresh, then replays them once credentials are updated or fails them all if the refresh itself fails. Typing these three files together shows how to progress from understanding the contract to applying it for two of the most common real-world patterns: resilient retries and transparent token renewal.",
+      "buildsOn": ["foundation-types"],
+      "files": [
+        "Source/Features/RequestInterceptor.swift",
+        "Tests/RequestInterceptorTests.swift",
+        "Source/Features/RetryPolicy.swift",
+        "Tests/RetryPolicyTests.swift",
+        "Source/Features/AuthenticationInterceptor.swift",
+        "Tests/AuthenticationInterceptorTests.swift"
+      ]
+    },
+    {
+      "id": "request-base",
+      "name": "Request base class, event monitoring & response containers",
+      "shortDescription": "EventMonitor, the Request base class, and typed response wrappers form the central abstraction of every network call.",
+      "longDescription": "This bundle introduces three interdependent pieces that together describe the full lifecycle of a network call. EventMonitor.swift defines the EventMonitor protocol with callbacks for every state transition — URLSession task creation, request adaptation, retry decisions, data receipt, serialisation completion — plus CompositeEventMonitor and ClosureEventMonitor conveniences. Response.swift defines DataResponse and DownloadResponse — generic structs carrying the URLRequest, URLResponse, timeline metrics, and a Swift Result. Request.swift is the most significant file in the library: it is the base class for all request types and owns the full lifecycle state machine from .initialized through .resumed/.suspended/.cancelled to .finished. Request manages the underlying URLSessionTask, accumulates metrics, fires EventMonitor callbacks at every transition, applies RequestAdapters, schedules retries through RequestRetrier, and exposes the fluent builder API. Typing these three files in order — monitor protocol, response containers, then the request engine — reveals how the lifecycle is observed and how results are packaged before seeing how tasks are created.",
+      "buildsOn": ["foundation-types", "request-interceptor"],
+      "files": [
+        "Source/Features/EventMonitor.swift",
+        "Source/Core/Response.swift",
+        "Tests/ResponseTests.swift",
+        "Source/Core/Request.swift",
+        "Tests/RequestTests.swift"
+      ]
+    },
+    {
+      "id": "session-core",
+      "name": "Session & delegate: URLSession management",
+      "shortDescription": "Session is the central manager that creates requests; SessionDelegate bridges URLSession callbacks into the Request lifecycle.",
+      "longDescription": "SessionDelegate.swift implements URLSessionDelegate, URLSessionTaskDelegate, URLSessionDataDelegate, and URLSessionDownloadDelegate. It receives raw URLSession callbacks and routes each one to the matching Request, forwarding data chunks, completion events, download progress, and authentication challenges. Session.swift is the main entry point for the library and the largest single file: it owns a URLSession, a SessionDelegate, a RequestTaskMap, and an optional root interceptor. Session exposes request(_:), download(_:), upload(_:), and streamRequest(_:) factories, orchestrates the full lifecycle — creating the task, storing the mapping, resuming, handling retries, and tearing down — and vends the shared default singleton. SessionDelegate and Session together are the engine room that connects URLFoundation callbacks to Alamofire's Request state machine.",
+      "buildsOn": ["foundation-types", "request-interceptor", "request-base"],
+      "files": [
+        "Source/Core/SessionDelegate.swift",
+        "Tests/SessionDelegateTests.swift",
+        "Source/Core/Session.swift",
+        "Tests/SessionTests.swift"
+      ]
+    },
+    {
+      "id": "request-types",
+      "name": "Concrete request types: data, streaming & download",
+      "shortDescription": "DataRequest, DataStreamRequest, and DownloadRequest specialise the base Request for each transfer mode.",
+      "longDescription": "With Session and Request established, this bundle introduces three concrete subtypes for the most common transfer patterns. DataRequest.swift accumulates incoming data chunks into a buffer and exposes response serialisation hooks (responseData, responseString, responseJSON, responseDecodable) as well as stream callbacks. DataStreamRequest.swift handles continuous streams where data arrives in frames — useful for server-sent events and chunked JSON — and routes frames through a typed StreamHandler. DownloadRequest.swift drives URLSessionDownloadTask, manages the destination URL, handles resume data on cancellation, and exposes responseURL alongside the standard serialisation handlers. These three files cover the read side of every HTTP transfer shape that Session can create.",
+      "buildsOn": [
+        "foundation-types",
+        "request-interceptor",
+        "request-base",
+        "session-core"
+      ],
+      "files": [
+        "Source/Core/DataRequest.swift",
+        "Source/Core/DataStreamRequest.swift",
+        "Source/Core/DownloadRequest.swift"
+      ]
+    },
+    {
+      "id": "upload-request",
+      "name": "Upload requests & multipart coordination",
+      "shortDescription": "UploadRequest drives URLSessionUploadTask and MultipartUpload orchestrates encoding a multipart body before the task is created.",
+      "longDescription": "UploadRequest.swift subclasses Request and wraps URLSessionUploadTask, sourcing the body from a Data value, a file URL, or an InputStream. It is simpler than DataRequest because the full body is known upfront, but it shares the same serialisation and completion machinery. MultipartUpload.swift is the coordination layer above it: it holds a MultipartFormData value, asynchronously encodes the multipart body either in-memory or as a temporary file depending on payload size, then calls back into Session to create the UploadRequest. Typing these two files together shows how the public Session.upload(multipartFormData:) call is decomposed into an encoding step and a task-creation step without blocking the caller.",
+      "buildsOn": [
+        "foundation-types",
+        "request-interceptor",
+        "request-base",
+        "session-core"
+      ],
+      "files": [
+        "Source/Core/UploadRequest.swift",
+        "Source/Features/MultipartUpload.swift"
+      ]
+    },
+    {
+      "id": "response-serialization",
+      "name": "Response serialization & validation: decoding and checking HTTP responses",
+      "shortDescription": "ResponseSerialization.swift defines the serialiser protocols and ships built-in serialisers; Validation.swift checks status codes and content types before serialisation.",
+      "longDescription": "ResponseSerialization.swift is the bridge between raw HTTP bytes and typed Swift values. It defines ResponseSerializer and DataResponseSerializer as the two root protocols, then provides concrete implementations: DataResponseSerializer (pass-through), StringResponseSerializer (charset-aware UTF decoding), JSONResponseSerializer (wraps JSONSerialization), DecodableResponseSerializer (drives JSONDecoder or any custom decoder), and EmptyResponseSerializer (for 204/205 responses). Each serialiser validates the response through an optional DataPreprocessor, handles empty-response semantics uniformly, and wraps failures in AFError. The file also extends DataRequest, DownloadRequest, and DataStreamRequest with the typed response* and serializeResponse* convenience methods that callers use day to day. Validation.swift adds the complementary validation layer: it extends DataRequest and DownloadRequest with validate() methods that check the HTTP status code against an acceptable range and the Content-Type header against a list of accepted MIME types, converting unacceptable responses into AFError.responseValidationFailed before they reach a serialiser. Typing both files shows how responses move through a validation gate and then a serialisation stage, with each stage producing a typed error on failure. The test files cover every serialiser path, custom decoders, empty-body handling, error propagation, and validation rules including custom closures.",
+      "buildsOn": ["foundation-types", "request-base", "request-types"],
+      "files": [
+        "Source/Features/ResponseSerialization.swift",
+        "Tests/ResponseSerializationTests.swift",
+        "Source/Features/Validation.swift",
+        "Tests/ValidationTests.swift"
+      ]
+    },
+    {
+      "id": "offline-retrier",
+      "name": "Network reachability & offline-aware retry",
+      "shortDescription": "NetworkReachabilityManager monitors connectivity; OfflineRetrier holds failed requests until the network is restored.",
+      "longDescription": "NetworkReachabilityManager.swift wraps the SystemConfiguration SCNetworkReachability API in a Swift-friendly interface. It publishes a Status enum (notReachable, reachableViaEthernetOrWiFi, reachableViaWWAN) and fires a closure callback on any reachability change, providing a single place to observe network availability across the app. OfflineRetrier.swift builds directly on top of it: it is a RequestRetrier that integrates with NetworkReachabilityManager to pause retries until the device comes back online. When a request fails with a network error, the retrier registers a one-shot reachability listener; as soon as reachability changes to reachable, all queued requests are retried. Typing NetworkReachabilityManager first and then OfflineRetrier shows how the platform reachability API is wrapped and then composed into the retry protocol to create fully automatic offline-aware request recovery. The test files exercise reachability state transitions and the queuing and replay behaviour when connectivity is restored.",
+      "buildsOn": [
+        "foundation-types",
+        "request-interceptor",
+        "request-base",
+        "session-core"
+      ],
+      "files": [
+        "Source/Features/NetworkReachabilityManager.swift",
+        "Tests/NetworkReachabilityManagerTests.swift",
+        "Source/Features/OfflineRetrier.swift",
+        "Tests/OfflineRetrierTests.swift"
+      ]
+    },
+    {
+      "id": "modern-async-apis",
+      "name": "Modern async APIs: Combine Publishers & Swift concurrency",
+      "shortDescription": "Combine.swift and Concurrency.swift wrap every request type as reactive publishers and async/await entry points.",
+      "longDescription": "Alamofire ships two modern asynchronous surfaces built on top of its completion-handler core. Combine.swift extends every concrete request type with a publisher() method that returns a Combine Publisher. DataResponsePublisher emits a single DataResponse value on completion and provides a convenient value property that strips the response envelope and publishes only the decoded value. DataStreamPublisher emits a stream of Stream<Value, AFError> values and completes when the stream closes. DownloadResponsePublisher mirrors DataResponsePublisher for file downloads. Each publisher subscribes lazily — the request is not resumed until the publisher receives a Combine subscriber — and cancels the underlying request if the subscription is cancelled. Concurrency.swift is Alamofire's structured-concurrency surface. It extends DataRequest with async serializingData, serializingString, serializingDecodable, and serializingResponse methods that suspend until the response arrives and then either return the typed value or throw an AFError. DownloadRequest and UploadRequest gain equivalent async methods. DataStreamRequest is extended to expose an AsyncThrowingStream so callers can iterate frames with for-await-in. The file also adds Task cancellation support: if the Swift Task is cancelled, the underlying URLSessionTask is cancelled too. Typing Combine.swift then Concurrency.swift reveals two idiomatic ways to consume the same networking engine without rewriting any of the underlying machinery, and shows how Alamofire's publisher and async models relate to each other.",
+      "buildsOn": [
+        "foundation-types",
+        "request-base",
+        "request-types",
+        "response-serialization"
+      ],
+      "files": [
+        "Source/Features/Combine.swift",
+        "Tests/CombineTests.swift",
+        "Source/Features/Concurrency.swift",
+        "Tests/ConcurrencyTests.swift"
+      ]
+    },
+    {
+      "id": "websocket-and-api",
+      "name": "WebSocket requests & top-level API entry point",
+      "shortDescription": "WebSocketRequest drives URLSessionWebSocketTask and Alamofire.swift exposes the shared session as module-level free functions.",
+      "longDescription": "WebSocketRequest.swift extends Alamofire's request hierarchy to persistent WebSocket connections. It subclasses Request and owns a URLSessionWebSocketTask, adding send(_:) methods for string and binary messages, an async receive loop that routes incoming frames through a typed MessageHandler, and ping/pong heartbeat support. Close codes and reasons are surfaced as AFError cases on completion, and EventMonitor is extended with WebSocket-specific events so existing monitors observe connect, disconnect, and message events alongside HTTP events. Alamofire.swift is the thin public facade: it declares the AF namespace as a type alias for Session and re-exports Session.default's request, download, upload, streamRequest, and webSocketRequest methods as top-level free functions. Typing these together shows how the generic task-management machinery adapts to a non-HTTP protocol and how the entire library's public surface collapses into a single namespace.",
+      "buildsOn": [
+        "foundation-types",
+        "request-base",
+        "session-core",
+        "request-types"
+      ],
+      "files": ["Source/Core/WebSocketRequest.swift", "Source/Alamofire.swift"]
+    }
+  ]
+}

@@ -1,0 +1,337 @@
+{
+  "version": 1,
+  "language": "csharp",
+  "codebase": "aspire",
+  "commit": "895de2c5f39ed6979aa261d89d9b29f042e9c4a1",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "apphost-builder",
+      "name": "AppHost entry point: DistributedApplicationBuilder",
+      "shortDescription": "Learn how Aspire bootstraps a distributed app: builder pattern, service registration, and the host lifecycle.",
+      "longDescription": "Aspire AppHosts start with DistributedApplicationBuilder\u2014the root object that wires together resources, services, and lifecycle hooks before calling Build() and Run(). This bundle walks through IDistributedApplicationBuilder (the contract), DistributedApplicationBuilder (the concrete host-side implementation), DistributedApplication (the running host), and the full builder test suite so you see exactly how the host is constructed and extended.",
+      "buildsOn": [],
+      "files": [
+        "src/Aspire.Hosting/IDistributedApplicationBuilder.cs",
+        "src/Aspire.Hosting/DistributedApplicationBuilder.cs",
+        "tests/Aspire.Hosting.Tests/DistributedApplicationBuilderTests.cs",
+        "src/Aspire.Hosting/DistributedApplication.cs"
+      ]
+    },
+    {
+      "id": "application-model-core",
+      "name": "Application model: resources, annotations, and notifications",
+      "shortDescription": "Understand the Aspire resource model\u2014how every database, container, or service becomes a typed resource with annotations.",
+      "longDescription": "Everything in an Aspire AppHost is a resource. This bundle covers the shared nullable/overload-resolution helpers that every resource file imports, the base ExecutableResource and ContainerExecutableResource types, and ResourceNotificationService\u2014the real-time channel that emits state updates (starting, running, failed) as resources come to life. Reading this set lets you reason about any resource in the repository.",
+      "buildsOn": ["apphost-builder"],
+      "files": [
+        "src/Shared/NullableAttributes.cs",
+        "src/Shared/OverloadResolutionPriorityAttribute.cs",
+        "src/Aspire.Hosting/ApplicationModel/ExecutableResource.cs",
+        "tests/Aspire.Hosting.Tests/ExecutableResourceTests.cs",
+        "src/Aspire.Hosting/ApplicationModel/ContainerExecutableResource.cs",
+        "src/Aspire.Hosting/ApplicationModel/ResourceNotificationService.cs"
+      ]
+    },
+    {
+      "id": "hosting-eventing",
+      "name": "AppHost lifecycle events: eventing and subscriptions",
+      "shortDescription": "See how Aspire fires typed lifecycle events (BeforeResourceStarted, AfterEndpointsAllocated, etc.) and lets you subscribe to them.",
+      "longDescription": "Aspire's eventing system lets AppHost code (and integrations) react to resource lifecycle changes without tight coupling. IDistributedApplicationEventing is the broker; DistributedApplicationEventing is the implementation; DistributedApplicationEventSubscription is the disposable handle. The three event records\u2014AfterEndpointsAllocatedEvent, AfterResourcesCreatedEvent, and BeforeResourceStartedEvent\u2014round out the core event vocabulary you will see across the codebase.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Hosting/Eventing/IDistributedApplicationEventing.cs",
+        "src/Aspire.Hosting/Eventing/DistributedApplicationEventing.cs",
+        "src/Aspire.Hosting/Eventing/DistributedApplicationEventSubscription.cs",
+        "src/Aspire.Hosting/ApplicationModel/AfterEndpointsAllocatedEvent.cs",
+        "src/Aspire.Hosting/ApplicationModel/AfterResourcesCreatedEvent.cs",
+        "src/Aspire.Hosting/ApplicationModel/BeforeResourceStartedEvent.cs"
+      ]
+    },
+    {
+      "id": "hosting-pipelines",
+      "name": "Deploy pipelines: steps, reporters, and pipeline composition",
+      "shortDescription": "Master the Aspire pipeline model used by Docker Compose, ACA, AKS, and App Service publishers.",
+      "longDescription": "When you run 'aspire publish', Aspire executes a DistributedApplicationPipeline made of typed PipelineSteps. Each step receives a PipelineStepContext, reports progress through IPipelineActivityReporter, and writes structured Markdown output via PipelineOutputService. This bundle covers all pipeline interfaces and records, the PipelineEditor that wires them together, and the extension methods that let integrations inject steps\u2014giving you a complete map of how publishing targets are modelled.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Hosting/Pipelines/IDistributedApplicationPipeline.cs",
+        "src/Aspire.Hosting/Pipelines/IPipelineActivityReporter.cs",
+        "src/Aspire.Hosting/Pipelines/IReportingStep.cs",
+        "src/Aspire.Hosting/Pipelines/IReportingTask.cs",
+        "src/Aspire.Hosting/Pipelines/MarkdownString.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineOptions.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineStep.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineStepAnnotation.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineStepContext.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineStepExtensions.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineStepFactoryContext.cs",
+        "src/Aspire.Hosting/Pipelines/NullPipelineActivityReporter.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineOutputService.cs",
+        "src/Aspire.Hosting/Pipelines/PipelineEditor.cs",
+        "src/Aspire.Hosting/Pipelines/DeploymentStateSection.cs",
+        "src/Aspire.Hosting/Pipelines/IDeploymentStateManager.cs",
+        "src/Aspire.Hosting/Pipelines/DistributedApplicationPipelineExtensions.cs"
+      ]
+    },
+    {
+      "id": "hosting-postgres-redis",
+      "name": "Container hosting: PostgreSQL and Redis resource definitions",
+      "shortDescription": "Read the canonical pair of container-backed resource integrations and learn the pattern every database integration follows.",
+      "longDescription": "Postgres and Redis are the two most common resources in Aspire demos. This bundle gives you both sides of each integration: the resource type that models the container (PostgresServerResource, PostgresDatabaseResource, RedisResource) and the builder-extension methods (PostgresBuilderExtensions, RedisBuilderExtensions) that expose the AddPostgres/AddRedis APIs to AppHost authors. After this bundle you can read any other container hosting integration in the repo without guidance.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Hosting.PostgreSQL/PostgresServerResource.cs",
+        "src/Aspire.Hosting.PostgreSQL/PostgresDatabaseResource.cs",
+        "src/Aspire.Hosting.PostgreSQL/PostgresBuilderExtensions.cs",
+        "src/Aspire.Hosting.Redis/RedisResource.cs",
+        "src/Aspire.Hosting.Redis/RedisBuilderExtensions.cs"
+      ]
+    },
+    {
+      "id": "hosting-ef-core",
+      "name": "Entity Framework Core hosting: migrations and database operations",
+      "shortDescription": "See how Aspire manages EF Core database migrations as AppHost resources with typed operations.",
+      "longDescription": "Aspire.Hosting.EntityFrameworkCore models database migration runs as first-class AppHost resources. EFMigrationResource is the resource; EFMigrationResourceBuilderExtensions wires it to your DbContext project; EFResourceBuilderExtensions provides AddEFCoreMigration; EFCoreOperationExecutor drives the actual dotnet ef command. The accompanying tests show exactly what a migration resource does at runtime.",
+      "buildsOn": ["hosting-postgres-redis"],
+      "files": [
+        "src/Aspire.Hosting.EntityFrameworkCore/EFMigrationResource.cs",
+        "src/Aspire.Hosting.EntityFrameworkCore/EFResourceBuilderExtensions.cs",
+        "src/Aspire.Hosting.EntityFrameworkCore/EFMigrationResourceBuilderExtensions.cs",
+        "src/Aspire.Hosting.EntityFrameworkCore/EFCoreOperationExecutor.cs",
+        "tests/Aspire.Hosting.EntityFrameworkCore.Tests/EFCoreOperationExecutorTests.cs"
+      ]
+    },
+    {
+      "id": "azure-provisioning-core",
+      "name": "Azure provisioning: Bicep resources and the provisioner pipeline",
+      "shortDescription": "Understand how Aspire models Azure resources as Bicep templates and provisions them at run-time.",
+      "longDescription": "Aspire's Azure integration is built on a Bicep compilation pipeline. AzureProvisioningResource is the base class for every Azure resource; AzureBicepResource holds the generated .bicep file; AzureEnvironmentResource represents the Azure subscription/environment; AzureResourcePreparer drives provisioning in the host pipeline; BicepProvisioner orchestrates ARM deployments; BicepUtilities handles template rendering. AzureBicepResourceExtensions and AzureResourceExtensions give AppHost authors the API surface. Reading these files lets you understand every Azure integration in the repo.",
+      "buildsOn": ["hosting-pipelines"],
+      "files": [
+        "src/Aspire.Hosting.Azure/AzureProvisioningResource.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureProvisioningResourceTests.cs",
+        "src/Aspire.Hosting.Azure/AzureEnvironmentResource.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureEnvironmentResourceTests.cs",
+        "src/Aspire.Hosting.Azure/AzureBicepResource.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureBicepResourceTests.cs",
+        "src/Aspire.Hosting.Azure/AzureResourcePreparer.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureResourcePreparerTests.cs",
+        "src/Aspire.Hosting.Azure/Provisioning/BicepUtilities.cs",
+        "tests/Aspire.Hosting.Azure.Tests/BicepUtilitiesTests.cs",
+        "src/Aspire.Hosting.Azure/Provisioning/AzureProvisionerOptions.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureProvisionerOptionsTests.cs",
+        "src/Aspire.Hosting.Azure/Provisioning/AzureProvisionerExtensions.cs",
+        "src/Aspire.Hosting.Azure/Provisioning/Provisioners/BicepProvisioner.cs",
+        "src/Aspire.Hosting.Azure/AzureBicepResourceExtensions.cs",
+        "src/Aspire.Hosting.Azure/AzureResourceExtensions.cs"
+      ]
+    },
+    {
+      "id": "azure-storage-hosting",
+      "name": "Azure Storage hosting: blobs, queues, tables, and Data Lake",
+      "shortDescription": "Learn how Aspire models the full Azure Storage family\u2014blobs, queues, tables, Data Lake, and the Azurite emulator.",
+      "longDescription": "AzureStorageResource is the top-level resource; it branches into AzureBlobStorageResource, AzureQueueStorageResource, AzureTableStorageResource, AzureDataLakeStorageResource (and their sub-resources for containers, queues, and file-systems). AzureStorageEmulatorResource and AzureStorageEmulatorConnectionString model the Azurite local-dev experience. AzureProvisioningResourceExtensions shows how these resources hook into the provisioner pipeline.",
+      "buildsOn": ["azure-provisioning-core"],
+      "files": [
+        "src/Aspire.Hosting.Azure.Storage/AzureStorageEmulatorConnectionString.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureStorageEmulatorResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureStorageResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureBlobStorageResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureBlobStorageContainerResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureQueueStorageResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureQueueStorageQueueResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureTableStorageResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureDataLakeStorageResource.cs",
+        "src/Aspire.Hosting.Azure.Storage/AzureDataLakeStorageFileSystemResource.cs",
+        "src/Aspire.Hosting.Azure/AzureProvisioningResourceExtensions.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureProvisioningResourceExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "azure-cosmosdb-hosting",
+      "name": "Azure Cosmos DB hosting: resource hierarchy and extension methods",
+      "shortDescription": "See how Aspire models Cosmos DB accounts, databases, containers, and the emulator as a three-level resource tree.",
+      "longDescription": "AzureCosmosDBResource is the account-level resource. AzureCosmosDBDatabaseResource and AzureCosmosDBContainerResource model the nested hierarchy. AzureCosmosDBExtensions provides AddAzureCosmosDB and its overloads, plus emulator wiring. The test file exercises the full extension API including emulator support and connection string construction.",
+      "buildsOn": ["azure-provisioning-core"],
+      "files": [
+        "src/Aspire.Hosting.Azure.CosmosDB/AzureCosmosDBResource.cs",
+        "src/Aspire.Hosting.Azure.CosmosDB/AzureCosmosDBDatabaseResource.cs",
+        "src/Aspire.Hosting.Azure.CosmosDB/AzureCosmosDBContainerResource.cs",
+        "src/Aspire.Hosting.Azure.CosmosDB/AzureCosmosDBExtensions.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureCosmosDBExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "azure-eventhubs-hosting",
+      "name": "Azure Event Hubs hosting: hubs, consumer groups, and the emulator",
+      "shortDescription": "Study how Aspire models Event Hubs namespaces, individual hubs, consumer groups, and the local emulator.",
+      "longDescription": "EventHubsEmulatorContainerImageTags pins the local emulator image. AzureEventHubResource and AzureEventHubConsumerGroupResource form the resource hierarchy below the namespace. ConfigFileAnnotation and ConfigJsonAnnotation carry the emulator JSON configuration to the container. AzureEventHubsExtensions exposes AddAzureEventHubs and emulator support, tested end-to-end in AzureEventHubsExtensionsTests.",
+      "buildsOn": ["azure-provisioning-core"],
+      "files": [
+        "src/Aspire.Hosting.Azure.EventHubs/EventHubsEmulatorContainerImageTags.cs",
+        "src/Aspire.Hosting.Azure.EventHubs/AzureEventHubResource.cs",
+        "src/Aspire.Hosting.Azure.EventHubs/AzureEventHubConsumerGroupResource.cs",
+        "src/Aspire.Hosting.Azure.EventHubs/ConfigFileAnnotation.cs",
+        "src/Aspire.Hosting.Azure.EventHubs/ConfigJsonAnnotation.cs",
+        "src/Aspire.Hosting.Azure.EventHubs/AzureEventHubsExtensions.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureEventHubsExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "azure-servicebus-hosting",
+      "name": "Azure Service Bus hosting: queues, topics, subscriptions, and the emulator",
+      "shortDescription": "Learn how Aspire models Service Bus namespaces, queues, topics, and filter rules with a local emulator.",
+      "longDescription": "ServiceBusEmulatorContainerImageTags pins the emulator image. AzureServiceBusQueueResource, AzureServiceBusTopicResource, and AzureServiceBusSubscriptionResource form the three-level namespace hierarchy. ConfigFileAnnotation and ConfigJsonAnnotation deliver emulator configuration. AzureServiceBusExtensions exposes AddAzureServiceBus with all queue/topic overloads, verified by AzureServiceBusExtensionsTests.",
+      "buildsOn": ["azure-provisioning-core"],
+      "files": [
+        "src/Aspire.Hosting.Azure.ServiceBus/ServiceBusEmulatorContainerImageTags.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/AzureServiceBusQueueResource.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/AzureServiceBusTopicResource.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/AzureServiceBusSubscriptionResource.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/ConfigFileAnnotation.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/ConfigJsonAnnotation.cs",
+        "src/Aspire.Hosting.Azure.ServiceBus/AzureServiceBusExtensions.cs",
+        "tests/Aspire.Hosting.Azure.Tests/AzureServiceBusExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "docker-compose-publish",
+      "name": "Docker Compose publisher: YAML model, env files, and compose resources",
+      "shortDescription": "See how Aspire translates AppHost resources into a complete docker-compose.yml for local and CI deployment.",
+      "longDescription": "Aspire.Hosting.Docker generates docker-compose output through a rich YAML object model. The Shared/Yaml helpers (QuotationEventEmitter, StringSequencesFlowStyle) control YAML serialisation. Compose node types (NamedComposeMember, Config, Secret, ServiceDependency) and service node types (Build, Healthcheck, Logging, Ulimit, etc.) form the compose file AST. EnvFile and EnvVarEscaper handle .env file generation with proper escaping. DockerComposeEnvironmentContext drives the overall file assembly, with DockerComposeAspireDashboardResource and its extensions adding the Aspire dashboard service to the compose output.",
+      "buildsOn": ["hosting-pipelines"],
+      "files": [
+        "src/Shared/Yaml/QuotationEventEmitter.cs",
+        "src/Shared/Yaml/StringSequencesFlowStyle.cs",
+        "src/Aspire.Hosting.Docker/Resources/ComposeNodes/NamedComposeMember.cs",
+        "src/Aspire.Hosting.Docker/Resources/ComposeNodes/Config.cs",
+        "src/Aspire.Hosting.Docker/Resources/ComposeNodes/Secret.cs",
+        "src/Aspire.Hosting.Docker/Resources/ComposeNodes/ServiceDependency.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/Build.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/ConfigReference.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/Healthcheck.cs",
+        "tests/Aspire.Hosting.Tests/HealthCheckTests.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/Ipam.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/Logging.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/SecretReference.cs",
+        "src/Aspire.Hosting.Docker/Resources/ServiceNodes/Ulimit.cs",
+        "src/Aspire.Hosting.Docker/EnvFile.cs",
+        "tests/Aspire.Hosting.Docker.Tests/EnvFileTests.cs",
+        "src/Aspire.Hosting.Docker/EnvVarEscaper.cs",
+        "tests/Aspire.Hosting.Docker.Tests/EnvVarEscaperTests.cs",
+        "src/Aspire.Hosting.Docker/UnixFileModeTypeConverter.cs",
+        "src/Aspire.Hosting.Docker/CapturedEnvironmentVariable.cs",
+        "src/Aspire.Hosting.Docker/DockerComposeEnvironmentContext.cs",
+        "src/Aspire.Hosting.Docker/LocalContainerRegistry.cs",
+        "src/Aspire.Hosting.Docker/DockerComposeAspireDashboardResource.cs",
+        "src/Aspire.Hosting.Docker/DockerComposeAspireDashboardResourceBuilderExtensions.cs",
+        "src/Aspire.Hosting.Docker/DockerComposeServiceResourceExtensions.cs",
+        "src/Aspire.Hosting.Docker/DockerComposePublisherLoggerExtensions.cs"
+      ]
+    },
+    {
+      "id": "aspire-dashboard",
+      "name": "Aspire Dashboard: configuration, authentication, and OTLP endpoints",
+      "shortDescription": "Explore the dashboard startup model, OTLP authentication handlers, and the Blazor endpoint builder.",
+      "longDescription": "The Aspire Dashboard is a standalone Blazor web app that collects and displays OTLP telemetry. DashboardWebApplication is the entry point that wires up all middleware. DashboardOptions carries the dashboard configuration (OTLP endpoint, auth mode, resource service endpoint). OtlpApiKeyAuthenticationHandler and OtlpCompositeAuthenticationHandler handle unsecured, API-key, and OpenID Connect auth modes for OTLP ingestion. DashboardEndpointsBuilder registers all API/UI routes. DashboardOptionsTests and OtlpApiKeyAuthenticationHandlerTests lock down the configuration and auth behaviour.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Dashboard/Configuration/DashboardOptions.cs",
+        "tests/Aspire.Dashboard.Tests/DashboardOptionsTests.cs",
+        "src/Aspire.Dashboard/Authentication/OtlpApiKey/OtlpApiKeyAuthenticationHandler.cs",
+        "tests/Aspire.Dashboard.Tests/OtlpApiKeyAuthenticationHandlerTests.cs",
+        "src/Aspire.Dashboard/Authentication/OtlpCompositeAuthenticationHandler.cs",
+        "src/Aspire.Dashboard/DashboardEndpointsBuilder.cs",
+        "src/Aspire.Dashboard/DashboardWebApplication.cs"
+      ]
+    },
+    {
+      "id": "cli-backchannel",
+      "name": "Aspire CLI: backchannel connection, interaction service, and resource commands",
+      "shortDescription": "Learn how the Aspire CLI connects to a running AppHost, streams resource updates, and surfaces them to users.",
+      "longDescription": "The Aspire CLI communicates with a running AppHost through a gRPC backchannel. AppHostConnectionResolver locates the IPC endpoint; ExtensionBackchannel wraps the gRPC channel and exposes typed RPC methods; ConsoleInteractionService drives the CLI user interaction (prompts, spinners, tables). ExtensionHelper resolves extension packages. DotNetCliRunner wraps dotnet CLI invocations. LogsCommand and ResourceCommand show how these primitives compose into user-facing commands. The test suite covers the most complex logic.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Cli/Backchannel/AppHostConnectionResolver.cs",
+        "tests/Aspire.Cli.Tests/Backchannel/AppHostConnectionResolverTests.cs",
+        "src/Aspire.Cli/Backchannel/ExtensionBackchannel.cs",
+        "src/Aspire.Cli/Interaction/ConsoleInteractionService.cs",
+        "tests/Aspire.Cli.Tests/Interaction/ConsoleInteractionServiceTests.cs",
+        "src/Aspire.Cli/Utils/ExtensionHelper.cs",
+        "src/Aspire.Cli/DotNet/DotNetCliRunner.cs",
+        "src/Aspire.Cli/Commands/LogsCommand.cs",
+        "tests/Aspire.Cli.Tests/Commands/LogsCommandTests.cs",
+        "src/Aspire.Cli/Commands/ResourceCommand.cs"
+      ]
+    },
+    {
+      "id": "cli-secrets",
+      "name": "Aspire CLI: secrets management commands",
+      "shortDescription": "Study the CLI secret store commands that let developers manage AppHost secrets from the terminal.",
+      "longDescription": "Aspire's secrets support is surfaced as three CLI sub-commands. SecretStoreResolver determines which secret store (user-secrets, Azure Key Vault, etc.) to use for a given project. SecretDeleteCommand, SecretGetCommand, and SecretListCommand implement the get/list/delete user flows. This bundle is a self-contained slice of the CLI command tree that is easy to read without knowing the broader CLI internals.",
+      "buildsOn": ["cli-backchannel"],
+      "files": [
+        "src/Aspire.Cli/Secrets/SecretStoreResolver.cs",
+        "src/Aspire.Cli/Commands/SecretDeleteCommand.cs",
+        "src/Aspire.Cli/Commands/SecretGetCommand.cs",
+        "src/Aspire.Cli/Commands/SecretListCommand.cs"
+      ]
+    },
+    {
+      "id": "keycloak-auth",
+      "name": "Keycloak authentication: hosting resource and client DI extensions",
+      "shortDescription": "See how Aspire adds Keycloak as an AppHost resource and wires OpenID Connect auth into client services.",
+      "longDescription": "Keycloak is a popular open-source identity provider. On the hosting side, KeycloakContainerImageTags pins the container image, KeycloakResource models the container, and KeycloakResourceBuilderExtensions adds AddKeycloak to the AppHost builder. On the client side, AspireKeycloakExtensions injects an OpenID Connect handler configured to use the running Keycloak instance, and the api contract file documents the public surface area.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Hosting.Keycloak/KeycloakContainerImageTags.cs",
+        "src/Aspire.Hosting.Keycloak/KeycloakResource.cs",
+        "src/Aspire.Hosting.Keycloak/KeycloakResourceBuilderExtensions.cs",
+        "src/Components/Aspire.Keycloak.Authentication/api/Aspire.Keycloak.Authentication.cs",
+        "src/Components/Aspire.Keycloak.Authentication/AspireKeycloakExtensions.cs"
+      ]
+    },
+    {
+      "id": "orleans-hosting",
+      "name": "Orleans hosting: service, client, and provider configuration",
+      "shortDescription": "Learn how Aspire models Orleans silos and clients as AppHost resources with typed provider configuration.",
+      "longDescription": "Microsoft Orleans is a virtual actor framework for distributed .NET apps. Aspire.Hosting.Orleans adds first-class AppHost support. OrleansService models the silo-side cluster service; OrleansServiceClient models the client-side grain factory service. IProviderConfiguration and ProviderConfiguration define how Orleans persistence and streaming providers (Cosmos, Redis, Azure Storage, etc.) are referenced from the AppHost. OrleansServiceExtensions and OrleansServiceClientExtensions expose AddOrleans / AddOrleansClient. BlazorHostedExtensions and its tests demonstrate the Blazor-with-Orleans hosting pattern.",
+      "buildsOn": ["application-model-core"],
+      "files": [
+        "src/Aspire.Hosting.Orleans/IProviderConfiguration.cs",
+        "src/Aspire.Hosting.Orleans/ProviderConfiguration.cs",
+        "src/Aspire.Hosting.Orleans/OrleansService.cs",
+        "src/Aspire.Hosting.Orleans/OrleansServiceClient.cs",
+        "src/Aspire.Hosting.Orleans/OrleansServiceExtensions.cs",
+        "src/Aspire.Hosting.Orleans/OrleansServiceClientExtensions.cs",
+        "src/Aspire.Hosting.Blazor/BlazorHostedExtensions.cs",
+        "tests/Aspire.Hosting.Blazor.Tests/BlazorHostedExtensionsTests.cs"
+      ]
+    },
+    {
+      "id": "kubernetes-hosting",
+      "name": "Kubernetes publishing: environment, Helm charts, and annotations",
+      "shortDescription": "See how Aspire models a Kubernetes environment, wires Helm chart publishing, and annotates resources for k8s deployment.",
+      "longDescription": "Aspire.Hosting.Kubernetes publishes AppHost resources to Kubernetes via Helm. KubernetesEnvironmentResource is the top-level k8s environment resource. Six annotation types (HelmChartDescriptionAnnotation, HelmChartNameAnnotation, HelmChartVersionAnnotation, HelmReleaseNameAnnotation, KubernetesEnvironmentAnnotation, KubernetesNamespaceAnnotation) decorate AppHost resources for Helm chart generation. HelmExtensions and ResourceExtensions add extension methods; KubernetesEnvironmentExtensions and KubernetesHelmChartExtensions provide the public AddKubernetes/WithHelmChart API. KubernetesPublishingContext drives the final Helm output. ForceQuotedStringsEventEmitter ensures correct YAML quoting.",
+      "buildsOn": ["hosting-pipelines"],
+      "files": [
+        "src/Shared/Yaml/ForceQuotedStringsEventEmitter.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/HelmChartDescriptionAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/HelmChartNameAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/HelmChartVersionAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/HelmReleaseNameAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/KubernetesEnvironmentAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/Annotations/KubernetesNamespaceAnnotation.cs",
+        "src/Aspire.Hosting.Kubernetes/KubernetesEnvironmentResource.cs",
+        "tests/Aspire.Hosting.Kubernetes.Tests/KubernetesEnvironmentResourceTests.cs",
+        "src/Aspire.Hosting.Kubernetes/Extensions/HelmExtensions.cs",
+        "tests/Aspire.Hosting.Kubernetes.Tests/HelmExtensionsTests.cs",
+        "src/Aspire.Hosting.Kubernetes/Extensions/ResourceExtensions.cs",
+        "src/Aspire.Hosting.Kubernetes/KubernetesEnvironmentExtensions.cs",
+        "src/Aspire.Hosting.Kubernetes/KubernetesHelmChartExtensions.cs",
+        "src/Aspire.Hosting.Kubernetes/KubernetesPublishingContext.cs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,474 @@
+{
+  "version": 1,
+  "language": "java",
+  "codebase": "libgdx",
+  "commit": "8f35bb0239a59587d200d1b9383d00532156e1f1",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "app-lifecycle",
+      "name": "Application Lifecycle",
+      "shortDescription": "Core interfaces and entry points that every libGDX app must implement.",
+      "longDescription": "libGDX is built around a single ApplicationListener interface whose six callbacks (create, resize, render, pause, resume, dispose) drive your game loop on every supported platform. This bundle walks from the Disposable resource contract through the Application interface, the convenience ApplicationAdapter base class, and the Gdx global singletons, then broadens to Graphics and Files capabilities. Reading these files shows how libGDX abstracts platform differences behind a clean, callback-driven facade.",
+      "buildsOn": [],
+      "files": [
+        "gdx/src/com/badlogic/gdx/utils/Disposable.java",
+        "gdx/src/com/badlogic/gdx/utils/GdxRuntimeException.java",
+        "gdx/src/com/badlogic/gdx/ApplicationListener.java",
+        "gdx/src/com/badlogic/gdx/ApplicationAdapter.java",
+        "gdx/src/com/badlogic/gdx/Application.java",
+        "gdx/src/com/badlogic/gdx/Gdx.java",
+        "gdx/src/com/badlogic/gdx/AbstractGraphics.java",
+        "gdx/src/com/badlogic/gdx/Graphics.java",
+        "gdx/src/com/badlogic/gdx/Files.java",
+        "gdx/src/com/badlogic/gdx/Audio.java"
+      ]
+    },
+    {
+      "id": "file-system",
+      "name": "File System and FileHandle",
+      "shortDescription": "Cross-platform file access abstraction that runs on desktop, Android, and the web.",
+      "longDescription": "libGDX's file system layer decouples application code from platform storage. The Files interface exposes five path types (internal, external, absolute, local, classpath); FileHandle wraps a java.io.File with convenience methods for reading, writing, listing, and streaming that work uniformly across LWJGL3, Android, and the GWT backend. The GWT emulation FileHandle shows how the same API is polyfilled for browser-based deployments. Understanding FileHandle is a prerequisite for asset loading, texture creation, and virtually every I/O operation in the framework.",
+      "buildsOn": ["app-lifecycle"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/files/FileHandle.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/emu/com/badlogic/gdx/files/FileHandle.java"
+      ]
+    },
+    {
+      "id": "utils-collections",
+      "name": "Core Utility Collections",
+      "shortDescription": "GC-friendly Array, ObjectMap, Pool, and helper utilities used throughout libGDX.",
+      "longDescription": "libGDX ships its own collections to avoid Java autoboxing, allocation pressure, and GC pauses in game loops. Array is a resizable list that exposes its internal backing array for direct iteration. ObjectMap is a hash map with open addressing. Pool provides object pooling. Null and Align are thin annotation/constant helpers that appear in scene2d and UI code. These building blocks underpin nearly every other subsystem in the codebase and are worth reading before diving into graphics or scene2d.",
+      "buildsOn": ["app-lifecycle"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/utils/Array.java",
+        "gdx/src/com/badlogic/gdx/utils/ObjectMap.java",
+        "gdx/src/com/badlogic/gdx/utils/SnapshotArray.java",
+        "gdx/src/com/badlogic/gdx/utils/Pool.java",
+        "gdx/src/com/badlogic/gdx/utils/Null.java",
+        "gdx/src/com/badlogic/gdx/utils/Align.java",
+        "gdx/src/com/badlogic/gdx/utils/NumberUtils.java"
+      ]
+    },
+    {
+      "id": "math-library",
+      "name": "Math Library",
+      "shortDescription": "Vectors, matrices, quaternions, and geometric primitives for 2D and 3D game math.",
+      "longDescription": "libGDX bundles a comprehensive math library free of Java standard library dependencies so it can compile to GWT and Android alike. MathUtils provides trig tables and fast approximations. Vector2 and Vector3 are fluent, mutable value types. Matrix3 handles 2D transforms; Matrix4 handles 3D transforms and is the type consumed by ShaderProgram uniforms. Quaternion represents rotations without gimbal lock. Geometric types (Rectangle, Circle, Ellipse, Polygon, BoundingBox, Frustum) and interpolation curves round out the library. Together these form the backbone of all spatial math in the engine.",
+      "buildsOn": ["app-lifecycle"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/math/MathUtils.java",
+        "gdx/src/com/badlogic/gdx/math/Vector2.java",
+        "gdx/src/com/badlogic/gdx/math/Vector3.java",
+        "gdx/src/com/badlogic/gdx/math/Vector4.java",
+        "gdx/src/com/badlogic/gdx/math/Matrix3.java",
+        "gdx/src/com/badlogic/gdx/math/Matrix4.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/emu/com/badlogic/gdx/math/Matrix4.java",
+        "gdx/src/com/badlogic/gdx/math/Quaternion.java",
+        "gdx/src/com/badlogic/gdx/math/Interpolation.java",
+        "gdx/src/com/badlogic/gdx/math/Rectangle.java",
+        "gdx/src/com/badlogic/gdx/math/Circle.java",
+        "gdx/src/com/badlogic/gdx/math/Ellipse.java",
+        "gdx/src/com/badlogic/gdx/math/Polygon.java",
+        "gdx/src/com/badlogic/gdx/math/Affine2.java",
+        "gdx/src/com/badlogic/gdx/math/Bezier.java",
+        "gdx/src/com/badlogic/gdx/math/GridPoint2.java",
+        "gdx/src/com/badlogic/gdx/math/collision/BoundingBox.java",
+        "gdx/src/com/badlogic/gdx/math/Frustum.java"
+      ]
+    },
+    {
+      "id": "texture-pixmap",
+      "name": "Texture and Pixmap",
+      "shortDescription": "CPU-side image data (Pixmap) and GPU-side texture objects including cubemaps.",
+      "longDescription": "Pixmap holds RGBA pixel data in native memory, providing pixel-level read/write access and blend modes. GLTexture is the base OpenGL texture wrapper that manages the texture handle, filters, and wrapping. Texture builds on GLTexture to load images from a FileHandle or TextureData and upload them to the GPU. Cubemap extends this to six-face environment maps. The GWT Pixmap emulation shows how pixel operations are replaced by Canvas2D calls in the browser. These classes form the raw image pipeline before atlases or sprite batching are applied.",
+      "buildsOn": ["app-lifecycle", "file-system"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/Pixmap.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/emu/com/badlogic/gdx/graphics/Pixmap.java",
+        "gdx/src/com/badlogic/gdx/graphics/GLTexture.java",
+        "gdx/src/com/badlogic/gdx/graphics/Texture.java",
+        "gdx/src/com/badlogic/gdx/graphics/Cubemap.java",
+        "gdx/src/com/badlogic/gdx/graphics/Color.java"
+      ]
+    },
+    {
+      "id": "audio-system",
+      "name": "Audio System",
+      "shortDescription": "Sound, Music, AudioDevice, and AudioRecorder across LWJGL3, GWT, and Android backends.",
+      "longDescription": "The Audio interface exposes four factory methods: newSound (short clips), newMusic (streamed tracks), newAudioDevice (PCM output), and newAudioRecorder (PCM capture). Sound and Music define the playback contract. OpenALLwjgl3Audio is the desktop OpenAL implementation that manages an AL context, source pool, and background streaming thread. DefaultGwtAudio bridges the Web Audio API for browser targets. MockAudio is the headless stub used in server-side or test contexts. Tracing through these files shows how libGDX unifies wildly different audio stacks behind a single clean API.",
+      "buildsOn": ["app-lifecycle", "file-system"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/audio/Sound.java",
+        "gdx/src/com/badlogic/gdx/audio/Music.java",
+        "gdx/src/com/badlogic/gdx/audio/AudioDevice.java",
+        "gdx/src/com/badlogic/gdx/audio/AudioRecorder.java",
+        "backends/gdx-backend-lwjgl3/src/com/badlogic/gdx/backends/lwjgl3/audio/OpenALLwjgl3Audio.java",
+        "backends/gdx-backend-lwjgl/src/com/badlogic/gdx/backends/lwjgl/audio/OpenALLwjglAudio.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/DefaultGwtAudio.java",
+        "backends/gdx-backend-headless/src/com/badlogic/gdx/backends/headless/mock/audio/MockAudio.java"
+      ]
+    },
+    {
+      "id": "asset-manager",
+      "name": "AssetManager and Asset Loaders",
+      "shortDescription": "Asynchronous multi-asset loading pipeline with reference counting and dependency resolution.",
+      "longDescription": "AssetManager is the central asset cache: it tracks loading tasks, resolves asset dependencies, manages reference counts, and dispatches to per-type AssetLoader instances. AssetDescriptor pairs a filename with its type and optional load parameters. AssetLoadingTask drives the two-phase load/finalize lifecycle for each asset. AssetLoader is the abstract base; TextureLoader shows the concrete pattern for synchronous-then-finish GPU upload. The GWT emulation TextureLoader replaces native I/O with preloaded browser resources. Understanding this pipeline is key to writing memory-safe games that stream assets without hitches.",
+      "buildsOn": ["app-lifecycle", "file-system", "texture-pixmap"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/assets/AssetDescriptor.java",
+        "gdx/src/com/badlogic/gdx/assets/loaders/AssetLoader.java",
+        "gdx/src/com/badlogic/gdx/assets/loaders/FileHandleResolver.java",
+        "gdx/src/com/badlogic/gdx/assets/loaders/TextureLoader.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/emu/com/badlogic/gdx/assets/loaders/TextureLoader.java",
+        "gdx/src/com/badlogic/gdx/assets/AssetLoadingTask.java",
+        "gdx/src/com/badlogic/gdx/assets/AssetManager.java"
+      ]
+    },
+    {
+      "id": "shader-mesh",
+      "name": "Shader Program and Mesh",
+      "shortDescription": "Low-level OpenGL ES 2.0 shader compilation and vertex-buffer mesh management.",
+      "longDescription": "ShaderProgram compiles and links GLSL vertex/fragment source, caches uniform and attribute locations, and exposes typed setUniform overloads for scalars, vectors, matrices, and textures. Mesh manages interleaved vertex data in a VertexBufferObject (GPU-side VBO) and an optional index buffer; its VertexAttributes descriptor tells the shader how to interpret each vertex field. VertexBufferObject and VertexBufferObjectSubData show two VBO update strategies. InstanceBufferObject and InstanceBufferObjectSubData extend the pattern to hardware-instanced rendering. BufferUtils provides the NIO ByteBuffer helpers needed to move data between Java heap and native memory without allocation.",
+      "buildsOn": ["app-lifecycle", "math-library", "utils-collections"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/GL20.java",
+        "gdx/src/com/badlogic/gdx/utils/BufferUtils.java",
+        "gdx/src/com/badlogic/gdx/graphics/VertexAttribute.java",
+        "gdx/src/com/badlogic/gdx/graphics/VertexAttributes.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/ShaderProgram.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/VertexBufferObject.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/VertexBufferObjectSubData.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/InstanceBufferObject.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/InstanceBufferObjectSubData.java",
+        "gdx/src/com/badlogic/gdx/graphics/Mesh.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/GLFrameBuffer.java"
+      ]
+    },
+    {
+      "id": "camera-system",
+      "name": "Camera System",
+      "shortDescription": "Orthographic and perspective cameras with frustum culling and view/projection matrices.",
+      "longDescription": "Camera is the abstract base that holds position, direction, up vectors, viewport dimensions, and the combined view-projection matrix. It exposes project() and unproject() for picking, a Frustum for visibility culling, and update() which subclasses must implement. OrthographicCamera adds a zoom scalar and 2D-friendly update logic. PerspectiveCamera adds field-of-view and near/far planes for true 3D perspective. ShapeRenderer uses these types directly to draw debug geometry using a ShaderProgram and Mesh. Reading this bundle teaches how the math types plug into a real rendering abstraction.",
+      "buildsOn": ["math-library", "shader-mesh"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/Camera.java",
+        "gdx/src/com/badlogic/gdx/graphics/OrthographicCamera.java",
+        "gdx/src/com/badlogic/gdx/graphics/PerspectiveCamera.java",
+        "gdx/src/com/badlogic/gdx/graphics/glutils/ShapeRenderer.java"
+      ]
+    },
+    {
+      "id": "sprite-batch",
+      "name": "SpriteBatch and Texture Atlas",
+      "shortDescription": "2D sprite rendering with batched draw calls, texture regions, and atlas packing.",
+      "longDescription": "Batch defines the contract: begin/end brackets that flush geometry to the GPU in a single draw call. SpriteBatch implements it with a mesh of 1000 quads, auto-flushing when the texture changes or the buffer fills. TextureRegion is a rectangular view into a texture. TextureAtlas parses the `.atlas` format produced by TexturePacker into named TextureRegion and Sprite objects, enabling texture-swapping elimination. Sprite extends TextureRegion with a position, rotation, scale, and color. NinePatch slices an image into nine segments for resolution-independent button backgrounds. PixmapPacker and PolygonSprite round out 2D rendering. This bundle is the foundation for all 2D games.",
+      "buildsOn": ["texture-pixmap", "shader-mesh", "math-library"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/g2d/Batch.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/TextureRegion.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/TextureAtlas.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/SpriteBatch.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/Sprite.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/NinePatch.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/PolygonSprite.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/PixmapPacker.java"
+      ]
+    },
+    {
+      "id": "bitmap-font",
+      "name": "BitmapFont and GlyphLayout",
+      "shortDescription": "Pre-rasterized font rendering with glyph layout, caching, and multi-line text support.",
+      "longDescription": "BitmapFont loads a `.fnt` descriptor and one or more page Textures, then draws glyphs as textured quads via a Batch. GlyphLayout performs the glyph-level text shaping pass: it runs line-breaking, kerning, and color markup parsing, producing an array of GlyphRun arrays. BitmapFontCache accumulates mesh geometry for a block of text so it can be repositioned or color-tinted without re-laying out. ParticleEmitter shows a complex consumer of BitmapFont. These classes handle virtually all in-game text in 2D libGDX projects.",
+      "buildsOn": ["sprite-batch", "asset-manager"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/g2d/GlyphLayout.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/BitmapFontCache.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/BitmapFont.java",
+        "gdx/src/com/badlogic/gdx/graphics/g2d/ParticleEmitter.java"
+      ]
+    },
+    {
+      "id": "input-system",
+      "name": "Input System",
+      "shortDescription": "Cross-platform polling and event-driven input with keyboard, touch, mouse, and gamepad.",
+      "longDescription": "Input is the primary interface for both polling (isKeyPressed, isTouched, getX) and event delegation (setInputProcessor). InputProcessor and InputAdapter define the callback contract; InputAdapter provides empty defaults. AbstractInput holds shared state between backend implementations. NativeInputConfiguration configures on-screen keyboard visibility and appearance. DefaultLwjgl3Input, DefaultGwtInput, and DefaultAndroidInput show how three very different platform event systems are normalized to the same Java interface. RemoteInput bridges a mobile device as a remote input source over UDP.",
+      "buildsOn": ["app-lifecycle"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/InputProcessor.java",
+        "gdx/src/com/badlogic/gdx/InputAdapter.java",
+        "gdx/src/com/badlogic/gdx/Input.java",
+        "gdx/src/com/badlogic/gdx/AbstractInput.java",
+        "gdx/src/com/badlogic/gdx/input/NativeInputConfiguration.java",
+        "gdx/src/com/badlogic/gdx/input/RemoteInput.java",
+        "backends/gdx-backend-lwjgl3/src/com/badlogic/gdx/backends/lwjgl3/DefaultLwjgl3Input.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/DefaultGwtInput.java",
+        "backends/gdx-backend-android/src/com/badlogic/gdx/backends/android/DefaultAndroidInput.java"
+      ]
+    },
+    {
+      "id": "scene2d-core",
+      "name": "scene2d: Actor, Stage, and Group",
+      "shortDescription": "Retained-mode 2D scenegraph with hit-testing, event propagation, and layout.",
+      "longDescription": "scene2d is libGDX's retained-mode 2D scenegraph. Actor is the base node: it holds position, size, rotation, scale, color, and a list of Actions, and it receives touch/keyboard Events. Group is a container Actor that clips and transforms child actors. Stage owns a ScissorStack and an OrthographicCamera, drives the render/act loops, and dispatches input events from the root down the tree. Touchable, Layout, Drawable, and InputEvent/InputListener complete the event plumbing. Reading these files before the UI widgets shows exactly what scene2d guarantees and what Skin and Table layer on top.",
+      "buildsOn": [
+        "sprite-batch",
+        "camera-system",
+        "input-system",
+        "utils-collections"
+      ],
+      "files": [
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/Touchable.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/utils/Layout.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/utils/Drawable.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/InputEvent.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/InputListener.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/Action.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/Actor.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/Group.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/Stage.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/utils/ClickListener.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/utils/DragListener.java"
+      ]
+    },
+    {
+      "id": "scene2d-actions",
+      "name": "scene2d: Actions and Tweening",
+      "shortDescription": "Composable action system for animating actors with tweens, sequences, and delays.",
+      "longDescription": "Actions drive time-based animation inside scene2d's act() loop. TemporalAction is the base tween, calling update(percent) on each frame. AlphaAction, ColorAction fade/tint actors. SequenceAction and ParallelAction compose tweens in series or in parallel. DelayAction inserts wait time; AfterAction fires once all other actions on an Actor complete. DelegateAction wraps another action. FloatAction and IntAction animate arbitrary numeric fields. The static factory class Actions gives a fluent DSL: `actor.addAction(sequence(fadeTo(0, 0.5f), removeActor()))`. This system is the primary way to produce smooth UI transitions and cutscene animations in libGDX.",
+      "buildsOn": ["scene2d-core", "math-library"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/TemporalAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/DelegateAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/AlphaAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/ColorAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/DelayAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/AfterAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/ParallelAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/SequenceAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/RunnableAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/TouchableAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/VisibleAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/EventAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/LayoutAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/AddAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/AddListenerAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/Actions.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/FloatAction.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/actions/IntAction.java"
+      ]
+    },
+    {
+      "id": "scene2d-ui",
+      "name": "scene2d UI Widgets and Skin",
+      "shortDescription": "Full UI widget library: Skin, Table layout, Button, Label, TextField, ScrollPane, and more.",
+      "longDescription": "Skin loads a JSON descriptor and binds named drawables, fonts, and colors into typed style objects that widgets consume. Table implements the full libGDX cell layout engine (similar to HTML table). Cell carries alignment, padding, fill, and colspan/rowspan constraints. Label, Image, TextButton, CheckBox, and ImageTextButton are leaf-level display widgets. ProgressBar and Slider provide numeric range controls. ScrollPane clips and scrolls a single child. SelectBox, List, and TextField handle text and selection. HorizontalGroup and VerticalGroup are simpler flow containers. Dialog, Window, Container, and SplitPane complete a production-grade UI toolkit that runs without any native widget system.",
+      "buildsOn": ["scene2d-core", "bitmap-font"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Skin.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Value.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Cell.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Table.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Widget.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/WidgetGroup.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Container.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/HorizontalGroup.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/VerticalGroup.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Image.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Label.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Button.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/TextButton.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/CheckBox.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/ProgressBar.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Slider.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/List.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/SelectBox.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/TextField.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/ScrollPane.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/SplitPane.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Window.java",
+        "gdx/src/com/badlogic/gdx/scenes/scene2d/ui/Dialog.java"
+      ]
+    },
+    {
+      "id": "tiled-maps",
+      "name": "Tiled Map Loading",
+      "shortDescription": "TMX and TMJ map loaders plus renderers for Tiled-format tile maps.",
+      "longDescription": "libGDX ships first-class support for the Tiled map editor format. Map, MapLayer, MapObject, and MapProperties form the in-memory representation. TiledMap adds tile layer and tile set APIs. ImageResolver decouples texture lookup from loading. BaseTiledMapLoader is the shared base for the XML TMX and JSON TMJ pipelines. TmxMapLoader and TmjMapLoader produce a TiledMap from a file path and register it with AssetManager. BatchTiledMapRenderer binds a SpriteBatch to draw visible tile chunks each frame. Working through these classes teaches file-based asset loading, custom AssetLoader authoring, and efficient large-map rendering.",
+      "buildsOn": ["asset-manager", "sprite-batch"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/maps/Map.java",
+        "gdx/src/com/badlogic/gdx/maps/MapLayer.java",
+        "gdx/src/com/badlogic/gdx/maps/MapObject.java",
+        "gdx/src/com/badlogic/gdx/maps/MapObjects.java",
+        "gdx/src/com/badlogic/gdx/maps/MapProperties.java",
+        "gdx/src/com/badlogic/gdx/maps/MapRenderer.java",
+        "gdx/src/com/badlogic/gdx/maps/ImageResolver.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/TiledMap.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/TiledMapTile.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/TiledMapRenderer.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/BaseTiledMapLoader.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/TmxMapLoader.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/BaseTmxMapLoader.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/TmjMapLoader.java",
+        "gdx/src/com/badlogic/gdx/maps/tiled/renderers/BatchTiledMapRenderer.java"
+      ]
+    },
+    {
+      "id": "g3d-model",
+      "name": "3D Model System",
+      "shortDescription": "g3d Model, Material, Attributes, ModelInstance, animation, and model batching.",
+      "longDescription": "libGDX's 3D pipeline is built around a data-oriented Model class. Attribute and Attributes form a typed property bag consumed by shaders. Material is a named Attributes set applied to a MeshPart. Model owns Meshes, Materials, Nodes, and Animations (with NodeAnimation keyframes). ModelInstance is a lightweight per-entity copy that shares the Model's Mesh data but carries its own transform. ModelBatch accumulates Renderables, sorts them by shader and depth, and flushes them. BaseAnimationController drives bone-based skeletal animation. ModelCache merges static instances into a single Mesh for draw-call reduction. BaseShaderProvider and DefaultShaderProvider manage shader lifetime.",
+      "buildsOn": [
+        "shader-mesh",
+        "texture-pixmap",
+        "math-library",
+        "asset-manager"
+      ],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Attribute.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Attributes.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Material.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/attributes/ColorAttribute.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/attributes/TextureAttribute.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/attributes/BlendingAttribute.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/model/MeshPart.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/model/Node.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/model/NodePart.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/model/Animation.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/model/NodeAnimation.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Model.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/ModelInstance.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/BaseAnimationController.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Renderable.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Shader.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/BaseShaderProvider.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/DefaultShaderProvider.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/RenderableSorter.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/DefaultRenderableSorter.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/RenderContext.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/ModelBatch.java"
+      ]
+    },
+    {
+      "id": "g3d-rendering",
+      "name": "3D Rendering and Lighting",
+      "shortDescription": "Environment lighting, default GLSL shaders, and camera controllers for 3D scenes.",
+      "longDescription": "Environment is a named container of light Attributes that shaders sample at render time. BaseLight is the abstract light base; DirectionalLight, PointLight, and SpotLight carry their color and geometry. DefaultShader is the largest file in the bundle \u2014 a 900-line GLSL shader fully implemented in Java string constants, handling diffuse/specular/ambient per-pixel lighting, skinning, fog, and shadow maps from a DirectionalShadowLight. BaseShader provides the uniform-binding infrastructure DefaultShader builds on. CameraInputController and FirstPersonCameraController translate mouse/keyboard/touch input into camera transforms, enabling 3D scene navigation out of the box.",
+      "buildsOn": ["g3d-model", "camera-system", "input-system"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/g3d/environment/BaseLight.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/environment/DirectionalLight.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/environment/PointLight.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/environment/SpotLight.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/Environment.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/shaders/BaseShader.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/shaders/DefaultShader.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/CameraInputController.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/utils/FirstPersonCameraController.java"
+      ]
+    },
+    {
+      "id": "g3d-particles",
+      "name": "3D Particle System",
+      "shortDescription": "Data-oriented g3d particle engine with controllers, emitters, influencers, and JSON serialization.",
+      "longDescription": "libGDX's 3D particle system is built around composition. ParticleController owns a typed ParticleChannels buffer (position, color, life, etc.) and a list of ParticleControllerComponents that it ticks each frame. ParticleControllerComponent is the abstract plugin interface; Emitter, RegularEmitter, SimpleInfluencer, SpawnInfluencer, and ColorInfluencer are concrete plugins. ResourceData provides JSON-based save/restore so flame-editor-authored `.p3d` effects can be loaded at runtime. GradientColorValue, RangedNumericValue, and ScaledNumericValue are the value curve types used by influencer parameters. The Json and ClassReflection helpers drive the serialization layer.",
+      "buildsOn": ["g3d-model", "asset-manager"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/values/RangedNumericValue.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/values/ScaledNumericValue.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/values/GradientColorValue.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/values/SpawnShapeValue.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/ParticleChannels.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/ParticleControllerComponent.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/ParticleController.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/ResourceData.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/ParticleEffect.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/emitters/Emitter.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/emitters/RegularEmitter.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/influencers/SimpleInfluencer.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/influencers/SpawnInfluencer.java",
+        "gdx/src/com/badlogic/gdx/graphics/g3d/particles/influencers/ColorInfluencer.java",
+        "gdx/src/com/badlogic/gdx/utils/JsonValue.java",
+        "gdx/src/com/badlogic/gdx/utils/Json.java",
+        "gdx/src/com/badlogic/gdx/utils/reflect/ClassReflection.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/emu/com/badlogic/gdx/utils/reflect/ClassReflection.java"
+      ]
+    },
+    {
+      "id": "networking",
+      "name": "Networking",
+      "shortDescription": "HTTP client/server and TCP socket abstractions across desktop, Android, GWT, and iOS backends.",
+      "longDescription": "Net is libGDX's cross-platform networking interface with two families: HTTP (sendHttpRequest, cancelHttpRequest) and raw TCP sockets (newServerSocket, newClientSocket). HttpRequestHeader and HttpResponseHeader enumerate standard HTTP header constants. HttpStatus maps status codes to reason phrases. NetJavaImpl is the java.net.HttpURLConnection-based HTTP implementation shared by the LWJGL backends. NetJavaServerSocketImpl and NetJavaSocketImpl implement the blocking socket API. Lwjgl3Net, HeadlessNet, GwtNet (uses XHR/WebSocket), and AndroidNet each delegate to these or platform-native equivalents. This bundle is the complete networking layer for multiplayer games and leaderboard services.",
+      "buildsOn": ["app-lifecycle", "file-system"],
+      "files": [
+        "gdx/src/com/badlogic/gdx/net/HttpRequestHeader.java",
+        "gdx/src/com/badlogic/gdx/net/HttpResponseHeader.java",
+        "gdx/src/com/badlogic/gdx/net/HttpStatus.java",
+        "gdx/src/com/badlogic/gdx/net/HttpParametersUtils.java",
+        "gdx/src/com/badlogic/gdx/net/ServerSocket.java",
+        "gdx/src/com/badlogic/gdx/net/ServerSocketHints.java",
+        "gdx/src/com/badlogic/gdx/net/Socket.java",
+        "gdx/src/com/badlogic/gdx/net/SocketHints.java",
+        "gdx/src/com/badlogic/gdx/net/NetJavaImpl.java",
+        "gdx/src/com/badlogic/gdx/net/NetJavaServerSocketImpl.java",
+        "gdx/src/com/badlogic/gdx/net/NetJavaSocketImpl.java",
+        "gdx/src/com/badlogic/gdx/Net.java",
+        "backends/gdx-backend-lwjgl3/src/com/badlogic/gdx/backends/lwjgl3/Lwjgl3Net.java",
+        "backends/gdx-backend-headless/src/com/badlogic/gdx/backends/headless/HeadlessNet.java",
+        "backends/gdx-backends-gwt/src/com/badlogic/gdx/backends/gwt/GwtNet.java",
+        "backends/gdx-backend-android/src/com/badlogic/gdx/backends/android/AndroidNet.java"
+      ]
+    },
+    {
+      "id": "box2d-physics",
+      "name": "Box2D Physics",
+      "shortDescription": "2D rigid-body physics: World, Body, Joint types, shapes, and GWT emulation layer.",
+      "longDescription": "libGDX wraps the Box2D C++ library behind a Java API with a GWT emulation layer so the same code compiles to native JNI and browser JavaScript. World is the physics universe that steps the simulation and handles collision callbacks. Body carries the physics transform and mass data; JointDef and its subclasses define constraint connections between bodies. GWT Body and GWT World expose the jBox2D Java port for the browser target. Joint, RevoluteJoint, DistanceJointDef, and the other joint defs cover the standard Box2D joint catalog. Understanding the split between native-JNI types and their GWT counterparts is key to writing cross-platform Box2D games.",
+      "buildsOn": ["math-library", "utils-collections"],
+      "files": [
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/JointDef.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/Body.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/Joint.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/World.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/joints/RevoluteJoint.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/joints/DistanceJointDef.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/joints/RevoluteJointDef.java",
+        "extensions/gdx-box2d/gdx-box2d/src/com/badlogic/gdx/physics/box2d/joints/PrismaticJointDef.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/joints/WheelJoint.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/JointDef.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/Body.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/Joint.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/joints/RevoluteJointDef.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/joints/PrismaticJointDef.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/com/badlogic/gdx/physics/box2d/joints/WheelJointDef.java"
+      ]
+    },
+    {
+      "id": "jbox2d-internals",
+      "name": "jBox2D Internals (GWT)",
+      "shortDescription": "Pure-Java jBox2D port: collision detection, dynamics simulation, and constraint solving for GWT.",
+      "longDescription": "To run Box2D physics in the browser, libGDX bundles jBox2D \u2014 a complete Java port of the Box2D C++ engine. Vec2, Transform, Rot, and MathUtils are the low-level math types. Shape, CircleShape, EdgeShape, PolygonShape, and ChainShape define collision geometry. AABB, Manifold, RayCastInput, and TimeOfImpact drive the collision detection step. Body and Fixture map to the gdx-box2d interface types. World owns the Island, ContactManager, ContactSolver, and constraint solver that run every step. Contact, ContactEdge, and ContactCreator complete the narrowphase. IWorldPool and DefaultWorldPool pool the solver's temporary allocations. Reading this bundle reveals how a full physics engine is implemented in portable Java.",
+      "buildsOn": ["math-library"],
+      "files": [
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/common/Vec2.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/common/MathUtils.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/common/Rot.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/common/Settings.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/common/Transform.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/collision/shapes/Shape.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/collision/shapes/CircleShape.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/collision/shapes/EdgeShape.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/collision/shapes/PolygonShape.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/collision/AABB.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/Fixture.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/Body.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/contacts/Contact.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/contacts/ContactEdge.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/contacts/ContactSolver.java",
+        "extensions/gdx-box2d/gdx-box2d-gwt/src/com/badlogic/gdx/physics/box2d/gwt/emu/org/jbox2d/dynamics/World.java"
+      ]
+    }
+  ]
+}

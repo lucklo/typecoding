@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "mold",
+  "commit": "e9c3d1629fe92f178f6204295779c27fa40bdafc",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-utility-primitives",
+      "name": "Core utility primitives: integers, atomics & bit vectors",
+      "shortDescription": "Foundational numeric types, lock-free atomics, and a compact bit-vector that every other mold module builds on.",
+      "longDescription": "mold's entire codebase rests on three low-level header files before any other code can compile. `lib/integers.h` defines the portable fixed-width integer aliases and endian-aware read/write helpers used everywhere ELF structures are touched. `lib/atomics.h` wraps relaxed and sequentially-consistent atomic operations into a thin, portable layer that the parallel section-processing passes rely on. `lib/bitvector.h` provides a cache-friendly, dynamically-sized bitset used for section liveness tracking during garbage collection and ICF. Typing these three files first shows how mold chooses minimal, zero-overhead abstractions. The cluster concludes with `lib/lib.h`, the umbrella header that re-exports all three and adds dozens of helpers — string interning, concurrent hash maps, thread-pool primitives, and span utilities — making it the single include that all `src/` translation units pull in.",
+      "buildsOn": [],
+      "files": [
+        "lib/integers.h",
+        "lib/atomics.h",
+        "lib/bitvector.h",
+        "lib/lib.h"
+      ]
+    },
+    {
+      "id": "runtime-utility-implementations",
+      "name": "Runtime utility implementations: glob, pattern matching & I/O",
+      "shortDescription": "The .cc implementations that power mold's string matching, file I/O, compression, checksumming, and performance instrumentation.",
+      "longDescription": "This bundle walks through all of the `lib/` translation units that give `lib/lib.h`'s declarations their concrete behaviour. Start with the smallest helpers: `lib/random.cc` (a tiny PRNG used for ICF's randomised hashing), `lib/hyperloglog.cc` (approximate set-cardinality estimation for deduplication passes), and `lib/perf.cc` (the lightweight hierarchical timer that produces the `--perf` output). Then move to the string-processing layer: `lib/glob.cc` implements POSIX-style glob patterns used to match version-script symbols; `lib/aho-corasick.cc` builds a multi-pattern automaton for the same purpose when many patterns are active. Next, file-path utilities: `lib/filepath.cc` normalises and resolves paths, and `lib/demangle.cc` calls the ABI demangler for human-readable symbol names in diagnostics. Finally, the data-handling utilities: `lib/crc32.cc` provides a table-driven CRC32 used in debug checksums, `lib/compress.cc` wraps zlib/zstd to compress debug sections, and `lib/tar.cc` writes tar archives for `--repro` reproducible-build bundles. Together these files reveal how mold keeps its utility layer lean, parallel-safe, and OS-neutral.",
+      "buildsOn": ["core-utility-primitives"],
+      "files": [
+        "lib/random.cc",
+        "lib/hyperloglog.cc",
+        "lib/perf.cc",
+        "lib/glob.cc",
+        "lib/aho-corasick.cc",
+        "lib/filepath.cc",
+        "lib/demangle.cc",
+        "lib/crc32.cc",
+        "lib/compress.cc",
+        "lib/tar.cc"
+      ]
+    },
+    {
+      "id": "elf-and-lto-interface-headers",
+      "name": "ELF format definitions & LTO plugin interface",
+      "shortDescription": "The two large interface headers — ELF structure constants and the LTO plugin API — that define the binary formats mold reads and writes.",
+      "longDescription": "With the utility layer in hand, this bundle covers the two interface headers that define the external contracts mold must honour. `src/elf.h` is the largest single file in the codebase: 2 000+ lines of C++ struct definitions mapping every ELF object-file concept — `Ehdr`, `Shdr`, `Sym`, `Rel`/`Rela`, dynamic tags, note types, and architecture-specific relocation constants for every supported target (x86-64, ARM, RISC-V, PPC, s390x, LoongArch, SPARC, and more). Typing through it builds a working mental model of the ELF binary format that directly maps to what `src/input-files.cc` and `src/output-chunks.cc` manipulate. `src/lto.h` is much smaller but equally important: it declares the `linker_plugin_*` function-pointer tables from the GCC/LLVM LTO plugin ABI, giving the reader a clear picture of how mold dynamically loads compiler plugins and exchanges IR modules during link-time optimisation. Together these headers are the \"specification layer\" — everything in `src/` either reads ELF bytes through these structs or coordinates with compiler LTO via this API.",
+      "buildsOn": ["core-utility-primitives"],
+      "files": ["src/elf.h", "src/lto.h"]
+    }
+  ]
+}

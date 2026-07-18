@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "language": "javascript",
+  "codebase": "preact",
+  "commit": "850bbdb99c0e475b49146351a063243f008ef716",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-primitives",
+      "name": "Core primitives: constants, utilities & createElement",
+      "shortDescription": "The foundational building blocks Preact uses everywhere: shared flags, small helpers, the options hook system, and the createElement/cloneElement VNode factories.",
+      "longDescription": "Every part of Preact depends on a small set of shared primitives. `src/constants.js` defines the bit-flag constants used throughout the diff algorithm to mark VNodes. `src/util.js` provides the handful of internal helpers (assign, slice, removeNode). `src/options.js` exposes the plugin-hook chain that debug, devtools, and hooks all extend. `src/create-element.js` is the JSX factory: it constructs VNode objects from a type, props, and children arguments. `src/clone-element.js` implements cloneElement by shallow-copying a VNode and merging new props. `src/index.js` is the package entry point that re-exports the public API. Typing these files first gives you the vocabulary for everything else in Preact.",
+      "buildsOn": [],
+      "files": [
+        "src/constants.js",
+        "src/util.js",
+        "src/options.js",
+        "src/create-element.js",
+        "src/clone-element.js",
+        "src/index.js"
+      ]
+    },
+    {
+      "id": "component-model",
+      "name": "Component class & context API",
+      "shortDescription": "How Preact's Component base class and createContext work together to model stateful components and cross-tree data propagation.",
+      "longDescription": "`src/component.js` defines the Component base class: the constructor, `setState`, `forceUpdate`, and the internal `_renderCount`/dirty-flag machinery that drives re-renders. It also contains `getDomSibling` and `renderComponent` — the bridge between a component's state change and the diff algorithm. `src/create-context.js` builds the createContext API on top of Component: the Provider subscribes consumers and enqueues updates whenever the context value changes; the Consumer component and `useContext` hook both read from the internal subscription list. `test/ts/Component.test.tsx` exercises the TypeScript typings for both. Typing these two files shows how Preact manages component state and how context propagates without relying on a global store.",
+      "buildsOn": ["core-primitives"],
+      "files": [
+        "src/component.js",
+        "test/ts/Component.test.tsx",
+        "src/create-context.js"
+      ]
+    },
+    {
+      "id": "diff-algorithm",
+      "name": "Virtual DOM diffing & DOM patching",
+      "shortDescription": "Preact's diff algorithm: reconciling the virtual tree with the real DOM, patching props, reconciling children lists, and surfacing errors to boundaries.",
+      "longDescription": "`src/diff/props.js` handles patching individual DOM element props: it diffs old and new props objects, applies inline styles, sets event listeners, and handles the special cases for `class`, `style`, `dangerouslySetInnerHTML`, and SVG attributes. `src/diff/catch-error.js` walks the component tree upward to find the nearest error-boundary component when an exception is thrown during rendering. `src/diff/children.js` is the heart of the keyed/unkeyed child-reconciliation algorithm: it matches new VNodes to old Fibre slots, creates insertions and deletions, and moves DOM nodes as cheaply as possible. `src/diff/index.js` is the top-level `diff` function that processes a single VNode — mounts class components, calls function components, dispatches to children reconciliation, and runs lifecycle hooks. Finally `src/render.js` is the public `render()` entry-point that bootstraps the first diff from a null old tree. Together these files show how Preact keeps the DOM in sync with the virtual tree with minimal operations.",
+      "buildsOn": ["component-model"],
+      "files": [
+        "src/diff/props.js",
+        "src/diff/catch-error.js",
+        "src/diff/children.js",
+        "src/diff/index.js",
+        "src/render.js"
+      ]
+    },
+    {
+      "id": "jsx-runtime",
+      "name": "JSX automatic runtime",
+      "shortDescription": "The modern JSX transform entry point that compilers use instead of the classic h/createElement import.",
+      "longDescription": "`jsx-runtime/src/index.js` implements the automatic JSX runtime introduced in React 17 and supported by modern Babel/TypeScript transforms. It exports `jsx`, `jsxs`, `jsxDEV`, `Fragment`, and `jsxTemplate` so that compilers can emit `import { jsx } from 'preact/jsx-runtime'` instead of `import { h } from 'preact'`. The file handles both the production and development variants and maps calls through to the underlying `createElement` from `src/index.js`. The `compat/src/index.js` barrel then re-exports the compat-flavoured JSX runtime variants alongside the full React API surface, completing the picture of how JSX transform output flows from compile time to runtime VNode construction.",
+      "buildsOn": ["core-primitives"],
+      "files": ["jsx-runtime/src/index.js", "compat/src/index.js"]
+    },
+    {
+      "id": "hooks",
+      "name": "Hooks implementation (useState, useEffect, useMemo, …)",
+      "shortDescription": "All of Preact's built-in hooks in a single file: state, reducers, refs, effects, layout effects, memoization, callbacks, context, and more.",
+      "longDescription": "`hooks/src/index.js` contains the complete hooks implementation. It works by hooking into the options chain (`options.__h`, `options.diffed`, `options.__b`, `options.unmount`) so it can run effect cleanup and re-run effects at the right lifecycle moments without touching the core diff code. `useState` and `useReducer` store a reducer and dispatch in the hook-state slot; `useEffect` and `useLayoutEffect` schedule side-effects for after paint vs. synchronously after commit; `useRef` stores a stable mutable box; `useMemo` and `useCallback` cache computed values based on a dependency array; `useContext` subscribes the current component to a context; `useId` generates stable server-friendly IDs; `useDebugValue` and `useImperativeHandle` handle the remaining React-compatible cases. `compat/src/render.js` then shows how the compat render roots (createRoot/hydrateRoot) integrate with the hooks flush cycle to deliver the concurrent-mode-like batching behaviour expected by React-compatible code.",
+      "buildsOn": ["diff-algorithm"],
+      "files": ["hooks/src/index.js", "compat/src/render.js"]
+    },
+    {
+      "id": "compat-layer",
+      "name": "React compatibility layer (preact/compat)",
+      "shortDescription": "The compat package that makes Preact a drop-in React replacement: batching, portals, memo, PureComponent, Suspense, and the full React API surface.",
+      "longDescription": "`compat/src/util.js` provides the tiny shared helpers (IS_HYDRATING flag, toChildArray) used across compat. `compat/src/PureComponent.js` extends Preact's Component with a `shouldComponentUpdate` that does a shallow-equal comparison, matching React's PureComponent contract. `compat/src/memo.js` wraps a function component in a higher-order component that uses the same shallow-equal check (or a custom comparator) to skip re-renders — the React `memo()` API. `compat/src/Children.js` implements the React.Children utility API (map, forEach, count, only, toArray) on top of Preact's flat children model. `compat/src/portals.js` implements ReactDOM.createPortal by rendering a subtree into a different DOM container via a thin component wrapper. `compat/src/suspense.js` implements React's Suspense and lazy() by catching the thrown Promise, showing a fallback, and re-rendering once the promise resolves. `compat/src/render.js` re-implements ReactDOM.render and ReactDOM.createRoot with the legacy synchronous and concurrent root APIs, plus hydration. `compat/src/index.js` is the barrel that assembles the complete react/react-dom-compatible surface. Tests for PureComponent and memo are included to confirm the contracts hold.",
+      "buildsOn": ["diff-algorithm", "hooks"],
+      "files": [
+        "compat/src/util.js",
+        "compat/src/PureComponent.js",
+        "compat/test/browser/PureComponent.test.jsx",
+        "compat/src/memo.js",
+        "compat/test/browser/memo.test.jsx",
+        "compat/src/Children.js",
+        "compat/src/portals.js",
+        "compat/src/suspense.js",
+        "compat/src/render.js",
+        "compat/src/index.js"
+      ]
+    },
+    {
+      "id": "debug-devtools",
+      "name": "Debug layer & DevTools bridge",
+      "shortDescription": "The debug package that adds runtime warnings and the devtools bridge that connects Preact to the browser extension.",
+      "longDescription": "`debug/src/check-props.js` validates that prop types and known prop names match expectations and emits console warnings when they don't. `debug/src/component-stack.js` traverses the live VNode tree to build a React-style component-stack string for error messages. `debug/src/debug.js` is the main debug module: it intercepts options hooks to warn about common mistakes (unknown props, invalid hook call order, missing keys, double-render in StrictMode, etc.) and to enrich thrown error messages with component stacks. `debug/src/index.js` is the entry point that installs all the debug hooks. `devtools/src/devtools.js` is the thin adapter that calls into the browser DevTools extension API to expose the Preact component tree. `devtools/src/index.js` bootstraps the devtools bridge if the extension is present. Typing the debug layer shows how Preact's options hook system enables powerful non-core features without touching the runtime hot path. The debug test for component-stack is included to illustrate the expected output format.",
+      "buildsOn": ["core-primitives", "component-model"],
+      "files": [
+        "debug/src/check-props.js",
+        "debug/src/component-stack.js",
+        "debug/test/browser/component-stack.test.jsx",
+        "debug/src/debug.js",
+        "debug/test/browser/debug.test.jsx",
+        "debug/src/index.js",
+        "devtools/src/devtools.js",
+        "devtools/src/index.js"
+      ]
+    }
+  ]
+}

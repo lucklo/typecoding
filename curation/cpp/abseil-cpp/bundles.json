@@ -1,0 +1,585 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "abseil-cpp",
+  "commit": "d96371953c32563efccaac8263c1b7e3d4ad7c0e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "absl-base-foundations",
+      "name": "Base configuration, attributes & raw logging",
+      "shortDescription": "Learn how Abseil bootstraps portability macros, compiler attributes, nullability annotations, and the low-level raw-logging facility that all other libraries depend on.",
+      "longDescription": "Every Abseil library starts with a thin set of files that establish platform detection and portable abstractions. `config.h` defines hundreds of `ABSL_HAVE_*` feature-detection macros. `attributes.h` wraps GCC/Clang/MSVC function and type attributes into portable spellings. `nullability.h` introduces `absl::Nonnull` / `absl::Nullable` pointer annotations. `optimization.h` provides `ABSL_PREDICT_TRUE/FALSE`, `ABSL_CACHELINE_SIZE`, and other tuning hints. `port.h` and `macros.h` round out the portability layer with `ABSL_MUST_USE_RESULT`, `ABSL_ARRAYSIZE`, and related utilities. Finally `internal/raw_logging.h` supplies a crash-safe, allocation-free `ABSL_RAW_LOG` that can be used even during static initialisation, and `call_once.h` implements a POD-friendly once-flag on top of these primitives. Each source file is paired with its unit test so the typing exercise shows both the API contract and how it is verified.",
+      "buildsOn": [],
+      "files": [
+        "absl/base/config.h",
+        "absl/base/config_test.cc",
+        "absl/base/attributes.h",
+        "absl/base/attributes_test.cc",
+        "absl/base/nullability.h",
+        "absl/base/nullability_test.cc",
+        "absl/base/optimization.h",
+        "absl/base/optimization_test.cc",
+        "absl/base/port.h",
+        "absl/base/macros.h",
+        "absl/base/internal/raw_logging.h",
+        "absl/base/raw_logging_test.cc",
+        "absl/base/call_once.h",
+        "absl/base/call_once_test.cc"
+      ]
+    },
+    {
+      "id": "type-traits-casts-endian",
+      "name": "Type traits, safe casts & endian utilities",
+      "shortDescription": "Explore Abseil's extended type-trait library, safe bit-reinterpretation casts, and endian-aware load/store helpers.",
+      "longDescription": "Building on the base configuration layer, this bundle covers three closely related utilities. `absl/meta/type_traits.h` extends `<type_traits>` with `absl::conjunction`, `absl::void_t`, `absl::is_trivially_*`, and a suite of detection idioms used throughout the codebase. `absl/base/casts.h` provides `absl::bit_cast<>` (the safe `memcpy`-based reinterpret) and `absl::implicit_cast<>` for documenting intentional implicit conversions; both depend on `type_traits.h`. `absl/base/internal/endian.h` sits on top of `casts.h` and provides `absl::big_endian::Load32`, `absl::little_endian::Store64`, etc., used by hash and CRC code. The paired tests show edge cases around UB-free aliasing and byte-order correctness.",
+      "buildsOn": ["absl-base-foundations"],
+      "files": [
+        "absl/meta/type_traits.h",
+        "absl/meta/type_traits_test.cc",
+        "absl/base/casts.h",
+        "absl/base/casts_test.cc",
+        "absl/base/internal/endian.h",
+        "absl/base/internal/endian_test.cc"
+      ]
+    },
+    {
+      "id": "source-location-optional-span",
+      "name": "Source location, optional & span vocabulary types",
+      "shortDescription": "Study Abseil's lightweight vocabulary types: compile-time source location capture, a C++17-backport optional, and a non-owning array view.",
+      "longDescription": "This bundle introduces three vocabulary types that appear throughout Abseil APIs. `absl/types/source_location.h` exposes `absl::SourceLocation` — a compile-time-captureable struct holding file, line, and function name, used by the log and status systems. `absl/types/optional.h` is a thin shim forwarding to `std::optional` (with Abseil-compatible SFINAE traits). `absl/types/span.h` is the workhorse: a non-owning, bounds-safe view over contiguous memory that replaces raw pointer+length pairs across containers, strings, and algorithm interfaces. Understanding `Span<T>` is essential before reading any container or string code.",
+      "buildsOn": ["absl-base-foundations", "type-traits-casts-endian"],
+      "files": [
+        "absl/types/source_location.h",
+        "absl/types/source_location_test.cc",
+        "absl/types/optional.h",
+        "absl/types/span.h",
+        "absl/types/span_test.cc"
+      ]
+    },
+    {
+      "id": "string-view-and-basics",
+      "name": "string_view, ASCII & string matching utilities",
+      "shortDescription": "Type the core string-view shim, ASCII character classification table, and string predicate helpers that underpin all higher-level string work.",
+      "longDescription": "Abseil strings start with `absl/strings/string_view.h`, a thin alias (or backport) to `std::string_view` that makes the remainder of the string library compile on older toolchains. `absl/strings/ascii.h` provides `absl::ascii_tolower`, `absl::ascii_isupper`, etc.—a zero-dependency character classification layer used by parsers and flags. `absl/strings/strip.h` adds `absl::StripPrefix/StripSuffix/ConsumePrefix` view-manipulating helpers. `absl/strings/match.h` closes out the basics with `absl::StartsWith`, `absl::EndsWith`, `absl::StrContains`, and case-insensitive variants. Together these four headers form the smallest usable string-manipulation surface.",
+      "buildsOn": ["absl-base-foundations"],
+      "files": [
+        "absl/strings/string_view.h",
+        "absl/strings/string_view_test.cc",
+        "absl/strings/ascii.h",
+        "absl/strings/ascii_test.cc",
+        "absl/strings/strip.h",
+        "absl/strings/strip_test.cc",
+        "absl/strings/match.h",
+        "absl/strings/match_test.cc"
+      ]
+    },
+    {
+      "id": "str-cat-numbers-substitute",
+      "name": "StrCat, number conversion & string substitution",
+      "shortDescription": "Master Abseil's zero-allocation string concatenation, fast integer/float formatting, and Printf-like substitution template.",
+      "longDescription": "This bundle covers three string-construction APIs that together replace `sprintf`/`std::to_string` in Google-style code. `absl/strings/str_cat.h` implements `absl::StrCat(a, b, c, ...)` via an `AlphaNum` adaptor that converts any printable type to a string piece before a single allocation; the test demonstrates the seven-argument fast path. `absl/strings/numbers.h` + `numbers.cc` contain `absl::SimpleAtoi`, `absl::SimpleAtof`, `absl::SimpleItoa`, and the internal `FastIntToBuffer` used by StrCat itself — studying `numbers.cc` reveals Abseil's SIMD-aware decimal printing strategy. `absl/strings/substitute.h` + `substitute.cc` provide `absl::Substitute(\"$0 + $1 = $2\", ...)`, a positional template system that avoids format-string vulnerabilities.",
+      "buildsOn": ["absl-base-foundations", "string-view-and-basics"],
+      "files": [
+        "absl/strings/str_cat.h",
+        "absl/strings/str_cat_test.cc",
+        "absl/strings/numbers.h",
+        "absl/strings/numbers.cc",
+        "absl/strings/numbers_test.cc",
+        "absl/strings/substitute.h",
+        "absl/strings/substitute.cc",
+        "absl/strings/substitute_test.cc"
+      ]
+    },
+    {
+      "id": "str-split-escaping",
+      "name": "StrSplit, escaping & str_format public API",
+      "shortDescription": "Learn Abseil's policy-driven string splitting, C-escape / base64 encoding utilities, and the absl::StrFormat type-safe printf surface.",
+      "longDescription": "`absl/strings/str_split.h` introduces the `absl::StrSplit(text, delimiter, predicate)` three-argument split idiom: the delimiter can be a string, character, `absl::ByAnyChar`, or a custom type; the optional predicate (e.g. `absl::SkipEmpty()`) filters results; and the return type adapts to any sequence container via a converting constructor. `absl/strings/escaping.h` / `escaping.cc` cover `absl::CEscape`, `absl::CUnescape`, `absl::Base64Escape`, and `absl::WebSafeBase64Unescape` — the encoding layer used by protos and log formatting. `absl/strings/str_format.h` is the public API of the full type-safe printf system built in the next bundle; typing it here contextualises the internals.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute"
+      ],
+      "files": [
+        "absl/strings/str_split.h",
+        "absl/strings/str_split_test.cc",
+        "absl/strings/escaping.h",
+        "absl/strings/escaping.cc",
+        "absl/strings/escaping_test.cc",
+        "absl/strings/str_format.h",
+        "absl/strings/str_format_test.cc"
+      ]
+    },
+    {
+      "id": "str-format-internals",
+      "name": "StrFormat internal pipeline: parser, arg conversion & binding",
+      "shortDescription": "Trace how absl::StrFormat converts a compile-time format string into type-erased argument conversions and then emits output.",
+      "longDescription": "The StrFormat subsystem is a multi-stage pipeline. `extension.h` defines the `FormatConversionChar`, `FormatConversionSpec`, and `FormatSink` types shared between all stages. `constexpr_parser.h` contains a fully constexpr format-string parser that validates conversion specifiers at compile time. `checker.h` exposes `FormatStringHasArg` and the `FormatValidator` template that cause a compile error when format and argument types disagree. `parser.h` is the runtime counterpart used when the format string is not a literal. `arg.h` + `arg.cc` implement the `FormatArg` type-erasure layer: each `absl::StrFormat` argument is converted to a tagged union that the emitter can dispatch without knowing the original C++ type. Finally `bind.h` + `bind.cc` tie parser and arg together into the `FormatRawSinkImpl` that drives output to a string, FILE*, or custom sink.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "source-location-optional-span",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute"
+      ],
+      "files": [
+        "absl/strings/internal/str_format/extension.h",
+        "absl/strings/internal/str_format/extension_test.cc",
+        "absl/strings/internal/str_format/constexpr_parser.h",
+        "absl/strings/internal/str_format/checker.h",
+        "absl/strings/internal/str_format/checker_test.cc",
+        "absl/strings/internal/str_format/parser.h",
+        "absl/strings/internal/str_format/parser_test.cc",
+        "absl/strings/internal/str_format/arg.h",
+        "absl/strings/internal/str_format/arg.cc",
+        "absl/strings/internal/str_format/arg_test.cc",
+        "absl/strings/internal/str_format/bind.h",
+        "absl/strings/internal/str_format/bind.cc",
+        "absl/strings/internal/str_format/bind_test.cc"
+      ]
+    },
+    {
+      "id": "cord-rope-data-structure",
+      "name": "Cord rope: internal nodes, B-tree & public API",
+      "shortDescription": "Internalize Abseil's immutable rope data structure: the node-type taxonomy, B-tree spine, buffer management, and the public Cord API.",
+      "longDescription": "Abseil's `Cord` is a persistent, reference-counted rope for large strings. The flow starts with `absl/strings/internal/cord_internal.h`, which declares the `CordRep` base and the tag enum for flat, concat, substring, ring, external, and B-tree node types. `cord_rep_flat.h` and `cord_data_edge.h` handle the leaf-level flat buffers and the edge abstraction used during iteration. The B-tree spine lives in `cord_rep_btree.h` + `cord_rep_btree.cc`: a self-balancing tree of `CordRep*` edges with O(log n) append, prepend, and sub-cord extraction. `cord_rep_btree_reader.h` + its `.cc` implement the O(1)-amortised sequential reader used by Cord iteration. `cord_buffer.h` exposes the user-facing mutable buffer that feeds new data into the tree. Finally `absl/strings/cord.h` is the public value-type API: `Append`, `Prepend`, `MakeCordFromExternal`, `CordToString`, and the chunk-iterator.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "source-location-optional-span",
+        "string-view-and-basics"
+      ],
+      "files": [
+        "absl/strings/internal/cord_internal.h",
+        "absl/strings/internal/cord_rep_flat.h",
+        "absl/strings/internal/cord_data_edge.h",
+        "absl/strings/internal/cord_data_edge_test.cc",
+        "absl/strings/internal/cord_rep_btree.h",
+        "absl/strings/internal/cord_rep_btree.cc",
+        "absl/strings/internal/cord_rep_btree_test.cc",
+        "absl/strings/internal/cord_rep_btree_reader.h",
+        "absl/strings/internal/cord_rep_btree_reader.cc",
+        "absl/strings/internal/cord_rep_btree_reader_test.cc",
+        "absl/strings/cord_buffer.h",
+        "absl/strings/cord_buffer_test.cc",
+        "absl/strings/cord.h",
+        "absl/strings/cord.cc"
+      ]
+    },
+    {
+      "id": "status-and-statusor",
+      "name": "Status, StatusOr & error-propagation macros",
+      "shortDescription": "Learn Abseil's structured error-return system: the Status value type, StatusOr<T> result wrapper, StatusBuilder fluent API, and RETURN_IF_ERROR macro.",
+      "longDescription": "Abseil's error-handling model centres on `absl::Status`, an object that carries an `absl::StatusCode` enum plus an optional string payload. `absl/status/status.h` defines the type, the canonical error-code constants, and `absl::OkStatus()`. The internal layer `status_internal.h` + `status_internal.cc` manage payload storage and CordRep embedding for large messages. `status.cc` provides the human-readable code descriptions. `absl/status/statusor.h` wraps a `Status`-or-value discriminated union with `operator*`, `operator->`, and `value_or`; its test covers move semantics and monadic chaining. `status_builder.h` + `status_builder.cc` give a fluent API for annotating existing statuses with source location, format strings, and attached payloads. Finally `status_macros.h` provides `RETURN_IF_ERROR` and `ASSIGN_OR_RETURN` — the two macros that eliminate boilerplate in functions returning `StatusOr<T>`.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute",
+        "source-location-optional-span"
+      ],
+      "files": [
+        "absl/status/internal/status_internal.h",
+        "absl/status/internal/status_internal.cc",
+        "absl/status/status.h",
+        "absl/status/status.cc",
+        "absl/status/status_test.cc",
+        "absl/status/statusor.h",
+        "absl/status/statusor_test.cc",
+        "absl/status/status_builder.h",
+        "absl/status/status_builder.cc",
+        "absl/status/status_builder_test.cc",
+        "absl/status/status_macros.h",
+        "absl/status/status_macros_test.cc"
+      ]
+    },
+    {
+      "id": "numeric-bits-int128",
+      "name": "Numeric utilities: bit operations & 128-bit integers",
+      "shortDescription": "Study Abseil's portable bit-manipulation helpers and its software 128-bit integer type used by hash and random subsystems.",
+      "longDescription": "`absl/numeric/bits.h` provides C++20-backport bit operations: `absl::countl_zero`, `absl::popcount`, `absl::bit_width`, `absl::bit_ceil`, etc., implemented with compiler intrinsics behind the scenes and verified by the comprehensive `bits_test.cc`. `absl/numeric/int128.h` defines `absl::int128` and `absl::uint128` — portable 128-bit integer types with full arithmetic, bitwise, and comparison operators. On 64-bit GCC/Clang they optimise to `__int128`; on other platforms they use a pair of 64-bit halves with explicit carry logic. Both types appear repeatedly in the hash and random subsystems that follow.",
+      "buildsOn": ["absl-base-foundations", "type-traits-casts-endian"],
+      "files": [
+        "absl/numeric/bits.h",
+        "absl/numeric/bits_test.cc",
+        "absl/numeric/int128.h",
+        "absl/numeric/int128_test.cc"
+      ]
+    },
+    {
+      "id": "hash-framework",
+      "name": "Hash framework: type-erased hash state & generic hasher",
+      "shortDescription": "Trace Abseil's extensible hashing system from the CityHash/Wyhash mixing core through type-erased HashState to the public absl::Hash<T> functor.",
+      "longDescription": "Abseil's hash system is built around a concept-based extension point: any type that implements `AbslHashValue(H state, const T& value)` becomes hashable without specialising `std::hash`. `absl/hash/internal/hash.h` contains the `HashState` type-erasure machinery, the `absl::HashOf` helper, and the mixing infrastructure (Wyhash / CityHash64 calls). `absl/hash/hash.h` is the thin public header that re-exports `absl::Hash<T>` and `absl::HashOf`. `absl/hash/hash_testing.h` provides `absl::VerifyTypeImplementsAbslHashCorrectly`, a test utility that validates equivalence + hash consistency; `spy_hash_state.h` is the mock state used by that utility. Together they show how to make a custom type hashable and verify it.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "numeric-bits-int128",
+        "string-view-and-basics"
+      ],
+      "files": [
+        "absl/hash/internal/weakly_mixed_integer.h",
+        "absl/hash/internal/hash.h",
+        "absl/hash/hash.h",
+        "absl/hash/hash_test.cc",
+        "absl/hash/internal/spy_hash_state.h",
+        "absl/hash/hash_testing.h"
+      ]
+    },
+    {
+      "id": "swiss-table-flat-hash",
+      "name": "Swiss-table: raw_hash_set internals & flat/node hash containers",
+      "shortDescription": "Understand the open-addressing Swiss-table engine powering Abseil's unordered containers, then see the four public hash-map/set APIs.",
+      "longDescription": "The Swiss-table implementation begins with `container_memory.h`, which provides the `PolicyTraits` abstraction used to customise slot storage (inline vs. pointer-indirected). `raw_hash_set.cc` is the main engine: a two-byte control-byte array for SIMD-accelerated lookup, a power-of-two open-addressing table with quadratic probing, and a growth policy. `raw_hash_map.h` layers `operator[]` and `insert_or_assign` on top of the set primitive. `hash_container_defaults.h` provides the default `Hash` and `Eq` parameters for all four containers. The four public headers — `flat_hash_set.h`, `flat_hash_map.h`, `node_hash_set.h`, `node_hash_map.h` — differ only in whether values are stored inline (flat) or behind a stable pointer (node), and their tests verify iterator stability and exception-safety guarantees.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "source-location-optional-span",
+        "hash-framework"
+      ],
+      "files": [
+        "absl/container/internal/container_memory.h",
+        "absl/container/internal/container_memory_test.cc",
+        "absl/container/internal/raw_hash_set.cc",
+        "absl/container/internal/raw_hash_map.h",
+        "absl/container/hash_container_defaults.h",
+        "absl/memory/memory.h",
+        "absl/memory/memory_test.cc",
+        "absl/container/flat_hash_set.h",
+        "absl/container/flat_hash_set_test.cc",
+        "absl/container/flat_hash_map.h",
+        "absl/container/flat_hash_map_test.cc",
+        "absl/container/node_hash_set.h",
+        "absl/container/node_hash_set_test.cc",
+        "absl/container/node_hash_map.h",
+        "absl/container/node_hash_map_test.cc"
+      ]
+    },
+    {
+      "id": "btree-containers",
+      "name": "B-tree ordered containers: btree_map & btree_set",
+      "shortDescription": "Study the B-tree sorted container implementation and its map/set adaptors that offer O(log n) ordered operations with cache-friendly node layout.",
+      "longDescription": "While the Swiss-table provides O(1) unordered access, Abseil also ships sorted containers based on a B-tree with large fan-out. `absl/container/internal/common.h` defines the `KeyArg` transparent-comparison adaptor shared with the hash tables. `absl/container/internal/btree_container.h` is the main B-tree implementation: a templated node-based tree where each internal node holds up to `kNodeSlots` keys and child pointers, with bulk-load, merge, and erase-range algorithms. `absl/container/btree_set.h` and `btree_map.h` are the thin public wrappers that expose `std::set` / `std::map` compatible APIs. The test exercises iterator invalidation and heterogeneous lookup.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "source-location-optional-span",
+        "hash-framework"
+      ],
+      "files": [
+        "absl/container/internal/common.h",
+        "absl/container/internal/btree_container.h",
+        "absl/container/btree_set.h",
+        "absl/container/btree_map.h"
+      ]
+    },
+    {
+      "id": "inlined-vector-algorithms",
+      "name": "InlinedVector, fixed arrays & container algorithms",
+      "shortDescription": "Learn Abseil's small-buffer-optimised vector, fixed-size heap array, and container-based algorithm wrappers that compose with all Abseil containers.",
+      "longDescription": "`absl/container/fixed_array.h` is a dynamically-sized array allocated on the stack for small sizes and on the heap for large ones, providing a safer alternative to VLAs. `absl/container/internal/inlined_vector.h` + `inlined_vector.h` implement `absl::InlinedVector<T, N>`: a vector that stores up to N elements inline, promoting to heap only when needed; the internal header contains the `Storage` discriminated union and all mutating algorithms. `absl/algorithm/algorithm.h` provides `absl::c_equal`, `absl::c_linear_search`, and similar range-checked wrappers. `absl/algorithm/container.h` is the large header of `absl::c_*` wrappers around every `<algorithm>` function with the container-taking calling convention. `absl/types/any_span.h` adds a type-erased span that can reference either `Span<T>` or `Span<const T>` without a template parameter.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "source-location-optional-span"
+      ],
+      "files": [
+        "absl/algorithm/algorithm.h",
+        "absl/algorithm/algorithm_test.cc",
+        "absl/container/fixed_array.h",
+        "absl/container/fixed_array_test.cc",
+        "absl/container/internal/inlined_vector.h",
+        "absl/container/inlined_vector.h",
+        "absl/container/inlined_vector_test.cc",
+        "absl/algorithm/container.h",
+        "absl/algorithm/container_test.cc",
+        "absl/types/any_span.h",
+        "absl/types/any_span_test.cc"
+      ]
+    },
+    {
+      "id": "functional-types",
+      "name": "Functional vocabulary: FunctionRef & AnyInvocable",
+      "shortDescription": "Learn Abseil's non-owning callable reference and its owning move-only function wrapper that replace std::function in performance-sensitive contexts.",
+      "longDescription": "`absl/functional/function_ref.h` implements `absl::FunctionRef<Sig>`, a non-owning, non-allocating reference to any callable with a compatible signature — the preferred parameter type when a function takes a callback it won't outlive. `absl/functional/internal/any_invocable.h` contains the type-erasure machinery for `absl::AnyInvocable<Sig>`: a move-only, owning callable that avoids the small-buffer-optimisation copies of `std::function`. `absl/functional/any_invocable.h` is the public alias. Together they cover the two dominant callback-passing patterns in the Abseil codebase and demonstrate how to build non-allocating type erasure without `virtual`.",
+      "buildsOn": ["absl-base-foundations", "type-traits-casts-endian"],
+      "files": [
+        "absl/functional/function_ref.h",
+        "absl/functional/function_ref_test.cc",
+        "absl/functional/internal/any_invocable.h",
+        "absl/functional/any_invocable.h",
+        "absl/functional/any_invocable_test.cc"
+      ]
+    },
+    {
+      "id": "flags-system",
+      "name": "Flags: command-line flag registration, parsing & reflection",
+      "shortDescription": "Internalize Abseil's type-safe flag system: the CommandLineFlag abstraction, flag registration, marshalling, command-line parsing, and reflection APIs.",
+      "longDescription": "Abseil's flags library is built in several layers. `absl/base/fast_type_id.h` provides a zero-overhead type-tag that replaces `std::type_index` in the flag registry. `absl/flags/internal/commandlineflag.h` declares the abstract `CommandLineFlagBase`; `commandlineflag.h` + `commandlineflag.cc` expose the public `absl::CommandLineFlag` value type. `flags/internal/private_handle_accessor.h` + `.cc` give the implementation access to private flag internals without friendship. `flags/internal/registry.h` manages the global flag registry; `flags/reflection.h` + `reflection.cc` expose it to callers (`absl::FindCommandLineFlag`, `absl::GetAllFlags`). `flags/flag.h` + `internal/flag.h` implement the `ABSL_FLAG(type, name, default, description)` macro and the `FlagImpl<T>` storage template. `flags/parse.h` + `parse.cc` drive command-line parsing with `absl::ParseCommandLine`. `flags/usage_config.h`, `program_name.h` and their implementations round out the help-text and program-name subsystems.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute"
+      ],
+      "files": [
+        "absl/base/fast_type_id.h",
+        "absl/base/fast_type_id_test.cc",
+        "absl/flags/internal/commandlineflag.h",
+        "absl/flags/commandlineflag.h",
+        "absl/flags/commandlineflag.cc",
+        "absl/flags/commandlineflag_test.cc",
+        "absl/flags/internal/private_handle_accessor.h",
+        "absl/flags/internal/private_handle_accessor.cc",
+        "absl/flags/internal/registry.h",
+        "absl/flags/reflection.h",
+        "absl/flags/reflection.cc",
+        "absl/flags/reflection_test.cc",
+        "absl/flags/internal/flag.h",
+        "absl/flags/flag.h",
+        "absl/flags/flag_test.cc",
+        "absl/flags/internal/program_name.h",
+        "absl/flags/internal/program_name.cc",
+        "absl/flags/internal/program_name_test.cc",
+        "absl/flags/usage_config.h",
+        "absl/flags/usage_config.cc",
+        "absl/flags/usage_config_test.cc",
+        "absl/flags/internal/usage.h",
+        "absl/flags/internal/usage.cc",
+        "absl/flags/internal/parse.h",
+        "absl/flags/parse.cc",
+        "absl/flags/parse_test.cc",
+        "absl/flags/internal/flag.cc"
+      ]
+    },
+    {
+      "id": "spinlock-and-thread-annotations",
+      "name": "SpinLock, thread annotations & scheduling internals",
+      "shortDescription": "Study Abseil's low-level cooperative-scheduling primitives: the spinlock implementation, scheduling-mode detection, and Clang thread-safety annotations.",
+      "longDescription": "Before any higher-level synchronisation primitives can be built, Abseil needs a few OS-independent pieces. `absl/base/thread_annotations.h` defines `ABSL_GUARDED_BY`, `ABSL_EXCLUSIVE_LOCKS_REQUIRED`, and related Clang thread-safety attributes used as documentation and statically checked by the compiler. `absl/base/internal/scheduling_mode.h` defines the `SchedulingMode` enum (cooperative vs. kernel) that spinlocks use to decide whether to yield. `absl/base/internal/low_level_scheduling.h` wraps the scheduling-mode selection logic. `absl/base/internal/cycleclock.h` + `.cc` provide `absl::base_internal::CycleClock::Now()`, a fast cycle counter used for spinlock backoff timing. `absl/base/internal/spinlock.h` + `spinlock.cc` implement the actual spinlock: an atomic word with lock-holder information and exponential-backoff yielding.",
+      "buildsOn": ["absl-base-foundations"],
+      "files": [
+        "absl/base/thread_annotations.h",
+        "absl/base/internal/scheduling_mode.h",
+        "absl/base/internal/low_level_scheduling.h",
+        "absl/base/internal/cycleclock.h",
+        "absl/base/internal/cycleclock.cc",
+        "absl/base/internal/spinlock.h",
+        "absl/base/internal/spinlock.cc",
+        "absl/base/spinlock_test_common.cc"
+      ]
+    },
+    {
+      "id": "synchronization-mutex",
+      "name": "Synchronization: waiter backends & Mutex",
+      "shortDescription": "Follow Abseil's portable synchronisation stack from OS-specific waiter implementations through the high-level absl::Mutex and CondVar.",
+      "longDescription": "Abseil's `Mutex` is built on a layered waiter abstraction. `synchronization/internal/kernel_timeout.h` converts an `absl::Time` deadline into OS-native timeout values. `internal/futex.h` and `waiter_base.h` define the shared `WaiterBase` interface. The four concrete implementations — `futex_waiter`, `pthread_waiter`, `sem_waiter`, `stdcpp_waiter` (and `win32_waiter` on Windows) — each implement `Wait` and `Post`; `waiter.h` selects among them with `#if` chains. `absl/synchronization/mutex.h` builds the full reader-writer lock on top: it exposes `Lock`, `ReaderLock`, `TryLock`, `Await`, and `AwaitWithDeadline`, plus `absl::CondVar` for condition-variable semantics. The large `mutex_test.cc` exercises all edge cases including deadlock detection.",
+      "buildsOn": ["absl-base-foundations", "spinlock-and-thread-annotations"],
+      "files": [
+        "absl/base/internal/thread_identity.h",
+        "absl/base/internal/thread_identity_test.cc",
+        "absl/synchronization/internal/kernel_timeout.h",
+        "absl/synchronization/internal/kernel_timeout_test.cc",
+        "absl/synchronization/internal/futex.h",
+        "absl/synchronization/internal/waiter_base.h",
+        "absl/synchronization/internal/futex_waiter.h",
+        "absl/synchronization/internal/futex_waiter.cc",
+        "absl/synchronization/internal/pthread_waiter.h",
+        "absl/synchronization/internal/pthread_waiter.cc",
+        "absl/synchronization/internal/sem_waiter.h",
+        "absl/synchronization/internal/sem_waiter.cc",
+        "absl/synchronization/internal/stdcpp_waiter.h",
+        "absl/synchronization/internal/stdcpp_waiter.cc",
+        "absl/synchronization/internal/win32_waiter.h",
+        "absl/synchronization/internal/win32_waiter.cc",
+        "absl/synchronization/internal/waiter.h",
+        "absl/synchronization/internal/waiter_test.cc",
+        "absl/synchronization/mutex.h",
+        "absl/synchronization/mutex_test.cc"
+      ]
+    },
+    {
+      "id": "log-infrastructure",
+      "name": "Log infrastructure: entry, message, sinks & globals",
+      "shortDescription": "Learn how Abseil's LOG macros are backed by log entries, a message builder, a sink registry, and configurable severity filters.",
+      "longDescription": "Abseil's logging subsystem is separate from the old `raw_logging` bootstrap layer. `absl/base/internal/atomic_hook.h` provides a lock-free function-pointer hook used to inject the real logging implementation at init time. `absl/base/internal/raw_logging.cc` registers that hook. `absl/log/internal/globals.h` + `globals.cc` store the global minimum log level and stderr redirect. `absl/log/globals.h` + `globals.cc` expose `absl::SetMinLogLevel` and `absl::SetStderrThreshold` to callers. `absl/log/log_entry.h` + `log_entry.cc` define `absl::LogEntry`, the immutable snapshot of one log record. `absl/log/internal/log_format.h` + `log_format.cc` format that entry into the familiar `Iyyyy-mm-dd HH:MM:SS` text. `absl/log/internal/log_message.h` + `log_message.cc` implement the `absl::log_internal::LogMessage` RAII object created by each `LOG(...)` invocation. `absl/log/log_sink.h` declares the `absl::LogSink` abstract base; `log_sink_registry.h` and `internal/log_sink_set.h` + `log_sink_set.cc` manage the per-process sink list.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute",
+        "source-location-optional-span",
+        "str-format-internals"
+      ],
+      "files": [
+        "absl/base/internal/atomic_hook.h",
+        "absl/base/internal/atomic_hook_test.cc",
+        "absl/base/internal/raw_logging.cc",
+        "absl/base/log_severity.h",
+        "absl/base/log_severity_test.cc",
+        "absl/log/internal/vlog_config.h",
+        "absl/log/internal/vlog_config.cc",
+        "absl/log/internal/globals.h",
+        "absl/log/internal/globals.cc",
+        "absl/log/globals.h",
+        "absl/log/globals.cc",
+        "absl/log/globals_test.cc",
+        "absl/log/log_entry.h",
+        "absl/log/log_entry.cc",
+        "absl/log/log_entry_test.cc",
+        "absl/log/internal/log_format.h",
+        "absl/log/internal/log_format.cc",
+        "absl/log/internal/log_message.h",
+        "absl/log/internal/log_message.cc",
+        "absl/log/log_sink.h",
+        "absl/log/log_sink_test.cc",
+        "absl/log/log_sink_registry.h",
+        "absl/log/internal/log_sink_set.h",
+        "absl/log/internal/log_sink_set.cc"
+      ]
+    },
+    {
+      "id": "debugging-stacktrace",
+      "name": "Debugging: stacktrace capture & failure signal handler",
+      "shortDescription": "Trace how Abseil captures stack frames on crash and installs a signal handler that prints a symbolised backtrace before re-raising.",
+      "longDescription": "`absl/debugging/stacktrace.h` declares `absl::GetStackTrace` and `absl::GetStackFrames`, the portable API for unwinding the call stack at runtime; `stacktrace.cc` selects between `libunwind`, `frame-pointer`, and no-op backends. `absl/debugging/internal/examine_stack.cc` contains `absl::debugging_internal::DumpPCAndFrameSizeAndSymbol`, which formats each frame as `address symbol+offset` for crash output. `absl/debugging/failure_signal_handler.cc` installs handlers for `SIGABRT`, `SIGFPE`, `SIGILL`, `SIGSEGV`, and `SIGBUS`; on receipt it captures a stack trace, writes it to stderr via the allocation-free raw-logging path, and re-raises the signal to preserve core-dump semantics.",
+      "buildsOn": ["absl-base-foundations", "string-view-and-basics"],
+      "files": [
+        "absl/debugging/stacktrace.h",
+        "absl/debugging/stacktrace.cc",
+        "absl/debugging/stacktrace_test.cc",
+        "absl/debugging/internal/examine_stack.cc",
+        "absl/debugging/failure_signal_handler.cc",
+        "absl/debugging/failure_signal_handler_test.cc"
+      ]
+    },
+    {
+      "id": "time-library",
+      "name": "Time library: civil time, time zones, Duration & Time API",
+      "shortDescription": "Internalize Abseil's time library: the cctz civil-time and time-zone engine, the absl::Duration arithmetic type, and the absl::Time epoch-relative absolute time.",
+      "longDescription": "Abseil time is layered. At the base is the cctz library: `cctz/civil_time.h` defines calendar-aligned `civil_second/minute/hour/day/month/year` types with arithmetic that never crosses DST boundaries. `cctz/time_zone.h` models a named IANA time zone. The cctz implementation files — `time_zone_info.cc` (TZif file parsing), `time_zone_lookup.cc` (zone lookup), `time_zone_format.cc` (strftime-like formatting), `time_zone_libc.cc` (POSIX fallback), and the `time_zone_if`/`time_zone_fixed` helpers — load and cache timezone data. `absl/time/civil_time.h` wraps the cctz civil types with Abseil-style APIs. `absl/time/time.h` introduces `absl::Duration` (a signed nanosecond count with infinite sentinels) and `absl::Time` (a Unix-epoch offset), both with full arithmetic, formatting, and parsing. `absl/time/duration.cc` implements the complex overflow-safe arithmetic. `absl/time/clock.h` + `clock.cc` + `clock_interface.h` provide `absl::Now()` and the injectable `ClockInterface` used in tests; `simulated_clock.h` + `simulated_clock.cc` implement a controllable fake clock.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "string-view-and-basics",
+        "str-cat-numbers-substitute"
+      ],
+      "files": [
+        "absl/time/internal/cctz/include/cctz/civil_time.h",
+        "absl/time/civil_time.h",
+        "absl/time/civil_time_test.cc",
+        "absl/time/internal/cctz/include/cctz/time_zone.h",
+        "absl/time/time_zone_test.cc",
+        "absl/time/internal/cctz/src/time_zone_fixed.h",
+        "absl/time/internal/cctz/src/time_zone_if.h",
+        "absl/time/internal/cctz/src/time_zone_if.cc",
+        "absl/time/internal/cctz/src/time_zone_libc.h",
+        "absl/time/internal/cctz/src/time_zone_libc.cc",
+        "absl/time/internal/cctz/src/time_zone_info.h",
+        "absl/time/internal/cctz/src/time_zone_info.cc",
+        "absl/time/internal/cctz/src/time_zone_impl.h",
+        "absl/time/internal/cctz/src/time_zone_impl.cc",
+        "absl/time/internal/cctz/src/time_zone_lookup.cc",
+        "absl/time/internal/cctz/src/time_zone_lookup_test.cc",
+        "absl/time/internal/cctz/src/time_zone_format.cc",
+        "absl/time/internal/cctz/src/time_zone_format_test.cc",
+        "absl/time/time.h",
+        "absl/time/time_test.cc",
+        "absl/time/duration.cc",
+        "absl/time/duration_test.cc",
+        "absl/time/clock_interface.h",
+        "absl/time/clock_interface.cc",
+        "absl/time/clock_interface_test.cc",
+        "absl/time/clock.h",
+        "absl/time/clock.cc",
+        "absl/time/clock_test.cc",
+        "absl/time/simulated_clock.h",
+        "absl/time/simulated_clock.cc",
+        "absl/time/simulated_clock_test.cc"
+      ]
+    },
+    {
+      "id": "random-engine-and-distributions",
+      "name": "Random: PCG engine, seed sequences & statistical distributions",
+      "shortDescription": "Learn Abseil's random number generation system: the PCG bit-engine, seed-sequence infrastructure, and the full suite of statistical distributions.",
+      "longDescription": "Abseil's random library decouples bit generation from distribution shaping. `absl/random/internal/traits.h` defines type traits for unsigned integer types used across the subsystem. `absl/random/internal/iostream_state_saver.h` provides RAII guards for saving/restoring `std::istream` format state during operator>> tests. `absl/random/internal/pcg_engine.h` implements the PCG-XSL-RR-128/64 generator — a 128-bit state permuted counter, faster and with better statistical properties than Mersenne Twister. `absl/random/internal/fast_uniform_bits.h` converts raw engine output to uniformly distributed N-bit integers. `absl/random/internal/generate_real.h` maps integer output to `[0, 1)` floats without bias. The seed infrastructure — `seed_material.h`, `salted_seed_seq.h`, `nonsecure_base.h`, `entropy_pool.cc`, `seed_sequences.h` — provides deterministic and OS-seeded initialisation paths. The distribution headers (`bernoulli`, `exponential`, `gaussian`, `poisson`, `uniform_int`, `uniform_real`, `discrete`, `log_uniform_int`, `zipf`, plus the umbrella `distributions.h`) each implement a single statistical distribution on top of the engine/generate-real primitives. `bit_gen_ref.h` provides a type-erased reference to any bit generator used for testability.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "numeric-bits-int128"
+      ],
+      "files": [
+        "absl/random/internal/traits.h",
+        "absl/random/internal/traits_test.cc",
+        "absl/random/internal/iostream_state_saver.h",
+        "absl/random/internal/iostream_state_saver_test.cc",
+        "absl/random/internal/pcg_engine.h",
+        "absl/random/internal/pcg_engine_test.cc",
+        "absl/random/internal/fast_uniform_bits.h",
+        "absl/random/internal/fast_uniform_bits_test.cc",
+        "absl/random/internal/generate_real.h",
+        "absl/random/internal/generate_real_test.cc",
+        "absl/random/internal/seed_material.h",
+        "absl/random/internal/seed_material.cc",
+        "absl/random/internal/seed_material_test.cc",
+        "absl/random/internal/salted_seed_seq.h",
+        "absl/random/internal/salted_seed_seq_test.cc",
+        "absl/random/internal/nonsecure_base.h",
+        "absl/random/internal/nonsecure_base_test.cc",
+        "absl/random/internal/entropy_pool.cc",
+        "absl/random/internal/entropy_pool_test.cc",
+        "absl/random/seed_sequences.h",
+        "absl/random/seed_sequences_test.cc",
+        "absl/random/bit_gen_ref.h",
+        "absl/random/bit_gen_ref_test.cc",
+        "absl/random/random.h",
+        "absl/random/bernoulli_distribution.h",
+        "absl/random/bernoulli_distribution_test.cc",
+        "absl/random/exponential_distribution.h",
+        "absl/random/exponential_distribution_test.cc",
+        "absl/random/gaussian_distribution.h",
+        "absl/random/gaussian_distribution_test.cc",
+        "absl/random/poisson_distribution.h",
+        "absl/random/poisson_distribution_test.cc",
+        "absl/random/uniform_int_distribution.h",
+        "absl/random/uniform_int_distribution_test.cc",
+        "absl/random/uniform_real_distribution.h",
+        "absl/random/uniform_real_distribution_test.cc",
+        "absl/random/discrete_distribution.h",
+        "absl/random/discrete_distribution_test.cc",
+        "absl/random/log_uniform_int_distribution.h",
+        "absl/random/log_uniform_int_distribution_test.cc",
+        "absl/random/zipf_distribution.h",
+        "absl/random/zipf_distribution_test.cc",
+        "absl/random/distributions.h",
+        "absl/random/distributions_test.cc",
+        "absl/random/beta_distribution.h",
+        "absl/random/beta_distribution_test.cc"
+      ]
+    },
+    {
+      "id": "crc-checksums",
+      "name": "CRC-32C checksums & CRC-extended memcpy",
+      "shortDescription": "Learn how Abseil computes CRC-32C checksums using SIMD acceleration and implements a memcpy variant that simultaneously updates a running checksum.",
+      "longDescription": "`absl/base/internal/cpu_detect.h` provides CPU feature detection (AVX2, SSE4.2, ARM crypto extensions) used by the CRC dispatcher. `absl/base/prefetch.h` wraps `__builtin_prefetch` with named `absl::PrefetchToLocalCache*` helpers used in tight loops. `absl/crc/internal/crc32_x86_arm_combined_simd.h` declares the SIMD carry-less multiplication (PCLMULQDQ / PMULL) routines for fast CRC folding. `absl/crc/internal/crc_x86_arm_combined.cc` implements the main SIMD-accelerated CRC computation, with a software fallback. `absl/crc/crc32c.h` is the public API: `absl::ComputeCrc32c`, `absl::ExtendCrc32c`, and the `Crc32cValueType` strong typedef. The crc_memcpy family — `crc_memcpy.h`, `crc_memcpy_fallback.cc`, `crc_memcpy_x86_arm_combined.cc`, `crc_non_temporal_memcpy.cc` — implements a non-temporal copy (write-combining stores that bypass the cache) that also updates a CRC incrementally, critical for high-bandwidth network and storage paths.",
+      "buildsOn": [
+        "absl-base-foundations",
+        "type-traits-casts-endian",
+        "string-view-and-basics"
+      ],
+      "files": [
+        "absl/base/internal/cpu_detect.h",
+        "absl/base/prefetch.h",
+        "absl/base/prefetch_test.cc",
+        "absl/crc/internal/crc32_x86_arm_combined_simd.h",
+        "absl/crc/internal/crc_x86_arm_combined.cc",
+        "absl/crc/crc32c.h",
+        "absl/crc/crc32c_test.cc",
+        "absl/crc/internal/crc_memcpy.h",
+        "absl/crc/internal/crc_memcpy_test.cc",
+        "absl/crc/internal/crc_memcpy_fallback.cc",
+        "absl/crc/internal/crc_memcpy_x86_arm_combined.cc",
+        "absl/crc/internal/crc_non_temporal_memcpy.cc"
+      ]
+    }
+  ]
+}

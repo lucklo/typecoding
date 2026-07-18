@@ -1,0 +1,421 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "textual",
+  "commit": "182277f69011ba0b9665a9a1b1b0c3e89630e913",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "geometry-color-primitives",
+      "name": "Geometry & color primitives",
+      "shortDescription": "The foundational value types — 2D geometry (Offset, Size, Region) and terminal color math — that every other layer depends on.",
+      "longDescription": "Textual builds all layout and rendering on two primitive modules. geometry.py defines Offset, Size, Region, Spacing, and related helpers: immutable dataclasses with operator overloads for clipping, intersection, and iteration that the compositor uses for every repaint. color.py adds Color (RGBA), blending, gradient, and parse logic; it uses geometry for gradient steps and css/scalar for CSS-unit parsing. Both modules are self-contained (outDeg 0 for geometry) and have the highest in-degree in the project. Typing them first gives you the shared vocabulary before any widget or CSS code makes sense. The test files drill edge cases for all corner/clamp/crop operations so you see the contracts immediately after the implementation.",
+      "buildsOn": [],
+      "files": [
+        "src/textual/geometry.py",
+        "tests/test_geometry.py",
+        "src/textual/color.py",
+        "tests/test_color.py"
+      ]
+    },
+    {
+      "id": "css-types-scalar",
+      "name": "CSS type system & scalar units",
+      "shortDescription": "CSS enum types and CSS scalar value parsing that feed every style property in the framework.",
+      "longDescription": "Before Textual can parse a stylesheet, it needs an enum catalogue of every CSS value type (css/types.py: Align, Display, Overflow, etc.) and a scalar representation for length values (css/scalar.py: Scalar wrapping a number + unit like px, %, fr, vw). css/types.py imports only color.py, making it safe to type right after the primitives bundle. css/scalar.py imports geometry for resolution. Together they are the vocabulary consumed by the much larger styles.py and _styles_builder.py. The scalar test confirms parse/resolve round-trips for every unit.",
+      "buildsOn": ["geometry-color-primitives"],
+      "files": [
+        "src/textual/css/types.py",
+        "src/textual/css/scalar.py",
+        "tests/css/test_scalar.py"
+      ]
+    },
+    {
+      "id": "strip-content-visual",
+      "name": "Rendered content pipeline: Strip, Content, Visual",
+      "shortDescription": "The three-layer pipeline that converts markup and styled text into the terminal-safe cell sequences that get painted on screen.",
+      "longDescription": "Rendering in Textual flows through three levels of abstraction. strip.py wraps a list of Rich Segments into a Strip — a horizontal row of styled characters — with operations for cropping, joining, and width measurement; it uses color and css/types directly. style.py wraps Rich Style to add Textual-specific merge semantics. content.py is the central abstraction: a Content object holds a list of Strips annotated with markup tokens, implements __rich_console__ for Rich integration, and exposes cursor/selection-aware cell arithmetic. visual.py provides the Visual protocol and adapters so any content-like object (including Strips) can be passed to the widget render pipeline. After this bundle the full markup-to-cell path is clear.",
+      "buildsOn": ["geometry-color-primitives", "css-types-scalar"],
+      "files": [
+        "src/textual/_cells.py",
+        "src/textual/expand_tabs.py",
+        "tests/test_expand_tabs.py",
+        "src/textual/strip.py",
+        "tests/test_strip.py",
+        "src/textual/style.py",
+        "src/textual/content.py",
+        "tests/test_content.py",
+        "src/textual/visual.py"
+      ]
+    },
+    {
+      "id": "css-tokenize-parse",
+      "name": "CSS tokenizer & parser pipeline",
+      "shortDescription": "The complete path from raw CSS text to a matched rule-set ready to apply: tokenize, model, match, parse, stylesheet.",
+      "longDescription": "Textual ships its own CSS engine. css/tokenize.py breaks a stylesheet string into Token objects (identifiers, values, braces, etc.) using regex-driven state machines; the companion test file exercises hundreds of edge cases. css/model.py defines the rule-model: Rule, Declaration, Selector, CombinatorType — the AST produced by parsing. css/match.py walks a DOM node and a selector and answers whether they match, consuming model objects. css/_error_tools.py provides the format_[context] helpers that all parse errors use. css/_help_text.py generates human-readable diagnostics for bad property values. css/parse.py ties it together: it calls the tokenizer, builds a model, and returns a stylesheet; its test (test_parse.py) is the most comprehensive fixture in the CSS suite. css/stylesheet.py orchestrates loading, caching, and applying parsed rules to the DOM.",
+      "buildsOn": ["geometry-color-primitives", "css-types-scalar"],
+      "files": [
+        "src/textual/css/_error_tools.py",
+        "src/textual/css/tokenize.py",
+        "tests/css/test_tokenize.py",
+        "src/textual/css/model.py",
+        "src/textual/css/match.py",
+        "src/textual/css/_help_text.py",
+        "src/textual/css/parse.py",
+        "tests/css/test_parse.py",
+        "src/textual/css/stylesheet.py",
+        "tests/css/test_stylesheet.py"
+      ]
+    },
+    {
+      "id": "css-styles-properties",
+      "name": "CSS styles object & property descriptors",
+      "shortDescription": "The Styles dataclass, its animated scalar cache, and the descriptor layer that translates CSS property names to Python attributes.",
+      "longDescription": "css/styles.py is the Styles object that every DOM node carries: it stores all computed CSS properties (layout, color, visibility, etc.) as Python attributes, implements diff and transition hooks, and exposes __rich_console__ for the dev tools overlay. It imports css/types, geometry, color, and the _animator for animated properties. css/_style_properties.py provides the property descriptor classes (ScalarProperty, ColorProperty, etc.) that create the typed attribute API on Styles; it references geometry and css/styles in a circular but well-gated pattern. css/scalar_animation.py implements the ScalarAnimation used when a CSS scalar property transitions between values, gluing the animator's callback interface to Styles. The accompanying test_styles.py validates computed property round-trips and inheritance.",
+      "buildsOn": [
+        "geometry-color-primitives",
+        "css-types-scalar",
+        "css-tokenize-parse"
+      ],
+      "files": [
+        "src/textual/css/scalar_animation.py",
+        "src/textual/css/styles.py",
+        "tests/css/test_styles.py",
+        "src/textual/css/_style_properties.py"
+      ]
+    },
+    {
+      "id": "message-events-core",
+      "name": "Message & event system",
+      "shortDescription": "The Message base class, the full event catalogue, and the @on decorator that wires handler methods to message types.",
+      "longDescription": "_types.py collects shared type aliases and protocols (MessageTarget, CallbackType, etc.) used by both the message pump and DOM layers. message.py defines Message — the base for every user interaction and framework notification — including namespace resolution, priority, and handler-name convention. events.py inherits from Message and defines the full catalogue of Textual events: AppBlur, Focus, Key, MouseEvent, Resize, Compose, Mount, Show, etc. Each event class documents its fields and the lifecycle stages it belongs to. _on.py provides the @on decorator that allows methods to be annotated with the CSS selector + message type they handle, deferring resolution to message_pump. Typing this bundle teaches you what 'react to user input' means in Textual before the pump machinery is introduced.",
+      "buildsOn": ["geometry-color-primitives"],
+      "files": [
+        "src/textual/_types.py",
+        "src/textual/message.py",
+        "src/textual/events.py",
+        "src/textual/_on.py"
+      ]
+    },
+    {
+      "id": "message-pump-timer",
+      "name": "Message pump, timer, and async callback dispatch",
+      "shortDescription": "The async actor loop (MessagePump), the Timer that schedules repeating callbacks, and the await helpers that synchronise removal and completion.",
+      "longDescription": "MessagePump (message_pump.py) is the base class for every App, Screen, and Widget — it owns the asyncio.Queue that serialises events, runs the on_*/_on handler lookup chain, manages reactive watchers, and calls compose/mount. timer.py builds on MessagePump to give the set_interval/set_timer API: a Timer enqueues Tick events at a fixed rate, optionally repeating, and can be paused/resumed/stopped. _callback.py wraps arbitrary callables (sync or async) in a uniform invoke interface used by both the timer and the @work decorator. await_complete.py / await_remove.py are AwaitableCallable wrappers returned by mount and remove so callers can await the effect. _debug.py provides get_caller for better error messages in async context. The bundle ends with the pump test which covers message ordering, handler chaining, and mock-timer semantics.",
+      "buildsOn": ["message-events-core"],
+      "files": [
+        "src/textual/_debug.py",
+        "src/textual/await_complete.py",
+        "src/textual/await_remove.py",
+        "tests/test_await_remove.py",
+        "src/textual/_callback.py",
+        "src/textual/timer.py",
+        "src/textual/message_pump.py",
+        "tests/test_message_pump.py"
+      ]
+    },
+    {
+      "id": "reactive-binding",
+      "name": "Reactive attributes & keyboard bindings",
+      "shortDescription": "Textual's reactive descriptor protocol and the Binding registry that maps keys to actions.",
+      "longDescription": "reactive.py implements the reactive() descriptor: setting a reactive attribute on a widget triggers watchers, optional validation, and DOM repaints. It uses message_pump for scheduling and supports init=, always_update=, and compute= patterns. The extensive test file explores chained watchers, subclass inheritance, and async watcher ordering. binding.py defines Binding (key + action + description + priority) and BindingTable, the per-class registry consumed by the Screen's key dispatch. Bindings declared with BINDINGS = [...] are aggregated up the DOM hierarchy at runtime; the test covers priority ordering and namespace resolution. Together these two modules embody Textual's declarative programming model.",
+      "buildsOn": ["message-pump-timer", "css-styles-properties"],
+      "files": [
+        "src/textual/reactive.py",
+        "tests/test_reactive.py",
+        "src/textual/binding.py",
+        "tests/test_binding.py"
+      ]
+    },
+    {
+      "id": "dom-query",
+      "name": "DOM node tree & CSS query engine",
+      "shortDescription": "The DOMNode base that builds the widget tree, and the QuerySet/Query API that lets you find and update nodes with CSS selectors.",
+      "longDescription": "_context.py provides the contextvars that make the current App and Screen available without explicit passing. constants.py reads env-var configuration (MAX_FPS, DEVTOOLS, etc.). dom.py is the giant centre of the framework: DOMNode inherits MessagePump and adds parent/children relationships, CSS class/id/pseudo-class management, style inheritance, and the query() / query_one() API. It computes CSS by merging inline and external rules, caches the result, and notifies children on changes. css/query.py implements the QuerySet and Query objects returned by dom.query(): lazy iterators that walk the live tree and filter by CSS selector, supporting .first(), .last(), .remove(), .set_class(), etc. The test_dom and test_query files are large suites that stress tree mutation, style inheritance, and selector semantics.",
+      "buildsOn": ["reactive-binding", "css-tokenize-parse"],
+      "files": [
+        "src/textual/constants.py",
+        "tests/test_constants.py",
+        "src/textual/_context.py",
+        "src/textual/_loop.py",
+        "src/textual/cache.py",
+        "tests/test_cache.py",
+        "src/textual/_node_list.py",
+        "src/textual/dom.py",
+        "tests/test_dom.py",
+        "src/textual/css/query.py",
+        "tests/test_query.py"
+      ]
+    },
+    {
+      "id": "layout-engine",
+      "name": "Layout engine: horizontal, vertical, grid & compositor",
+      "shortDescription": "The pluggable layout protocol and the compositor that turns a widget tree into a flat render map.",
+      "longDescription": "layout.py defines the Layout ABC: arrange() receives a list of WidgetPlacement specs and a size and returns ArrangeResult, a mapping from widget to Region. _arrange.py is the helper that calls the active layout and applies margin/padding/border offsets. layouts/horizontal.py and layouts/vertical.py are the two simplest Layout implementations; each iterates children and assigns non-overlapping Regions along one axis. layouts/grid.py implements CSS grid: it parses grid-template-rows/columns from Styles, distributes fr units, and handles explicit placement via grid-row/column. _resolve.py resolves CSS scalar values (%, fr, px) to concrete pixel counts given a viewport size. _compositor.py assembles the final CompositorUpdate: it walks the full widget tree depth-first, calls each widget's layout, clips to parent, and produces an ordered flat list of (widget, Region) pairs that the renderer iterates. The layout tests confirm region assignment under various size/overflow combinations.",
+      "buildsOn": ["dom-query", "css-styles-properties"],
+      "files": [
+        "src/textual/layout.py",
+        "src/textual/_arrange.py",
+        "src/textual/_resolve.py",
+        "src/textual/layouts/horizontal.py",
+        "tests/layouts/test_horizontal.py",
+        "src/textual/layouts/vertical.py",
+        "src/textual/layouts/grid.py",
+        "tests/layouts/test_grid.py",
+        "src/textual/_styles_cache.py",
+        "src/textual/_compositor.py"
+      ]
+    },
+    {
+      "id": "screen-app",
+      "name": "Screen lifecycle & App bootstrap",
+      "shortDescription": "The Screen layer — stack management, focus, key dispatch, modal handling — and the App class that owns the event loop.",
+      "longDescription": "screen.py is second only to dom.py in size and in-degree. Screen owns the compositor instance, the widget focus cycle, the binding lookup chain, and the layer stack (push_screen / pop_screen / switch_screen). It handles Resize and Key events at the top level, dispatches to focused widgets, and drives the render loop. __init__.py is Textual's public re-export surface: it publishes App, ComposeResult, on, work, and the screen/timer helpers, wiring _context and _work_decorator together. compose.py provides the ComposeResult iterable protocol that every widget's compose() generator adheres to. walk.py provides depth-first and breadth-first traversal of the live DOM used by Screen._walk and the query engine. getters.py defines the getter descriptor helpers for read-only computed properties on DOMNode.",
+      "buildsOn": ["layout-engine", "message-pump-timer"],
+      "files": [
+        "src/textual/walk.py",
+        "src/textual/getters.py",
+        "tests/test_getters.py",
+        "src/textual/compose.py",
+        "src/textual/screen.py",
+        "src/textual/__init__.py"
+      ]
+    },
+    {
+      "id": "widget-base-render",
+      "name": "Widget base class, scrolling, and border rendering",
+      "shortDescription": "The Widget class that all UI components extend, with scroll mechanics, border drawing, and the static content widget.",
+      "longDescription": "After Screen comes Widget itself (imported from dom via screen.py). scroll_view.py extends Widget with ScrollView — the base for any scrollable pane: it owns scroll_x/scroll_y reactive attributes, animates them via the _animator, and computes the visible sub-region. scrollbar.py implements the Scrollbar widget: it renders a track + thumb as a strip of colored cells, handles drag events, and notifies the parent ScrollView. _border.py contains the pure-function border rendering helpers: given a BorderDefinition and a Style, it produces the four Strip sequences that frame a widget. widgets/_static.py is the simplest concrete widget — Static — which just renders a Content object; it serves as the template for all text-only widgets.",
+      "buildsOn": ["screen-app", "strip-content-visual"],
+      "files": [
+        "src/textual/_animator.py",
+        "src/textual/scroll_view.py",
+        "src/textual/scrollbar.py",
+        "src/textual/_border.py",
+        "src/textual/_segment_tools.py",
+        "src/textual/renderables/blank.py",
+        "src/textual/widgets/_static.py"
+      ]
+    },
+    {
+      "id": "markup-fuzzy",
+      "name": "Markup parser & fuzzy search",
+      "shortDescription": "Textual's markup language (bold/italic/colour tags) and the fuzzy-matching engine used by the command palette.",
+      "longDescription": "markup.py defines the markup parser: it scans square-bracket tags ([bold], [red], [/], etc.) and converts them to a Content object, integrating tightly with content.py's Style stack. The test_markup.py file checks nested tags, escapes, and error recovery. selection.py provides the Selection namedtuple (start, end cursors in a 2D document) and the arithmetic operations (shift, extend, normalise) used by both the TextArea and the Content cursor. fuzzy.py implements FuzzySearch: it scores a query against a list of candidates using a weighted character-sequence algorithm and returns highlighted Content snippets — used by the command palette to rank and display results.",
+      "buildsOn": ["strip-content-visual"],
+      "files": [
+        "src/textual/markup.py",
+        "tests/test_markup.py",
+        "src/textual/selection.py",
+        "tests/test_selection.py",
+        "src/textual/fuzzy.py",
+        "tests/test_fuzzy.py"
+      ]
+    },
+    {
+      "id": "input-key-handling",
+      "name": "Keyboard input: key constants, xterm parser & @on routing",
+      "shortDescription": "The full keyboard input chain from raw terminal escape sequences to named Key events dispatched via @on handlers.",
+      "longDescription": "keys.py defines the canonical key name vocabulary: every printable character and every escape sequence (F1–F12, ctrl+x, etc.) is mapped to a stable string identifier. _xterm_parser.py is the stateful parser that reads raw bytes from the terminal driver, resolves escape sequences using the keys table, and emits Key / MouseMove / MouseDown events. _widget_navigation.py provides the directional-focus helpers (next_in_tab_order, move_focus) used by Screen when Tab or arrow keys change focus. messages.py collects the Textual-level message types (Unmount, Ready, ScreenResume, etc.) that are distinct from the low-level events. The messages test file covers the TextArea-specific message variants.",
+      "buildsOn": ["message-events-core"],
+      "files": [
+        "src/textual/keys.py",
+        "tests/test_keys.py",
+        "src/textual/_xterm_parser.py",
+        "src/textual/_widget_navigation.py",
+        "src/textual/messages.py",
+        "tests/text_area/test_messages.py"
+      ]
+    },
+    {
+      "id": "terminal-drivers",
+      "name": "Terminal drivers: Linux & Win32",
+      "shortDescription": "The OS-level terminal driver layer that opens a raw TTY, reads input, and writes rendered output.",
+      "longDescription": "Textual supports three runtimes behind a common Driver interface. drivers/linux_driver.py is the POSIX implementation: it puts the terminal into raw mode via termios, starts a reader thread that feeds bytes to the xterm parser, and owns the write buffer for ANSI escape sequences. drivers/win32.py is the Windows equivalent: it uses the Win32 console API (ctypes) to set ENABLE_VIRTUAL_TERMINAL_PROCESSING, read INPUT_RECORDs in a thread, and translate VK codes to Textual Key names. Both drivers emit DeviceQuery to discover terminal capabilities (colour depth, mouse protocol) before the App's first frame. After typing this bundle you understand how platform I/O is abstracted away from the rest of the framework.",
+      "buildsOn": ["input-key-handling"],
+      "files": [
+        "src/textual/drivers/linux_driver.py",
+        "src/textual/drivers/win32.py"
+      ]
+    },
+    {
+      "id": "worker-async",
+      "name": "Background workers & @work decorator",
+      "shortDescription": "The Worker/WorkerManager system for running async or threaded tasks without blocking the UI event loop.",
+      "longDescription": "worker.py defines Worker[ResultType] — a managed asyncio Task (or thread) that has state (PENDING, RUNNING, SUCCESS, CANCELLED, ERROR), progress, and emits WorkerStateChanged messages. It supports cancellation tokens and result futures. worker_manager.py owns the per-App registry of active Workers; it starts, cancels, and joins them, and propagates errors to the App. _work_decorator.py implements the @work decorator that wraps any async/sync method into a worker factory: calling the method schedules a Worker instead of blocking. The workers test suite exercises state transitions, error propagation, and cancel-on-exit semantics.",
+      "buildsOn": ["screen-app"],
+      "files": [
+        "src/textual/worker.py",
+        "tests/workers/test_worker.py",
+        "src/textual/worker_manager.py",
+        "tests/workers/test_worker_manager.py",
+        "src/textual/_work_decorator.py"
+      ]
+    },
+    {
+      "id": "pilot-testing",
+      "name": "App testing with Pilot",
+      "shortDescription": "The Pilot test harness that drives an App programmatically, simulating key presses, mouse events, and screen transitions.",
+      "longDescription": "driver.py defines the abstract Driver base class — the interface every platform backend must implement: start(), stop(), process_event(), and the write-buffer protocol used by the renderer. drivers/headless_driver.py is the minimal concrete Driver that Pilot uses: it connects the xterm parser substitute directly to the App's message pump without touching a real TTY, enabling fully deterministic in-process tests. pilot.py provides the Pilot object yielded by app.run_async(headless=True): it exposes click(), press(), mouse_down(), hover(), pause(), screenshot() and wait_for_animation() so tests can interact with the full running app without a real terminal. Events flow through the same pipeline as a real driver — xterm parser substitute → message pump — so tests exercise real behaviour, not mocks. The large test_pilot.py fixture covers multi-screen flows, modal dialogs, focus navigation, and timer interactions. Together these three modules are how Textual is tested end-to-end.",
+      "buildsOn": ["screen-app"],
+      "files": [
+        "src/textual/driver.py",
+        "src/textual/drivers/headless_driver.py",
+        "src/textual/pilot.py",
+        "tests/test_pilot.py"
+      ]
+    },
+    {
+      "id": "form-widgets",
+      "name": "Form input widgets: Button, Input, Switch, Select, RadioSet",
+      "shortDescription": "The standard interactive form controls — the building blocks of most Textual UIs.",
+      "longDescription": "widgets/_button.py implements Button with press events, variant styling (primary/success/warning/error), and keyboard activation. widgets/_switch.py is a toggle with animated thumb, reactive value, and Changed message. widgets/_placeholder.py renders a labelled placeholder box useful during development. widgets/_input.py is the single-line text input: it handles cursor movement, selection, validation, completers, password masking, and emits Changed/Submitted messages; at ~1100 lines it is the most feature-rich simple widget. widgets/_select.py combines Input with a dropdown OptionList, managing open/close state and a sentinel BLANK value. widgets/_radio_set.py groups RadioButton children and ensures at-most-one is selected at a time, emitting RadioSet.Changed. widgets/_toggle_button.py provides the ToggleButton base that RadioButton and Checkbox extend. widgets/_list_item.py is the item component used inside ListView. widgets/_list_view.py is a keyboard-navigable list of ListItems with Highlighted and Selected messages. widgets/_footer.py renders key bindings at the bottom of the screen. widgets/_header.py renders the app title and clock at the top.",
+      "buildsOn": ["widget-base-render", "reactive-binding"],
+      "files": [
+        "src/textual/widgets/_placeholder.py",
+        "src/textual/widgets/_toggle_button.py",
+        "src/textual/widgets/_button.py",
+        "src/textual/widgets/_switch.py",
+        "src/textual/widgets/_list_item.py",
+        "src/textual/widgets/_list_view.py",
+        "src/textual/widgets/_input.py",
+        "src/textual/widgets/_select.py",
+        "src/textual/widgets/_radio_set.py",
+        "src/textual/widgets/_header.py",
+        "src/textual/widgets/_footer.py"
+      ]
+    },
+    {
+      "id": "layout-containers",
+      "name": "Layout container widgets",
+      "shortDescription": "The container widgets — Horizontal, Vertical, Grid, ScrollableContainer, Center — that arrange child widgets.",
+      "longDescription": "lazy.py implements the Lazy wrapper: it defers the composition of a Widget until it becomes visible in a scrollable container, so large UIs with hidden panes start up instantly. It works by mounting a placeholder that triggers compose() only on first reveal, integrating with the screen's mount lifecycle. The test_lazy.py file verifies deferred composition, re-mount semantics, and visibility transitions. containers.py then defines the standard layout container classes: Horizontal, Vertical, Grid, ScrollableContainer, Center, Middle, VerticalScroll, HorizontalScroll — each is a Widget subclass that sets layout and CSS defaults to achieve a specific arrangement. They rely on the layout engine (layouts/grid.py, layouts/horizontal.py, etc.) via the css/styles.py layout property. The test_containers.py suite checks that each container correctly sizes and positions children, handles reactive scroll position, and emits the right events on mount. After this bundle you can compose any screen layout without raw CSS, and optimise large UIs with lazy loading.",
+      "buildsOn": ["layout-engine", "form-widgets"],
+      "files": [
+        "src/textual/lazy.py",
+        "tests/test_lazy.py",
+        "src/textual/containers.py",
+        "tests/test_containers.py"
+      ]
+    },
+    {
+      "id": "display-widgets",
+      "name": "Display widgets: Log, ProgressBar, Rule, LoadingIndicator, Toast",
+      "shortDescription": "Non-interactive display widgets for status, progress, and feedback.",
+      "longDescription": "This bundle covers the commonly used read-only widgets. widgets/_log.py implements Log: a scrollable widget that accumulates lines with optional markup; it uses content.py for highlighted lines and scroll_view for the scroll pane. widgets/_progress_bar.py wraps a ProgressBar that drives its fill width from a reactive progress value and uses a Timer for indeterminate animation. widgets/_rule.py renders a horizontal or vertical rule line with configurable line style and orientation. widgets/_loading_indicator.py shows an animated spinner during async operations; it uses Timer and reactive. widgets/_toast.py renders transient notification toasts that the Screen schedules for auto-removal. After this bundle you know how to integrate all the standard UI feedback patterns.",
+      "buildsOn": ["widget-base-render", "reactive-binding"],
+      "files": [
+        "src/textual/widgets/_rule.py",
+        "src/textual/widgets/_loading_indicator.py",
+        "src/textual/widgets/_log.py",
+        "src/textual/widgets/_progress_bar.py",
+        "src/textual/widgets/_toast.py"
+      ]
+    },
+    {
+      "id": "tree-directory",
+      "name": "Tree widget & DirectoryTree",
+      "shortDescription": "The keyboard-navigable Tree widget and its DirectoryTree specialisation for filesystem browsing.",
+      "longDescription": "widgets/_tree.py is the Tree widget (~1600 lines): it manages a NodeDataType-parameterised tree of TreeNode objects, handles expand/collapse with animated transitions, virtual scrolling for large trees, and emits NodeHighlighted/NodeSelected/NodeExpanded messages. widgets/_directory_tree.py subclasses Tree and overrides _load_directory to populate nodes from the filesystem using asyncio threadpool workers; it filters hidden files and handles permission errors gracefully. Both widgets expose BINDINGS for keyboard navigation (j/k, space, enter, left/right). After this bundle you understand how Tree handles virtualisation and async node loading.",
+      "buildsOn": ["widget-base-render", "reactive-binding", "worker-async"],
+      "files": [
+        "src/textual/widgets/_tree.py",
+        "src/textual/widgets/_directory_tree.py"
+      ]
+    },
+    {
+      "id": "tabbed-navigation",
+      "name": "Tabs, TabbedContent & ContentSwitcher",
+      "shortDescription": "The tab bar widget, the TabbedContent compound widget, and the underlying ContentSwitcher that shows one pane at a time.",
+      "longDescription": "widgets/_content_switcher.py implements ContentSwitcher: a container that shows exactly one of its child widgets at a time via the current reactive attribute, animating the swap with a short fade. widgets/_tabs.py is the Tabs widget: a scrollable row of Tab buttons with Activated/Cleared messages, keyboard navigation, and an animated underline that slides to the active tab. widgets/_tabbed_content.py combines Tabs + ContentSwitcher into TabbedContent, the idiomatic way to build multi-pane UIs; it owns the pane-to-tab synchronisation and the TabPane class that wraps each pane. widgets/_collapsible.py implements Collapsible: a container with a clickable header that shows/hides its contents, also using ContentSwitcher internally.",
+      "buildsOn": ["widget-base-render", "layout-containers"],
+      "files": [
+        "src/textual/widgets/_content_switcher.py",
+        "src/textual/widgets/_tabs.py",
+        "src/textual/widgets/_tabbed_content.py",
+        "src/textual/widgets/_collapsible.py"
+      ]
+    },
+    {
+      "id": "option-list-selection-list",
+      "name": "OptionList & SelectionList",
+      "shortDescription": "The OptionList virtual-scroll option picker and SelectionList multi-select variant.",
+      "longDescription": "widgets/_option_list.py implements OptionList (~1040 lines): a keyboard-navigable list of Option objects with optional separators, virtual scrolling for large sets, highlighted-item tracking, and OptionHighlighted/OptionSelected messages. It supports disabled options and programmatic scrolling to items. widgets/_selection_list.py extends OptionList to a multi-select widget: each option has a selected state, and the widget emits SelectionHighlighted and SelectedChanged messages. Both widgets inherit the virtual rendering optimisation that re-renders only visible rows. They are used internally by Select (from the form-widgets bundle) and can be composed standalone.",
+      "buildsOn": ["widget-base-render", "reactive-binding"],
+      "files": [
+        "src/textual/widgets/_option_list.py",
+        "src/textual/widgets/_selection_list.py"
+      ]
+    },
+    {
+      "id": "markdown-widget",
+      "name": "Markdown widget & markup tools",
+      "shortDescription": "The Markdown and MarkdownViewer widgets, the CSS selector tokenizer, and the interactive markup playground.",
+      "longDescription": "widgets/_markdown.py (~1724 lines) is the Markdown widget: it uses the markdown-it-py library to parse a Markdown string into a token stream, then builds a Widget subtree from token types — MarkdownH1–H6, MarkdownParagraph, MarkdownFence (syntax-highlighted code blocks), MarkdownTable, MarkdownBulletList, MarkdownBlockQuote, and MarkdownTOC. Each block type is a Widget subclass that renders its content via content.py. The full widget supports live reload, theme-aware highlighting, and an optional table-of-contents sidebar. css/tokenizer.py (distinct from css/tokenize.py) implements the CSS selector tokenizer used for parsing selector strings at query time; it produces a stream of tokens consumed by css/match.py. _markup_playground.py is the small developer App (python -m textual.markup_playground) that previews markup syntax live using Input + Static + reactive attributes — a concise working example of a Textual app.",
+      "buildsOn": [
+        "widget-base-render",
+        "markup-fuzzy",
+        "layout-containers",
+        "screen-app"
+      ],
+      "files": [
+        "src/textual/widgets/_markdown.py",
+        "src/textual/css/tokenizer.py",
+        "src/textual/_markup_playground.py"
+      ]
+    },
+    {
+      "id": "command-palette",
+      "name": "Command palette",
+      "shortDescription": "The command palette overlay that fuzzy-searches registered providers and dispatches matched actions.",
+      "longDescription": "actions.py defines the action string parser: it splits 'namespace.action_name(args)' strings into (namespace, action, args) tuples and validates them — this is the format that Binding keys, links, and command palette hits all ultimately resolve to. system_commands.py implements SystemCommandsProvider, the built-in Provider subclass that exposes the framework's own commands (change theme, open keys panel, quit, etc.) via App.get_system_commands(); it is the reference implementation every custom Provider can follow. command.py is the command palette system (~1287 lines). It defines the Provider ABC (with search() and discover() async generators), the Hit dataclass that holds a matched command's score, display Content, and callable action, and the CommandPalette widget itself — a Screen overlay with a search Input, scrollable results list, and keyboard navigation. User apps add providers via COMMANDS. The Provider base class manages async generator lifecycle — cancellation, throttling, and deduplication — so searches can stream results as the user types. test_command.py and test_events.py cover provider registration and activation. After this bundle you understand how Textual's extensible action system works end-to-end.",
+      "buildsOn": ["screen-app", "markup-fuzzy", "option-list-selection-list"],
+      "files": [
+        "src/textual/actions.py",
+        "src/textual/system_commands.py",
+        "src/textual/command.py",
+        "tests/test_command.py",
+        "tests/command_palette/test_events.py"
+      ]
+    },
+    {
+      "id": "document-text-area",
+      "name": "Document model & TextArea widget",
+      "shortDescription": "The multi-line editable document model (with undo history, wrapping, and optional tree-sitter syntax awareness) and the TextArea widget.",
+      "longDescription": "The document package encapsulates the TextArea's backing store. document/_document.py defines Document: an immutable-value-style list of lines with Insert/Delete edit operations, location-to-offset arithmetic, and _cells-aware column width handling. document/_edit.py represents a single atomic edit (Insert or Delete) with before/after Selection cursors. document/_history.py implements UndoHistory: a fixed-size stack of Edits with batch-grouping for multi-character inserts. document/_syntax_aware_document.py wraps Document with a tree-sitter Parser that re-parses the affected range on each edit, exposing the syntax tree for the highlighter. document/_wrapped_document.py applies soft-wrapping to a Document, mapping wrapped visual rows back to document coordinates using _wrap.py and expand_tabs.py. document/_document_navigator.py navigates a wrapped document by visual lines, words, and line boundaries. _text_area_theme.py defines TextAreaTheme — colour mappings for syntax token types — with builtin MONOKAI / DRACULA presets. canvas.py provides the Canvas helper that draws the gutter and cursor overlays as Strips. widgets/text_area.py is the re-export shim. The messages test file covers Changed, SelectionChanged.",
+      "buildsOn": ["widget-base-render", "markup-fuzzy", "worker-async"],
+      "files": [
+        "src/textual/_wrap.py",
+        "src/textual/canvas.py",
+        "src/textual/document/_document.py",
+        "src/textual/document/_edit.py",
+        "src/textual/document/_history.py",
+        "src/textual/document/_syntax_aware_document.py",
+        "src/textual/document/_wrapped_document.py",
+        "src/textual/document/_document_navigator.py",
+        "src/textual/_text_area_theme.py",
+        "src/textual/widgets/text_area.py"
+      ]
+    },
+    {
+      "id": "widgets-init-types",
+      "name": "Widgets public API surface",
+      "shortDescription": "The widgets package __init__ and types.py that form the public import surface for all widget classes.",
+      "longDescription": "widgets/__init__.py re-exports every widget class under a single namespace (from textual.widgets import Button, Input, Tree, etc.) and is imported by ~63 other modules, making it the most-imported file in the widgets subtree. widgets/__init__.pyi is the parallel stub file for type checkers. types.py at the package root re-exports the most commonly used protocol types (NoSelection, CSS, etc.) from their internal modules for user convenience. After typing this short bundle you have a mental map of the entire public surface and how it is organised.",
+      "buildsOn": [
+        "form-widgets",
+        "display-widgets",
+        "tree-directory",
+        "tabbed-navigation",
+        "option-list-selection-list",
+        "markdown-widget",
+        "document-text-area"
+      ],
+      "files": [
+        "src/textual/types.py",
+        "src/textual/widgets/__init__.py",
+        "src/textual/widgets/__init__.pyi"
+      ]
+    }
+  ]
+}

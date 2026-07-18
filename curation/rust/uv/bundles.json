@@ -1,0 +1,667 @@
+{
+  "version": 1,
+  "language": "rust",
+  "codebase": "uv",
+  "commit": "ff9bf54487fdb92d11e91bae8d9ed1234824e9d4",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-python-types",
+      "name": "Core Python packaging types: names, versions & dependency specifiers",
+      "shortDescription": "The foundational PEP-440 / PEP-508 types that every other crate depends on.",
+      "longDescription": "uv's entire type-system starts here. uv-normalize defines the canonical string types — PackageName, ExtraName, GroupName, DistInfoName — enforcing PEP-503 normalisation so comparisons are always case-insensitive. uv-pep440 wraps pep440_rs to expose Version, VersionSpecifier, and VersionRanges that drive requirement matching. uv-pep508 is the largest layer: the top-level lib.rs deserialises requirements; the marker sub-module (mod.rs → environment.rs → algebra.rs → parse.rs → lowering.rs → simplify.rs) implements a full boolean-algebra compiler for platform markers; verbatim_url, cursor, and unnamed handle URL requirements and anonymous specifiers. Together these three crates form the universal vocabulary referenced by every higher-level crate in the monorepo.",
+      "buildsOn": [],
+      "files": [
+        "crates/uv-normalize/src/lib.rs",
+        "crates/uv-normalize/src/package_name.rs",
+        "crates/uv-normalize/src/extra_name.rs",
+        "crates/uv-normalize/src/group_name.rs",
+        "crates/uv-normalize/src/dist_info_name.rs",
+        "crates/uv-pep440/src/lib.rs",
+        "crates/uv-pep440/src/version_specifier.rs",
+        "crates/uv-pep440/src/version_ranges.rs",
+        "crates/uv-pep508/src/lib.rs",
+        "crates/uv-pep508/src/cursor.rs",
+        "crates/uv-pep508/src/verbatim_url.rs",
+        "crates/uv-pep508/src/unnamed.rs",
+        "crates/uv-pep508/src/marker/mod.rs",
+        "crates/uv-pep508/src/marker/environment.rs",
+        "crates/uv-pep508/src/marker/algebra.rs",
+        "crates/uv-pep508/src/marker/parse.rs",
+        "crates/uv-pep508/src/marker/lowering.rs",
+        "crates/uv-pep508/src/marker/simplify.rs"
+      ]
+    },
+    {
+      "id": "distribution-filename-parsing",
+      "name": "Distribution filename parsing: wheels, sdists & egg filenames",
+      "shortDescription": "Parse and validate wheel, source-dist, and egg filenames to extract name/version/tags.",
+      "longDescription": "Before uv can reason about a distribution it must decode its filename. uv-small-str provides a compact inline-string type used throughout the crate. uv-distribution-filename/lib.rs is the entry point; wheel.rs parses the five-part wheel tag (name-version-build-pythonN-abiX-platformY); wheel_tag.rs and build_tag.rs decompose individual tag components; expanded_tags.rs handles the Cartesian-product expansion used when a wheel carries multiple compatible tags; source_dist.rs decodes .tar.gz / .zip source-distribution filenames; egg.rs covers the legacy `.egg` format; splitter.rs isolates the common tokenisation logic shared by all parsers.",
+      "buildsOn": ["core-python-types"],
+      "files": [
+        "crates/uv-small-str/src/lib.rs",
+        "crates/uv-distribution-filename/src/lib.rs",
+        "crates/uv-distribution-filename/src/wheel.rs",
+        "crates/uv-distribution-filename/src/build_tag.rs",
+        "crates/uv-distribution-filename/src/wheel_tag.rs",
+        "crates/uv-distribution-filename/src/expanded_tags.rs",
+        "crates/uv-distribution-filename/src/source_dist.rs",
+        "crates/uv-distribution-filename/src/egg.rs",
+        "crates/uv-distribution-filename/src/splitter.rs"
+      ]
+    },
+    {
+      "id": "platform-and-tags",
+      "name": "Platform detection & wheel compatibility tags",
+      "shortDescription": "Detect the host platform and compute the full set of compatible wheel tags.",
+      "longDescription": "Selecting the right wheel requires knowing which tags the running interpreter accepts. uv-platform models the host: lib.rs exposes the Platform enum; arch.rs detects CPU architecture; libc.rs detects glibc/musl version; os.rs and host.rs detect the OS and cross-compilation target; cpuinfo.rs parses /proc/cpuinfo for arm features. uv-platform-tags builds on that foundation: lib.rs implements PEP-425 tag computation for CPython, PyPy, and GraalPy; language_tag.rs encodes the interpreter tag (cpXY); platform.rs and platform_tag.rs model the manylinux/musllinux/macosx platform tags and their compatibility ordering.",
+      "buildsOn": ["core-python-types", "distribution-filename-parsing"],
+      "files": [
+        "crates/uv-platform/src/lib.rs",
+        "crates/uv-platform/src/arch.rs",
+        "crates/uv-platform/src/libc.rs",
+        "crates/uv-platform/src/os.rs",
+        "crates/uv-platform/src/host.rs",
+        "crates/uv-platform/src/cpuinfo.rs",
+        "crates/uv-platform-tags/src/lib.rs",
+        "crates/uv-platform-tags/src/language_tag.rs",
+        "crates/uv-platform-tags/src/platform.rs",
+        "crates/uv-platform-tags/src/platform_tag.rs"
+      ]
+    },
+    {
+      "id": "filesystem-and-cache",
+      "name": "Filesystem utilities & on-disk cache layer",
+      "shortDescription": "Portable filesystem helpers, cache-key hashing, and the structured on-disk cache that powers uv's speed.",
+      "longDescription": "uv's subsecond performance is anchored in a rich on-disk cache. uv-errors/lib.rs and line_wrap.rs handle pretty-printed error output; uv-warnings/lib.rs provides the warnings sink. uv-fs/lib.rs wraps std::fs with atomic-write, symlink, and cross-device copy helpers; path.rs normalises paths; locked_file.rs implements cross-process file locking; link.rs provides copy-on-write and hard-link helpers used when staging wheels. uv-cache-key defines the hashing layer: cache_key.rs defines the CacheKey derive-able trait; canonical_url.rs normalises URLs for stable keys; digest.rs wraps BLAKE3 for fast content hashing; lib.rs re-exports all. uv-cache/lib.rs is the main cache: it partitions entries by WheelCache, SourceDistCache, etc., and manages expiry; archive.rs reads/writes the .cir archive format; wheel.rs drives wheel-specific cache entries; by_timestamp.rs enables time-based invalidation; removal.rs implements pruning; cli.rs exposes cache-info structs consumed by `uv cache` commands.",
+      "buildsOn": ["core-python-types", "distribution-filename-parsing"],
+      "files": [
+        "crates/uv-errors/src/lib.rs",
+        "crates/uv-errors/src/line_wrap.rs",
+        "crates/uv-warnings/src/lib.rs",
+        "crates/uv-fs/src/lib.rs",
+        "crates/uv-fs/src/path.rs",
+        "crates/uv-fs/src/locked_file.rs",
+        "crates/uv-fs/src/link.rs",
+        "crates/uv-cache-key/src/lib.rs",
+        "crates/uv-cache-key/src/cache_key.rs",
+        "crates/uv-cache-key/src/canonical_url.rs",
+        "crates/uv-cache-key/src/digest.rs",
+        "crates/uv-cache/src/lib.rs",
+        "crates/uv-cache/src/archive.rs",
+        "crates/uv-cache/src/wheel.rs",
+        "crates/uv-cache/src/by_timestamp.rs",
+        "crates/uv-cache/src/removal.rs",
+        "crates/uv-cache/src/cli.rs"
+      ]
+    },
+    {
+      "id": "cache-info",
+      "name": "Cache freshness metadata: timestamps, globs & git state",
+      "shortDescription": "Track what invalidates a cached build — file timestamps, glob patterns, and VCS commit state.",
+      "longDescription": "Cached build artefacts must be invalidated when inputs change. uv-cache-info provides the tooling: lib.rs re-exports everything; timestamp.rs wraps mtime with sub-second resolution; glob.rs compiles glob patterns for directory-watching; git_info.rs captures the current HEAD commit and dirty state used as a cache component for git dependencies; cache_info.rs assembles all three into a single CacheInfo value that is serialised alongside each cached artefact and compared on next access.",
+      "buildsOn": ["filesystem-and-cache"],
+      "files": [
+        "crates/uv-cache-info/src/lib.rs",
+        "crates/uv-cache-info/src/timestamp.rs",
+        "crates/uv-cache-info/src/glob.rs",
+        "crates/uv-cache-info/src/git_info.rs",
+        "crates/uv-cache-info/src/cache_info.rs"
+      ]
+    },
+    {
+      "id": "git-source-deps",
+      "name": "Git source dependencies: types, credentials & fetch/resolve",
+      "shortDescription": "Clone and resolve Python packages from Git repositories, including GitHub shortcuts and rate-limiting.",
+      "longDescription": "uv can install packages directly from Git URLs. uv-git-types defines the fundamental vocabulary: lib.rs exports GitUrl; oid.rs models a commit OID; reference.rs models branches, tags, and rev specs; github.rs provides GitHub-specific shorthand parsing. uv-git builds the implementation: rate_limit.rs implements a shared semaphore to throttle concurrent Git operations; credentials.rs extracts username/password from Git URLs; git.rs wraps libgit2 for low-level clone/fetch; resolver.rs resolves a GitUrl to a pinned OID, negotiating with the remote; source.rs is the top-level GitSource driver used by the distribution layer; lib.rs is the public re-export facade.",
+      "buildsOn": ["filesystem-and-cache", "cache-info"],
+      "files": [
+        "crates/uv-git-types/src/lib.rs",
+        "crates/uv-git-types/src/oid.rs",
+        "crates/uv-git-types/src/reference.rs",
+        "crates/uv-git-types/src/github.rs",
+        "crates/uv-git/src/rate_limit.rs",
+        "crates/uv-git/src/credentials.rs",
+        "crates/uv-git/src/git.rs",
+        "crates/uv-git/src/resolver.rs",
+        "crates/uv-git/src/source.rs",
+        "crates/uv-git/src/lib.rs"
+      ]
+    },
+    {
+      "id": "configuration-and-settings",
+      "name": "Configuration, settings & CLI options",
+      "shortDescription": "Global and per-project configuration types, settings merging, and CLI option structs.",
+      "longDescription": "uv's behaviour is shaped by settings that cascade from defaults through pyproject.toml through environment variables through CLI flags. uv-configuration/lib.rs is the wide umbrella: vcs.rs models the allowed VCS sources; build_options.rs models --no-build-isolation and friends; env_file.rs parses .env files; package_options.rs covers per-package overrides; proxy_url.rs parses HTTP proxy configuration; target_triple.rs models cross-compilation targets; threading.rs controls concurrency. uv-settings/lib.rs deserialises the [tool.uv] table from pyproject.toml into FilesystemOptions; combine.rs implements the priority-merge logic that layers file settings with environment variables. uv-static/lib.rs exposes uv-static environment variable names. uv-cli/options.rs is the giant struct mirroring all CLI flags; version.rs handles `--version` output; compat.rs bridges pip-compatible flag aliases.",
+      "buildsOn": ["core-python-types", "distribution-filename-parsing"],
+      "files": [
+        "crates/uv-configuration/src/lib.rs",
+        "crates/uv-configuration/src/vcs.rs",
+        "crates/uv-configuration/src/build_options.rs",
+        "crates/uv-configuration/src/env_file.rs",
+        "crates/uv-configuration/src/package_options.rs",
+        "crates/uv-configuration/src/proxy_url.rs",
+        "crates/uv-configuration/src/target_triple.rs",
+        "crates/uv-configuration/src/threading.rs",
+        "crates/uv-settings/src/lib.rs",
+        "crates/uv-settings/src/combine.rs",
+        "crates/uv-static/src/lib.rs",
+        "crates/uv-cli/src/options.rs",
+        "crates/uv-cli/src/version.rs",
+        "crates/uv-cli/src/compat.rs"
+      ]
+    },
+    {
+      "id": "proc-macros-and-env",
+      "name": "Proc-macros for options metadata & environment variable registry",
+      "shortDescription": "Derive macro that annotates settings fields with docs/env-var metadata, and the static env-var list.",
+      "longDescription": "uv uses a custom derive to attach metadata to settings fields so they appear correctly in `uv help` and in the documentation generator. uv-macros/lib.rs registers the proc-macro crate; options_metadata.rs implements the #[derive(OptionsMetadata)] macro that reads #[option(…)] attributes and emits code to register field names, defaults, environment variables, and documentation strings at compile time. uv-static/env_vars.rs centralises the list of all environment variables uv understands, used by both the CLI help system and the derive macro.",
+      "buildsOn": ["configuration-and-settings"],
+      "files": [
+        "crates/uv-macros/src/lib.rs",
+        "crates/uv-macros/src/options_metadata.rs",
+        "crates/uv-static/src/env_vars.rs"
+      ]
+    },
+    {
+      "id": "pypi-types-and-metadata",
+      "name": "PyPI API types & package metadata parsing",
+      "shortDescription": "Types for PyPI JSON API responses and wheel/sdist metadata parsing.",
+      "longDescription": "Communicating with PyPI and reading package metadata requires a typed representation of the API surface. uv-pypi-types/lib.rs re-exports all; simple_json.rs models the Simple Repository API response (both JSON and HTML-scraping); parsed_url.rs normalises source URLs from metadata into a canonical form; module_name.rs handles the import-name ↔ distribution-name mapping; lenient_requirement.rs parses requirements with tolerant error recovery for real-world packages that bend PEP-508; metadata/mod.rs and metadata/metadata_resolver.rs parse the METADATA file from wheel archives (PEP-427) into a structured Metadata struct. uv-metadata/lib.rs provides the wheel/sdist metadata extraction entry point used by the distribution layer.",
+      "buildsOn": [
+        "core-python-types",
+        "distribution-filename-parsing",
+        "filesystem-and-cache"
+      ],
+      "files": [
+        "crates/uv-pypi-types/src/lib.rs",
+        "crates/uv-pypi-types/src/simple_json.rs",
+        "crates/uv-pypi-types/src/parsed_url.rs",
+        "crates/uv-pypi-types/src/module_name.rs",
+        "crates/uv-pypi-types/src/lenient_requirement.rs",
+        "crates/uv-pypi-types/src/metadata/mod.rs",
+        "crates/uv-pypi-types/src/metadata/metadata_resolver.rs",
+        "crates/uv-metadata/src/lib.rs"
+      ]
+    },
+    {
+      "id": "distribution-types",
+      "name": "Distribution type hierarchy: every form a package can take",
+      "shortDescription": "The central type hierarchy describing distributions from PyPI, URLs, git, local paths, and the installed environment.",
+      "longDescription": "uv models every form a package can take in a single type hierarchy. lib.rs is the monolithic root that defines Dist, BuiltDist, SourceDist, and InstalledDist as well as the main conversion logic. id.rs assigns stable DistributionId values; file.rs models a file entry from the Simple API; index.rs and index_url.rs encode registry vs. flat-index locations; index_name.rs names an index for configuration. hash.rs covers HashPolicy and HashDigest for content verification; requirement.rs and specified_requirement.rs wrap a resolved requirement; requires_python.rs enforces Python version gates. The shape types — buildable.rs, any.rs, cached.rs, installed.rs, resolved.rs, resolution.rs — each model one lifecycle state. error.rs/dist_error.rs capture failures; annotation.rs records origin information used in diff output; diagnostic.rs surfaces user-facing warnings; origin.rs tracks where a requirement came from; exclude_newer.rs implements the --exclude-newer flag. dependency_metadata.rs, known_platform.rs, pip_index.rs, build_info.rs, build_requires.rs, config_settings.rs, and traits.rs add auxiliary concerns; prioritized_distribution.rs and requested.rs support resolver bookkeeping; installed_modules.rs and status_code_strategy.rs round out the type surface.",
+      "buildsOn": [
+        "core-python-types",
+        "distribution-filename-parsing",
+        "platform-and-tags",
+        "pypi-types-and-metadata"
+      ],
+      "files": [
+        "crates/uv-distribution-types/src/lib.rs",
+        "crates/uv-distribution-types/src/id.rs",
+        "crates/uv-distribution-types/src/file.rs",
+        "crates/uv-distribution-types/src/index.rs",
+        "crates/uv-distribution-types/src/index_url.rs",
+        "crates/uv-distribution-types/src/index_name.rs",
+        "crates/uv-distribution-types/src/hash.rs",
+        "crates/uv-distribution-types/src/requirement.rs",
+        "crates/uv-distribution-types/src/specified_requirement.rs",
+        "crates/uv-distribution-types/src/requires_python.rs",
+        "crates/uv-distribution-types/src/buildable.rs",
+        "crates/uv-distribution-types/src/any.rs",
+        "crates/uv-distribution-types/src/cached.rs",
+        "crates/uv-distribution-types/src/installed.rs",
+        "crates/uv-distribution-types/src/resolved.rs",
+        "crates/uv-distribution-types/src/resolution.rs",
+        "crates/uv-distribution-types/src/error.rs",
+        "crates/uv-distribution-types/src/dist_error.rs",
+        "crates/uv-distribution-types/src/annotation.rs",
+        "crates/uv-distribution-types/src/diagnostic.rs",
+        "crates/uv-distribution-types/src/origin.rs",
+        "crates/uv-distribution-types/src/exclude_newer.rs",
+        "crates/uv-distribution-types/src/dependency_metadata.rs",
+        "crates/uv-distribution-types/src/known_platform.rs",
+        "crates/uv-distribution-types/src/pip_index.rs",
+        "crates/uv-distribution-types/src/build_info.rs",
+        "crates/uv-distribution-types/src/build_requires.rs",
+        "crates/uv-distribution-types/src/config_settings.rs",
+        "crates/uv-distribution-types/src/traits.rs",
+        "crates/uv-distribution-types/src/prioritized_distribution.rs",
+        "crates/uv-distribution-types/src/requested.rs",
+        "crates/uv-distribution-types/src/installed_modules.rs",
+        "crates/uv-distribution-types/src/status_code_strategy.rs"
+      ]
+    },
+    {
+      "id": "authentication",
+      "name": "Authentication: netrc, system keyring & HTTP middleware",
+      "shortDescription": "Credential discovery from .netrc, system keyrings, and HTTP auth middleware for index access.",
+      "longDescription": "Private indexes require authentication. The flow starts with credential sources and culminates in an HTTP middleware layer. uv-netrc: lex.rs tokenises the ~/.netrc file; netrc.rs parses machine/login/password stanzas; lib.rs provides the lookup interface. uv-keyring: credential.rs defines the Credential type; error.rs maps keyring backend errors; mock.rs provides a test double; blocking.rs wraps the keyring crate in a blocking executor; macos.rs uses the macOS Security framework directly; secret_service.rs uses the D-Bus Secret Service on Linux; windows.rs uses the Windows Credential Manager; lib.rs wires the platform implementations together. uv-auth: credentials.rs holds in-memory credentials; realm.rs canonicalises auth realms for stable lookup; cache.rs memoises resolved credentials; index.rs maps index URLs to credentials; keyring.rs bridges to uv-keyring; store.rs is the central in-memory store; providers.rs enumerates the chain (netrc → keyring → env → prompted); pyx.rs handles PyPI trusted-publisher tokens; service.rs exposes an async credential service; middleware.rs is the reqwest Middleware that injects auth headers; lib.rs re-exports.",
+      "buildsOn": ["core-python-types", "distribution-types"],
+      "files": [
+        "crates/uv-netrc/src/lex.rs",
+        "crates/uv-netrc/src/netrc.rs",
+        "crates/uv-netrc/src/lib.rs",
+        "crates/uv-keyring/src/credential.rs",
+        "crates/uv-keyring/src/error.rs",
+        "crates/uv-keyring/src/mock.rs",
+        "crates/uv-keyring/src/blocking.rs",
+        "crates/uv-keyring/src/macos.rs",
+        "crates/uv-keyring/src/secret_service.rs",
+        "crates/uv-keyring/src/windows.rs",
+        "crates/uv-keyring/src/lib.rs",
+        "crates/uv-auth/src/credentials.rs",
+        "crates/uv-auth/src/realm.rs",
+        "crates/uv-auth/src/cache.rs",
+        "crates/uv-auth/src/index.rs",
+        "crates/uv-auth/src/keyring.rs",
+        "crates/uv-auth/src/store.rs",
+        "crates/uv-auth/src/providers.rs",
+        "crates/uv-auth/src/pyx.rs",
+        "crates/uv-auth/src/service.rs",
+        "crates/uv-auth/src/middleware.rs",
+        "crates/uv-auth/src/lib.rs"
+      ]
+    },
+    {
+      "id": "http-client-and-registry",
+      "name": "HTTP client: caching, retries & Simple Repository API",
+      "shortDescription": "The async HTTP client with HTTP-level caching, retry logic, and the registry client that fetches package metadata.",
+      "longDescription": "Everything that reaches the network flows through this layer. uv-redacted/lib.rs is a small newtype that prevents credentials from appearing in log output. uv-client/lib.rs bootstraps the Reqwest client; base_client.rs builds the shared ClientWithMiddleware with TLS, proxy, and auth middleware; retry.rs implements exponential-back-off with jitter for transient failures; tls.rs handles custom CA bundles and rustls vs. native-tls selection; error.rs maps network errors to user-friendly messages. The HTTP cache: httpcache/mod.rs defines the cache key and entry format; httpcache/control.rs parses Cache-Control headers. cached_client.rs is the main CachedClient abstraction that checks the on-disk cache before making a real request; rkyvutil.rs serialises responses with rkyv for zero-copy deserialisation; linehaul.rs implements the uv telemetry header. html.rs scrapes the legacy Simple API HTML pages; flat_index.rs indexes a directory of pre-downloaded wheels; registry_client.rs implements the full Simple API (JSON and HTML), fetching version lists and metadata; remote_metadata.rs fetches METADATA files directly from wheel archives without downloading them.",
+      "buildsOn": [
+        "filesystem-and-cache",
+        "distribution-types",
+        "authentication"
+      ],
+      "files": [
+        "crates/uv-redacted/src/lib.rs",
+        "crates/uv-client/src/lib.rs",
+        "crates/uv-client/src/base_client.rs",
+        "crates/uv-client/src/retry.rs",
+        "crates/uv-client/src/tls.rs",
+        "crates/uv-client/src/error.rs",
+        "crates/uv-client/src/httpcache/mod.rs",
+        "crates/uv-client/src/httpcache/control.rs",
+        "crates/uv-client/src/cached_client.rs",
+        "crates/uv-client/src/rkyvutil.rs",
+        "crates/uv-client/src/linehaul.rs",
+        "crates/uv-client/src/html.rs",
+        "crates/uv-client/src/flat_index.rs",
+        "crates/uv-client/src/registry_client.rs",
+        "crates/uv-client/src/remote_metadata.rs"
+      ]
+    },
+    {
+      "id": "workspace-and-scripts",
+      "name": "Workspace discovery, pyproject.toml modelling & inline scripts",
+      "shortDescription": "Discover the project workspace, parse pyproject.toml into a typed model, and parse PEP-723 inline script metadata.",
+      "longDescription": "Project-aware commands need a structured view of the workspace on disk. uv-workspace/pyproject.rs defines the PyProjectToml struct and deserialises every field uv cares about, including the [tool.uv] tables; pyproject_mut.rs provides safe mutation helpers for `uv add`/`uv remove` that preserve formatting via toml_edit; dependency_groups.rs models PEP-735 dependency groups and resolves inheritance; lib.rs drives workspace discovery — walking parent directories for pyproject.toml files, detecting the workspace root, and exposing the Workspace and Member types used by all project commands. uv-scripts/lib.rs parses the /// [tool.uv] inline metadata block from PEP-723 scripts, extracting dependencies and Python requirements for `uv run script.py`.",
+      "buildsOn": ["core-python-types", "configuration-and-settings"],
+      "files": [
+        "crates/uv-workspace/src/pyproject.rs",
+        "crates/uv-workspace/src/pyproject_mut.rs",
+        "crates/uv-workspace/src/dependency_groups.rs",
+        "crates/uv-workspace/src/lib.rs",
+        "crates/uv-scripts/src/lib.rs"
+      ]
+    },
+    {
+      "id": "distribution-fetch",
+      "name": "Distribution fetching: download, cache lookup & metadata extraction",
+      "shortDescription": "Download wheels and source dists, extract metadata, and serve artefacts from the cache.",
+      "longDescription": "Once the resolver selects a version, the distribution layer fetches the artefact. uv-distribution/lib.rs is the root; error.rs surfaces fetch and build failures; reporter.rs provides download-progress callbacks. The metadata sub-module extracts package metadata without a full download: mod.rs routes by distribution type; lowering.rs converts raw PEP-508 strings into typed requirements; requires_dist.rs parses the Requires-Dist field. archive.rs manages cached source-dist archives; source/built_wheel_metadata.rs extracts the METADATA file from a built wheel zip. The index sub-module maintains three caches: cached_wheel.rs looks up previously built wheels for a given source distribution; built_wheel_index.rs indexes the per-source-dist wheel cache; registry_wheel_index.rs maintains the per-version wheel cache for registry distributions. distribution_database.rs ties everything together: it checks all three caches, downloads missing artefacts, and triggers builds when only a source distribution is available.",
+      "buildsOn": [
+        "filesystem-and-cache",
+        "cache-info",
+        "pypi-types-and-metadata",
+        "distribution-types",
+        "http-client-and-registry"
+      ],
+      "files": [
+        "crates/uv-distribution/src/lib.rs",
+        "crates/uv-distribution/src/error.rs",
+        "crates/uv-distribution/src/reporter.rs",
+        "crates/uv-distribution/src/metadata/mod.rs",
+        "crates/uv-distribution/src/metadata/lowering.rs",
+        "crates/uv-distribution/src/metadata/requires_dist.rs",
+        "crates/uv-distribution/src/archive.rs",
+        "crates/uv-distribution/src/source/built_wheel_metadata.rs",
+        "crates/uv-distribution/src/index/cached_wheel.rs",
+        "crates/uv-distribution/src/index/built_wheel_index.rs",
+        "crates/uv-distribution/src/index/registry_wheel_index.rs",
+        "crates/uv-distribution/src/distribution_database.rs"
+      ]
+    },
+    {
+      "id": "dependency-resolver",
+      "name": "PubGrub-based dependency resolver",
+      "shortDescription": "The core dependency resolver that uses a PubGrub algorithm to find a compatible set of versions.",
+      "longDescription": "The resolver is the heart of uv. lib.rs exports the Resolver and its entry points; error.rs converts PubGrub conflicts into user-friendly explanations. marker.rs and universal_marker.rs extend PubGrub terms with platform-marker awareness so a single resolve covers all target environments simultaneously; prerelease.rs encodes the PEP-440 pre-release handling strategy. preferences.rs captures locked or preferred versions from an existing lockfile to minimise updates; candidate_selector.rs scores and ranks candidate versions for the backtracking search. flat_index.rs integrates local directory indexes; version_map.rs maps versions to available distributions for a given package. fork_indexes.rs manages per-fork index states for universal resolution; redirect.rs handles HTTP redirects during metadata fetch. pubgrub/dependencies.rs translates uv's requirement model into PubGrub terms. resolver/provider.rs is the async metadata provider trait; resolver/environment.rs models a fork's target environment; resolver/fork_map.rs tracks the per-fork package states; resolver/batch_prefetch.rs pre-fetches metadata for likely candidates; resolver/system.rs handles system Python requirements. resolution/mod.rs assembles the final resolved graph; resolution/output.rs renders the resolution for lockfile generation; resolution/requirements_txt.rs serialises a resolution to requirements.txt format.",
+      "buildsOn": [
+        "core-python-types",
+        "distribution-types",
+        "pypi-types-and-metadata",
+        "distribution-fetch"
+      ],
+      "files": [
+        "crates/uv-resolver/src/lib.rs",
+        "crates/uv-resolver/src/error.rs",
+        "crates/uv-resolver/src/marker.rs",
+        "crates/uv-resolver/src/universal_marker.rs",
+        "crates/uv-resolver/src/prerelease.rs",
+        "crates/uv-resolver/src/preferences.rs",
+        "crates/uv-resolver/src/candidate_selector.rs",
+        "crates/uv-resolver/src/flat_index.rs",
+        "crates/uv-resolver/src/version_map.rs",
+        "crates/uv-resolver/src/fork_indexes.rs",
+        "crates/uv-resolver/src/redirect.rs",
+        "crates/uv-resolver/src/pubgrub/dependencies.rs",
+        "crates/uv-resolver/src/resolver/provider.rs",
+        "crates/uv-resolver/src/resolver/environment.rs",
+        "crates/uv-resolver/src/resolver/fork_map.rs",
+        "crates/uv-resolver/src/resolver/batch_prefetch.rs",
+        "crates/uv-resolver/src/resolver/system.rs",
+        "crates/uv-resolver/src/resolution/mod.rs",
+        "crates/uv-resolver/src/resolution/output.rs",
+        "crates/uv-resolver/src/resolution/requirements_txt.rs"
+      ]
+    },
+    {
+      "id": "lock-and-export",
+      "name": "Lockfile installation & export formats",
+      "shortDescription": "Read the uv.lock lockfile to determine what to install, and export it to requirements.txt, CycloneDX, or pylock.toml.",
+      "longDescription": "After resolution, the lockfile drives installation and export. lock/installable.rs defines the Installable trait that abstracts over workspaces, scripts, and single-project installs, and implements the logic to extract the subset of the lockfile relevant to a given target. The export sub-module serialises the lockfile into other formats: mod.rs provides the ExportFormat enum and dispatch; metadata.rs builds the package metadata used across all export formats; requirements_txt.rs emits PEP-440 pinned requirements; cyclonedx_json.rs emits a CycloneDX JSON bill-of-materials; pylock_toml.rs emits the draft PEP-751 pylock.toml format.",
+      "buildsOn": ["dependency-resolver"],
+      "files": [
+        "crates/uv-resolver/src/lock/installable.rs",
+        "crates/uv-resolver/src/lock/export/mod.rs",
+        "crates/uv-resolver/src/lock/export/metadata.rs",
+        "crates/uv-resolver/src/lock/export/requirements_txt.rs",
+        "crates/uv-resolver/src/lock/export/cyclonedx_json.rs",
+        "crates/uv-resolver/src/lock/export/pylock_toml.rs"
+      ]
+    },
+    {
+      "id": "requirements-parsing",
+      "name": "Requirements collection & lookahead",
+      "shortDescription": "Collect requirements from files, workspace members, extras, and source trees for the resolver.",
+      "longDescription": "The resolver needs a normalised stream of requirements regardless of their origin. uv-requirements/lib.rs re-exports everything; extras.rs expands [extra] optional dependency groups into concrete requirements; lookahead.rs performs a speculative first-pass fetch of direct dependencies to give the resolver early metadata and avoid stalling; source_tree.rs walks a local source tree and collects its requirements without building it; specification.rs combines all requirement sources (requirements.txt files, CLI arguments, pyproject.toml sections, lockfile) into a single RequirementsSpecification; unnamed.rs handles editable installs that may have no package name yet.",
+      "buildsOn": [
+        "core-python-types",
+        "distribution-types",
+        "distribution-fetch"
+      ],
+      "files": [
+        "crates/uv-requirements/src/lib.rs",
+        "crates/uv-requirements/src/extras.rs",
+        "crates/uv-requirements/src/lookahead.rs",
+        "crates/uv-requirements/src/source_tree.rs",
+        "crates/uv-requirements/src/specification.rs",
+        "crates/uv-requirements/src/unnamed.rs"
+      ]
+    },
+    {
+      "id": "wheel-install",
+      "name": "Wheel extraction, linking & site-packages management",
+      "shortDescription": "Extract wheel archives, link files into site-packages, compile .pyc bytecode, and manage installed distributions.",
+      "longDescription": "Installing a resolved set of packages is a multi-stage pipeline. uv-extract: lib.rs is the entry point; stream.rs extracts a wheel zip from an async byte stream directly into the cache; sync.rs handles the synchronous (blocking) extraction path used for source distributions. uv-install-wheel: lib.rs routes to the right installer; script.rs generates entry-point wrapper scripts; wheel.rs implements the PEP-427 wheel installation protocol (record file, RECORD tracking, data directory handling); linker.rs handles copy-on-write, hard-link, and reflink strategies; install.rs assembles everything into the install() function; uninstall.rs reads RECORD and removes all files for a clean uninstall. uv-installer: lib.rs re-exports; installer.rs drives a full installation plan; satisfies.rs checks whether an already-installed package satisfies a requirement; plan.rs computes the minimal diff between the current environment and the desired one (what to add, remove, or skip); site_packages.rs enumerates and queries installed packages; compile.rs invokes compileall to generate .pyc files after installation.",
+      "buildsOn": [
+        "filesystem-and-cache",
+        "distribution-types",
+        "pypi-types-and-metadata"
+      ],
+      "files": [
+        "crates/uv-extract/src/lib.rs",
+        "crates/uv-extract/src/stream.rs",
+        "crates/uv-extract/src/sync.rs",
+        "crates/uv-install-wheel/src/lib.rs",
+        "crates/uv-install-wheel/src/script.rs",
+        "crates/uv-install-wheel/src/wheel.rs",
+        "crates/uv-install-wheel/src/linker.rs",
+        "crates/uv-install-wheel/src/install.rs",
+        "crates/uv-install-wheel/src/uninstall.rs",
+        "crates/uv-installer/src/lib.rs",
+        "crates/uv-installer/src/installer.rs",
+        "crates/uv-installer/src/satisfies.rs",
+        "crates/uv-installer/src/plan.rs",
+        "crates/uv-installer/src/site_packages.rs",
+        "crates/uv-installer/src/compile.rs"
+      ]
+    },
+    {
+      "id": "pip-interface-commands",
+      "name": "pip-compatible interface: compile, install, sync & inspect commands",
+      "shortDescription": "The `uv pip` subcommands that provide a pip-compatible interface for resolving, installing, and inspecting environments.",
+      "longDescription": "The pip-compatible interface is where the library crates are wired into user-facing commands. printer.rs provides the Printer abstraction that routes output to stdout/stderr with optional JSON. commands/mod.rs defines shared types (ExitStatus, ChangeEvent) used across all commands. commands/reporters.rs implements the DownloadReporter and InstallReporter progress bars. pip/loggers.rs defines the InstallLogger and UninstallLogger output formatters. pip/mod.rs re-exports all pip commands. pip/operations.rs contains the resolve(), install(), and sync() engine functions shared by every pip command — they call into the resolver and installer and format the change summary. pip/compile.rs implements `uv pip compile` (generate a pinned requirements.txt); pip/install.rs implements `uv pip install`; pip/sync.rs implements `uv pip sync`; pip/uninstall.rs implements `uv pip uninstall`; pip/freeze.rs implements `uv pip freeze`; pip/list.rs implements `uv pip list`; pip/show.rs implements `uv pip show`; pip/check.rs implements `uv pip check`; pip/tree.rs implements `uv pip tree`. diagnostics.rs formats rich error messages with hints. venv.rs implements `uv venv` to create virtual environments.",
+      "buildsOn": [
+        "configuration-and-settings",
+        "distribution-types",
+        "dependency-resolver",
+        "wheel-install",
+        "requirements-parsing"
+      ],
+      "files": [
+        "crates/uv/src/printer.rs",
+        "crates/uv/src/commands/mod.rs",
+        "crates/uv/src/commands/reporters.rs",
+        "crates/uv/src/commands/pip/loggers.rs",
+        "crates/uv/src/commands/pip/mod.rs",
+        "crates/uv/src/commands/pip/operations.rs",
+        "crates/uv/src/commands/pip/compile.rs",
+        "crates/uv/src/commands/pip/install.rs",
+        "crates/uv/src/commands/pip/sync.rs",
+        "crates/uv/src/commands/pip/uninstall.rs",
+        "crates/uv/src/commands/pip/freeze.rs",
+        "crates/uv/src/commands/pip/list.rs",
+        "crates/uv/src/commands/pip/show.rs",
+        "crates/uv/src/commands/pip/check.rs",
+        "crates/uv/src/commands/pip/tree.rs",
+        "crates/uv/src/commands/diagnostics.rs",
+        "crates/uv/src/commands/venv.rs"
+      ]
+    },
+    {
+      "id": "project-lock-sync-run",
+      "name": "Project commands: lock, sync & run",
+      "shortDescription": "The core project workflow — resolving the lockfile, syncing the environment, and running commands inside it.",
+      "longDescription": "The project commands are the heart of uv's modern workflow. uv-types provides the bridge between high-level commands and the library crates: lib.rs re-exports; requirements.rs defines RequirementsSource; traits.rs defines the BuildContext and Workspace traits that command code programs against; hash.rs defines hash-checking policy. uv-dispatch/lib.rs is the central ServiceLocator that implements BuildContext — it wires together the HTTP client, cache, resolver, and installer and is passed down into every operation. commands/project/lock_target.rs defines what is being locked (a workspace, a script, or a path); project/lock.rs implements `uv lock` — it runs the resolver, writes uv.lock, and handles --frozen/--locked checks. project/install_target.rs defines what to install from the lockfile; project/environment.rs manages the virtual environment lifecycle (create if absent, validate if present); project/sync.rs implements `uv sync` — reads the lockfile, plans the environment delta, and calls the installer. project/run.rs implements `uv run` — the largest command, handling script execution, ephemeral environments, tool invocations, and the full lock→sync→exec pipeline.",
+      "buildsOn": [
+        "configuration-and-settings",
+        "workspace-and-scripts",
+        "dependency-resolver",
+        "lock-and-export",
+        "wheel-install",
+        "pip-interface-commands"
+      ],
+      "files": [
+        "crates/uv-types/src/lib.rs",
+        "crates/uv-types/src/requirements.rs",
+        "crates/uv-types/src/traits.rs",
+        "crates/uv-types/src/hash.rs",
+        "crates/uv-dispatch/src/lib.rs",
+        "crates/uv/src/commands/project/lock_target.rs",
+        "crates/uv/src/commands/project/lock.rs",
+        "crates/uv/src/commands/project/install_target.rs",
+        "crates/uv/src/commands/project/environment.rs",
+        "crates/uv/src/commands/project/sync.rs",
+        "crates/uv/src/commands/project/run.rs"
+      ]
+    },
+    {
+      "id": "project-lifecycle",
+      "name": "Project lifecycle: init, add, remove, export & audit",
+      "shortDescription": "Create and manage projects — init, add/remove dependencies, export lockfiles, check compliance, and audit for vulnerabilities.",
+      "longDescription": "Beyond lock/sync/run, a full project management experience needs the full lifecycle. project/init.rs scaffolds a new project: it creates pyproject.toml, a README, and the package layout. project/add.rs implements `uv add` — it parses the new requirement, adds it to pyproject.toml, re-locks, and syncs. project/remove.rs implements `uv remove`. project/check.rs validates that the environment matches the lockfile. project/export.rs implements `uv export` — it reads the lockfile and writes a requirements.txt or other export format. project/version.rs implements `uv version` to read and bump the project version. project/tree.rs implements `uv tree` to print the dependency tree. project/audit.rs implements `uv audit` — it reads the lockfile and queries OSV for known vulnerabilities. workspace/metadata.rs and workspace/module_owners.rs expose workspace membership queries used by monorepo tooling.",
+      "buildsOn": [
+        "workspace-and-scripts",
+        "project-lock-sync-run",
+        "lock-and-export"
+      ],
+      "files": [
+        "crates/uv/src/commands/project/init.rs",
+        "crates/uv/src/commands/project/add.rs",
+        "crates/uv/src/commands/project/remove.rs",
+        "crates/uv/src/commands/project/check.rs",
+        "crates/uv/src/commands/project/export.rs",
+        "crates/uv/src/commands/project/version.rs",
+        "crates/uv/src/commands/project/tree.rs",
+        "crates/uv/src/commands/project/audit.rs",
+        "crates/uv/src/commands/workspace/metadata.rs",
+        "crates/uv/src/commands/workspace/module_owners.rs"
+      ]
+    },
+    {
+      "id": "tool-management",
+      "name": "Tool management: install, run, list & upgrade ephemeral tools",
+      "shortDescription": "Install Python CLI tools into isolated environments, run them ephemerally, list installed tools, and upgrade them.",
+      "longDescription": "Tools are Python CLI packages that uv installs into isolated, per-tool virtual environments. uv-tool/lib.rs models the InstalledTools registry — the directory under ~/.local/share/uv/tools; tool.rs defines the Tool manifest (which package was installed, its Python version, its entrypoints). uv-scripts/lib.rs parses PEP-723 inline script metadata so that `uv run script.py` can install inline dependencies. commands/tool/common.rs provides helpers shared across tool commands. tool/run.rs implements `uv tool run` (aliased as `uvx`) — it checks for a cached environment, resolves and installs if absent, then executes; tool/install.rs implements `uv tool install` which installs a tool and exposes its scripts on PATH; tool/list.rs implements `uv tool list`; tool/upgrade.rs implements `uv tool upgrade`.",
+      "buildsOn": ["project-lock-sync-run", "workspace-and-scripts"],
+      "files": [
+        "crates/uv-tool/src/lib.rs",
+        "crates/uv-tool/src/tool.rs",
+        "crates/uv-scripts/src/lib.rs",
+        "crates/uv/src/commands/tool/common.rs",
+        "crates/uv/src/commands/tool/run.rs",
+        "crates/uv/src/commands/tool/install.rs",
+        "crates/uv/src/commands/tool/list.rs",
+        "crates/uv/src/commands/tool/upgrade.rs"
+      ]
+    },
+    {
+      "id": "python-version-management",
+      "name": "Python version management: discover, download & create virtualenvs",
+      "shortDescription": "Discover installed Python interpreters, download managed Python builds, and create virtual environments.",
+      "longDescription": "uv can install and manage Python versions. uv-python: implementation.rs models PythonImplementation (CPython, PyPy, GraalPy); python_version.rs models a version requirement (e.g. >=3.11); interpreter.rs probes a Python binary for its sys.prefix, version, and tag information; managed.rs manages the ~/.local/share/uv/python directory of downloaded interpreters; macos_dylib.rs patches rpath references in macOS dylibs after download; downloads.rs defines the DownloadRequest and fetches pre-built Python tarballs from the Astral CDN; installation.rs coordinates the full discovery → download → link flow; windows_registry.rs probes the Windows registry for Python installations. uv-virtualenv: lib.rs re-exports; virtualenv.rs creates a virtual environment from a given interpreter, writing pyvenv.cfg and the symlink structure. commands/python/find.rs implements `uv python find`; python/install.rs implements `uv python install`; python/update_shell.rs implements `uv python update-shell-path`.",
+      "buildsOn": [
+        "platform-and-tags",
+        "filesystem-and-cache",
+        "http-client-and-registry"
+      ],
+      "files": [
+        "crates/uv-python/src/implementation.rs",
+        "crates/uv-python/src/python_version.rs",
+        "crates/uv-python/src/interpreter.rs",
+        "crates/uv-python/src/managed.rs",
+        "crates/uv-python/src/macos_dylib.rs",
+        "crates/uv-python/src/downloads.rs",
+        "crates/uv-python/src/installation.rs",
+        "crates/uv-python/src/windows_registry.rs",
+        "crates/uv-virtualenv/src/lib.rs",
+        "crates/uv-virtualenv/src/virtualenv.rs",
+        "crates/uv/src/commands/python/find.rs",
+        "crates/uv/src/commands/python/install.rs",
+        "crates/uv/src/commands/python/update_shell.rs"
+      ]
+    },
+    {
+      "id": "shell-and-trampoline",
+      "name": "Shell integration, trampoline scripts & Windows job objects",
+      "shortDescription": "Shell detection/activation, executable launcher trampolines, and Windows process management.",
+      "longDescription": "Running tools and scripts requires deep OS integration. uv-shell: lib.rs detects the active shell (bash, zsh, fish, PowerShell, etc.); shlex.rs is a shell-quote helper for composing commands; runnable.rs defines the Runnable trait that abstracts executables from virtualenvs; windows.rs handles Windows-specific PATH and activation. uv-trampoline: lib.rs and bounce.rs implement a tiny x86-64/aarch64 PE-format stub that is prepended to scripts on Windows, making them directly executable without a separate launcher; uv-trampoline-builder/lib.rs contains the Rust code that assembles the trampoline bytes. uv-windows: lib.rs re-exports; job.rs creates a Windows Job Object to ensure child processes are terminated when the parent exits; spawn.rs spawns child processes with the correct job associations. uv-bin-install/lib.rs installs uv's own binary into a user PATH location with fallback logic.",
+      "buildsOn": ["filesystem-and-cache", "python-version-management"],
+      "files": [
+        "crates/uv-shell/src/lib.rs",
+        "crates/uv-shell/src/shlex.rs",
+        "crates/uv-shell/src/runnable.rs",
+        "crates/uv-shell/src/windows.rs",
+        "crates/uv-trampoline/src/lib.rs",
+        "crates/uv-trampoline/src/bounce.rs",
+        "crates/uv-trampoline-builder/src/lib.rs",
+        "crates/uv-windows/src/lib.rs",
+        "crates/uv-windows/src/job.rs",
+        "crates/uv-windows/src/spawn.rs",
+        "crates/uv-bin-install/src/lib.rs"
+      ]
+    },
+    {
+      "id": "build-backend",
+      "name": "Build backend & frontend: building wheels and source dists from source",
+      "shortDescription": "uv's own PEP-517 build backend and the frontend that invokes any PEP-517 backend in an isolated environment.",
+      "longDescription": "Building from source requires both an implementation of the PEP-517 protocol and support for legacy setups. uv-globfilter: lib.rs implements recursive glob matching for include/exclude patterns; portable_glob.rs validates patterns for cross-platform portability. uv-build-backend: settings.rs defines the [tool.uv.build-system] configuration; metadata.rs reads and validates package metadata; wheel.rs assembles the wheel directory structure and RECORD file; source_dist.rs creates .tar.gz source distributions; lib.rs is the entry point implementing the PEP-517 hooks (build_wheel, build_sdist, get_requires_for_build_wheel, etc.). uv-build-frontend: error.rs maps PEP-517 subprocess failures to structured errors; pipreqs.rs fetches the build requirements from the backend's get_requires_for_build_wheel hook; lib.rs is the frontend that spawns a subprocess running the backend inside an isolated virtual environment and communicates via the PEP-517 hook protocol. commands/build_frontend.rs implements the `uv build` command.",
+      "buildsOn": [
+        "filesystem-and-cache",
+        "distribution-types",
+        "configuration-and-settings",
+        "wheel-install"
+      ],
+      "files": [
+        "crates/uv-globfilter/src/lib.rs",
+        "crates/uv-globfilter/src/portable_glob.rs",
+        "crates/uv-build-backend/src/settings.rs",
+        "crates/uv-build-backend/src/metadata.rs",
+        "crates/uv-build-backend/src/wheel.rs",
+        "crates/uv-build-backend/src/source_dist.rs",
+        "crates/uv-build-backend/src/lib.rs",
+        "crates/uv-build-frontend/src/error.rs",
+        "crates/uv-build-frontend/src/pipreqs.rs",
+        "crates/uv-build-frontend/src/lib.rs",
+        "crates/uv/src/commands/build_frontend.rs",
+        "crates/uv-build/src/main.rs"
+      ]
+    },
+    {
+      "id": "publishing",
+      "name": "Package publishing: upload to PyPI with trusted-publisher support",
+      "shortDescription": "Upload built distributions to PyPI or compatible indexes, including OIDC trusted-publisher authentication.",
+      "longDescription": "Publishing closes the development loop. uv-publish/lib.rs implements the multipart upload protocol — it reads the wheel or sdist, computes its hashes, and POSTs it to the upload endpoint with progress reporting; trusted_publishing.rs implements the OIDC trusted-publisher flow for GitHub Actions and Trusted Publishing on PyPI: trusted_publishing/pypi.rs exchanges the OIDC JWT for a short-lived PyPI API token; trusted_publishing/pyx.rs does the same for custom index servers supporting the Pyx protocol. commands/publish.rs implements the `uv publish` command, reading credentials from the auth layer and the trusted-publishing flow.",
+      "buildsOn": [
+        "distribution-types",
+        "authentication",
+        "http-client-and-registry"
+      ],
+      "files": [
+        "crates/uv-publish/src/lib.rs",
+        "crates/uv-publish/src/trusted_publishing.rs",
+        "crates/uv-publish/src/trusted_publishing/pypi.rs",
+        "crates/uv-publish/src/trusted_publishing/pyx.rs",
+        "crates/uv/src/commands/publish.rs"
+      ]
+    },
+    {
+      "id": "audit",
+      "name": "Vulnerability auditing via OSV",
+      "shortDescription": "Query the OSV vulnerability database to check installed packages for known CVEs.",
+      "longDescription": "uv audit checks installed environments and lockfiles against OSV (Open Source Vulnerabilities). uv-audit/types.rs defines AuditEntry, Vulnerability, and the structured result types. service/mod.rs defines the AuditService trait and routes to the implementation; service/osv.rs implements HTTP queries to the OSV batch API, batching packages and parsing the response; service/project_status.rs classifies packages as safe, vulnerable, or unknown. lib.rs assembles the audit pipeline: it reads installed packages, calls the service, and returns a structured report used by commands/project/audit.rs and the standalone `uv audit` command.",
+      "buildsOn": [
+        "distribution-types",
+        "http-client-and-registry",
+        "project-lock-sync-run"
+      ],
+      "files": [
+        "crates/uv-audit/src/types.rs",
+        "crates/uv-audit/src/service/mod.rs",
+        "crates/uv-audit/src/service/osv.rs",
+        "crates/uv-audit/src/service/project_status.rs",
+        "crates/uv-audit/src/lib.rs"
+      ]
+    },
+    {
+      "id": "torch-accelerator-support",
+      "name": "PyTorch / ML accelerator index routing",
+      "shortDescription": "Detect GPU hardware and route PyTorch installation to the matching CUDA/ROCm/CPU index.",
+      "longDescription": "PyTorch is distributed from separate CUDA/ROCm/CPU indexes, and uv can auto-detect the best one. uv-torch/lib.rs re-exports and provides the main detection entry point; accelerator.rs probes the host for NVIDIA GPUs (via nvidia-smi / CUDA libraries), AMD GPUs (via ROCm), and Apple Silicon (MPS), returning a detected Accelerator value; backend.rs maps an Accelerator to the appropriate torch index URL (pytorch.org/whl/cu124, etc.) that is injected as an extra index before resolution.",
+      "buildsOn": ["configuration-and-settings", "distribution-types"],
+      "files": [
+        "crates/uv-torch/src/lib.rs",
+        "crates/uv-torch/src/accelerator.rs",
+        "crates/uv-torch/src/backend.rs"
+      ]
+    },
+    {
+      "id": "preview-and-self-update",
+      "name": "Preview feature flags & self-update",
+      "shortDescription": "Preview feature gating and the uv self-update command that downloads a newer uv release.",
+      "longDescription": "uv-preview/lib.rs defines the PreviewMode enum and the is_preview() gate function used throughout the codebase to guard unstable features behind --preview. commands/self_update.rs implements `uv self update` — it queries the GitHub Releases API, compares the latest version with the running binary's version, downloads the matching release asset, verifies its checksum, and atomically replaces the binary on disk. commands/cache_clean.rs implements `uv cache clean`. commands/auth/helper.rs implements the `uv auth` credential-helper subcommand for storing index credentials.",
+      "buildsOn": [
+        "filesystem-and-cache",
+        "http-client-and-registry",
+        "authentication"
+      ],
+      "files": [
+        "crates/uv-preview/src/lib.rs",
+        "crates/uv/src/commands/cache_clean.rs",
+        "crates/uv/src/commands/self_update.rs",
+        "crates/uv/src/commands/auth/helper.rs"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,398 @@
+{
+  "version": 1,
+  "language": "python",
+  "codebase": "sqlalchemy",
+  "commit": "f8191bfbc247a708d3f4af7488f7cc381f8c1216",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "sqlalchemy-util-infrastructure",
+      "name": "Utility infrastructure: langhelpers, collections & typing",
+      "shortDescription": "Foundational helpers — lazy imports, memoization, ordered collections, and the typing aliases that every other module imports.",
+      "longDescription": "SQLAlchemy's entire codebase depends on a small set of pure-Python utilities before any SQL is ever constructed. `util/typing.py` defines the generic-type aliases and `TypedDict` helpers used throughout; `util/_collections.py` provides immutable ordered sets and identity maps; `util/langhelpers.py` contains the memoised-property descriptor, `MemoizedHasMemo`, public/private symbol mechanisms, and the plugin loader; `util/compat.py` patches Python-version differences; `util/concurrency.py` wraps `asyncio.shield` and green-thread adapters; `util/deprecations.py` supplies the `@deprecated` and `@legacy` decorators; and `util/__init__.py` re-exports all of the above as a flat namespace. Typing this bundle internalises the idioms — decorator factories, `__slots__`, weak-keyed dicts — that recur everywhere else in the library.",
+      "buildsOn": [],
+      "files": [
+        "lib/sqlalchemy/util/typing.py",
+        "lib/sqlalchemy/util/_collections.py",
+        "lib/sqlalchemy/util/langhelpers.py",
+        "lib/sqlalchemy/util/compat.py",
+        "lib/sqlalchemy/util/concurrency.py",
+        "test/base/test_concurrency.py",
+        "lib/sqlalchemy/util/deprecations.py",
+        "lib/sqlalchemy/util/__init__.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-sql-expression-core",
+      "name": "Core SQL expression language: types, operators & expression tree",
+      "shortDescription": "The typed expression-tree machinery that models every SQL clause — column elements, operators, and the type coercion system.",
+      "longDescription": "The SQL expression layer is SQLAlchemy's foundation. `sql/_typing.py` introduces `ColumnArgumentOrName`, `_HasClauseElement`, and the generic `_T` variables that tie columns to Python types. `sql/operators.py` defines the complete operator enumeration — comparisons, boolean ops, set ops — as pure Python functions that columns delegate to. `sql/type_api.py` is the heavyweight: `TypeEngine`, `TypeDecorator`, `Emulated`, and the processor pipeline that converts Python values to/from DBAPI. `types.py` (the public-facing re-export shim) and `sql/__init__.py` (the SQL sub-package public API) knit everything together. `sql/expression.py` is the umbrella re-export that downstream code imports, and `sql/base.py` provides `Generative`, `ColumnCollection`, `DedupeColumnCollection`, and the `NO_ARG` sentinel — the scaffolding for every higher-level construct. Finishing with `__init__.py` and `schema.py` gives you the top-level `sqlalchemy` namespace and the re-export of schema types, rounding out the expression core.",
+      "buildsOn": ["sqlalchemy-util-infrastructure"],
+      "files": [
+        "lib/sqlalchemy/sql/_typing.py",
+        "lib/sqlalchemy/sql/operators.py",
+        "lib/sqlalchemy/sql/type_api.py",
+        "lib/sqlalchemy/types.py",
+        "lib/sqlalchemy/sql/__init__.py",
+        "lib/sqlalchemy/sql/expression.py",
+        "lib/sqlalchemy/sql/base.py",
+        "lib/sqlalchemy/__init__.py",
+        "lib/sqlalchemy/schema.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-sql-coercions-constructors",
+      "name": "SQL coercions, element constructors & DML",
+      "shortDescription": "The coercion layer that normalises Python values into SQL elements, the factory functions that build SELECT/INSERT/UPDATE/DELETE, and SQL utility transforms.",
+      "longDescription": "`sql/coercions.py` is the bridge between user-provided Python objects and well-typed SQL clause elements; it defines `RoleImpl` and the `coerce_to_*` pattern that every factory function relies on. `sql/_elements_constructors.py` implements the free functions — `literal`, `bindparam`, `cast`, `case`, `and_`, `or_`, `not_`, `func`, etc. — by delegating to coercions. `sql/_selectable_constructors.py` does the same for table-level constructs: `select`, `join`, `alias`, `subquery`, `values`. `sql/dml.py` defines `Insert`, `Update`, `Delete`, and the RETURNING clause machinery. `sql/crud.py` drives the INSERT/UPDATE column-binding process that maps ORM-level mapped attributes to DBAPI parameters. `sql/util.py` provides SQL-level helpers — `ClauseAdapter`, `ColumnAdapter`, `join_condition` — used by both Core and ORM. `sql/default_comparator.py` wires operator names to comparator methods so that `Column.__eq__` produces a `BinaryExpression`. Together these modules let you write `select(User).where(User.name == 'Alice')` and have it compile correctly.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core"
+      ],
+      "files": [
+        "lib/sqlalchemy/sql/coercions.py",
+        "lib/sqlalchemy/sql/_elements_constructors.py",
+        "lib/sqlalchemy/sql/_selectable_constructors.py",
+        "lib/sqlalchemy/sql/dml.py",
+        "lib/sqlalchemy/sql/crud.py",
+        "lib/sqlalchemy/sql/util.py",
+        "lib/sqlalchemy/sql/default_comparator.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-sql-ddl",
+      "name": "DDL: schema objects & CREATE/DROP compilation",
+      "shortDescription": "Table, Column, ForeignKey, Index, and the DDL event system that compiles them to CREATE TABLE / DROP statements.",
+      "longDescription": "`sql/naming.py` defines the constraint-naming convention system — `MetaData(naming_convention={...})` — that assigns deterministic names to anonymous constraints at DDL-emit time; it is the first piece the DDL emitter consults when rendering a `CREATE TABLE`. `sql/ddl.py` is the complete DDL subsystem: `CreateTable`, `DropTable`, `CreateIndex`, `AddConstraint`, constraint objects, and the `DDLEvents` hook system that lets plugins intercept schema changes. It uses `sql/base.py` for generic element infrastructure and `engine/__init__.py` for the `Dialect` interface that each backend's DDL compiler extends. The `testing/suite/test_ddl.py` suite exercises round-trip DDL emission across all dialects, confirming that `Table.create()` and `Table.drop()` produce correct SQL. Typing this bundle internalises how SQLAlchemy separates the AST representation of a schema change from its dialect-specific text rendering, and how the naming-convention layer ensures constraint names are always deterministic and portable.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors"
+      ],
+      "files": [
+        "lib/sqlalchemy/sql/naming.py",
+        "lib/sqlalchemy/sql/ddl.py",
+        "lib/sqlalchemy/testing/suite/test_ddl.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-sql-visitors-cache",
+      "name": "AST visitors, cache-key generation & lambda queries",
+      "shortDescription": "The traversal and caching infrastructure that makes SQLAlchemy queries compiled once and reused across executions.",
+      "longDescription": "`sql/visitors.py` defines the `Visitable` mixin and `ClauseVisitor` base; every clause element's `_compiler_dispatch` method is generated here using `__init_subclass__`. `sql/cache_key.py` builds on visitors to produce a stable `CacheKey` tuple (a hashable representation of the statement structure) so that the per-connection LRU compilation cache can avoid re-parsing identical statement shapes. `test/orm/test_cache_key.py` systematically checks that ORM-generated statements produce stable keys. `sql/lambdas.py` implements 'lambda SQL' — a code-introspection technique that extracts the constant vs. variable parts of a query lambda at import time, enabling near-zero overhead for hot query loops. Its tests cover both Core and ORM usage. Together these modules explain why SQLAlchemy 2.x is dramatically faster for repeated queries.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors"
+      ],
+      "files": [
+        "lib/sqlalchemy/sql/visitors.py",
+        "lib/sqlalchemy/sql/cache_key.py",
+        "test/orm/test_cache_key.py",
+        "lib/sqlalchemy/sql/lambdas.py",
+        "test/orm/test_lambdas.py",
+        "test/sql/test_lambdas.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-sql-functions",
+      "name": "SQL functions: registry, aggregate & window functions",
+      "shortDescription": "The built-in SQL function library — `func.count()`, `func.now()`, window functions — and the extensible function registry.",
+      "longDescription": "`sql/roles.py` defines the coercion-role constants (`ColumnsClauseRole`, `WhereHavingRole`, `GroupByRole`, etc.) that every SQL element — including function arguments — must satisfy when passed to a clause constructor; it is the lightweight contract layer between user inputs and the type system. `sql/functions.py` defines `Function`, `FunctionElement`, and the `GenericFunction` registry that maps names like `count`, `now`, `concat`, `coalesce` to typed `FunctionElement` subclasses; function arguments pass through the roles defined in `sql/roles.py`. Window functions (`over`), ordered-set aggregates, and within-group expressions are also defined here, with type annotations ensuring correct return types in typed queries. `test/sql/test_functions.py` verifies rendering across dialects — for example that `func.now()` compiles to `NOW()` in PostgreSQL but `GETDATE()` in SQL Server — and that user-defined generic functions can be registered. Typing this bundle shows how SQLAlchemy's function layer uses metaclass registration and the role system to make `func.any_name()` produce the right typed node without explicit per-function code.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors"
+      ],
+      "files": [
+        "lib/sqlalchemy/sql/roles.py",
+        "lib/sqlalchemy/sql/functions.py",
+        "test/sql/test_functions.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-engine-result",
+      "name": "Engine result sets: Row, CursorResult & async result",
+      "shortDescription": "The result-row objects and buffered/unbuffered result proxies that query execution returns to the caller.",
+      "longDescription": "`engine/row.py` defines `Row` — the named-tuple-like result row with `_mapping`, `_fields`, and `_asdict()` — and the lightweight `RowMapping` dict view. These are the concrete value objects that every query execution ultimately returns to the caller. `engine/result.py` is the layered result-set machinery that produces those rows: `ResultInternal` is the abstract base implementing chunked fetching, `unique`, `scalars`, `mappings`, and `partitions`; `SimpleResultMetaData` and `RMKeyView` back the column-name index; `MappingResult` and `ScalarResult` are the proxy views. `test/base/test_result.py` is an unusually thorough unit test that exercises the full matrix of fetch modes — `fetchone`, `fetchmany`, `fetchall`, `all`, `first`, `one`, `one_or_none` — along with `freeze`, `merge`, and `columns` filtering. Typing this bundle together shows how SQLAlchemy's two-layer design keeps the `Row` value object separate from the result-set buffer, enabling lightweight row objects while still supporting lazy chunked fetching.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core"
+      ],
+      "files": [
+        "lib/sqlalchemy/engine/row.py",
+        "lib/sqlalchemy/engine/result.py",
+        "test/base/test_result.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-engine-core",
+      "name": "Engine: connection, cursor, default dialect & create_engine",
+      "shortDescription": "The Engine/Connection lifecycle — from create_engine() through statement execution, DBAPI cursor wrapping, and the default dialect base.",
+      "longDescription": "`engine/__init__.py` is the public engine namespace, re-exporting `Engine`, `Connection`, `Transaction`, and `URL`. `engine/create.py` implements `create_engine` and `create_async_engine`, parsing connection URLs and wiring dialect + pool together. `engine/default.py` is the `DefaultDialect` base class that all real dialects extend: it owns `do_execute`, `do_executemany`, the DBAPI connection wrapping, and the pre-execution / post-execution hooks. `engine/cursor.py` wraps the raw DBAPI cursor in `CursorResult`, translating column metadata into SQLAlchemy's `ResultMetaData` objects. `engine/reflection.py` implements `Inspector`, the public API for introspecting live database schemas — `get_columns`, `get_pk_constraint`, `get_foreign_keys` — and caches the results to avoid redundant round-trips.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors",
+        "sqlalchemy-sql-ddl",
+        "sqlalchemy-engine-result"
+      ],
+      "files": [
+        "lib/sqlalchemy/engine/__init__.py",
+        "lib/sqlalchemy/engine/create.py",
+        "lib/sqlalchemy/engine/default.py",
+        "lib/sqlalchemy/engine/cursor.py",
+        "lib/sqlalchemy/engine/reflection.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-engine-events",
+      "name": "Engine event system",
+      "shortDescription": "The before/after hooks for connection checkout, execute, and result — how listeners intercept the engine lifecycle.",
+      "longDescription": "`event/base.py` defines the generic event dispatch infrastructure: `Events` (the metaclass for event namespaces), `_EventKey` (the registration record), `_InstanceEvents` vs. `_ClassEvents` dispatch targets, and the propagation algorithm that fans a single `listen` call out to existing and future subclasses. `event/api.py` is the public surface: `listen`, `listens_for`, `remove`, and `contains` — the four functions every SQLAlchemy user calls to attach hooks. `engine/events.py` builds on this foundation to define `ConnectionEvents`, `DialectEvents`, and `EngineEvents` — the three event namespaces that allow user code (and extensions) to intercept every stage of query execution. Event hooks include `before_execute`, `after_execute`, `before_cursor_execute`, `handle_error`, `begin`, `rollback`, `commit`, and `checkout` / `checkin` for pool events. `test/base/test_events.py` is the main test exercising the complete event dispatch machinery (registration, priority, retval, once, propagation). Typing this bundle internalises how SQLAlchemy's event system is generically structured so that the same `listen` API works identically for engine, ORM, pool, and any future event target.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-engine-core"
+      ],
+      "files": [
+        "lib/sqlalchemy/event/base.py",
+        "lib/sqlalchemy/event/api.py",
+        "lib/sqlalchemy/engine/events.py",
+        "test/base/test_events.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-pool",
+      "name": "Connection pool: base pool, QueuePool & NullPool",
+      "shortDescription": "The connection-pooling subsystem — pool checkout/checkin lifecycle, overflow management, and pool implementation variants.",
+      "longDescription": "`pool/__init__.py` re-exports `Pool`, `QueuePool`, `NullPool`, `StaticPool`, and `AssertionPool`. `pool/base.py` defines the abstract `Pool` class with `connect`, `_return_conn`, the `_ConnectionRecord` wrapper that tracks provenance, and the `PoolEvents` notification points. `pool/impl.py` contains the concrete implementations: `QueuePool` (the default, using a `queue.Queue` to bound concurrent connections), `SingletonThreadPool` (one connection per thread), `NullPool` (no pooling at all), and `StaticPool` (single shared connection for in-memory databases). Typing these files shows how checkout/checkin, invalidation, and overflow interact — a flow that is invisible to most SQLAlchemy users but critical for production tuning.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-engine-core"
+      ],
+      "files": [
+        "lib/sqlalchemy/pool/__init__.py",
+        "lib/sqlalchemy/pool/base.py",
+        "lib/sqlalchemy/pool/impl.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-orm-base",
+      "name": "ORM base: mapped types, attributes & interfaces",
+      "shortDescription": "The ORM's fundamental primitives — instrumented attributes, the mapper interface, and the type system that ties Python classes to SQL columns.",
+      "longDescription": "`orm/_typing.py` defines `_O` (the mapped-class type variable), `_OrmKey`, and the `MappedColumn` annotation helpers introduced in SQLAlchemy 2.0. `orm/base.py` is the ORM foundation: `InspectionAttr`, `SQLORMOperations`, the `instance_state` lookup, and the `NOT_EXTENSION` / `NEVER_SET` sentinels that drive attribute tracking. `orm/interfaces.py` defines `MapperProperty` (the abstract base for all column / relationship descriptors), `PropComparator`, `StrategizedProperty`, and `InspectionAttrInfo` — the interface every mapper property must implement. `orm/attributes.py` is the instrumentation layer: `QueryableAttribute`, `InstrumentedAttribute`, `AttributeImpl` subclasses, `History`, and the `init_collection` / `set_committed_value` mechanics that the unit-of-work relies on. `orm/__init__.py` re-exports everything as the public `sqlalchemy.orm` namespace. Typing this cluster gives you the full vocabulary of mapped attributes and how change detection is implemented.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors"
+      ],
+      "files": [
+        "lib/sqlalchemy/orm/_typing.py",
+        "lib/sqlalchemy/orm/base.py",
+        "lib/sqlalchemy/orm/interfaces.py",
+        "lib/sqlalchemy/orm/attributes.py",
+        "lib/sqlalchemy/orm/__init__.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-orm-declarative",
+      "name": "ORM declarative mapping: DeclarativeBase & mapper config",
+      "shortDescription": "The DeclarativeBase / registry system that turns annotated Python classes into mapped tables.",
+      "longDescription": "`orm/decl_base.py` is the internal engine of declarative mapping: it scans `__annotations__`, resolves `Mapped[T]` type hints, constructs `ColumnProperty` and `RelationshipProperty` objects, and registers the class with the `mapper_registry`. It also handles single- and joined-table inheritance detection. `orm/decl_api.py` is the public surface: `DeclarativeBase`, `DeclarativeBaseNoMeta`, `as_declarative`, `declared_attr`, `has_inherited_table`, and the `MappedColumn` descriptor factory. `orm/util.py` provides ORM-level utilities: `AliasedInsp`, `with_polymorphic`, `object_mapper`, `class_mapper`, `aliased`, and the `identity_key` function — all indispensable for writing queries. Together these three modules form the complete declarative path from `class User(Base): id: Mapped[int]` to a live mapper.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors",
+        "sqlalchemy-sql-ddl",
+        "sqlalchemy-orm-base"
+      ],
+      "files": [
+        "lib/sqlalchemy/orm/decl_base.py",
+        "lib/sqlalchemy/orm/decl_api.py",
+        "lib/sqlalchemy/orm/util.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-orm-properties",
+      "name": "ORM mapped properties: columns, descriptors & state",
+      "shortDescription": "The property descriptors that implement column mappings, composite types, synonyms, and the per-instance state machine.",
+      "longDescription": "`orm/properties.py` implements `ColumnProperty` — the most common mapper property — including the `Comparator` that delegates SQL operators to the underlying column and the `deferred` loading flag. `orm/descriptor_props.py` contains the higher-level descriptor properties: `CompositeProperty` (mapping multiple columns to a single Python value object), `SynonymProperty` (aliasing one attribute name to another), and `AbstractConcreteBase` helpers. `orm/state.py` is the per-instance state machine: `InstanceState` tracks whether an attribute is `LOADED`, `EXPIRED`, `DELETED`, or `DETACHED` and drives attribute access through the instrumentation layer. Typing `orm/strategy_options.py` shows how `lazy='select'` vs. `lazy='joined'` vs. `lazy='subquery'` and the `load_only` / `defer` / `undefer` API work — each is a `Load` object that modifies the loader strategy chain.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-orm-base",
+        "sqlalchemy-orm-declarative"
+      ],
+      "files": [
+        "lib/sqlalchemy/orm/properties.py",
+        "lib/sqlalchemy/orm/descriptor_props.py",
+        "lib/sqlalchemy/orm/state.py",
+        "lib/sqlalchemy/orm/strategy_options.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-orm-loading",
+      "name": "ORM result loading & query execution",
+      "shortDescription": "How ORM query results are materialised into mapped instances — row-to-object population, eager loading, and the unit-of-work flush.",
+      "longDescription": "`orm/loading.py` translates raw `Row` objects from the engine into fully-populated mapped instances: it resolves identity-map hits, calls `__init__` for new instances, populates eager-joined and subquery-loaded relationships, and marks attributes as loaded. `test/orm/test_loading.py` covers edge cases like deferred column materialisation and polymorphic loading. `orm/bulk_persistence.py` implements the 2.0-style `session.execute(insert(User).values(...))` bulk-insert/update/delete path that bypasses per-object overhead while still integrating with the identity map and returning ORM objects. `orm/writeonly.py` backs `relationship(lazy='write_only')` — the pattern for large collections that should never be fully loaded into memory. `orm/dynamic.py` backs the legacy `dynamic` relationship loader. Typing this bundle completes the full round-trip from SQL query execution to usable Python objects.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors",
+        "sqlalchemy-engine-result",
+        "sqlalchemy-engine-core",
+        "sqlalchemy-orm-base",
+        "sqlalchemy-orm-declarative",
+        "sqlalchemy-orm-properties"
+      ],
+      "files": [
+        "lib/sqlalchemy/orm/loading.py",
+        "test/orm/test_loading.py",
+        "lib/sqlalchemy/orm/bulk_persistence.py",
+        "lib/sqlalchemy/orm/writeonly.py",
+        "lib/sqlalchemy/orm/dynamic.py",
+        "test/orm/test_dynamic.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-orm-session",
+      "name": "ORM session & scoped session",
+      "shortDescription": "The Session unit-of-work, its scoped-session factory, and the complete lifecycle of object state transitions.",
+      "longDescription": "`orm/identity.py` implements the `IdentityMap` — the per-session dictionary keyed on `(mapper, primary_key)` that ensures each database row is represented by exactly one Python object in a given `Session`. It also defines `StrongInstanceDict` and `WeakInstanceDict` variants that differ in whether they hold strong or weak references to mapped instances. `orm/state_changes.py` defines the `_StateChangeState` context manager that guards session-level state transitions (e.g., flushing, closing) to prevent re-entrant modifications. `orm/scoping.py` defines `scoped_session` — the thread-local (or custom-scope) session proxy that most web frameworks use. It wraps a `Session` factory and delegates all attribute access to the thread-local instance, implementing the full `Session` API so callers never see the proxy. The tests exercise both synchronous scoping and concurrent access patterns. Typing this bundle shows how the identity map, state-transition guard, and scoped-session proxy together form the three structural pillars of the `Session` lifecycle.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-orm-base",
+        "sqlalchemy-orm-declarative",
+        "sqlalchemy-orm-properties",
+        "sqlalchemy-orm-loading"
+      ],
+      "files": [
+        "lib/sqlalchemy/orm/identity.py",
+        "lib/sqlalchemy/orm/state_changes.py",
+        "lib/sqlalchemy/orm/scoping.py",
+        "test/orm/test_scoping.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-async-extension",
+      "name": "Async I/O extension: AsyncEngine, AsyncSession & AsyncScoped",
+      "shortDescription": "The asyncio-native wrappers around Engine and Session that let SQLAlchemy work with async/await without blocking the event loop.",
+      "longDescription": "`connectors/asyncio.py` is the DBAPI-level async shim: it bridges a synchronous-DBAPI-like interface with asyncio by running blocking calls in a thread executor, and provides `AsyncAdapt_dbapi_connection` and `AsyncAdapt_dbapi_cursor`. `ext/asyncio/engine.py` wraps `Engine` in `AsyncEngine` and `Connection` in `AsyncConnection`, exposing async context-manager syntax (`async with engine.connect() as conn`) and `stream_results` for async iteration over large result sets. `ext/asyncio/session.py` is the async analogue of `Session`: `AsyncSession` delegates to a synchronous `Session` running in a `greenlet` so that ORM attribute access (which is synchronous) still works without changes to mapper code. `ext/asyncio/scoping.py` provides `async_scoped_session` keyed on the running `asyncio.Task`. Tests cover engine execution, session flush, and scoped-session lifecycle in async contexts.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-engine-core",
+        "sqlalchemy-pool",
+        "sqlalchemy-orm-base",
+        "sqlalchemy-orm-session"
+      ],
+      "files": [
+        "lib/sqlalchemy/connectors/asyncio.py",
+        "lib/sqlalchemy/ext/asyncio/engine.py",
+        "test/ext/asyncio/test_engine.py",
+        "lib/sqlalchemy/ext/asyncio/session.py",
+        "test/ext/asyncio/test_session.py",
+        "lib/sqlalchemy/ext/asyncio/scoping.py",
+        "test/ext/asyncio/test_scoping.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-postgresql-dialect",
+      "name": "PostgreSQL dialect: types, ranges, arrays & asyncpg",
+      "shortDescription": "PostgreSQL-specific types (JSONB, ranges, arrays, HSTORE), the pg_catalog reflection schema, and the asyncpg DBAPI adapter.",
+      "longDescription": "`dialects/postgresql/types.py` defines PostgreSQL-native types: `JSONB`, `UUID`, `BYTEA`, `CIDR`, `INET`, `MACADDR`, and the type-processor hooks for `datetime` with timezone. `dialects/postgresql/ranges.py` implements `Range`, `INT4RANGE`, `TSTZRANGE`, and multirange variants — using Python dataclasses for the Python-side value — with custom comparators for range containment and overlap operators. `dialects/postgresql/array.py` defines the `ARRAY` type and the `array()` literal construct, with comparators for `ANY` / `ALL`. `dialects/postgresql/ext.py` exposes PostgreSQL extensions: `ExcludeConstraint`, `CreateExtension`, `aggregate_order_by`, and `insert().on_conflict_do_update()`. `dialects/postgresql/pg_catalog.py` models the PostgreSQL system catalog tables (`pg_attribute`, `pg_class`, etc.) as `Table` objects for use in reflection queries. `dialects/postgresql/asyncpg.py` is the complete `asyncpg` DBAPI adapter — type-code registration, `asyncpg`-specific parameter binding, and the `create_async_engine('postgresql+asyncpg://...')` path. `dialects/postgresql/__init__.py` wires everything together. Typing this bundle internalises both how a dialect extends the Core and how PostgreSQL-specific features are surfaced without polluting the generic API.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors",
+        "sqlalchemy-engine-core",
+        "sqlalchemy-async-extension"
+      ],
+      "files": [
+        "lib/sqlalchemy/dialects/postgresql/types.py",
+        "lib/sqlalchemy/dialects/postgresql/ranges.py",
+        "lib/sqlalchemy/dialects/postgresql/array.py",
+        "lib/sqlalchemy/dialects/postgresql/ext.py",
+        "lib/sqlalchemy/dialects/postgresql/pg_catalog.py",
+        "lib/sqlalchemy/dialects/postgresql/asyncpg.py",
+        "lib/sqlalchemy/dialects/postgresql/__init__.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-mysql-dialect",
+      "name": "MySQL/MariaDB dialect: DML extensions, aiomysql & shim",
+      "shortDescription": "MySQL-specific INSERT ON DUPLICATE KEY UPDATE, the MariaDB compatibility shim, and the aiomysql async driver adapter.",
+      "longDescription": "`dialects/mysql/dml.py` implements `Insert` with the MySQL `ON DUPLICATE KEY UPDATE` extension, overriding the base DML compiler to emit the MySQL-specific syntax. `dialects/mysql/_mariadb_shim.py` adapts the MySQL dialect for MariaDB — handling divergent syntax for things like `JSON_TABLE`, `DEFAULT` expressions, and fractional-second precision. `dialects/mysql/aiomysql.py` bridges the `aiomysql` async DBAPI to SQLAlchemy's async connector layer, enabling `create_async_engine('mysql+aiomysql://...')`. Typing this small cluster shows the pattern every dialect uses to add vendor-specific DML and async support without touching shared code.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-coercions-constructors",
+        "sqlalchemy-engine-core",
+        "sqlalchemy-async-extension"
+      ],
+      "files": [
+        "lib/sqlalchemy/dialects/mysql/dml.py",
+        "lib/sqlalchemy/dialects/mysql/_mariadb_shim.py",
+        "lib/sqlalchemy/dialects/mysql/aiomysql.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-testing-harness",
+      "name": "Testing harness: fixtures, assertions, exclusions & provisioning",
+      "shortDescription": "The shared test infrastructure — dialect-conditional skips, SQL assertion helpers, and the database provisioning framework used by all dialect test suites.",
+      "longDescription": "`testing/__init__.py` is the public test-helper namespace, importing from the modules below. `testing/assertions.py` provides `assert_raises`, `assert_raises_message`, `expect_deprecated`, `expect_warnings`, and the `AssertsCompiledSQL` mixin that dialect tests use to assert exact SQL rendering without hitting a live database. `testing/exclusions.py` implements the `@requires` decorator and `skip_if` / `only_if` condition DSL: `requires.returning`, `requires.schemas`, `requires.json_type`, etc. — allowing tests to declare which features they need and which dialects support them. `testing/config.py` holds the global test configuration: the active dialect, connection URL, and `combinations` fixture helper. `testing/util.py` provides `rowcount_aware_dml`, `arange`, `stop_test_class_fail_fn`, and the green-thread helpers used in concurrency tests. `testing/provision.py` is the database provisioner: it creates and drops test schemas, manages schema namespacing across parallel test workers, and delegates to per-dialect `provision.py` modules.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-sql-ddl",
+        "sqlalchemy-engine-core"
+      ],
+      "files": [
+        "lib/sqlalchemy/testing/config.py",
+        "lib/sqlalchemy/testing/exclusions.py",
+        "lib/sqlalchemy/testing/util.py",
+        "lib/sqlalchemy/testing/assertions.py",
+        "lib/sqlalchemy/testing/__init__.py",
+        "lib/sqlalchemy/testing/provision.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-dialect-provisioning",
+      "name": "Dialect-specific test provisioning: SQLite, Oracle & MSSQL",
+      "shortDescription": "Per-dialect implementations of the test provisioner that create/drop test databases, manage schemas, and handle dialect quirks during CI.",
+      "longDescription": "Each dialect ships its own `provision.py` that overrides the generic `provision` hooks with vendor-specific SQL. `dialects/sqlite/provision.py` creates in-memory databases, handles file-based `:memory:` URIs, and manages the `ATTACH DATABASE` statement for schema tests. `dialects/oracle/provision.py` creates and drops Oracle schemas (users), handles `GRANT CONNECT` privilege, and maps the concept of 'schema' to an Oracle user. `dialects/mssql/provision.py` manages SQL Server logins, databases, and the `USE` statement, and provisions the `dbo` schema for tests that rely on cross-schema joins. Typing this small cluster shows how the provisioning contract is satisfied and how each dialect handles the 'create a clean test database' problem differently.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-engine-core",
+        "sqlalchemy-testing-harness"
+      ],
+      "files": [
+        "lib/sqlalchemy/dialects/sqlite/provision.py",
+        "lib/sqlalchemy/dialects/oracle/provision.py",
+        "lib/sqlalchemy/dialects/mssql/provision.py"
+      ]
+    },
+    {
+      "id": "sqlalchemy-horizontal-shard",
+      "name": "Horizontal sharding extension",
+      "shortDescription": "The ShardedSession and ShardedQuery that distribute ORM queries across multiple database shards.",
+      "longDescription": "`ext/compiler.py` is the custom-compilation extension hook: `@compiles(SomeClause, 'dialect')` replaces the standard compiler visitor for any `ClauseElement` subclass, enabling dialect-specific or application-specific SQL rendering without forking the core compiler. This is the same extension mechanism that sharding and other advanced extensions use to inject custom query behaviour. `ext/horizontal_shard.py` implements `ShardedSession` — a `Session` subclass that overrides `get_bind` to route individual queries to different database backends based on a user-supplied `shard_chooser` and `id_chooser` function. It also provides `ShardedQuery` with a `set_shard` method for explicit shard routing. `test/ext/test_horizontal_shard.py` exercises the extension with a four-shard in-memory SQLite setup, verifying that inserts land on the right shard and that cross-shard queries are merged correctly. Typing this bundle shows how SQLAlchemy's extension hooks — custom compilation, `Session.get_bind` override, and identity-map key augmentation — work together to enable transparent sharding and custom SQL generation without touching ORM model code.",
+      "buildsOn": [
+        "sqlalchemy-util-infrastructure",
+        "sqlalchemy-sql-expression-core",
+        "sqlalchemy-orm-base",
+        "sqlalchemy-orm-declarative",
+        "sqlalchemy-orm-session"
+      ],
+      "files": [
+        "lib/sqlalchemy/ext/compiler.py",
+        "lib/sqlalchemy/ext/horizontal_shard.py",
+        "test/ext/test_horizontal_shard.py"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "language": "cpp",
+  "codebase": "ninja",
+  "commit": "5a7fe11473259e7111dfb6196541f503bc5fa512",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-utilities",
+      "name": "Core utilities, string primitives & platform stubs",
+      "shortDescription": "The lowest-level helpers every other Ninja file depends on: path canonicalization, string slices, edit distance, and platform portability shims.",
+      "longDescription": "Ninja's entire codebase sits on a thin foundation of platform-neutral helpers. Start with `win32port.h`, which smooths over POSIX/Win32 differences, then `timestamp.h`, which defines the file-mtime type used throughout the graph. `util.h` declares the workhorse functions—CanonicalizePath, StripAnsiEscapeCodes, StringPrintf, Fatal/Warning/Error—and `util.cc` implements them, including the fast path-canonicalization loop. `util_test.cc` immediately exercises canonicalization edge cases. `string_piece.h` wraps a non-owning string view used everywhere arguments and rule names are passed without copying, and `string_piece_test.cc` covers its comparison operators. `string_piece_util.h` adds tokenization helpers built on StringPiece, tested by `string_piece_util_test.cc`. `edit_distance.h`/`.cc` implement the Levenshtein algorithm used to suggest typo-corrected target names, with `edit_distance_test.cc` verifying it.",
+      "buildsOn": [],
+      "files": [
+        "src/win32port.h",
+        "src/timestamp.h",
+        "src/util.h",
+        "src/util.cc",
+        "src/util_test.cc",
+        "src/string_piece.h",
+        "src/string_piece_test.cc",
+        "src/string_piece_util.h",
+        "src/string_piece_util_test.cc",
+        "src/edit_distance.h",
+        "src/edit_distance.cc",
+        "src/edit_distance_test.cc"
+      ]
+    },
+    {
+      "id": "eval-env-and-lexer",
+      "name": "Evaluation environment & build.ninja lexer",
+      "shortDescription": "The variable-expansion environment and the tokenizing lexer that together give Ninja its build.ninja scripting model.",
+      "longDescription": "Before any build rule can run, Ninja must evaluate variable bindings. `eval_env.h` defines `Env`, `Rule`, `BindingEnv`, and `EvalString`—the runtime scope chain in which `$var` substitutions are resolved. `eval_env.cc` implements `EvalString::Evaluate`, walking the binding chain to expand nested variables. The lexer machinery sits on top: `lexer.h` declares token types and the `Lexer` class, while `lexer.in.cc` (a re2c-generated scanner) tokenizes keywords, paths, and variable references character-by-character. `lexer_test.cc` verifies identifier and error-recovery behavior. `parser.h`/`parser.cc` provide the base `Parser` class shared by all Ninja file parsers, holding the lexer state and offering the error-reporting helper used by subclasses.",
+      "buildsOn": ["core-utilities"],
+      "files": [
+        "src/eval_env.h",
+        "src/eval_env.cc",
+        "src/lexer.h",
+        "src/lexer.in.cc",
+        "src/lexer_test.cc",
+        "src/parser.h",
+        "src/parser.cc"
+      ]
+    },
+    {
+      "id": "build-graph",
+      "name": "Build graph: nodes, edges & build state",
+      "shortDescription": "The in-memory DAG of targets and dependencies that Ninja operates on, plus the global state registry that owns all nodes and rules.",
+      "longDescription": "Ninja's core data structure is a dependency graph. `hash_map.h` provides a string-keyed hash map used to intern node paths. `graph.h` defines `Node` (a file in the graph), `Edge` (a build rule invocation connecting input nodes to output nodes), and their relationships—dirty bits, validation, phony handling, and the pool/binding associations. `graph.cc` implements `Edge::EvaluateCommand`, `Node::StatIfPossible`, and the critical `RecomputeOutputDirty` that determines what must be rebuilt. `graph_test.cc` tests mtime-based dirty propagation and variable expansion. `state.h` and `state.cc` implement the `State` registry—the single global store of all `Node*` and `Rule*` objects that parsers populate and the build engine queries. `state_test.cc` verifies node lookup and default-target resolution.",
+      "buildsOn": ["eval-env-and-lexer"],
+      "files": [
+        "src/hash_map.h",
+        "src/graph.h",
+        "src/graph.cc",
+        "src/graph_test.cc",
+        "src/state.h",
+        "src/state.cc",
+        "src/state_test.cc"
+      ]
+    },
+    {
+      "id": "manifest-parser",
+      "name": "build.ninja manifest & dyndep file parsing",
+      "shortDescription": "The recursive-descent parsers that read build.ninja files and dynamic dependency manifests into the graph.",
+      "longDescription": "With the lexer and graph in place, the parsers can turn text into graph edges. `manifest_parser.h`/`.cc` implement the main `ManifestParser`, walking token-by-token through `rule`, `build`, `include`, `subninja`, `pool`, `default`, and variable declarations; each statement populates `State` with new nodes, edges, and bindings. `manifest_parser_test.cc` is a comprehensive suite covering variable scoping, phony rules, include handling, and error messages. `dyndep_parser.h`/`.cc` handle the separate dyndep file format that build steps can emit at runtime to declare additional discovered inputs and outputs; `dyndep_parser_test.cc` tests that dynamic edges are correctly merged into the existing graph. `dyndep.h`/`.cc` define the `DyndepFile` data structure and the `LoadDyndeps` function that reads and merges a discovered dyndep result into the running build graph.",
+      "buildsOn": ["build-graph"],
+      "files": [
+        "src/manifest_parser.h",
+        "src/manifest_parser.cc",
+        "src/manifest_parser_test.cc",
+        "src/dyndep.h",
+        "src/dyndep.cc",
+        "src/dyndep_parser.h",
+        "src/dyndep_parser.cc",
+        "src/dyndep_parser_test.cc"
+      ]
+    },
+    {
+      "id": "disk-metrics-build-log",
+      "name": "Disk interface, performance metrics & build log",
+      "shortDescription": "Filesystem abstraction, timing instrumentation, and the on-disk build log that caches command hashes for incremental builds.",
+      "longDescription": "Three orthogonal subsystems support the build engine. `disk_interface.h` declares `FileReader` and `DiskInterface`—an abstraction layer over stat/read/mkdir so tests can inject virtual filesystems; `disk_interface.cc` provides the `RealDiskInterface` implementation with mtime caching and Windows-path handling; `disk_interface_test.cc` verifies stat, mkdir-if-needed, and symlink edge cases. `metrics.h`/`.cc` implement the `ScopedMetric` RAII timer and the `Metrics` singleton that accumulates per-phase timings printed with `-d stats`. `build_log.h`/`.cc` define the `BuildLog`—a flat-file database that maps output paths to `{mtime, command_hash, start_time, end_time}`; it is read on startup to detect whether a command has changed and must be re-run even if mtimes are unchanged; `build_log_test.cc` covers load, update, restat, and compact paths. `deps_log.h`/`.cc` implement the binary dependency log that persists dynamic header dependencies discovered by the compiler across runs; `deps_log_test.cc` tests record append, reload, and repair.",
+      "buildsOn": ["build-graph"],
+      "files": [
+        "src/disk_interface.h",
+        "src/disk_interface.cc",
+        "src/disk_interface_test.cc",
+        "src/metrics.h",
+        "src/metrics.cc",
+        "src/build_log.h",
+        "src/build_log.cc",
+        "src/build_log_test.cc",
+        "src/deps_log.h",
+        "src/deps_log.cc",
+        "src/deps_log_test.cc"
+      ]
+    },
+    {
+      "id": "subprocess-and-jobserver",
+      "name": "Subprocess execution & jobserver token management",
+      "shortDescription": "Cross-platform process spawning and the GNU make jobserver protocol for coordinating parallelism with parent build systems.",
+      "longDescription": "Ninja runs build commands as child processes and optionally integrates with a GNU make jobserver. `exit_status.h` defines the `ExitStatus` enum shared across the process and build layers. `subprocess.h` declares `Subprocess` and `SubprocessSet`—the interface for spawning a command, polling its completion via the OS's readiness API, and collecting its output. `subprocess-posix.cc` implements `SubprocessSet` using `pselect`/`ppoll` with a self-pipe for signal delivery; `subprocess-win32.cc` implements it with `CreateProcess` and `WaitForMultipleObjects`. `subprocess_test.cc` exercises concurrent spawning, output capture, and interruption. `jobserver.h` defines the `Jobserver` interface; `jobserver.cc` contains dispatch logic; `jobserver-posix.cc` and `jobserver-win32.cc` implement FIFO and named-semaphore variants respectively; `jobserver_test.cc` tests token acquire/release cycles.",
+      "buildsOn": ["core-utilities"],
+      "files": [
+        "src/exit_status.h",
+        "src/subprocess.h",
+        "src/subprocess-posix.cc",
+        "src/subprocess-win32.cc",
+        "src/subprocess_test.cc",
+        "src/jobserver.h",
+        "src/jobserver.cc",
+        "src/jobserver-posix.cc",
+        "src/jobserver-win32.cc",
+        "src/jobserver_test.cc"
+      ]
+    },
+    {
+      "id": "build-executor",
+      "name": "Build executor, explanations & clean command",
+      "shortDescription": "The central build loop that schedules edges, runs commands, processes outputs, and the complementary clean command.",
+      "longDescription": "This is where a Ninja invocation actually does work. `build_result.h` defines `BuildResult` carrying per-edge outcome (success/failure/start/end times) for the build loop. `explanations.h`/`.cc` implement the explanation system that records and prints why each target was rebuilt when `-d explain` is active, wiring into `StatusPrinter`. `build.h` declares `CommandRunner` (the abstract interface for running commands), `DryRunCommandRunner`, `Plan` (the scheduler that computes the ready-set of edges, topologically ordered, respecting pool limits and jobserver tokens), and `Builder` (the outer orchestrator that drives `Plan` and `CommandRunner` together). `build.cc` implements `Plan::FindWork`, `Builder::Build`, post-build output processing (depfile parsing, deps-log update, restat), and failure/timeout handling. `real_command_runner.cc` wires `SubprocessSet` into the `CommandRunner` interface for production use. `clean.h`/`.cc` implement the `-t clean` tool—walking the graph in reverse to remove outputs and optionally generated files—and `clean_test.cc` verifies that clean respects generator and phony edges.",
+      "buildsOn": [
+        "manifest-parser",
+        "disk-metrics-build-log",
+        "subprocess-and-jobserver"
+      ],
+      "files": [
+        "src/build_result.h",
+        "src/explanations.h",
+        "src/explanations.cc",
+        "src/explanations_test.cc",
+        "src/build.h",
+        "src/build.cc",
+        "src/real_command_runner.cc",
+        "src/clean.h",
+        "src/clean.cc",
+        "src/clean_test.cc"
+      ]
+    },
+    {
+      "id": "status-and-diagnostics",
+      "name": "Status printing, missing-deps analysis & graphviz",
+      "shortDescription": "Terminal progress display, post-build missing-dependency diagnostics, and the graphviz DOT output tool.",
+      "longDescription": "Ninja's user-visible output layer sits between the build engine and the terminal. `line_printer.cc` manages the overwrite-in-place status line used to show build progress without scrolling, handling ANSI codes and Windows console API differences. `status.h` declares the minimal `Status` interface and `status_test.cc` verifies it; `status_printer.h`/`.cc` implement `StatusPrinter`, the concrete `Status` subclass used in production: it formats the `[N/M] command` progress line, overprints finished edges, and optionally buffers console output. `missing_deps.cc` implements the `-t missingdeps` tool that scans the deps log looking for discovered header dependencies not declared in the build graph, helping users find latent dependency bugs; `missing_deps_test.cc` covers the detection logic. `graphviz.h`/`.cc` implement the `-t graph` tool that serializes the build graph to Graphviz DOT format for visualization.",
+      "buildsOn": ["build-executor"],
+      "files": [
+        "src/line_printer.cc",
+        "src/status.h",
+        "src/status_test.cc",
+        "src/status_printer.h",
+        "src/status_printer.cc",
+        "src/missing_deps.cc",
+        "src/missing_deps_test.cc",
+        "src/graphviz.h",
+        "src/graphviz.cc"
+      ]
+    },
+    {
+      "id": "ninja-main-and-tools",
+      "name": "Main entry point, built-in tools & depfile/CL parser",
+      "shortDescription": "The ninja binary's main function, all built-in tool commands, and the depfile and MSVC dependency parsers.",
+      "longDescription": "The final bundle assembles the complete ninja binary. `debug_flags.h`/`.cc` declare the `-d` debug flag globals (`g_explaining`, `g_keep_rsp`, etc.) that are set before any subsystem runs. `version.h`/`.cc` define the version string and the `ParseVersion` function used to validate that `.ninja_deps` and `.ninja_log` files were written by compatible Ninja versions. `depfile_parser.h` and `depfile_parser.in.cc` define the re2c-generated parser for Makefile-style `target: dep dep dep` dependency files emitted by compilers; `depfile_parser_test.cc` tests path parsing with spaces, escapes, and newlines. `clparser.cc` parses the `/showIncludes` output emitted by MSVC to extract header dependencies; `clparser_test.cc` covers prefix stripping and Unicode paths. `includes_normalize.h` and `includes_normalize-win32.cc` canonicalize Windows include paths for depfile storage, verified by `includes_normalize_test.cc`. `command_collector.h` gathers all commands for the `-t commands` tool. `ninja.cc` is the `main` entry point: it parses flags, loads the manifest, opens the logs, selects the tool (`-t`), and drives `Builder::Build` for a standard build invocation. `ninja_test.cc` contains integration-level tests for the full startup sequence.",
+      "buildsOn": ["status-and-diagnostics"],
+      "files": [
+        "src/debug_flags.h",
+        "src/debug_flags.cc",
+        "src/version.h",
+        "src/version.cc",
+        "src/depfile_parser.h",
+        "src/depfile_parser.in.cc",
+        "src/depfile_parser_test.cc",
+        "src/clparser.cc",
+        "src/clparser_test.cc",
+        "src/includes_normalize.h",
+        "src/includes_normalize-win32.cc",
+        "src/includes_normalize_test.cc",
+        "src/command_collector.h",
+        "src/ninja.cc",
+        "src/ninja_test.cc"
+      ]
+    }
+  ]
+}
