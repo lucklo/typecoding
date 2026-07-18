@@ -400,8 +400,34 @@ export const CodebaseFileProgressSchema = z.object({
    */
   totalTokens: z.number().int().nonnegative().default(0),
   totalLines: z.number().int().nonnegative().default(0),
+  /**
+   * Finished with under CODE_COMPLETION_TYPED_RATIO of its code lines actually
+   * typed: never auto-served again, but NOT completed (doesn't tick bundles or
+   * the XP ledger). Mutually exclusive with `completed` — completed wins, and a
+   * completed finish clears this (the "upgrade retype"). Optional (not
+   * .default) so the field stays absent — and the synced doc small — for the
+   * overwhelming majority of files that were never skip-finished.
+   */
+  skipped: z.boolean().optional(),
+  /**
+   * `"<chunkIndex>:<lineIndex>"` keys of lines skipped and not yet un-skipped.
+   * Resume state only — re-applied (not credited) when the file is reopened
+   * mid-way, and cleared on any finish, so it exists only for in-flight files.
+   * Bounded by the per-file line cap (see MAX_REPORTED_LINES below).
+   */
+  skippedLineKeys: z.array(z.string().max(16)).max(6_000).optional(),
 });
 export type CodebaseFileProgress = z.infer<typeof CodebaseFileProgressSchema>;
+
+/**
+ * Finished = completed OR skip-finished: never auto-served again by the queue
+ * or the bundle next-member preference. A skipped file stays manually
+ * re-openable (that IS the upgrade path) — this predicate only gates the
+ * automatic paths.
+ */
+export function isFileFinished(f: CodebaseFileProgress | undefined): boolean {
+  return f?.completed === true || f?.skipped === true;
+}
 
 export const CodebaseProgressSchema = z.object({
   language: z.string(),
@@ -447,6 +473,11 @@ export const CodebaseHistoryEntrySchema = z.object({
   lines: z.number().int().nonnegative(),
   accuracy: z.number().min(0).max(100),
   seconds: z.number().nonnegative(),
+  /** code lines / tokens skipped in this run (absent = 0, pre-skip entries) */
+  skippedLines: z.number().int().nonnegative().optional(),
+  skippedTokens: z.number().int().nonnegative().optional(),
+  /** how the run finished (absent = "completed", pre-skip entries) */
+  status: z.enum(["completed", "skipped"]).optional(),
   /** epoch millis */
   timestamp: z.number().int().nonnegative(),
 });
@@ -528,6 +559,49 @@ const MAX_REPORTED_LINES = 6_000;
 const MAX_REPORTED_SECONDS = 86_400; // 24h
 const MAX_REPORTED_FILE_STREAK = 100;
 
+/* ------------------------------ line skipping ----------------------------- */
+
+/**
+ * Fraction of a file's code lines that must be actually typed for a finish to
+ * count as completed; below it the finish is recorded as "skipped" (partial).
+ */
+export const CODE_COMPLETION_TYPED_RATIO = 0.9;
+/** Ratio of the skipped content's base XP charged as the skip penalty. */
+export const CODE_SKIP_PENALTY_RATIO = 0.5;
+
+/**
+ * Whether a finish is partial ("skipped"), decided from typed vs skipped code
+ * lines at the finish event. Pure and shared by the backend award (which
+ * recomputes it from the reported counts — the client never sends a status
+ * flag) and the client estimate, so both always agree. A file with no code
+ * lines at all is never partial.
+ */
+export function isCodeFinishPartial(
+  typedLines: number,
+  skippedLines: number,
+): boolean {
+  const total = typedLines + skippedLines;
+  return total > 0 && typedLines / total < CODE_COMPLETION_TYPED_RATIO;
+}
+
+/**
+ * Flat XP penalty for skipped content: a fixed share of the base XP that
+ * content would have earned (same tokens + 2×lines shape as file base).
+ * Deliberately NO accuracy/streak multipliers — accuracy would perversely
+ * shrink the penalty as accuracy drops, and streaks must not amplify it.
+ * Shared by backend and client like {@link isCodeFinishPartial}.
+ */
+export function codeSkipPenalty(
+  skippedTokens: number,
+  skippedLines: number,
+): number {
+  return Math.round(
+    CODE_SKIP_PENALTY_RATIO *
+      (Math.min(Math.max(0, skippedTokens), MAX_REPORTED_TOKENS) +
+        2 * Math.min(Math.max(0, skippedLines), MAX_REPORTED_LINES)),
+  );
+}
+
 export const CodeCompleteRequestSchema = z.object({
   language: CodeSlugSchema,
   codebase: CodeSlugSchema,
@@ -537,6 +611,21 @@ export const CodeCompleteRequestSchema = z.object({
   accuracy: z.number().min(0).max(100),
   seconds: z.number().nonnegative().max(MAX_REPORTED_SECONDS),
   fileStreak: z.number().int().min(1).max(MAX_REPORTED_FILE_STREAK),
+  // Skipped-content counts (see isCodeFinishPartial/codeSkipPenalty). There is
+  // deliberately NO client-sent partial/status flag: the server recomputes the
+  // finish status from these counts — one less forgeable input.
+  skippedTokens: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_REPORTED_TOKENS)
+    .default(0),
+  skippedLines: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_REPORTED_LINES)
+    .default(0),
 });
 export type CodeCompleteRequest = z.infer<typeof CodeCompleteRequestSchema>;
 
@@ -551,6 +640,20 @@ export const CodeCompleteResponseDataSchema = z.object({
    * earned" instead of "+0 XP". Defaults false for back-compat.
    */
   alreadyCredited: z.boolean().default(false),
+  /** how the server judged the finish (defaulted for back-compat) */
+  status: z.enum(["completed", "skipped"]).default("completed"),
+  /** flat skip penalty charged (0 when nothing was skipped) */
+  penalty: z.number().int().nonnegative().default(0),
+  /**
+   * Signed XP actually applied to the profile: earned − penalty (− previously
+   * paid partial XP on an upgrade). May be negative — the profile total is
+   * floored at 0 server-side. `xpGained` stays max(0, netXp) for back-compat.
+   */
+  netXp: z.number().int().default(0),
+  /** a previously-skipped file was upgraded to completed this request */
+  upgraded: z.boolean().default(false),
+  /** cumulative partial XP previously paid for this file (upgrade deduction) */
+  priorPartialXp: z.number().int().default(0),
 });
 export type CodeCompleteResponseData = z.infer<
   typeof CodeCompleteResponseDataSchema
@@ -646,6 +749,21 @@ export const CodeReconcileItemSchema = z.object({
   tokens: z.number().int().nonnegative().max(MAX_REPORTED_TOKENS),
   lines: z.number().int().nonnegative().max(MAX_REPORTED_LINES),
   accuracy: z.number().min(0).max(100),
+  // Skip counts of the completing run (from local history), so reconciled
+  // completions-with-skips pay the same flat penalty as live ones. Defaulted
+  // for older clients (which then behave exactly as before).
+  skippedTokens: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_REPORTED_TOKENS)
+    .default(0),
+  skippedLines: z
+    .number()
+    .int()
+    .nonnegative()
+    .max(MAX_REPORTED_LINES)
+    .default(0),
 });
 export type CodeReconcileItem = z.infer<typeof CodeReconcileItemSchema>;
 

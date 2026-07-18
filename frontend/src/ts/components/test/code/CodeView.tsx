@@ -14,6 +14,8 @@ import {
 
 import { setCodeColumnFont } from "../../../states/code-layout";
 import { cn } from "../../../utils/cn";
+import { Fa } from "../../common/Fa";
+import { Kbd } from "../../common/Kbd";
 import { CodeChunkView } from "./CodeChunkView";
 import { CodeEngineState } from "./types";
 
@@ -84,6 +86,8 @@ const KEEP_RENDERED_CHUNKS = 1;
 export function CodeView(props: {
   file: CodeFile;
   state: CodeEngineState;
+  /** Skip the active line (the mouse counterpart of Ctrl/Cmd+Enter). */
+  onSkipLine?: () => void;
 }): JSXElement {
   const [viewportEl, setViewportEl] = createSignal<HTMLDivElement>();
   const [columnEl, setColumnEl] = createSignal<HTMLDivElement>();
@@ -114,6 +118,9 @@ export function CodeView(props: {
     top: number;
     height: number;
   }>();
+  // Viewport y of the active-line anchor (see measureVisibleHeight) — positions
+  // the skip button level with the active line.
+  const [anchorY, setAnchorY] = createSignal(0);
   // Visible viewport height, cached (plain, non-reactive). The centering anchor
   // depends on it, but it only changes on resize/scroll — NOT per keystroke — so
   // it's measured once (one getBoundingClientRect, the expensive read) on those
@@ -253,6 +260,13 @@ export function CodeView(props: {
       vp.clientHeight,
       window.innerHeight - vp.getBoundingClientRect().top,
     );
+    // The skip button rides the centering anchor: sync() always settles the
+    // active row's center at this y, so a viewport-fixed button here stays
+    // level with the active line at zero hot-path cost (it only briefly lags
+    // during the glide animation). Reactive, unlike visibleHeight — the button
+    // must reposition when the anchor moves (resize/scroll), and that path is
+    // already off the per-keystroke hot path.
+    setAnchorY(visibleHeight * ACTIVE_LINE_ANCHOR);
   };
 
   // Measure the active typing position (the next char to type, or the
@@ -560,6 +574,30 @@ export function CodeView(props: {
           code + caret at the very edges, exactly as the old mask did. */}
       <div class="pointer-events-none absolute inset-x-0 top-0 z-10 h-[9%] bg-gradient-to-b from-bg to-transparent"></div>
       <div class="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-[16%] bg-gradient-to-t from-bg to-transparent"></div>
+      {/* Skip-line button: docked at the right edge, vertically level with the
+          active line (it sits at the centering anchor — see measureVisibleHeight).
+          Subtle at rest so it never competes with the code; full opacity + the
+          shortcut hint on hover. A sibling of the pointer-events-none overlays,
+          so it stays clickable; z-20 to sit above the edge fades. mousedown is
+          swallowed so a click neither steals focus nor starts a selection. */}
+      <Show when={props.onSkipLine !== undefined && !props.state.done}>
+        <button
+          type="button"
+          style={{ top: `${anchorY()}px` }}
+          class="absolute right-3 z-20 flex -translate-y-1/2 cursor-pointer items-center gap-1.5 rounded-md bg-sub-alt/60 px-2 py-1 text-[0.65em] text-sub opacity-40 transition-opacity hover:text-text hover:opacity-100"
+          aria-label="Skip this line"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => props.onSkipLine?.()}
+        >
+          <Fa icon="fa-forward" fixedWidth />
+          <span>skip line</span>
+          {/* Always-visible shortcut hint; Mod resolves to the detected
+              platform's modifier (cmd on mac, ctrl elsewhere). */}
+          <span class="text-sub">
+            (<Kbd hotkey="Mod+Enter" />)
+          </span>
+        </button>
+      </Show>
     </div>
   );
 }

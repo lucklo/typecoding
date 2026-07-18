@@ -8,11 +8,14 @@ import { cn } from "../../../utils/cn";
  * (scale + drop + brightness flash) — every time the value changes. Uses the
  * Web Animations API so the animation reliably restarts on each change (CSS
  * keyframes don't re-trigger when only the text content updates). `tabular-nums`
- * keeps the width stable so neighbouring stats don't jitter.
+ * keeps the width stable so neighbouring stats don't jitter. `punch={false}`
+ * renders the value without the stamp — for continuously ticking values (a
+ * flowing clock) where a per-change animation would pulse nonstop.
  */
 export function PunchNumber(props: {
   value: string | number;
   class?: string;
+  punch?: boolean;
 }): JSXElement {
   let el: HTMLSpanElement | undefined;
 
@@ -21,7 +24,12 @@ export function PunchNumber(props: {
   createEffect((prev: string | number | undefined) => {
     const value = props.value;
     const node = el;
-    if (node !== undefined && prev !== undefined && value !== prev) {
+    if (
+      (props.punch ?? true) &&
+      node !== undefined &&
+      prev !== undefined &&
+      value !== prev
+    ) {
       if (typeof node.animate === "function") {
         node.animate(
           [

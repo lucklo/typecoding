@@ -1,7 +1,7 @@
+import { CodeFile } from "@monkeytype/schemas/codebases";
 // SPDX-License-Identifier: AGPL-3.0-only
 import { JSXElement, Show, createResource } from "solid-js";
 
-import { CodeFile } from "@monkeytype/schemas/codebases";
 import { CodeView } from "./CodeView";
 import { CharState, CodeEngineState, statusKey } from "./types";
 
@@ -59,6 +59,7 @@ export function CodeViewDemo(): JSXElement {
       activeLineIndex,
       caretCharIndex: 7,
       status,
+      skippedLineKeys: {},
       completedChunks: [],
       done: false,
       stats: {
@@ -66,6 +67,8 @@ export function CodeViewDemo(): JSXElement {
         totalTokens: f.length.tokens,
         typedLines: 3,
         totalLines: f.length.totalLines,
+        skippedLines: 0,
+        skippedTokens: 0,
         correctKeystrokes: 33,
         totalKeystrokes: 34,
         accuracy: 97,

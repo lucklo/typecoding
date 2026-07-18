@@ -13,6 +13,7 @@ import {
   CodebaseManifest,
   CodebaseManifestFile,
   CodebaseProgress,
+  isFileFinished,
 } from "@monkeytype/schemas/codebases";
 import { LocalStorageWithSchema } from "../../utils/local-storage-with-schema";
 import { getNextFile } from "../../controllers/codebase-controller";
@@ -138,9 +139,13 @@ export function ensureQueueHasNext(
     store.set(queue);
   }
   if (queue.fileIds.length === 0) {
+    // Finished (completed OR skip-finished) files are never auto-enqueued —
+    // a skipped file would otherwise be re-served immediately. Manual enqueue
+    // (the `enqueue` helper) still allows skipped files: that IS the upgrade
+    // retype path.
     const preferredOpen =
       preferred !== undefined &&
-      progress?.files[preferred.fileId]?.completed !== true
+      !isFileFinished(progress?.files[preferred.fileId])
         ? preferred
         : undefined;
     const next = preferredOpen ?? getNextFile(manifest, progress, includeTests);

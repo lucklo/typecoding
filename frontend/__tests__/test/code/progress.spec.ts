@@ -305,3 +305,265 @@ describe("code/progress.ts", () => {
     });
   });
 });
+
+// The skip-line feature: finish-event status, the monotonic completed flag,
+// retype resets, prune/merge behaviour for skip state. Shares the localStorage
+// polyfill + module reset from the beforeEach above via the outer describe's
+// scope being re-declared here.
+describe("code/progress.ts — line skipping", () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => (store.has(k) ? store.get(k) : null),
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() {
+        return store.size;
+      },
+    });
+    vi.resetModules();
+  });
+
+  it("markFinished records 'skipped' below the 90%-lines threshold", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 5,
+      lines: 2,
+      totalTokens: 10,
+      totalLines: 4,
+      skippedLineKeys: ["0:1", "0:3"],
+    });
+    const { status, progress } = markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 2,
+      skippedLines: 2, // 50% typed < 90%
+      fileChunks: 1,
+    });
+    expect(status).toBe("skipped");
+    const f = progress.files["0001_a"];
+    expect(f?.completed).toBe(false);
+    expect(f?.skipped).toBe(true);
+    expect(f?.skippedLineKeys).toBeUndefined(); // cleared at finish
+    expect(f?.resumeChunkIndex).toBe(0); // reopens fresh
+  });
+
+  it("markFinished records 'completed' at exactly the 90% threshold", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 9,
+      lines: 9,
+      totalTokens: 10,
+      totalLines: 10,
+    });
+    const { status, progress } = markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 9,
+      skippedLines: 1, // exactly 90% typed → completed
+      fileChunks: 3,
+    });
+    expect(status).toBe("completed");
+    const f = progress.files["0001_a"];
+    expect(f?.completed).toBe(true);
+    expect(f?.skipped).toBeUndefined();
+    expect(f?.resumeChunkIndex).toBe(3); // reopens at the end
+  });
+
+  it("a later creditFile never downgrades a completion-with-skips", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    // Completed with skips: credited tokens BELOW the totals, completed=true.
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 8,
+      lines: 9,
+      totalTokens: 10,
+      totalLines: 10,
+    });
+    markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 9,
+      skippedLines: 1,
+      fileChunks: 1,
+    });
+    // A subsequent credit (e.g. a practice retype chunk) must keep completed.
+    const p = creditFile("go", "kubernetes", "0001_a", {
+      tokens: 8,
+      lines: 9,
+      totalTokens: 10,
+      totalLines: 10,
+    });
+    expect(p.files["0001_a"]?.completed).toBe(true);
+  });
+
+  it("a completed finish upgrades a previously skipped file", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+    });
+    markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 1,
+      skippedLines: 3,
+      fileChunks: 1,
+    });
+    // Full retype to the end:
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 10,
+      lines: 4,
+      totalTokens: 10,
+      totalLines: 4,
+    });
+    const { status, progress } = markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 4,
+      skippedLines: 0,
+      fileChunks: 1,
+    });
+    expect(status).toBe("completed");
+    expect(progress.files["0001_a"]?.completed).toBe(true);
+    expect(progress.files["0001_a"]?.skipped).toBeUndefined();
+  });
+
+  it("resetFileForRetype zeroes the cursor and keys but keeps the flag", async () => {
+    const { getProgress, creditFile, markFinished, resetFileForRetype } =
+      await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 1,
+      skippedLineKeys: ["0:2"],
+    });
+    markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 1,
+      skippedLines: 3,
+      fileChunks: 2,
+    });
+    const p = resetFileForRetype("go", "kubernetes", "0001_a");
+    const f = p.files["0001_a"];
+    expect(f?.resumeChunkIndex).toBe(0);
+    expect(f?.skippedLineKeys).toBeUndefined();
+    expect(f?.skipped).toBe(true); // badge persists until a completed finish
+  });
+
+  it("pruneUntouched keeps an all-zero skip-finished entry", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    // Skip EVERY line: nothing credited, entry is all-zero except the flag.
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 0,
+      lines: 0,
+      totalTokens: 10,
+      totalLines: 4,
+    });
+    markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 0,
+      skippedLines: 4,
+      fileChunks: 1,
+    });
+    // getProgress prunes untouched entries on load — the skipped one must stay.
+    const p = getProgress("go", "kubernetes", MANIFEST);
+    expect(p.files["0001_a"]?.skipped).toBe(true);
+  });
+
+  it("mergeServerProgress keeps the resume cursor and skip keys paired", async () => {
+    const { getProgress, creditFile, mergeServerProgress } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    // Local: cursor 1 with a skip recorded in chunk 0.
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 1,
+      skippedLineKeys: ["0:2"],
+    });
+    // Server: further cursor (2) with its OWN key list.
+    const server = getProgress("go", "kubernetes", MANIFEST);
+    const merged = mergeServerProgress("go", "kubernetes", {
+      ...server,
+      files: {
+        "0001_a": {
+          tokens: 4,
+          lines: 2,
+          completed: false,
+          chunksCompleted: 2,
+          resumeChunkIndex: 2,
+          totalTokens: 10,
+          totalLines: 4,
+          skippedLineKeys: ["0:2", "1:1"],
+        },
+      },
+    });
+    const f = merged.files["0001_a"];
+    // The furthest cursor wins WITH its own keys (not the local shorter list).
+    expect(f?.resumeChunkIndex).toBe(2);
+    expect(f?.skippedLineKeys).toEqual(["0:2", "1:1"]);
+  });
+
+  it("mergeServerProgress unions keys on a cursor tie and ORs skipped", async () => {
+    const { getProgress, creditFile, mergeServerProgress } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 2,
+      skippedLineKeys: ["0:1"],
+    });
+    const server = getProgress("go", "kubernetes", MANIFEST);
+    const merged = mergeServerProgress("go", "kubernetes", {
+      ...server,
+      files: {
+        "0001_a": {
+          tokens: 2,
+          lines: 1,
+          completed: false,
+          chunksCompleted: 2,
+          resumeChunkIndex: 2,
+          totalTokens: 10,
+          totalLines: 4,
+          skipped: true,
+          skippedLineKeys: ["1:0"],
+        },
+      },
+    });
+    const f = merged.files["0001_a"];
+    expect(f?.skippedLineKeys).toEqual(["0:1", "1:0"]); // tie → union
+    expect(f?.skipped).toBe(true); // OR'd (neither side completed)
+  });
+
+  it("merge drops the skipped flag once either side completed", async () => {
+    const { getProgress, creditFile, mergeServerProgress } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+    });
+    const server = getProgress("go", "kubernetes", MANIFEST);
+    const merged = mergeServerProgress("go", "kubernetes", {
+      ...server,
+      files: {
+        "0001_a": {
+          tokens: 10,
+          lines: 4,
+          completed: true,
+          chunksCompleted: 1,
+          resumeChunkIndex: 1,
+          totalTokens: 10,
+          totalLines: 4,
+        },
+      },
+    });
+    const f = merged.files["0001_a"];
+    expect(f?.completed).toBe(true);
+    expect(f?.skipped).toBeUndefined();
+  });
+});

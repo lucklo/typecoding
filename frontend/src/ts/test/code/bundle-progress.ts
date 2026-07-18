@@ -12,6 +12,7 @@ import {
   CodebaseManifest,
   CodebaseManifestFile,
   CodebaseProgress,
+  isFileFinished,
 } from "@monkeytype/schemas/codebases";
 
 export type BundleProgress = {
@@ -104,8 +105,11 @@ export function computeBundleProgress(
 
 /**
  * The next member to type, in the bundle's pedagogical order: the first member
- * present in the manifest, tokenized, not yet completed, and not a test unless
- * `includeTests` is set. Undefined when the bundle has nothing left to type.
+ * present in the manifest, tokenized, not yet finished (completed OR
+ * skip-finished — a skipped member must not be auto-re-served; the bundle
+ * stays incomplete until it is manually retyped to completion), and not a
+ * test unless `includeTests` is set. Undefined when the bundle has nothing
+ * left to auto-serve.
  */
 export function getNextBundleFile(
   bundle: CodeBundle,
@@ -117,7 +121,7 @@ export function getNextBundleFile(
   for (const member of bundle.members) {
     if (!isTestById.has(member.fileId)) continue;
     if (!includeTests && memberIsTest(member, isTestById)) continue;
-    if (progress?.files[member.fileId]?.completed === true) continue;
+    if (isFileFinished(progress?.files[member.fileId])) continue;
     return manifest.files.find((f) => f.fileId === member.fileId);
   }
   return undefined;

@@ -134,23 +134,24 @@ export function Nav(): JSXElement {
         />
       </Show>
       <Show when={getCodeSession() !== undefined}>
-        <div class="flex min-w-0 items-center gap-2 lg:gap-3">
-          {/* The project picker is a control, not a stat — fade it out in focus
-              mode so only the live session stats stay in the top ribbon. */}
-          <div
-            class="min-w-0 transition-[opacity,visibility] duration-200"
-            classList={{
-              "pointer-events-none invisible opacity-0": getFocus(),
-            }}
-          >
-            <ProjectSelector />
-          </div>
-          {/* The live stats are secondary and too wide for the mobile ribbon:
-              keep the picker visible on every size, but only show the stats once
-              there's room (lg+). */}
-          <div class="hidden lg:block">
-            <SessionStats compact stats={getCodeSession()} />
-          </div>
+        {/* The project picker is a control, not a stat — fade it out in focus
+            mode so only the live session stats stay in the top ribbon. */}
+        <div
+          class="min-w-0 transition-[opacity,visibility] duration-200"
+          classList={{
+            "pointer-events-none invisible opacity-0": getFocus(),
+          }}
+        >
+          <ProjectSelector />
+        </div>
+        {/* Matching grow spacers on both sides center the stats pill in the
+            ribbon's free space, detached from the picker. The stats are too
+            wide for the mobile ribbon: keep the picker visible on every size,
+            but only show the stats once there's room (lg+) — below that the
+            two spacers collapse into one. */}
+        <div class="grow"></div>
+        <div class="hidden lg:block">
+          <SessionStats stats={getCodeSession()} />
         </div>
       </Show>
       <div class="grow"></div>

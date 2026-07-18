@@ -363,7 +363,12 @@ function AutoSetting<T extends keyof Config>(props: {
             }}
           >
             <form.Field
-              //@ts-expect-error what
+              // Toolchain skew: oxlint's type-aware pass hits TS2589
+              // (excessively deep instantiation) here while tsc does not, so
+              // an expect-error directive reads as unused to tsc — only the
+              // ignore form satisfies both, which ban-ts-comment must allow.
+              // oxlint-disable-next-line ban-ts-comment
+              // @ts-ignore
               name={props.key}
               validators={{
                 onChange: ({ value }) => {

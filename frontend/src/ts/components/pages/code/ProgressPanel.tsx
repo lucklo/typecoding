@@ -234,8 +234,20 @@ export function ProgressPanel(props: {
                       onClick={() => toggle(fileId)}
                     >
                       <Fa
-                        icon={file.completed ? "fa-check" : "fa-circle"}
-                        class={file.completed ? "text-success" : "text-sub"}
+                        icon={
+                          file.completed
+                            ? "fa-check"
+                            : file.skipped === true
+                              ? "fa-forward"
+                              : "fa-circle"
+                        }
+                        class={
+                          file.completed
+                            ? "text-success"
+                            : file.skipped === true
+                              ? "text-error"
+                              : "text-sub"
+                        }
                         fixedWidth
                       />
                       <span class="min-w-0 truncate font-mono text-text">

@@ -6,6 +6,10 @@ export type CodeEngineStats = {
   totalTokens: number;
   typedLines: number;
   totalLines: number;
+  /** code lines skipped (and not un-skipped) so far */
+  skippedLines: number;
+  /** token mass of skipped content (uncredited tokens on skipped lines) */
+  skippedTokens: number;
   correctKeystrokes: number;
   totalKeystrokes: number;
   /** 0..100 */
@@ -26,6 +30,11 @@ export type CodeEngineState = {
   caretCharIndex: number;
   /** keyed by `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into typeable stream) */
   status: Record<string, CharState>;
+  /**
+   * Lines currently skipped, keyed `${chunkIndex}:${lineIndex}`. A Record (not
+   * an array) so each rendered line's store read subscribes to its own key.
+   */
+  skippedLineKeys: Record<string, true>;
   completedChunks: number[];
   done: boolean;
   stats: CodeEngineStats;

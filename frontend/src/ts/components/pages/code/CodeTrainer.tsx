@@ -8,6 +8,8 @@ import {
   CodeQueue as CodeQueueData,
   codeBundleBonusXp,
   codeBundleMemberBase,
+  codeSkipPenalty,
+  isFileFinished,
 } from "@monkeytype/schemas/codebases";
 import {
   JSXElement,
@@ -53,13 +55,16 @@ import * as keystrokeProfiler from "../../../test/code/profiler";
 import {
   backfillTotals,
   creditFile,
+  type FinishStatus,
   getProgress,
   languageLinePercent,
   languageLineTotals,
   languageTokenPercent,
   linePercent,
+  markFinished,
   recordCompletedBundle,
   recordHistory,
+  resetFileForRetype,
   tokenPercent,
 } from "../../../test/code/progress";
 import { CODE_PROJECTS, languageLabel } from "../../../test/code/projects";
@@ -100,6 +105,7 @@ function emptyState(): CodeEngineState {
     activeLineIndex: 0,
     caretCharIndex: 0,
     status: {},
+    skippedLineKeys: {},
     completedChunks: [],
     done: false,
     stats: {
@@ -107,6 +113,8 @@ function emptyState(): CodeEngineState {
       totalTokens: 0,
       typedLines: 0,
       totalLines: 0,
+      skippedLines: 0,
+      skippedTokens: 0,
       correctKeystrokes: 0,
       totalKeystrokes: 0,
       accuracy: 100,
@@ -170,6 +178,10 @@ export function CodeTrainer(): JSXElement {
   // Whether the active file was already completed (hence already XP-credited)
   // BEFORE this session — a retype earns no XP for a signed-in user.
   let openWasCompleted = false;
+  // Whether the active file was skip-finished (partial) before this open: the
+  // run in progress is the upgrade retype, and a completed finish will deduct
+  // the previously paid partial XP server-side.
+  let openWasSkipped = false;
   // Bundle baselines captured when the active file opened: which bundles were
   // already complete (so onFileDone can spot the false→true flips) and how many
   // of the ACTIVE bundle's code files were done (drives the +N delta chip).
@@ -189,6 +201,7 @@ export function CodeTrainer(): JSXElement {
     setCodeSession({
       typedTokens: s.typedTokens,
       typedLines: s.typedLines,
+      skippedLines: s.skippedLines,
       accuracy: s.accuracy,
       elapsedMs: s.elapsedMs,
       running: engine?.isRunning() ?? false,
@@ -211,15 +224,37 @@ export function CodeTrainer(): JSXElement {
       const data = await getFile(lang, cb, file.fileId);
       const prog =
         progress() ?? (m !== undefined ? getProgress(lang, cb, m) : undefined);
-      const startChunkIndex =
-        resume && prog !== undefined
-          ? (prog.files[file.fileId]?.resumeChunkIndex ?? 0)
-          : 0;
+      const entry = prog?.files[file.fileId];
+      // A skip-finished file always reopens FRESH (the upgrade retype): reset
+      // its persisted cursor/keys, then start at chunk 0 with no restored
+      // skips. The `skipped` flag itself stays until a completed finish.
+      const wasSkipped = entry?.skipped === true;
+      if (wasSkipped) resetFileForRetype(lang, cb, file.fileId);
+      // A COMPLETED file also reopens fresh, never resume-pinned at the end:
+      // a completion WITH skips has no skippedLineKeys left (cleared at
+      // finish), so an end-of-file seek would mark the skipped lines correct
+      // and the next credit would launder them into typed score. Fresh reopen
+      // matches handleTypeBundle's "completed targets reopen from scratch".
+      const resumeMidFile = resume && !wasSkipped && entry?.completed !== true;
+      const startChunkIndex = resumeMidFile
+        ? (entry?.resumeChunkIndex ?? 0)
+        : 0;
+      // Restore mid-file skips so the resumed prefix re-applies them instead
+      // of crediting them. Keys at/after the resume chunk are stale (the
+      // active chunk restarts from its beginning) — drop them.
+      const restoredSkipKeys = resumeMidFile
+        ? (entry?.skippedLineKeys ?? []).filter(
+            (k) => Number(k.split(":")[0]) < startChunkIndex,
+          )
+        : [];
 
       // Reset the store BEFORE swapping the file so reconcile has no stale keys
       // and the renderer's <For> over chunks rebuilds against the new file.
       setState(reconcile(emptyState()));
-      engine = new CodeEngine(data, { startChunkIndex });
+      engine = new CodeEngine(data, {
+        startChunkIndex,
+        skippedLineKeys: restoredSkipKeys,
+      });
       activeFile = file;
       // The resumed prefix is already credited; don't re-credit on first render.
       lastCreditedChunkCount = engine.getState().completedChunks.length;
@@ -249,6 +284,7 @@ export function CodeTrainer(): JSXElement {
       openProjectLines = healed.typedLines;
       openLanguageLines = languageLineTotals(lang, codebasesOf(lang)).typed;
       openWasCompleted = healed.files[file.fileId]?.completed === true;
+      openWasSkipped = healed.files[file.fileId]?.skipped === true;
       // Bundle baselines (see the declarations above): completed set + the
       // active bundle's code-files-done count as of this open.
       openCompletedBundleIds = new Set(
@@ -327,6 +363,25 @@ export function CodeTrainer(): JSXElement {
       void openFile(next, { resume: true });
       return true;
     }
+    // Every file is FINISHED, but finished ≠ completed: files skip-finished
+    // below the completion threshold don't count. Reopen the first of those
+    // for the upgrade retype instead of celebrating a completion that isn't.
+    const prog = progress();
+    const firstSkipped = [...m.files]
+      .filter(isSelectable)
+      .sort((a, b) => a.order - b.order)
+      .find(
+        (f) =>
+          prog?.files[f.fileId]?.skipped === true &&
+          prog.files[f.fileId]?.completed !== true,
+      );
+    if (firstSkipped !== undefined) {
+      showSuccessNotification(
+        `Every remaining file in ${codebase()} was finished with skips — reopening ${firstSkipped.path} for a full retype to complete it.`,
+      );
+      void openFile(firstSkipped, { resume: false });
+      return true;
+    }
     const firstFile = [...m.files]
       .filter(isSelectable)
       .sort((a, b) => a.order - b.order)[0];
@@ -341,16 +396,23 @@ export function CodeTrainer(): JSXElement {
   /**
    * The next file by manifest order strictly after `afterOrder` — the next file
    * in the codebase sequence, NOT skipping already-completed files (re-typing is
-   * allowed; scoring stays monotonic). Undefined past the last file.
+   * allowed; scoring stays monotonic) but excluding SKIP-finished ones (they are
+   * never auto-served; the upgrade retype is a manual act, and a completed
+   * finish clears the flag so completed retypes still pass through). Undefined
+   * past the last file.
    */
   const nextInSequenceAfter = (
     afterOrder: number,
   ): CodebaseManifestFile | undefined => {
     const m = manifest();
     if (m === undefined) return undefined;
+    const prog = progress();
     return [...m.files]
       .filter(
-        (f) => f.order > afterOrder && (includeTests() || f.isTest !== true),
+        (f) =>
+          f.order > afterOrder &&
+          (includeTests() || f.isTest !== true) &&
+          prog?.files[f.fileId]?.skipped !== true,
       )
       .sort((a, b) => a.order - b.order)[0];
   };
@@ -438,7 +500,7 @@ export function CodeTrainer(): JSXElement {
               f.tokenized &&
               (includeTests() || (mm.isTest ?? f.isTest) !== true) &&
               mm.fileId !== activeFile?.fileId &&
-              progress()?.files[mm.fileId]?.completed !== true
+              !isFileFinished(progress()?.files[mm.fileId])
             );
           })
           .slice(0, 3)
@@ -462,11 +524,23 @@ export function CodeTrainer(): JSXElement {
    * Auto-advance is intentionally NOT called here — the user advances from the
    * screen (Enter / button).
    */
-  const onFileDone = (next: CodeEngineState): void => {
+  const onFileDone = (
+    next: CodeEngineState,
+    finish: FinishStatus,
+    fileCompleted: boolean,
+  ): void => {
     if (activeFile === undefined) return;
     const lang = language();
     const cb = codebase();
     const file = activeFile;
+    // Partial = finished below the typed-lines completion threshold (decided
+    // by markFinished in creditNow, from the same shared ratio the server
+    // recomputes) — UNLESS the file is completed anyway (a skip-heavy practice
+    // retype of an already-completed file: nothing to upgrade, the file stays
+    // completed, so the screen/streak/history must not claim otherwise).
+    const partial = finish === "skipped" && !fileCompleted;
+    const skippedLines = next.stats.skippedLines;
+    const skippedTokens = next.stats.skippedTokens;
 
     // Persist the repo-relative path + a GitHub permalink on the run so the
     // recent-runs table can show the real file (not the bare sequence id).
@@ -487,12 +561,30 @@ export function CodeTrainer(): JSXElement {
       lines: next.stats.typedLines,
       accuracy: next.stats.accuracy,
       seconds: next.stats.elapsedMs / 1000,
+      // Skip fields only when skips happened — keeps entries (synced to the
+      // server) compact; absent = a clean completed run.
+      ...(skippedLines > 0 || skippedTokens > 0
+        ? {
+            skippedLines,
+            skippedTokens,
+            status: partial ? ("skipped" as const) : ("completed" as const),
+          }
+        : {}),
       timestamp: Date.now(),
     };
     recordHistory(entry);
     pushHistory([entry]);
 
-    const streak = bumpFileStreak(Date.now());
+    // The file streak is a run of consecutive COMPLETIONS — a partial finish
+    // breaks it (otherwise skipping through files would keep a ×2 multiplier
+    // alive on the sliver of XP each one still earns).
+    let streak: number;
+    if (partial) {
+      resetFileStreak();
+      streak = 1;
+    } else {
+      streak = bumpFileStreak(Date.now());
+    }
     setFocus(false); // reveal the chrome behind the full-screen success overlay
 
     const tokens = next.stats.typedTokens;
@@ -508,15 +600,25 @@ export function CodeTrainer(): JSXElement {
     const retypeNoCredit = openWasCompleted && isAuthenticated();
 
     // Local XP estimate (mirrors the backend formula; dailyStreakMult stays 1
-    // until the server confirms the daily-streak bonus).
+    // until the server confirms the daily-streak bonus). Skipped content earns
+    // nothing (typed counts exclude it) AND charges a flat penalty — never
+    // multiplied — so the net can go negative. A partial finish gets no
+    // file-streak multiplier (the streak was just reset).
     const base = Math.round(tokens + lines * 2);
     const accuracyMult = 0.5 + 0.5 * (acc / 100);
-    const fsMult = fileStreakMultiplier(streak);
-    const estXp = retypeNoCredit
+    const fsMult = partial ? 1 : fileStreakMultiplier(streak);
+    const penalty = retypeNoCredit
+      ? 0
+      : codeSkipPenalty(skippedTokens, skippedLines);
+    const estEarned = retypeNoCredit
       ? 0
       : Math.max(0, Math.round(base * accuracyMult * fsMult));
+    const estXp = estEarned - penalty; // signed; profile floors at 0
     const xpBefore = getSnapshot()?.xp ?? 0;
     const levelBefore = getLevelFromTotalXp(xpBefore);
+    // A completed finish of a previously skip-finished file: the server will
+    // deduct the partial XP it already paid — flag the estimate as provisional.
+    const upgradePending = openWasSkipped && !partial && isAuthenticated();
 
     const { dir, name } = splitPath(file.path);
 
@@ -633,6 +735,18 @@ export function CodeTrainer(): JSXElement {
         lines,
         tokensPerMin: seconds > 0 ? (tokens / seconds) * 60 : 0,
       },
+      finish: {
+        status: partial ? ("skipped" as const) : ("completed" as const),
+        typedLines: lines,
+        totalLines: next.stats.totalLines,
+        skippedLines,
+        // floor, not round: a 89.6% run is partial but would round to 90 and
+        // the headline would read "(90%) — below 90%", contradicting itself.
+        pctTyped:
+          next.stats.totalLines > 0
+            ? Math.floor((lines / next.stats.totalLines) * 100)
+            : 100,
+      },
       score: {
         codebasePct: afterCodebasePct,
         codebasePctDelta: Math.max(0, afterCodebasePct - openCodebasePct),
@@ -650,6 +764,9 @@ export function CodeTrainer(): JSXElement {
       },
       xp: {
         gained: estXp,
+        penalty,
+        priorPartialXp: 0,
+        upgradePending,
         breakdown: {
           base,
           accuracyMult,
@@ -657,9 +774,11 @@ export function CodeTrainer(): JSXElement {
           dailyStreakMult: 1,
         },
         levelBefore,
-        levelAfter: getLevelFromTotalXp(xpBefore + estXp),
-        leveledUp: getLevelFromTotalXp(xpBefore + estXp) > levelBefore,
-        progressPercent: getXpDetails(xpBefore + estXp).levelProgressPercent,
+        levelAfter: getLevelFromTotalXp(Math.max(0, xpBefore + estXp)),
+        leveledUp:
+          getLevelFromTotalXp(Math.max(0, xpBefore + estXp)) > levelBefore,
+        progressPercent: getXpDetails(Math.max(0, xpBefore + estXp))
+          .levelProgressPercent,
       },
       fileStreak: streak,
       dailyStreak: undefined,
@@ -756,23 +875,35 @@ export function CodeTrainer(): JSXElement {
       accuracy: acc,
       seconds,
       fileStreak: streak,
+      skippedTokens,
+      skippedLines,
     }).then((award) => {
       if (award === null) return; // signed out / failed → keep the local estimate
-      applyCodeCompletionReward(award.xpGained, award.dailyStreak);
-      const levelAfter = getLevelFromTotalXp(xpBefore + award.xpGained);
+      // Runtime guard: the ts-rest client does no response validation, so the
+      // schema defaults never run — a pre-skip backend (deploy skew) omits
+      // these fields entirely and `xpBefore + undefined` would NaN the
+      // snapshot. xpGained exists in every backend version.
+      const netXp = award.netXp ?? award.xpGained ?? 0;
+      // netXp is signed (penalty / prior-partial deduction can outweigh the
+      // earned XP); the snapshot and the level math floor at 0 like the server.
+      applyCodeCompletionReward(netXp, award.dailyStreak);
+      const xpAfter = Math.max(0, xpBefore + netXp);
+      const levelAfter = getLevelFromTotalXp(xpAfter);
       setCompletion((prev) =>
         prev === undefined
           ? prev
           : {
               ...prev,
               xp: {
-                gained: award.xpGained,
+                gained: netXp,
+                penalty: award.penalty ?? 0,
+                priorPartialXp: award.priorPartialXp ?? 0,
+                upgradePending: false,
                 breakdown: award.breakdown,
                 levelBefore,
                 levelAfter,
                 leveledUp: levelAfter > levelBefore,
-                progressPercent: getXpDetails(xpBefore + award.xpGained)
-                  .levelProgressPercent,
+                progressPercent: getXpDetails(xpAfter).levelProgressPercent,
               },
               dailyStreak: award.alreadyCredited
                 ? undefined
@@ -804,19 +935,43 @@ export function CodeTrainer(): JSXElement {
   let pendingCreditRaf: number | undefined;
 
   const creditNow = (a: CreditArgs): void => {
-    const updated = creditFile(a.lang, a.cb, a.file.fileId, {
+    let updated = creditFile(a.lang, a.cb, a.file.fileId, {
       tokens: a.next.stats.typedTokens,
       lines: a.next.stats.typedLines,
       totalTokens: a.next.stats.totalTokens,
       totalLines: a.next.stats.totalLines,
       chunksCompleted: a.next.completedChunks.length,
       resumeChunkIndex: a.next.done ? a.fileChunks : a.next.activeChunkIndex,
+      // Cursor semantics: an un-skip that reopened a chunk re-persists the
+      // shrunken key list (and the moved-back resume cursor above).
+      skippedLineKeys: Object.keys(a.next.skippedLineKeys),
     });
-    setProgress(updated);
+    let finishStatus: FinishStatus | undefined;
+    let finishedFileCompleted = true;
+    if (a.next.done) {
+      // The finish event: decide completed-vs-skipped from the typed/skipped
+      // line ratio and normalise the entry (clear keys, set the reopen cursor).
+      const finished = markFinished(a.lang, a.cb, a.file.fileId, {
+        typedLines: a.next.stats.typedLines,
+        skippedLines: a.next.stats.skippedLines,
+        fileChunks: a.fileChunks,
+      });
+      finishStatus = finished.status;
+      finishedFileCompleted = finished.fileCompleted;
+      updated = finished.progress;
+      // A finished file (completed OR skip-finished) must not linger as the
+      // persisted queue head: loadProject/advanceToNext serve the head with no
+      // finished check, so it would be auto-served again on reload / Next /
+      // another device (the sync below pushes the corrected queue). A manual
+      // re-enqueue of a skipped file (the upgrade path) stays possible —
+      // this removes it only at the moment IT finishes.
+      setQueue({ ...removeFromQueue(a.lang, a.cb, a.file.fileId) });
+    }
+    setProgress({ ...updated });
     queueCodeProgressSync();
     if (a.next.done && !firedFileDone) {
       firedFileDone = true;
-      onFileDone(a.next);
+      onFileDone(a.next, finishStatus ?? "completed", finishedFileCompleted);
     }
   };
 
@@ -869,6 +1024,23 @@ export function CodeTrainer(): JSXElement {
     });
   };
 
+  /**
+   * Skip the active line — shared by the Ctrl/Cmd+Enter shortcut and the
+   * skip button next to the editor. Runs the exact keydown state pipeline so
+   * chunk persistence and completion detection behave identically. Only the
+   * keyboard path enters focus mode: a mouse click implies the pointer is in
+   * use, and pointer movement is what reveals the chrome again.
+   */
+  const performSkip = (fromKeyboard: boolean): void => {
+    if (engine === undefined || completion() !== undefined) return;
+    engine.handleSkipLine(performance.now());
+    if (fromKeyboard) setFocus(true);
+    const next = engine.getState();
+    setState(reconcile(next));
+    pushSession(next.stats);
+    maybeCreditProgress(next);
+  };
+
   const onKeyDown = (e: KeyboardEvent): void => {
     if (engine === undefined) return;
     // This is a window-level listener and the page stays mounted (hidden) when
@@ -892,6 +1064,20 @@ export function CodeTrainer(): JSXElement {
     // engine or move focus to the page behind the overlay.
     if (completion() !== undefined) {
       e.preventDefault();
+      return;
+    }
+    // Skip line: Ctrl+Enter (Cmd+Enter on mac) — IDE "complete statement /
+    // insert line below" muscle memory. Must run BEFORE the modifier bail
+    // below, which drops every other modified key. `repeat` is ignored so a
+    // held chord doesn't machine-gun through the file — one press, one skip.
+    if (
+      (e.ctrlKey || e.metaKey) &&
+      !e.altKey &&
+      !e.shiftKey &&
+      e.key === "Enter"
+    ) {
+      e.preventDefault();
+      if (!e.repeat) performSkip(true);
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1221,7 +1407,11 @@ export function CodeTrainer(): JSXElement {
             onTypeBundle={handleTypeBundle}
             onShowBundleDetails={handleShowBundleDetails}
           >
-            <CodeView file={file()} state={state} />
+            <CodeView
+              file={file()}
+              state={state}
+              onSkipLine={() => performSkip(false)}
+            />
           </CodePage>
         )}
       </Show>

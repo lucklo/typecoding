@@ -47,6 +47,8 @@ export function BundleDetails(props: {
   };
   const isCompleted = (fileId: string): boolean =>
     props.progress?.files[fileId]?.completed === true;
+  const isSkipped = (fileId: string): boolean =>
+    !isCompleted(fileId) && props.progress?.files[fileId]?.skipped === true;
 
   const totalTokens = (): number =>
     props.bundle.members.reduce((n, m) => n + m.tokens, 0);
@@ -94,7 +96,19 @@ export function BundleDetails(props: {
                 <Show
                   when={isCompleted(member.fileId)}
                   fallback={
-                    <span class="size-3.5 shrink-0 rounded-[3px] border border-sub/40"></span>
+                    <Show
+                      when={isSkipped(member.fileId)}
+                      fallback={
+                        <span class="size-3.5 shrink-0 rounded-[3px] border border-sub/40"></span>
+                      }
+                    >
+                      <span
+                        class="grid size-3.5 shrink-0 place-items-center rounded-[3px] bg-error/20 text-[0.6rem] text-error"
+                        title="finished with skipped lines — retype to complete"
+                      >
+                        <Fa icon="fa-forward" />
+                      </span>
+                    </Show>
                   }
                 >
                   <span class="grid size-3.5 shrink-0 place-items-center rounded-[3px] bg-success text-[0.6rem] text-bg">

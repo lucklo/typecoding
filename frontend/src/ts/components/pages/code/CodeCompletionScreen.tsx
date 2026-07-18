@@ -41,6 +41,19 @@ export type CodeCompletionSummary = {
     lines: number;
     tokensPerMin: number;
   };
+  /**
+   * How the run finished. "skipped" = below the 90%-of-lines completion
+   * threshold — the file advanced the queue but was NOT recorded completed
+   * (the headline + a badge say so explicitly).
+   */
+  finish: {
+    status: "completed" | "skipped";
+    typedLines: number;
+    totalLines: number;
+    skippedLines: number;
+    /** % of code lines actually typed (0..100) */
+    pctTyped: number;
+  };
   score: {
     codebasePct: number; // after, 0..100
     codebasePctDelta: number;
@@ -63,7 +76,14 @@ export type CodeCompletionSummary = {
     languageDelta: number;
   };
   xp?: {
+    /** NET XP applied (earned − skip penalty − prior partial); may be negative */
     gained: number;
+    /** flat skip penalty charged (0 = no skips; drives the penalty row) */
+    penalty: number;
+    /** partial XP previously paid for this file, deducted on the upgrade */
+    priorPartialXp: number;
+    /** upgrade retype awaiting the server's exact prior-partial deduction */
+    upgradePending: boolean;
     breakdown: CodeXpBreakdown;
     levelBefore: number;
     levelAfter: number;
@@ -162,6 +182,7 @@ export function CodeCompletionScreen(props: {
   const v = (value: number): number => (revealed() ? value : 0);
 
   const s = (): CodeCompletionSummary => props.summary;
+  const partial = (): boolean => s().finish.status === "skipped";
 
   const [view, setView] = createSignal<View>({ kind: "summary" });
   const detailsBundle = (): CodeBundle | undefined => {
@@ -187,6 +208,19 @@ export function CodeCompletionScreen(props: {
   // HANDLED keys are consumed — everything else falls through to the trainer,
   // which swallows it while the screen is up.
   const onKeyDown = (e: KeyboardEvent): void => {
+    // OS auto-repeat of a held key, or the Ctrl/Cmd+Enter skip chord bleeding
+    // past the file boundary (the final skip mounts this screen while the
+    // chord is still down), must not trigger screen actions — the user would
+    // blow straight past the partial-finish warning / penalty. Only a fresh,
+    // unmodified press acts.
+    if (
+      e.repeat ||
+      ((e.ctrlKey || e.metaKey || e.altKey) && e.key === "Enter")
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     const cur = view();
     let handled = true;
     if (cur.kind === "summary") {
@@ -383,12 +417,44 @@ export function CodeCompletionScreen(props: {
 
   const summaryView = (): JSXElement => (
     <>
-      {/* header */}
+      {/* header — a partial (sub-threshold) finish is unmistakably NOT a
+          completion: error-tinted mark, explicit headline + ratio subline. */}
       <div class="flex flex-col items-center gap-2 text-center">
-        <div class="flex h-14 w-14 items-center justify-center rounded-full bg-success/15 text-3xl text-success">
-          <Fa icon="fa-check" />
+        <div
+          class={cn(
+            "flex h-14 w-14 items-center justify-center rounded-full text-3xl",
+            partial() ? "bg-error/15 text-error" : "bg-success/15 text-success",
+          )}
+        >
+          <Fa icon={partial() ? "fa-forward" : "fa-check"} />
         </div>
-        <div class="text-xl font-semibold text-text">File complete</div>
+        <div class="text-xl font-semibold text-text">
+          {partial() ? "File finished — partially typed" : "File complete"}
+        </div>
+        <Show when={partial()}>
+          <div class="max-w-md text-sm text-error">
+            {s().finish.typedLines} of {s().finish.totalLines} lines typed (
+            {s().finish.pctTyped}%) — below 90%, so this file is{" "}
+            <span class="font-semibold">not counted as completed</span>. Reopen
+            it later for a full retype to upgrade it.
+          </div>
+        </Show>
+        {/* penalty-gated: a no-credit retype skips lines but charges nothing —
+            claiming "penalty applied" there would be false */}
+        <Show
+          when={
+            !partial() &&
+            s().finish.skippedLines > 0 &&
+            (s().xp?.penalty ?? 0) > 0
+          }
+        >
+          <div class="flex items-center gap-1.5 rounded bg-error/10 px-2 py-1 text-xs text-error">
+            <Fa icon="fa-forward" />
+            {s().finish.skippedLines}{" "}
+            {s().finish.skippedLines === 1 ? "line" : "lines"} skipped — penalty
+            applied
+          </div>
+        </Show>
         <div class="flex items-center gap-2 font-mono text-sm text-sub">
           <span class="truncate text-sub/60">{s().fileDir}</span>
           <span class="text-text">{s().fileName}</span>
@@ -519,10 +585,18 @@ export function CodeCompletionScreen(props: {
         {(xp) => (
           <div class="flex flex-col gap-3 rounded-lg bg-bg p-4">
             <div class="flex items-baseline justify-between">
-              <div class="flex items-center gap-2 text-success">
+              {/* NET XP: negative when the skip penalty (+ any prior-partial
+                  deduction) outweighs what the typed content earned. */}
+              <div
+                class={cn(
+                  "flex items-center gap-2",
+                  xp().gained < 0 ? "text-error" : "text-success",
+                )}
+              >
                 <Fa icon="fa-bolt" />
                 <span class="text-2xl font-bold">
-                  +<PunchNumber value={v(xp().gained)} /> XP
+                  {xp().gained < 0 ? "−" : "+"}
+                  <PunchNumber value={Math.abs(v(xp().gained))} /> XP
                 </span>
               </div>
               <Show
@@ -557,11 +631,41 @@ export function CodeCompletionScreen(props: {
                 label={`daily x${xp().breakdown.dailyStreakMult.toFixed(1)}`}
               />
             </div>
+            {/* skip penalty + upgrade deduction — spelled out so the net
+                headline is never a mystery */}
+            <Show when={xp().penalty > 0}>
+              <div class="flex items-center gap-2 text-sm text-error">
+                <Fa icon="fa-forward" fixedWidth />
+                <span>
+                  skip penalty −
+                  <PunchNumber
+                    value={v(xp().penalty)}
+                    class="font-semibold"
+                  />{" "}
+                  XP
+                </span>
+              </div>
+            </Show>
+            <Show when={xp().priorPartialXp !== 0}>
+              <div class="text-xs text-sub">
+                previously earned partial XP deducted: −{xp().priorPartialXp}
+              </div>
+            </Show>
+            <Show when={xp().upgradePending}>
+              <div class="text-xs text-sub">
+                upgrading a partially-typed file — the XP already earned for it
+                will be deducted once the server confirms
+              </div>
+            </Show>
             <Show when={!s().persisted}>
               <div class="text-xs text-sub">
                 {s().signedIn
                   ? "couldn't reach the server — XP not saved"
-                  : "sign in to save your XP to your profile"}
+                  : partial()
+                    ? // Reconcile only claims COMPLETED files — a partial run's
+                      // XP can never materialize on sign-in; don't promise it.
+                      "partial XP is only awarded while signed in — sign in, then fully retype this file to earn XP for it"
+                    : "sign in to save your XP to your profile"}
               </div>
             </Show>
           </div>

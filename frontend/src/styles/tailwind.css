@@ -48,6 +48,15 @@
 
   --radius: var(--roundness);
 
+  /* header HUD clock: hard on/off colon blink while the timer runs */
+  --animate-clock-blink: clock-blink 1s steps(1) infinite;
+
+  @keyframes clock-blink {
+    50% {
+      opacity: 0;
+    }
+  }
+
   @keyframes loader {
     0% {
       transform: translateX(-100%) scaleX(0);

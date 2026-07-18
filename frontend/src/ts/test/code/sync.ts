@@ -49,7 +49,13 @@ export function hasProgress(p: CodebaseProgress): boolean {
     p.typedLines > 0 ||
     Object.values(p.files).some(
       (f) =>
-        f.completed || f.tokens > 0 || f.lines > 0 || f.chunksCompleted > 0,
+        f.completed ||
+        // A skip-heavy file can be finished with zero credited work — it must
+        // still sync (its skipped flag gates re-serving on other devices).
+        f.skipped === true ||
+        f.tokens > 0 ||
+        f.lines > 0 ||
+        f.chunksCompleted > 0,
     )
   );
 }
@@ -226,6 +232,35 @@ function bestAccuracyFor(
   return best ?? 100;
 }
 
+/**
+ * Skip counts of the most recent COMPLETING run recorded locally for a file
+ * (partial runs are ignored — reconcile only claims completed files), so the
+ * server can charge the same flat skip penalty a live completion pays. Zero
+ * for clean runs and for pre-skip history entries.
+ */
+function lastSkipCountsFor(
+  language: string,
+  codebase: string,
+  fileId: string,
+): { skippedTokens: number; skippedLines: number } {
+  let last: { skippedTokens: number; skippedLines: number } | undefined;
+  for (const e of getHistory()) {
+    if (
+      e.language === language &&
+      e.codebase === codebase &&
+      e.fileId === fileId &&
+      e.status !== "skipped"
+    ) {
+      // history is timestamp-sorted; keep overwriting to end on the latest
+      last = {
+        skippedTokens: e.skippedTokens ?? 0,
+        skippedLines: e.skippedLines ?? 0,
+      };
+    }
+  }
+  return last ?? { skippedTokens: 0, skippedLines: 0 };
+}
+
 /** Schema cap on bundle claims per reconcile request. */
 const MAX_RECONCILE_BUNDLES = 100;
 
@@ -299,6 +334,7 @@ export async function reconcileXp(): Promise<CodeReconcileResponseData | null> {
         tokens: f.tokens,
         lines: f.lines,
         accuracy: bestAccuracyFor(p.language, p.codebase, fileId),
+        ...lastSkipCountsFor(p.language, p.codebase, fileId),
       });
     }
   }

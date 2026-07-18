@@ -53,11 +53,26 @@ export class CodeEngine {
   private readonly completedChunks: number[] = [];
   /** segments whose tokens have already been credited (key: lineKey + segmentIndex) */
   private readonly creditedSegments = new Set<string>();
+  /**
+   * Lines skipped (Ctrl/Cmd+Enter) and not yet un-skipped, keyed by lineKey.
+   * Line-level — deliberately NOT a fourth CharState: skip/un-skip is
+   * whole-line atomic, and per-char skipped state would force buildStatus()
+   * to export non-active lines (breaking its O(active line) invariant). The
+   * entry memoizes what the skip cost so un-skip can restore it exactly.
+   */
+  private readonly skipped = new Map<
+    string,
+    { tokens: number; hasCode: boolean }
+  >();
+  /** line keys persisted from a previous session, re-applied during seek */
+  private readonly restoredSkipKeys: ReadonlySet<string>;
 
   private readonly totalTokens: number;
   private readonly totalLines: number;
   private typedTokens = 0;
   private typedLines = 0;
+  private skippedTokens = 0;
+  private skippedLineCount = 0;
   private correctKeystrokes = 0;
   private totalKeystrokes = 0;
 
@@ -67,8 +82,16 @@ export class CodeEngine {
 
   private done = false;
 
-  public constructor(file: CodeFile, options?: { startChunkIndex?: number }) {
+  public constructor(
+    file: CodeFile,
+    options?: {
+      startChunkIndex?: number;
+      /** persisted skip state (lines in chunks before startChunkIndex) */
+      skippedLineKeys?: readonly string[];
+    },
+  ) {
     this.file = file;
+    this.restoredSkipKeys = new Set(options?.skippedLineKeys ?? []);
     this.lines = [];
     file.chunks.forEach((chunk, chunkIndex) => {
       chunk.lines.forEach((line, lineIndex) => {
@@ -112,6 +135,19 @@ export class CodeEngine {
       if (lv.chunkIndex >= targetChunkIndex) {
         firstIndex = i;
         break;
+      }
+      // Prefix line SKIPPED in a previous session: re-apply the skip instead
+      // of crediting it — no status marks, no typedLines/token credit. Without
+      // this, skip + refresh would launder skipped content into typed credit.
+      // (The full line's tokens count as skipped even if a segment was typed
+      // pre-skip that session — per-segment credit isn't persisted; the small
+      // discrepancy is in the penalty's favor.)
+      if (this.restoredSkipKeys.has(this.lineKey(lv))) {
+        this.markLineSkipped(lv, sumTokens(lv));
+        if (!this.completedChunks.includes(lv.chunkIndex)) {
+          this.completedChunks.push(lv.chunkIndex);
+        }
+        continue;
       }
       // Prefix line belonging to an already-completed chunk.
       for (let c = 0; c < lv.chars.length; c++) {
@@ -248,6 +284,86 @@ export class CodeEngine {
   }
 
   /**
+   * Skip the active line (Ctrl/Cmd+Enter or the skip button): advance to the
+   * next line without typing the rest, marking the line skipped — it earns no
+   * line/token credit and later charges the skip penalty. Free of typing
+   * side-effects: no keystroke/accuracy count and the clock is not started.
+   * Segments already fully typed on the line keep their token credit; only the
+   * uncredited remainder counts as skipped. An already fully-correct line
+   * degrades to a plain Enter (no penalty for a line already earned).
+   * Reversible via backspace (see unskipPrevious) until the file is done.
+   */
+  public handleSkipLine(now = this.lastNow): void {
+    this.lastNow = now;
+    if (this.done) return;
+    const lv = this.active;
+    if (lv === undefined) return;
+    if (this.caretCharIndex >= lv.chars.length) {
+      this.completeLine(lv, now);
+      return;
+    }
+    let credited = 0;
+    for (const [segIdx, count] of lv.segmentTokens) {
+      if (this.creditedSegments.has(`${this.lineKey(lv)}:${segIdx}`)) {
+        credited += count;
+      }
+    }
+    this.markLineSkipped(lv, sumTokens(lv) - credited);
+    this.advancePastActiveLine(now);
+  }
+
+  /** Record a line as skipped in the skip map + aggregate counters. */
+  private markLineSkipped(lv: LineView, skippedTokens: number): void {
+    const key = this.lineKey(lv);
+    if (this.skipped.has(key)) return;
+    this.skipped.set(key, { tokens: skippedTokens, hasCode: lv.line.hasCode });
+    this.skippedTokens += skippedTokens;
+    if (lv.line.hasCode) this.skippedLineCount++;
+  }
+
+  /**
+   * Reverse the most recent skip: called by backspace when the active line has
+   * nothing left to undo and the PREVIOUS line is skipped. Fully resets that
+   * line (all char statuses wiped — the caret returns to its first code char,
+   * pre-skip partial typing included) and restores every counter the skip (or
+   * pre-skip typing) touched, including the chunk-completion record when the
+   * skip closed a chunk. Consecutive skips unwind one per backspace: after
+   * each un-skip the reset line again has nothing to undo.
+   */
+  private unskipPrevious(): void {
+    if (this.done) return;
+    if (this.activeIndex === 0) return;
+    const prev = this.lines[this.activeIndex - 1];
+    if (prev === undefined) return;
+    const key = this.lineKey(prev);
+    const entry = this.skipped.get(key);
+    if (entry === undefined) return;
+
+    this.skipped.delete(key);
+    this.skippedTokens -= entry.tokens;
+    if (entry.hasCode) this.skippedLineCount--;
+
+    for (let i = 0; i < prev.chars.length; i++) {
+      this.status.delete(this.charKey(prev, i));
+    }
+    // Reverse token credit earned by pre-skip typing on this line (a restored
+    // skip has none — its full token mass was counted skipped instead).
+    for (const [segIdx, count] of prev.segmentTokens) {
+      const segKey = `${key}:${segIdx}`;
+      if (this.creditedSegments.has(segKey)) {
+        this.creditedSegments.delete(segKey);
+        this.typedTokens -= count;
+      }
+    }
+    if (this.isLastTypeableLineInChunk(this.activeIndex - 1)) {
+      const at = this.completedChunks.indexOf(prev.chunkIndex);
+      if (at >= 0) this.completedChunks.splice(at, 1);
+    }
+    this.activeIndex--;
+    this.autoIndentActiveLine();
+  }
+
+  /**
    * Tab "fulfils" a mid-line alignment gap at the caret in a single press —
    * nobody types alignment whitespace by hand. Leading indentation is no longer
    * Tab's job: it's auto-applied when a line becomes active (see
@@ -321,7 +437,12 @@ export class CodeEngine {
         break;
       }
     }
-    if (i < 0) return; // nothing to undo on this line
+    if (i < 0) {
+      // Nothing to undo on this line — reverse the previous line's skip, if
+      // that is what brought the caret here.
+      this.unskipPrevious();
+      return;
+    }
     this.status.delete(this.charKey(lv, i));
     // token credit is only granted on full-segment completion, which requires
     // the trailing chars; clearing this char re-opens the segment automatically
@@ -360,6 +481,19 @@ export class CodeEngine {
 
   private completeLine(lv: LineView, now: number): void {
     if (lv.line.hasCode) this.typedLines++;
+    this.advancePastActiveLine(now);
+  }
+
+  /**
+   * The advance tail shared by typing (completeLine) and skipping
+   * (handleSkipLine): record chunk completion, finish the file on the last
+   * line, else move to the next typeable line. Chunk completion is recorded
+   * for skips too — resume is chunk-granular and the skip keys, not the chunk
+   * record, carry the skipped-ness.
+   */
+  private advancePastActiveLine(now: number): void {
+    const lv = this.active;
+    if (lv === undefined) return;
 
     const lastInChunk = this.isLastTypeableLineInChunk(this.activeIndex);
     if (lastInChunk) {
@@ -422,11 +556,32 @@ export class CodeEngine {
       totalTokens: this.totalTokens,
       typedLines: this.typedLines,
       totalLines: this.totalLines,
+      skippedLines: this.skippedLineCount,
+      skippedTokens: this.skippedTokens,
       correctKeystrokes: this.correctKeystrokes,
       totalKeystrokes: this.totalKeystrokes,
       accuracy,
       elapsedMs: Math.max(0, elapsedMs),
     };
+  }
+
+  /** A run is live: the first keystroke landed and the file isn't finished. */
+  public isRunning(): boolean {
+    return this.startedAt !== undefined && this.finishedAt === undefined;
+  }
+
+  /**
+   * Advance the session clock without input. The clock otherwise only moves on
+   * keystrokes (`lastNow` = last input time), which freezes elapsed/tpm between
+   * keys — the header HUD ticks this so time flows continuously. Only a live
+   * run advances (before the first keystroke and after finish it's a no-op),
+   * and `max` guards against an out-of-order tick rewinding an input time.
+   */
+  public tick(now: number): CodeEngineStats {
+    if (this.isRunning()) {
+      this.lastNow = Math.max(this.lastNow, now);
+    }
+    return this.computeStats();
   }
 
   /** The static source file (never changes for the session). */
@@ -436,11 +591,15 @@ export class CodeEngine {
 
   public getState(): CodeEngineState {
     const lv = this.active;
+    // O(|skipped|) per keystroke — a handful of entries at most.
+    const skippedLineKeys: Record<string, true> = {};
+    for (const key of this.skipped.keys()) skippedLineKeys[key] = true;
     return {
       activeChunkIndex: lv?.chunkIndex ?? this.lastChunkIndex(),
       activeLineIndex: lv?.lineIndex ?? this.lastLineIndex(),
       caretCharIndex: this.caretCharIndex,
       status: this.buildStatus(),
+      skippedLineKeys,
       completedChunks: [...this.completedChunks],
       done: this.done,
       stats: this.computeStats(),

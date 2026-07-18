@@ -29,6 +29,12 @@ export function CodeLineView(props: {
   state: CodeEngineState;
 }): JSXElement {
   const active = (): boolean => props.role === "active";
+  // Whether THIS line was skipped (Ctrl/Cmd+Enter). A store read keyed by this
+  // line's own key: only this line re-renders when its skip state flips.
+  // Skipped lines are always behind the caret, so role is "done" here.
+  const skipped = (): boolean =>
+    props.state.skippedLineKeys[`${props.chunkIndex}:${props.lineIndex}`] ===
+    true;
 
   // STATIC per-line layout: the segments, their chars, each char's typeable
   // index, and the store key it reads its correctness from. Depends ONLY on the
@@ -81,11 +87,17 @@ export function CodeLineView(props: {
       // re-centers on line advance / resize / rescale. Reactive: follows the
       // active line. Opacity lives here so gutter + code fade together.
       data-active-line={active() ? "true" : undefined}
+      data-skipped-line={skipped() ? "" : undefined}
       // items-baseline: the gutter number is a smaller font (text-[0.8em]) than
       // the code, so aligning by baseline (not box top) keeps it level with the
       // code text. For a wrapped line the flex baseline is the FIRST row's
       // baseline, so the number stays pinned to the first visual row.
-      class="flex min-h-[1.6em] items-baseline leading-relaxed"
+      class={cn(
+        "flex min-h-[1.6em] items-baseline leading-relaxed",
+        // Persistent skip cue: an error-tinted wash across gutter + content.
+        // Paint-only (no layout change), theme-driven via --color-error.
+        skipped() && "rounded-sm bg-error/10",
+      )}
     >
       {/* em-based gutter so the line numbers scale with the auto-fit code font;
           the doc-comment spacer in CodeChunkView mirrors this width. The gutter
@@ -95,7 +107,7 @@ export function CodeLineView(props: {
         data-gutter=""
         class={cn(
           "w-[3em] shrink-0 pr-[0.75em] text-right text-[0.8em] tabular-nums transition-colors duration-300 select-none",
-          active() ? "text-main" : "text-sub",
+          active() ? "text-main" : skipped() ? "text-error" : "text-sub",
         )}
         aria-hidden="true"
       >
@@ -106,8 +118,11 @@ export function CodeLineView(props: {
         class={cn(
           "transition-opacity duration-300",
           // already-typed (completed) lines stay clearly legible in full color —
-          // only slightly de-emphasised vs the active line; upcoming is the dim preview
-          props.role === "done" && "opacity-90",
+          // only slightly de-emphasised vs the active line; upcoming is the dim
+          // preview. A SKIPPED line reads as "passed but not earned": clearly
+          // dimmer + desaturated vs typed (0.9) yet brighter than upcoming (0.3).
+          props.role === "done" && !skipped() && "opacity-90",
+          props.role === "done" && skipped() && "opacity-50 saturate-50",
           props.role === "upcoming" && "opacity-30",
           active() && "opacity-100",
           isCode()

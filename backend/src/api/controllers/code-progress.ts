@@ -7,7 +7,9 @@ import {
   CodeCompleteRequest,
   CodeReconcileItem,
   CodeReconcileRequest,
+  codeSkipPenalty,
   CodeXpBreakdown,
+  isCodeFinishPartial,
   PartialCodeProgressDoc,
 } from "@monkeytype/schemas/codebases";
 import { mapRange } from "@monkeytype/util/numbers";
@@ -163,56 +165,118 @@ function evaluateBundleClaim(
   return { ok: true, memberBase: codeBundleMemberBase(members) };
 }
 
+/** The alreadyCredited response shape (a retype earns and deducts nothing). */
+async function alreadyCreditedResponse(
+  uid: string,
+  context: string,
+): Promise<CodeCompleteResponse> {
+  const { streak } = await UserDAL.getPartialUser(uid, context, ["streak"]);
+  return new MonkeyResponse("File already credited", {
+    xpGained: 0,
+    breakdown: {
+      base: 0,
+      accuracyMult: 0,
+      fileStreakMult: 0,
+      dailyStreakMult: 0,
+    },
+    dailyStreak: streak?.length ?? 0,
+    alreadyCredited: true,
+    status: "completed" as const,
+    penalty: 0,
+    netXp: 0,
+    upgraded: false,
+    priorPartialXp: 0,
+  });
+}
+
 /**
- * Award profile XP for a completed file. XP = base × accuracy × file-streak ×
- * daily-streak (multipliers stack), where base scales with the work typed.
- * Advances the daily-activity streak (reusing the shared streak machinery) and
- * returns the gained XP + breakdown + new daily-streak length.
+ * Award profile XP for a finished file. XP = base × accuracy × file-streak ×
+ * daily-streak (multipliers stack), where base scales with the work actually
+ * typed; skipped content earns nothing and charges a flat penalty on top
+ * (never multiplied), so the net can be negative — the profile total is
+ * floored at 0.
+ *
+ * The finish STATUS is recomputed server-side from the reported counts
+ * (isCodeFinishPartial), never trusted from the client:
+ * - completed (≥ the typed-lines ratio): burns the once-per-file ledger slot,
+ *   deducting any previously paid partial XP (the "upgrade retype" — lifetime
+ *   payout converges to exactly the full award).
+ * - skipped/partial (below the ratio): the completed ledger slot is NOT
+ *   burnt; the net is accumulated in the partial ledger so a later full
+ *   completion pays only the difference. The daily streak still advances —
+ *   real practice happened.
  */
 export async function completeFile(
   req: MonkeyRequest<undefined, CodeCompleteRequest>,
 ): Promise<CodeCompleteResponse> {
   const { uid } = req.ctx.decodedToken;
-  const { language, codebase, fileId, tokens, lines, accuracy, fileStreak } =
-    req.body;
-
-  // XP is awarded at most once per file. A retype (the file is already in the
-  // ledger) earns no XP and does not advance the daily streak — the success
-  // screen shows "already earned" instead of "+0 XP".
-  const credited = await CodeProgressDAL.tryCreditFile(
-    uid,
-    ledgerKey(language, codebase, fileId),
-  );
-  if (!credited) {
-    const { streak } = await UserDAL.getPartialUser(
-      uid,
-      "code complete already credited",
-      ["streak"],
-    );
-    return new MonkeyResponse("File already credited", {
-      xpGained: 0,
-      breakdown: {
-        base: 0,
-        accuracyMult: 0,
-        fileStreakMult: 0,
-        dailyStreakMult: 0,
-      },
-      dailyStreak: streak?.length ?? 0,
-      alreadyCredited: true,
-    });
-  }
+  const {
+    language,
+    codebase,
+    fileId,
+    tokens,
+    lines,
+    accuracy,
+    fileStreak,
+    skippedTokens,
+    skippedLines,
+  } = req.body;
 
   const safeTokens = Math.min(Math.max(0, tokens), MAX_TOKENS);
   const safeLines = Math.min(Math.max(0, lines), MAX_LINES);
   const safeStreak = Math.min(Math.max(1, fileStreak), MAX_FILE_STREAK);
   const acc = Math.min(Math.max(0, accuracy), 100);
+  const safeSkippedTokens = Math.min(Math.max(0, skippedTokens), MAX_TOKENS);
+  const safeSkippedLines = Math.min(Math.max(0, skippedLines), MAX_LINES);
+
+  const partial = isCodeFinishPartial(safeLines, safeSkippedLines);
+  const penalty = codeSkipPenalty(safeSkippedTokens, safeSkippedLines);
+  const key = ledgerKey(language, codebase, fileId);
+
+  // XP is awarded at most once per file. A retype (the file is already in the
+  // ledger) earns no XP and does not advance the daily streak — the success
+  // screen shows "already earned" instead of "+0 XP". The partial path checks
+  // via a read first (its ledger write comes later); the race with a
+  // concurrent completion is closed by recordPartialAward's awarded-$ne
+  // filter, this read only keeps the streak from advancing on retypes.
+  let credited: boolean;
+  let priorPartialXp = 0;
+  if (partial) {
+    const awarded = (await CodeProgressDAL.getCodeProgress(uid))?.awarded ?? [];
+    if (awarded.includes(key)) {
+      return await alreadyCreditedResponse(uid, "code complete retype w/skips");
+    }
+  } else {
+    ({ credited, priorPartialXp } =
+      await CodeProgressDAL.tryCreditFileConsumingPartial(uid, key));
+    if (!credited) {
+      return await alreadyCreditedResponse(
+        uid,
+        "code complete already credited",
+      );
+    }
+  }
 
   const base = Math.round(safeTokens + safeLines * 2);
   const accuracyMult = 0.5 + 0.5 * (acc / 100); // 0.5 .. 1.0
-  const fileStreakMult = 1 + Math.min((safeStreak - 1) * 0.1, 1.0); // 1.0 .. 2.0
+  // A partial finish breaks the file streak — enforced HERE from the
+  // server-recomputed `partial`, not the (forgeable) client-reported streak,
+  // mirroring why `partial` itself is recomputed. A legit client reports 1.
+  const fileStreakMult = partial
+    ? 1
+    : 1 + Math.min((safeStreak - 1) * 0.1, 1.0); // 1.0 .. 2.0
 
-  // Advance + read the daily-activity streak (shared with the rest of the app).
-  const dailyStreak = await UserDAL.updateStreak(uid, Date.now());
+  // Advance + read the daily-activity streak (shared with the rest of the
+  // app). A zero-typed (skip-everything) finish is not practice — read the
+  // streak without advancing it, closing a no-effort streak-upkeep path.
+  const dailyStreak =
+    safeLines > 0 || safeTokens > 0
+      ? await UserDAL.updateStreak(uid, Date.now())
+      : ((
+          await UserDAL.getPartialUser(uid, "code complete zero typed", [
+            "streak",
+          ])
+        ).streak?.length ?? 0);
   const xpStreak = (await getCachedConfiguration()).users.xp.streak;
   const dailyStreakMult = xpStreak.enabled
     ? 1 +
@@ -226,12 +290,50 @@ export async function completeFile(
       )
     : 1;
 
-  const computedXp = Math.max(
+  const earned = Math.max(
     0,
     Math.round(base * accuracyMult * fileStreakMult * dailyStreakMult),
   );
-  const xpGained = await reserveDailyCodeXp(uid, computedXp);
-  await UserDAL.incrementXp(uid, xpGained);
+  // Penalty and prior-partial deduction are flat — multipliers apply to the
+  // earned side only. Only a positive net reserves against the daily cap
+  // (the cap tracks positive awards; a negative net bypasses it).
+  const net = earned - penalty - priorPartialXp;
+  let applied = net > 0 ? await reserveDailyCodeXp(uid, net) : net;
+
+  if (partial) {
+    if (applied < 0) {
+      // Deduct FIRST and ledger only what actually landed: the profile floors
+      // at 0, and recording a deduction the floor swallowed would later be
+      // "refunded" on the upgrade — minting XP that was never taken.
+      applied = await UserDAL.incrementXpClamped(uid, applied);
+      const recorded = await CodeProgressDAL.recordPartialAward(
+        uid,
+        key,
+        applied,
+      );
+      if (!recorded) {
+        // A concurrent request fully credited the file first — return the
+        // deduction we just took and report the retype.
+        if (applied < 0) await UserDAL.incrementXpClamped(uid, -applied);
+        return await alreadyCreditedResponse(uid, "code complete partial race");
+      }
+    } else {
+      // Positive (or zero) net: ledger-first like the completed path, so a
+      // crash between the two under-pays rather than double-pays.
+      const recorded = await CodeProgressDAL.recordPartialAward(
+        uid,
+        key,
+        applied,
+      );
+      if (!recorded) {
+        if (applied > 0) await refundDailyCodeXp(uid, applied);
+        return await alreadyCreditedResponse(uid, "code complete partial race");
+      }
+      await UserDAL.incrementXpClamped(uid, applied);
+    }
+  } else {
+    await UserDAL.incrementXpClamped(uid, applied);
+  }
 
   const breakdown: CodeXpBreakdown = {
     base,
@@ -241,10 +343,15 @@ export async function completeFile(
   };
 
   return new MonkeyResponse("File completion recorded", {
-    xpGained,
+    xpGained: Math.max(0, applied),
     breakdown,
     dailyStreak,
     alreadyCredited: false,
+    status: partial ? ("skipped" as const) : ("completed" as const),
+    penalty,
+    netXp: applied,
+    upgraded: !partial && priorPartialXp !== 0,
+    priorPartialXp,
   });
 }
 
@@ -358,6 +465,11 @@ export async function reconcileFiles(
     ...candidates.keys(),
   ]);
 
+  // Deduct partial XP already paid for any of these files (partial-finished
+  // while signed in, then fully retyped signed out) — else the full award here
+  // would double-pay the partial portion.
+  const priorPartials = await CodeProgressDAL.consumePartialAwards(uid, fresh);
+
   // Bundle pass, AFTER file crediting so files credited in this very request
   // count as completion evidence. Invalid or already-credited claims are
   // silently skipped — reconcile is best-effort, not an error surface.
@@ -453,10 +565,26 @@ export async function reconcileFiles(
     const safeTokens = Math.min(Math.max(0, it.tokens), MAX_TOKENS);
     const safeLines = Math.min(Math.max(0, it.lines), MAX_LINES);
     const acc = Math.min(Math.max(0, it.accuracy), 100);
+    const safeSkippedTokens = Math.min(
+      Math.max(0, it.skippedTokens),
+      MAX_TOKENS,
+    );
+    const safeSkippedLines = Math.min(Math.max(0, it.skippedLines), MAX_LINES);
     const base = Math.round(safeTokens + safeLines * 2);
     const accuracyMult = 0.5 + 0.5 * (acc / 100);
+    // Same flat skip penalty as a live completion — a signed-out completion
+    // with skips must not evade it via the reconcile path.
+    const penalty = codeSkipPenalty(safeSkippedTokens, safeSkippedLines);
     // fileStreakMult = 1.0 — no live session streak for historical completions.
-    fileTotal += Math.max(0, Math.round(base * accuracyMult * dailyStreakMult));
+    const gross = Math.max(
+      0,
+      Math.round(base * accuracyMult * dailyStreakMult),
+    );
+    // Per-file floor at 0: reconcile is an award path and never deducts. A
+    // NEGATIVE prior partial (a deduction that actually landed live) raises
+    // the term above gross — that is the refund leg of the converge-to-full
+    // invariant, not an error.
+    fileTotal += Math.max(0, gross - penalty - (priorPartials.get(key) ?? 0));
   }
 
   // Bundle bonuses are flat (no multipliers), pre-clamped per bundle, and were

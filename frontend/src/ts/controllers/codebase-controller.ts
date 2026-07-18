@@ -12,6 +12,7 @@ import {
   CodebaseProgress,
   CodeCatalog,
   CodeCatalogSchema,
+  isFileFinished,
   isTestFile,
 } from "@monkeytype/schemas/codebases";
 import { envConfig } from "virtual:env-config";
@@ -176,12 +177,14 @@ const getFile = memoizeAsync<
 );
 
 /**
- * The next not-completed, openable file in manifest order (logical progression),
+ * The next unfinished, openable file in manifest order (logical progression),
  * or the first openable file if there is no progress. Files without a published
  * tokenized json (`tokenized === false`) are skipped — they appear in the tree
  * for navigation but cannot be typed yet. Test files are skipped too unless
  * `includeTests` is set (the `codeIncludeTestFiles` preference), so the default
- * sequence never auto-proposes tests. Undefined if no openable file remains.
+ * sequence never auto-proposes tests. Finished = completed OR skip-finished:
+ * a skip-finished file is never auto-served again (reopening it for the
+ * upgrade retype is a manual act). Undefined if no openable file remains.
  */
 function getNextFile(
   manifest: CodebaseManifest,
@@ -193,7 +196,7 @@ function getNextFile(
     .sort((a, b) => a.order - b.order);
   if (ordered.length === 0) return undefined;
   if (progress === undefined) return ordered[0];
-  return ordered.find((f) => progress.files[f.fileId]?.completed !== true);
+  return ordered.find((f) => !isFileFinished(progress.files[f.fileId]));
 }
 
 export { getCatalog, getManifest, getBundles, getFile, getNextFile };

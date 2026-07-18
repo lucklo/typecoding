@@ -423,7 +423,10 @@ export function addXp(xp: number, breakdown?: XpBreakdown): void {
 /**
  * Apply a server-awarded code-completion reward to the local snapshot: bump XP
  * (animating the header bar) and adopt the new daily-streak length. Mirrors the
- * xp/streak handling in applyResult. No-op when signed out (no snapshot).
+ * xp/streak handling in applyResult. `xpGained` may be NEGATIVE (a skip
+ * penalty can outweigh the earned XP) — the total is floored at 0, matching
+ * the server-side clamp, and the bar animates the delta actually applied.
+ * No-op when signed out (no snapshot).
  */
 export function applyCodeCompletionReward(
   xpGained: number,
@@ -432,7 +435,8 @@ export function applyCodeCompletionReward(
   const snapshot = getSnapshot();
   if (!snapshot) return;
 
-  snapshot.xp = (snapshot.xp ?? 0) + xpGained;
+  const before = snapshot.xp ?? 0;
+  snapshot.xp = Math.max(0, before + xpGained);
   if (dailyStreak !== undefined) {
     snapshot.streak = dailyStreak;
     if (snapshot.streak > snapshot.maxStreak) {
@@ -440,7 +444,7 @@ export function applyCodeCompletionReward(
     }
   }
   setSnapshot(snapshot, { dispatchEvent: false });
-  setXpBarData({ addedXp: xpGained, resultingXp: snapshot.xp });
+  setXpBarData({ addedXp: snapshot.xp - before, resultingXp: snapshot.xp });
 }
 
 export function updateInboxUnreadSize(newSize: number): void {

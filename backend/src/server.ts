@@ -19,6 +19,7 @@ import { init as initBetterAuth } from "./init/better-auth";
 import { createIndicies as leaderboardDbSetup } from "./dal/leaderboards";
 import { createIndicies as blocklistDbSetup } from "./dal/blocklist";
 import { createIndicies as connectionsDbSetup } from "./dal/connections";
+import { createIndicies as codeProgressDbSetup } from "./dal/code-progress";
 import { getErrorMessage } from "./utils/error";
 import { isDevEnvironment } from "./utils/misc";
 
@@ -95,6 +96,9 @@ async function bootServer(port: number): Promise<Server> {
 
     Logger.info("Setting up connections indicies...");
     await connectionsDbSetup();
+
+    Logger.info("Setting up code-progress indicies...");
+    await codeProgressDbSetup();
 
     recordServerVersion(version);
   } catch (error) {

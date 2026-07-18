@@ -714,6 +714,44 @@ export async function incrementXp(uid: string, xp: number): Promise<void> {
   await getUsersCollection().updateOne({ uid }, { $inc: { xp: new Long(xp) } });
 }
 
+/**
+ * Adds a signed XP delta, flooring the stored total at 0 (skip penalties can
+ * make a code-completion net negative, but a profile must never show negative
+ * XP). Positive deltas delegate to {@link incrementXp}; negative ones use an
+ * atomic pipeline update so a concurrent award can't slip under the floor.
+ *
+ * Returns the delta ACTUALLY applied — for a negative input this is the
+ * deduction that landed before the floor engaged (0 for a 0-XP profile).
+ * Callers that ledger the deduction (the partial-XP ledger) MUST record this
+ * return value, not the requested delta, or a floored-away deduction would
+ * later be "refunded" as XP that was never taken.
+ */
+export async function incrementXpClamped(
+  uid: string,
+  xp: number,
+): Promise<number> {
+  if (isNaN(xp) || xp === 0) return 0;
+  if (xp > 0) {
+    await incrementXp(uid, xp);
+    return xp;
+  }
+  const before = await getUsersCollection().findOneAndUpdate(
+    { uid },
+    [
+      {
+        $set: {
+          xp: {
+            $toLong: { $max: [0, { $add: [{ $ifNull: ["$xp", 0] }, xp] }] },
+          },
+        },
+      },
+    ],
+    { returnDocument: "before", projection: { xp: 1 } },
+  );
+  const prevXp = Math.max(0, Number(before?.xp ?? 0));
+  return Math.max(-prevXp, xp);
+}
+
 export async function incrementTestActivity(
   user: DBUser,
   timestamp: number,

@@ -12,6 +12,7 @@ import { Bar } from "./Bar";
  * Per-file completion indicator shown in the tree and queue (every file is
  * tokenized + openable, so this is purely a completion-rate readout):
  *  - completed   -> filled check box
+ *  - skipped     -> error-tinted forward box (finished with skips, sub-90%)
  *  - in progress -> thin token-% bar + a "main" dot
  *  - untouched   -> empty check box
  */
@@ -20,8 +21,11 @@ export function FileStatusIndicator(props: {
   progress?: CodebaseFileProgress;
 }): JSXElement {
   const completed = (): boolean => props.progress?.completed === true;
+  const skipped = (): boolean =>
+    !completed() && props.progress?.skipped === true;
   const inProgress = (): boolean =>
     !completed() &&
+    !skipped() &&
     ((props.progress?.tokens ?? 0) > 0 ||
       (props.progress?.chunksCompleted ?? 0) > 0);
   // The file's own total saved on progress (the served manifest omits per-file
@@ -43,6 +47,14 @@ export function FileStatusIndicator(props: {
       <Match when={completed()}>
         <span class="grid size-3.5 shrink-0 place-items-center rounded-[3px] bg-success text-[0.6rem] text-bg">
           <Fa icon="fa-check" />
+        </span>
+      </Match>
+      <Match when={skipped()}>
+        <span
+          class="grid size-3.5 shrink-0 place-items-center rounded-[3px] bg-error/20 text-[0.6rem] text-error"
+          title="finished with skipped lines — retype to complete"
+        >
+          <Fa icon="fa-forward" />
         </span>
       </Match>
       <Match when={inProgress()}>

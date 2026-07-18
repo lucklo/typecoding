@@ -743,3 +743,188 @@ describe("CodeEngine — auto-indent on new line", () => {
     });
   });
 });
+
+describe("CodeEngine — line skipping", () => {
+  let engine: CodeEngine;
+  beforeEach(() => {
+    engine = new CodeEngine(clone(FIXTURE));
+  });
+
+  it("skips the active line: advances, marks it, counts its tokens as skipped", () => {
+    engine.handleSkipLine();
+    const s = engine.getState();
+    expect(s.activeChunkIndex).toBe(0);
+    expect(s.activeLineIndex).toBe(2); // blank line 1 still auto-skipped
+    expect(s.skippedLineKeys["0:0"]).toBe(true);
+    expect(s.stats.skippedLines).toBe(1);
+    expect(s.stats.skippedTokens).toBe(2); // package + greeter
+    expect(s.stats.typedLines).toBe(0);
+    expect(s.stats.typedTokens).toBe(0);
+  });
+
+  it("costs no keystrokes/accuracy and does not start the clock", () => {
+    engine.handleSkipLine(5000);
+    const s = engine.getState();
+    expect(s.stats.totalKeystrokes).toBe(0);
+    expect(s.stats.accuracy).toBe(100);
+    expect(s.stats.elapsedMs).toBe(0);
+    expect(engine.isRunning()).toBe(false);
+  });
+
+  it("keeps token credit for segments fully typed before the skip", () => {
+    for (const ch of "package") engine.handleChar(ch);
+    engine.handleSkipLine();
+    const s = engine.getState();
+    expect(s.stats.typedTokens).toBe(1); // "package" stays earned
+    expect(s.stats.skippedTokens).toBe(1); // only "greeter" was dodged
+    expect(s.stats.typedLines).toBe(0); // the line itself was not typed
+  });
+
+  it("records chunk completion when skipping the chunk's last typeable line", () => {
+    type(engine, "package greeter");
+    engine.handleSkipLine(); // skips 'import "fmt"', last typeable in chunk 0
+    const s = engine.getState();
+    expect(s.completedChunks).toContain(0);
+    expect(s.activeChunkIndex).toBe(1);
+  });
+
+  it("degrades to a plain Enter on an already fully-typed line", () => {
+    for (const ch of "package greeter") engine.handleChar(ch);
+    engine.handleSkipLine(); // line fully correct -> no penalty
+    const s = engine.getState();
+    expect(s.stats.typedLines).toBe(1);
+    expect(s.stats.skippedLines).toBe(0);
+    expect(s.skippedLineKeys["0:0"]).toBeUndefined();
+  });
+
+  it("finishes the file when the last line is skipped", () => {
+    type(engine, "package greeter");
+    type(engine, 'import "fmt"');
+    type(engine, "func Greet() {");
+    engine.handleSkipLine(); // skips "}"
+    const s = engine.getState();
+    expect(s.done).toBe(true);
+    expect(s.stats.skippedLines).toBe(1);
+    expect(s.stats.typedLines).toBe(3);
+    // done: backspace can no longer un-skip
+    engine.handleBackspace();
+    expect(engine.getState().done).toBe(true);
+    expect(engine.getState().stats.skippedLines).toBe(1);
+  });
+
+  describe("backspace un-skip", () => {
+    it("reverses a skip: caret returns to the line start, counters restored", () => {
+      engine.handleSkipLine();
+      engine.handleBackspace();
+      const s = engine.getState();
+      expect(s.activeChunkIndex).toBe(0);
+      expect(s.activeLineIndex).toBe(0);
+      expect(s.caretCharIndex).toBe(0);
+      expect(s.skippedLineKeys["0:0"]).toBeUndefined();
+      expect(s.stats.skippedLines).toBe(0);
+      expect(s.stats.skippedTokens).toBe(0);
+      // the line is typeable again
+      type(engine, "package greeter");
+      expect(engine.getState().stats.typedLines).toBe(1);
+    });
+
+    it("wipes pre-skip typing and reverses its token credit", () => {
+      for (const ch of "package") engine.handleChar(ch);
+      engine.handleSkipLine();
+      expect(engine.getState().stats.typedTokens).toBe(1);
+      engine.handleBackspace();
+      const s = engine.getState();
+      expect(s.caretCharIndex).toBe(0); // full line reset, not resume-at-'g'
+      expect(s.stats.typedTokens).toBe(0);
+      expect(s.stats.skippedTokens).toBe(0);
+      expect(s.status["0:0:0"]).toBe("untyped");
+    });
+
+    it("undoes typed chars on the new line first, then un-skips", () => {
+      engine.handleSkipLine(); // skip "package greeter"
+      engine.handleChar("i");
+      engine.handleBackspace(); // undoes 'i'
+      expect(engine.getState().activeLineIndex).toBe(2);
+      engine.handleBackspace(); // now un-skips line 0
+      expect(engine.getState().activeLineIndex).toBe(0);
+    });
+
+    it("unwinds consecutive skips one per backspace, reopening the chunk", () => {
+      engine.handleSkipLine(); // 0:0
+      engine.handleSkipLine(); // 0:2 (last in chunk 0)
+      expect(engine.getState().completedChunks).toContain(0);
+      expect(engine.getState().activeChunkIndex).toBe(1);
+      engine.handleBackspace(); // un-skip 0:2
+      let s = engine.getState();
+      expect(s.completedChunks).not.toContain(0);
+      expect(s.activeChunkIndex).toBe(0);
+      expect(s.activeLineIndex).toBe(2);
+      expect(s.stats.skippedLines).toBe(1);
+      engine.handleBackspace(); // un-skip 0:0
+      s = engine.getState();
+      expect(s.activeLineIndex).toBe(0);
+      expect(s.stats.skippedLines).toBe(0);
+    });
+
+    it("does not cross into a previous line that was TYPED (not skipped)", () => {
+      type(engine, "package greeter");
+      engine.handleBackspace(); // nothing typed on 'import' line, prev was typed
+      const s = engine.getState();
+      expect(s.activeLineIndex).toBe(2); // stayed put
+      expect(s.stats.typedLines).toBe(1);
+    });
+
+    it("lands the caret past the auto-indent of the un-skipped line", () => {
+      const e = new CodeEngine(spaceIndentFixture());
+      type(e, "def f():"); // onto the 4-space line
+      e.handleSkipLine();
+      e.handleBackspace();
+      const s = e.getState();
+      expect(s.activeLineIndex).toBe(1);
+      expect(s.caretCharIndex).toBe(4); // indent re-applied, caret on code
+      expect(s.status["0:1:0"]).toBe("correct");
+    });
+  });
+
+  describe("restored skips (resume)", () => {
+    it("re-applies persisted skips during seek without crediting them", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        skippedLineKeys: ["0:0"],
+      });
+      const s = e.getState();
+      expect(s.activeChunkIndex).toBe(1);
+      expect(s.skippedLineKeys["0:0"]).toBe(true);
+      expect(s.stats.skippedLines).toBe(1);
+      expect(s.stats.skippedTokens).toBe(2);
+      // only the non-skipped prefix line ('import "fmt"') was credited
+      expect(s.stats.typedTokens).toBe(2);
+      expect(s.stats.typedLines).toBe(1);
+      expect(s.completedChunks).toContain(0);
+    });
+
+    it("completing the rest keeps restored-skip stats (no laundering)", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        skippedLineKeys: ["0:0"],
+      });
+      type(e, "func Greet() {");
+      type(e, "}");
+      const s = e.getState();
+      expect(s.done).toBe(true);
+      expect(s.stats.typedLines).toBe(3);
+      expect(s.stats.skippedLines).toBe(1);
+      expect(s.stats.typedTokens).toBe(7); // 9 total - 2 skipped
+    });
+
+    it("ignores stale keys at/after the resume chunk", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        skippedLineKeys: ["1:0"],
+      });
+      const s = e.getState();
+      expect(s.stats.skippedLines).toBe(0);
+      expect(s.skippedLineKeys["1:0"]).toBeUndefined();
+    });
+  });
+});

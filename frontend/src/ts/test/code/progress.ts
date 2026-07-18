@@ -7,6 +7,7 @@ import {
   CodebaseProgress,
   CodebaseProgressSchema,
   CodeProfileStats,
+  isCodeFinishPartial,
 } from "@monkeytype/schemas/codebases";
 import { z } from "zod";
 import { LocalStorageWithSchema } from "../../utils/local-storage-with-schema";
@@ -103,7 +104,11 @@ function pruneUntouched(
       f.lines > 0 ||
       f.completed ||
       f.chunksCompleted > 0 ||
-      f.resumeChunkIndex > 0
+      f.resumeChunkIndex > 0 ||
+      // A fully-skipped file can be all-zero (nothing credited) yet finished —
+      // dropping it would let the queue auto-serve it again.
+      f.skipped === true ||
+      (f.skippedLineKeys?.length ?? 0) > 0
     ) {
       kept[fileId] = f;
     }
@@ -148,13 +153,19 @@ export type FileCredit = {
   chunksCompleted?: number;
   /** chunk to resume at next time this file is opened (cursor, not monotonic) */
   resumeChunkIndex?: number;
+  /** currently-skipped line keys (cursor semantics like resumeChunkIndex) */
+  skippedLineKeys?: string[];
 };
 
 /**
  * Applies a monotonic credit for a single file: per-file credited tokens/lines/
  * chunksCompleted only ever increase, capped at the file totals. The file is
- * flagged completed once fully credited. `resumeChunkIndex` is a cursor (may
- * move back) and also recorded as the codebase-level `position`. Safe to call
+ * flagged completed once fully credited — and `completed` itself is monotonic
+ * (OR'd with the existing flag): a finish that reached the typed-lines
+ * threshold WITH skips sets completed=true while tokens < totalTokens, and a
+ * later credit must not derive it back to false. `resumeChunkIndex` and
+ * `skippedLineKeys` are cursors (may move back/shrink, e.g. on un-skip) and
+ * the former is also recorded as the codebase-level `position`. Safe to call
  * repeatedly (e.g. on every chunk completion). Returns the updated progress.
  */
 export function creditFile(
@@ -178,7 +189,8 @@ export function creditFile(
     credit.chunksCompleted ?? 0,
   );
   const resumeChunkIndex = credit.resumeChunkIndex ?? existing.resumeChunkIndex;
-  const completed = tokens >= totalTokens && lines >= totalLines;
+  const completed =
+    existing.completed || (tokens >= totalTokens && lines >= totalLines);
 
   progress.files[fileId] = {
     tokens,
@@ -188,11 +200,90 @@ export function creditFile(
     resumeChunkIndex,
     totalTokens,
     totalLines,
+    skipped: completed ? undefined : existing.skipped,
+    skippedLineKeys: normalizeKeys(
+      credit.skippedLineKeys ?? existing.skippedLineKeys,
+    ),
   };
   progress.position = { fileId, chunkIndex: resumeChunkIndex };
 
   recomputeTotals(progress);
   store.set(progress);
+  return progress;
+}
+
+export type FinishStatus = "completed" | "skipped";
+
+/**
+ * Records the finish event for a file — the ONLY place completed-vs-skipped is
+ * decided (from the typed/skipped code-line ratio, never from token totals: a
+ * completion WITH skips leaves credited tokens below the file total forever).
+ * `completed` stays monotonic; a "completed" finish clears the `skipped` flag
+ * (the upgrade retype). `skippedLineKeys` are cleared either way — they are
+ * resume state, and a finished file never resumes mid-way: completed files
+ * reopen at the end, skipped files reopen fresh (resumeChunkIndex 0).
+ * Returns the decided status, whether the file is completed AFTER this finish
+ * (a partial retype of an already-completed file leaves it completed — the
+ * run's status and the file's state can differ), plus the updated progress.
+ */
+export function markFinished(
+  language: string,
+  codebase: string,
+  fileId: string,
+  finish: { typedLines: number; skippedLines: number; fileChunks: number },
+): {
+  status: FinishStatus;
+  fileCompleted: boolean;
+  progress: CodebaseProgress;
+} {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  const existing = progress.files[fileId] ?? emptyFile();
+
+  const status: FinishStatus = isCodeFinishPartial(
+    finish.typedLines,
+    finish.skippedLines,
+  )
+    ? "skipped"
+    : "completed";
+  const completed = existing.completed || status === "completed";
+
+  progress.files[fileId] = {
+    ...existing,
+    completed,
+    skipped: completed ? undefined : true,
+    skippedLineKeys: undefined,
+    resumeChunkIndex: completed ? Math.max(0, finish.fileChunks) : 0,
+  };
+  progress.position = {
+    fileId,
+    chunkIndex: progress.files[fileId].resumeChunkIndex,
+  };
+  store.set(progress);
+  return { status, fileCompleted: completed, progress };
+}
+
+/**
+ * Resets a previously skip-finished file for the upgrade retype: fresh run
+ * from chunk 0 with no restored skips. Keeps `skipped: true` — the badge (and
+ * finished-eligibility) persists until a completed finish clears it.
+ */
+export function resetFileForRetype(
+  language: string,
+  codebase: string,
+  fileId: string,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  const existing = progress.files[fileId];
+  if (existing !== undefined) {
+    progress.files[fileId] = {
+      ...existing,
+      resumeChunkIndex: 0,
+      skippedLineKeys: undefined,
+    };
+    store.set(progress);
+  }
   return progress;
 }
 
@@ -252,6 +343,23 @@ function clamp(value: number, max: number): number {
   return Math.min(Math.max(0, value), max);
 }
 
+/** Empty skip-key lists are stored as ABSENT (keeps entries/doc compact). */
+function normalizeKeys(keys: string[] | undefined): string[] | undefined {
+  return keys !== undefined && keys.length > 0 ? keys : undefined;
+}
+
+/** Order-preserving union of two optional key lists (undefined when empty). */
+function unionKeys(
+  a: string[] | undefined,
+  b: string[] | undefined,
+): string[] | undefined {
+  if (a === undefined || a.length === 0) return b;
+  if (b === undefined || b.length === 0) return a;
+  const out = [...a];
+  for (const k of b) if (!out.includes(k)) out.push(k);
+  return out;
+}
+
 /** Cap on stored bundle ids per codebase (mirrors the schema's .max(200)). */
 const MAX_COMPLETED_BUNDLES = 200;
 
@@ -309,21 +417,39 @@ export function mergeServerProgress(
   const files = { ...local.files };
   for (const [fileId, sf] of Object.entries(server.files)) {
     const lf = files[fileId];
-    files[fileId] =
-      lf === undefined
-        ? sf
-        : {
-            tokens: Math.max(lf.tokens, sf.tokens),
-            lines: Math.max(lf.lines, sf.lines),
-            completed: lf.completed || sf.completed,
-            chunksCompleted: Math.max(lf.chunksCompleted, sf.chunksCompleted),
-            resumeChunkIndex: Math.max(
-              lf.resumeChunkIndex,
-              sf.resumeChunkIndex,
-            ),
-            totalTokens: Math.max(lf.totalTokens, sf.totalTokens),
-            totalLines: Math.max(lf.totalLines, sf.totalLines),
-          };
+    if (lf === undefined) {
+      files[fileId] = sf;
+      continue;
+    }
+    // The resume cursor and its skipped-line keys travel AS A PAIR: taking the
+    // furthest cursor with the other side's (shorter) key list would let
+    // seekToChunk credit a line one device skipped (laundering). On a tie the
+    // keys are unioned — resurrecting a skip UNDER-credits (safe direction),
+    // dropping one would over-credit.
+    const completed = lf.completed || sf.completed;
+    const [resumeChunkIndex, skippedLineKeys] =
+      lf.resumeChunkIndex >= sf.resumeChunkIndex
+        ? [
+            lf.resumeChunkIndex,
+            lf.resumeChunkIndex === sf.resumeChunkIndex
+              ? unionKeys(lf.skippedLineKeys, sf.skippedLineKeys)
+              : lf.skippedLineKeys,
+          ]
+        : [sf.resumeChunkIndex, sf.skippedLineKeys];
+    files[fileId] = {
+      tokens: Math.max(lf.tokens, sf.tokens),
+      lines: Math.max(lf.lines, sf.lines),
+      completed,
+      chunksCompleted: Math.max(lf.chunksCompleted, sf.chunksCompleted),
+      resumeChunkIndex,
+      totalTokens: Math.max(lf.totalTokens, sf.totalTokens),
+      totalLines: Math.max(lf.totalLines, sf.totalLines),
+      skipped:
+        (lf.skipped === true || sf.skipped === true) && !completed
+          ? true
+          : undefined,
+      skippedLineKeys,
+    };
   }
   local.files = files;
   // Union-merge completed bundle ids (monotonic like per-file `completed`),
