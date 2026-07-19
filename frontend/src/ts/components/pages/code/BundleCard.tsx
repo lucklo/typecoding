@@ -70,7 +70,10 @@ export function BundleCard(props: {
             </span>
           </Show>
         </span>
-        <span class="line-clamp-2 min-w-0 text-xs text-text/80">
+        {/* min-h-8 reserves both clamped lines so every card is the same
+            height — the completion-screen picker caps its viewport at exactly
+            two grid rows and needs uniform rows for the cut to land cleanly. */}
+        <span class="line-clamp-2 min-h-8 min-w-0 text-xs text-text/80">
           {props.bundle.shortDescription}
         </span>
         <Show when={props.progress}>

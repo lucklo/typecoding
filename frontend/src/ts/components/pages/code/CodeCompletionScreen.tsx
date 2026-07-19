@@ -367,9 +367,11 @@ export function CodeCompletionScreen(props: {
         </div>
       </Show>
       {/* Scrolls within the card: projects can curate dozens of bundles.
+          The max-h shows exactly two rows of the 2-col grid (4 bundles) —
+          BundleCard is uniform-height, so the cap = 2 cards + gap + p-1 edges.
           p-1/-m-1 keeps card rings from being clipped at the scroll edges.
           The CURRENT bundle is not offered here — it lives in the strip. */}
-      <div class="-m-1 grid max-h-[40vh] grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
+      <div class="-m-1 grid max-h-[15.625rem] grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
         <For
           each={sortedBundles().filter((b) => b.id !== props.activeBundleId)}
         >
@@ -455,15 +457,20 @@ export function CodeCompletionScreen(props: {
             applied
           </div>
         </Show>
-        <div class="flex items-center gap-2 font-mono text-sm text-sub">
-          <span class="truncate text-sub/60">{s().fileDir}</span>
-          <span class="text-text">{s().fileName}</span>
+        {/* max-w-full caps the row inside the items-center column; the dir
+            (min-w-0) gives way first so the file NAME stays whole — it only
+            truncates when it alone can't fit. */}
+        <div class="flex max-w-full items-center gap-2 font-mono text-sm text-sub">
+          <span class="min-w-0 truncate text-sub/60">{s().fileDir}</span>
+          <span class="max-w-full shrink-0 truncate text-text">
+            {s().fileName}
+          </span>
           <Show when={s().githubUrl}>
             <a
               href={s().githubUrl}
               target="_blank"
               rel="noopener"
-              class="text-sub transition-colors hover:text-text"
+              class="shrink-0 text-sub transition-colors hover:text-text"
               aria-label="open the original file on GitHub"
             >
               <Fa icon="fa-github" variant="brand" fixedWidth />
@@ -701,8 +708,11 @@ export function CodeCompletionScreen(props: {
                 <Fa icon="fa-file-code" class="text-sub" fixedWidth />
                 <span class="shrink-0 text-main">{s().codebase}</span>
                 <span class="text-sub/40">/</span>
-                <span class="truncate text-sub/60">{f.dir}</span>
-                <span class="text-text">{f.name}</span>
+                {/* dir yields (min-w-0) before the name truncates */}
+                <span class="min-w-0 truncate text-sub/60">{f.dir}</span>
+                <span class="max-w-full shrink-0 truncate text-text">
+                  {f.name}
+                </span>
               </div>
             )}
           </For>

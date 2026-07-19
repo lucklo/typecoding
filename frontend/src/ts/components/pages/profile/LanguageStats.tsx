@@ -59,7 +59,10 @@ function LanguageRow(props: {
     <div class="grid rounded-lg bg-bg">
       <button
         type="button"
-        class="grid cursor-pointer grid-cols-[1fr_auto] items-center gap-x-3 gap-y-2 bg-transparent p-3 text-left"
+        // justify-items-stretch counters the global `button {justify-items: center}`
+        // in buttons.scss — centered grid items shrink-wrap, which collapses the
+        // (intrinsically empty) LangBar track to 0 width and hides the bar.
+        class="grid cursor-pointer grid-cols-[1fr_auto] items-center justify-items-stretch gap-x-3 gap-y-2 bg-transparent p-3 text-left"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open()}
         title="show projects"
