@@ -13,14 +13,12 @@ import {
   LanguageObject,
   LanguageObjectSchema,
 } from "@monkeytype/schemas/languages";
-import { Layout, ThemeName } from "@monkeytype/schemas/configs";
-import { LayoutsList } from "../src/ts/constants/layouts";
+import { ThemeName } from "@monkeytype/schemas/configs";
 import { KnownFontName } from "@monkeytype/schemas/fonts";
 import { Fonts } from "../src/ts/constants/fonts";
 import { themes, ThemeSchema, ThemesList } from "../src/ts/constants/themes";
 import { z } from "zod";
 import { ChallengeSchema, Challenge } from "@monkeytype/schemas/challenges";
-import { LayoutObject, LayoutObjectSchema } from "@monkeytype/schemas/layouts";
 import { QuoteDataSchema, QuoteData } from "@monkeytype/schemas/quotes";
 import { clickSoundConfig } from "../src/ts/constants/sounds";
 import * as ghCore from "@actions/core";
@@ -115,52 +113,6 @@ async function validateChallenges(): Promise<void> {
   console.log(problems.toString());
   if (problems.hasError()) {
     throw new Error("challenges with errors");
-  }
-}
-
-async function validateLayouts(): Promise<void> {
-  const problems = new Problems<Layout, "_additional">("Layouts", {
-    _additional:
-      "Layout files present but missing in packages/schemas/src/layouts.ts",
-  });
-
-  for (let layoutName of LayoutsList) {
-    let layoutData = undefined;
-    if (!fs.existsSync(`./static/layouts/${layoutName}.json`)) {
-      problems.add(
-        layoutName,
-        `missing json file frontend/static/layouts/${layoutName}.json`,
-      );
-      continue;
-    }
-    try {
-      layoutData = JSON.parse(
-        fs.readFileSync(`./static/layouts/${layoutName}.json`, "utf-8"),
-      ) as LayoutObject;
-    } catch (e) {
-      problems.add(
-        layoutName,
-        `Unable to parse ${e instanceof Error ? e.message : e}`,
-      );
-      continue;
-    }
-
-    const validationResult = LayoutObjectSchema.safeParse(layoutData);
-    problems.addValidation(layoutName, validationResult);
-  }
-
-  //no files not defined in LayoutsList
-  const additionalLayoutFiles = fs
-    .readdirSync("./static/layouts")
-    .filter((it) => !LayoutsList.some((layout) => `${layout}.json` === it));
-  if (additionalLayoutFiles.length !== 0) {
-    additionalLayoutFiles.forEach((it) => problems.add("_additional", it));
-  }
-
-  console.log(problems.toString());
-
-  if (problems.hasError()) {
-    throw new Error("layouts with errors");
   }
 }
 
@@ -496,18 +448,11 @@ async function main(): Promise<void> {
   const validators: Record<string, Validator[]> = {
     quotes: [validateQuotes],
     languages: [validateLanguages],
-    layouts: [validateLayouts],
     challenges: [validateChallenges],
     fonts: [validateFonts],
     themes: [validateThemes],
     sounds: [validateSounds],
-    others: [
-      validateChallenges,
-      validateLayouts,
-      validateFonts,
-      validateThemes,
-      validateSounds,
-    ],
+    others: [validateChallenges, validateFonts, validateThemes, validateSounds],
   };
 
   // flags

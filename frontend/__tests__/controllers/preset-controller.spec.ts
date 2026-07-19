@@ -53,7 +53,7 @@ describe("PresetController", () => {
 
     it("should apply for full preset", async () => {
       //GIVEN
-      const preset = givenPreset({ config: { punctuation: true } });
+      const preset = givenPreset({ config: { showKeyTips: false } });
 
       //WHEN
       await PresetController.apply(preset._id);
@@ -103,11 +103,11 @@ describe("PresetController", () => {
     it("should apply for partial preset", async () => {
       //GIVEN
       const preset = givenPreset({
-        config: { punctuation: true },
-        settingGroups: ["test"],
+        config: { showKeyTips: false },
+        settingGroups: ["hideElements"],
       });
 
-      setConfig("numbers", true);
+      setConfig("codeIncludeTestFiles", true);
       const oldConfig = structuredClone(Config);
 
       //WHEN
@@ -116,8 +116,8 @@ describe("PresetController", () => {
       //THEN
       expect(configApplyMock).toHaveBeenCalledWith({
         ...oldConfig,
-        numbers: true,
-        punctuation: true,
+        codeIncludeTestFiles: true,
+        showKeyTips: false,
       });
       expect(notificationAddMock).toHaveBeenCalledWith("Preset applied", {
         durationMs: 2000,
@@ -129,7 +129,7 @@ describe("PresetController", () => {
       //GIVEN
       const preset = givenPreset({
         config: { tags: ["tagOne", "tagTwo"] },
-        settingGroups: ["test", "behavior"],
+        settingGroups: ["caret", "behavior"],
       });
 
       //WHEN

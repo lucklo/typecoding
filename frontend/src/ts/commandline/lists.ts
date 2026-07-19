@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import MinBurstCommands from "./lists/min-burst";
 import NavigationCommands from "./lists/navigation";
 import CustomBackgroundCommands from "./lists/custom-background";
 import FontFamilyCommands from "./lists/font-family";
@@ -28,8 +27,6 @@ import {
 } from "../components/layout/overlays/FpsCounter";
 import { applyConfigFromJson } from "../config/lifecycle";
 
-const adsCommands = buildCommands("ads");
-
 export const commands: CommandsSubgroup = {
   title: "",
   list: [
@@ -38,65 +35,23 @@ export const commands: CommandsSubgroup = {
     ...PresetsCommands,
 
     //behavior
-    ...buildCommands(
-      "resultSaving",
-      "difficulty",
-      "quickRestart",
-      "singleListCommandLine",
-    ),
+    ...buildCommands("quickRestart", "singleListCommandLine"),
 
     //input
-    ...buildCommands(
-      "stopOnError",
-      "codeUnindentOnBackspace",
-      "codeIncludeTestFiles",
-    ),
+    ...buildCommands("codeIncludeTestFiles"),
 
     //sound
-    ...buildCommands(
-      "soundVolume",
-      "playSoundOnClick",
-      "playSoundOnError",
-      "playTimeWarning",
-    ),
+    ...buildCommands("soundVolume", "playSoundOnClick", "playSoundOnError"),
 
     //caret
-    ...buildCommands(
-      "smoothCaret",
-      "caretStyle",
-      "paceCaret",
-      "repeatedPace",
-      "paceCaretStyle",
-    ),
+    ...buildCommands("smoothCaret", "caretStyle"),
 
     //appearence
     ...buildCommands(
-      "timerStyle",
-      "liveSpeedStyle",
-      "liveAccStyle",
-      "liveBurstStyle",
-
-      "timerColor",
-      "timerOpacity",
-      "highlightMode",
-      "typedEffect",
-
-      "tapeMode",
-      "tapeMargin",
-      "smoothLineScroll",
-      "showAllLines",
       "typingSpeedUnit",
       "alwaysShowDecimalPlaces",
       "startGraphsAtZero",
-      "maxLineWidth",
-      "fontSize",
       ...FontFamilyCommands,
-      "keymapMode",
-      "keymapStyle",
-      "keymapLegendStyle",
-      "keymapSize",
-      "keymapLayout",
-      "keymapShowTopRow",
     ),
 
     //theme
@@ -105,8 +60,6 @@ export const commands: CommandsSubgroup = {
       "customTheme",
 
       ...CustomThemesListCommands,
-      "flipTestColors",
-      "colorfulMode",
       ...AddOrRemoveThemeToFavorite,
       ...CustomBackgroundCommands,
       "customBackgroundSize",
@@ -125,18 +78,7 @@ export const commands: CommandsSubgroup = {
     },
 
     //showhide elements
-    ...buildCommands(
-      "showKeyTips",
-      "showOutOfFocusWarning",
-      "capsLockWarning",
-      "showAverage",
-      "showPb",
-      "monkeyPowerLevel",
-      "monkey",
-    ),
-
-    //danger zone
-    ...adsCommands,
+    ...buildCommands("showKeyTips"),
 
     //other
     ...NavigationCommands,
@@ -233,9 +175,7 @@ export const commands: CommandsSubgroup = {
 
 const lists: Record<CommandlineListKey, CommandsSubgroup | undefined> = {
   themes: ThemesCommands[0]?.subgroup,
-  minBurst: MinBurstCommands[0]?.subgroup,
   tags: TagsCommands[0]?.subgroup,
-  ads: adsCommands[0]?.subgroup,
 };
 
 const subgroupByConfigKey = Object.fromEntries(

@@ -22,32 +22,9 @@ describe("ConfigMeta", () => {
       .map(([key]) => key)
       .sort();
 
-    expect(configsRequiringRestarts).toEqual(
-      [
-        "punctuation",
-        "numbers",
-        "words",
-        "time",
-        "mode",
-        "quoteLength",
-        "language",
-        "difficulty",
-        "minWpmCustomSpeed",
-        "minWpm",
-        "minAcc",
-        "minAccCustom",
-        "minBurst",
-        "minBurstCustomSpeed",
-        "britishEnglish",
-        "funbox",
-        "customLayoutfluid",
-        "strictSpace",
-        "stopOnError",
-        "lazyMode",
-        "layout",
-        "codeUnindentOnBackspace",
-      ].sort(),
-    );
+    // The word-test was removed from the product; no surviving config key
+    // requires a test restart anymore.
+    expect(configsRequiringRestarts).toEqual([]);
   });
 
   it("should have triggerResize defined", () => {
@@ -56,55 +33,15 @@ describe("ConfigMeta", () => {
       .map(([key]) => key)
       .sort();
 
-    expect(configsWithTriggeResize).toEqual(
-      [
-        "fontSize",
-        "keymapSize",
-        "maxLineWidth",
-        "tapeMode",
-        "tapeMargin",
-      ].sort(),
-    );
+    // All resize-sensitive keys (fontSize, keymap, tape, maxLineWidth) were
+    // purged with the word-test; the code editor measures itself.
+    expect(configsWithTriggeResize).toEqual([]);
   });
   describe("overrideValue", () => {
     const testCases: TestsByConfig<{
       given?: Partial<ConfigType>;
       expected: Partial<ConfigType>;
     }> = {
-      punctuation: [
-        { value: true, expected: { punctuation: true } },
-        {
-          value: true,
-          given: { mode: "quote" },
-          expected: { punctuation: false },
-        },
-      ],
-      numbers: [
-        { value: true, expected: { numbers: true } },
-        {
-          value: true,
-          given: { mode: "quote" },
-          expected: { numbers: false },
-        },
-      ],
-      customLayoutfluid: [
-        {
-          value: ["qwerty", "qwerty", "qwertz"],
-          expected: { customLayoutfluid: ["qwerty", "qwertz"] },
-        },
-      ],
-      customPolyglot: [
-        {
-          value: ["english", "polish", "english"],
-          expected: { customPolyglot: ["english", "polish"] },
-        },
-      ],
-      keymapSize: [
-        { value: 1, expected: { keymapSize: 1 } },
-        { value: 1.234, expected: { keymapSize: 1.2 } },
-        { value: 0.4, expected: { keymapSize: 0.5 } },
-        { value: 3.6, expected: { keymapSize: 3.5 } },
-      ],
       customBackground: [
         {
           value: " https://example.com/test.jpg ",
@@ -148,50 +85,16 @@ describe("ConfigMeta", () => {
     );
   });
   describe("isBlocked", () => {
-    const testCases: TestsByConfig<{
-      given?: Partial<ConfigType>;
-      fail?: true;
-    }> = {
-      funbox: [
-        {
-          value: ["gibberish"],
-          given: { mode: "quote" },
-          fail: true,
-        },
-      ],
-      showAllLines: [
-        { value: true, given: { tapeMode: "off" } },
-        { value: false, given: { tapeMode: "word" } },
-        { value: true, given: { tapeMode: "word" }, fail: true },
-      ],
-      monkey: [{ value: false, given: { liveSpeedStyle: "text" } }],
-      liveSpeedStyle: [
-        { value: "mini", given: { monkey: true } },
-        { value: "text", given: { monkey: true } },
-      ],
-      liveAccStyle: [
-        { value: "mini", given: { monkey: true } },
-        { value: "text", given: { monkey: true } },
-      ],
-    };
+    it("blocks randomTheme 'custom' when not authenticated", () => {
+      //GIVEN
+      replaceConfig({});
 
-    it.for(
-      Object.entries(testCases).flatMap(([key, value]) =>
-        value.flatMap((it) => ({ key: key as ConfigKey, ...it })),
-      ),
-    )(
-      `$key value=$value given=$given fail=$fail`,
-      ({ key, value, given, fail }) => {
-        //GIVEN
-        replaceConfig(given ?? {});
+      //WHEN
+      const applied = setConfig("randomTheme", "custom");
 
-        //WHEN
-        const applied = setConfig(key, value as any);
-
-        //THEN
-        expect(applied).toEqual(!fail);
-      },
-    );
+      //THEN
+      expect(applied).toEqual(false);
+    });
   });
 
   describe("overrideConfig", () => {
@@ -199,177 +102,11 @@ describe("ConfigMeta", () => {
       given: Partial<ConfigType>;
       expected?: Partial<ConfigType>;
     }> = {
-      mode: [
-        { value: "time", given: { numbers: true, punctuation: true } },
-        {
-          value: "custom",
-          given: { numbers: true, punctuation: true },
-          expected: { numbers: false, punctuation: false },
-        },
-        {
-          value: "quote",
-          given: { numbers: true, punctuation: true },
-          expected: { numbers: false, punctuation: false },
-        },
-        {
-          value: "zen",
-          given: { numbers: true, punctuation: true },
-          expected: { numbers: false, punctuation: false },
-        },
-      ],
-      numbers: [{ value: false, given: { mode: "quote" } }],
-      freedomMode: [
-        {
-          value: false,
-          given: { confidenceMode: "on" },
-          expected: { confidenceMode: "on" },
-        },
-        {
-          value: true,
-          given: { confidenceMode: "on" },
-          expected: { confidenceMode: "off" },
-        },
-      ],
-      stopOnError: [
-        {
-          value: "off",
-          given: { confidenceMode: "on" },
-          expected: { confidenceMode: "on" },
-        },
-        {
-          value: "word",
-          given: { confidenceMode: "on" },
-          expected: { confidenceMode: "off" },
-        },
-      ],
-      confidenceMode: [
-        {
-          value: "off",
-          given: { freedomMode: true, stopOnError: "word" },
-          expected: { freedomMode: true, stopOnError: "word" },
-        },
-        {
-          value: "on",
-          given: { freedomMode: true, stopOnError: "word" },
-          expected: { freedomMode: false, stopOnError: "off" },
-        },
-      ],
-      monkey: [
-        {
-          value: false,
-          given: { liveSpeedStyle: "text", liveAccStyle: "text" },
-          expected: {
-            liveSpeedStyle: "text",
-            liveAccStyle: "text",
-          },
-        },
-        {
-          value: true,
-          given: { liveSpeedStyle: "text", liveAccStyle: "text" },
-          expected: { liveSpeedStyle: "mini", liveAccStyle: "mini" },
-        },
-      ],
-      liveSpeedStyle: [
-        {
-          value: "mini",
-          given: { monkey: true },
-          expected: { monkey: true },
-        },
-        {
-          value: "text",
-          given: { monkey: true },
-          expected: { monkey: false },
-        },
-      ],
-      liveAccStyle: [
-        {
-          value: "mini",
-          given: { monkey: true },
-          expected: { monkey: true },
-        },
-        {
-          value: "text",
-          given: { monkey: true },
-          expected: { monkey: false },
-        },
-      ],
-      tapeMode: [
-        {
-          value: "off",
-          given: { showAllLines: true },
-          expected: { showAllLines: true },
-        },
-        {
-          value: "letter",
-          given: { showAllLines: true },
-          expected: { showAllLines: false },
-        },
-      ],
       theme: [
         {
           value: "8008",
           given: { customTheme: true },
           expected: { customTheme: false },
-        },
-      ],
-      keymapLayout: [
-        {
-          value: "3l",
-          given: { keymapMode: "react" },
-          expected: { keymapMode: "react" },
-        },
-        {
-          value: "3l",
-          given: { keymapMode: "off" },
-          expected: { keymapMode: "static" },
-        },
-      ],
-      keymapStyle: [
-        {
-          value: "alice",
-          given: { keymapMode: "react" },
-          expected: { keymapMode: "react" },
-        },
-        {
-          value: "alice",
-          given: { keymapMode: "off" },
-          expected: { keymapMode: "static" },
-        },
-      ],
-      keymapLegendStyle: [
-        {
-          value: "dynamic",
-          given: { keymapMode: "react" },
-          expected: { keymapMode: "react" },
-        },
-        {
-          value: "dynamic",
-          given: { keymapMode: "off" },
-          expected: { keymapMode: "static" },
-        },
-      ],
-      keymapShowTopRow: [
-        {
-          value: "always",
-          given: { keymapMode: "react" },
-          expected: { keymapMode: "react" },
-        },
-        {
-          value: "always",
-          given: { keymapMode: "off" },
-          expected: { keymapMode: "static" },
-        },
-      ],
-      keymapSize: [
-        {
-          value: 2,
-          given: { keymapMode: "react" },
-          expected: { keymapMode: "react" },
-        },
-        {
-          value: 2,
-          given: { keymapMode: "off" },
-          expected: { keymapMode: "static" },
         },
       ],
     };

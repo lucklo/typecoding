@@ -20,7 +20,7 @@ describe("PresetController", () => {
         _id: new ObjectId(),
         uid: uid,
         name: "test1",
-        config: { language: "english" },
+        config: { smoothCaret: "slow" },
       };
       const presetTwo = {
         _id: new ObjectId(),
@@ -29,9 +29,7 @@ describe("PresetController", () => {
         settingGroups: ["hideElements"],
         config: {
           showKeyTips: true,
-          capsLockWarning: true,
-          showOutOfFocusWarning: true,
-          showAverage: "off",
+          smoothCaret: "slow",
         },
       };
       //@ts-expect-error
@@ -50,7 +48,7 @@ describe("PresetController", () => {
           {
             _id: presetOne._id.toHexString(),
             name: "test1",
-            config: { language: "english" },
+            config: { smoothCaret: "slow" },
           },
           {
             _id: presetTwo._id.toHexString(),
@@ -58,9 +56,7 @@ describe("PresetController", () => {
             settingGroups: ["hideElements"],
             config: {
               showKeyTips: true,
-              capsLockWarning: true,
-              showOutOfFocusWarning: true,
-              showAverage: "off",
+              smoothCaret: "slow",
             },
           },
         ],
@@ -107,7 +103,7 @@ describe("PresetController", () => {
         .send({
           name: "new",
           config: {
-            language: "english",
+            smoothCaret: "slow",
             tags: ["one", "two"],
           },
         })
@@ -121,7 +117,7 @@ describe("PresetController", () => {
 
       expect(addPresetMock).toHaveBeenCalledWith(uid, {
         name: "new",
-        config: { language: "english", tags: ["one", "two"] },
+        config: { smoothCaret: "slow", tags: ["one", "two"] },
       });
     });
     it("should add the users partial preset", async () => {
@@ -138,9 +134,7 @@ describe("PresetController", () => {
           settingGroups: ["hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
         .expect(200);
@@ -156,10 +150,42 @@ describe("PresetController", () => {
         settingGroups: ["hideElements"],
         config: {
           showKeyTips: true,
-          capsLockWarning: true,
-          showOutOfFocusWarning: true,
-          showAverage: "off",
+          smoothCaret: "slow",
         },
+      });
+    });
+    it("should strip purged config keys and filter dead setting groups (stale clients)", async () => {
+      //GIVEN a client cached from before the config purge: its preset body
+      //carries purged config keys and the removed "test"/"ads" groups
+      addPresetMock.mockResolvedValue({ presetId: "1" });
+
+      //WHEN
+      const { body } = await mockApp
+        .post("/presets")
+        .set("Authorization", `Bearer ${uid}`)
+        .accept("application/json")
+        .send({
+          name: "stale",
+          settingGroups: ["behavior", "test", "ads"],
+          config: {
+            smoothCaret: "slow",
+            blindMode: true,
+            paceCaret: "pb",
+            mode: "time",
+          },
+        })
+        .expect(200);
+
+      //THEN
+      expect(body).toStrictEqual({
+        message: "Preset created",
+        data: { presetId: "1" },
+      });
+
+      expect(addPresetMock).toHaveBeenCalledWith(uid, {
+        name: "stale",
+        settingGroups: ["behavior"],
+        config: { smoothCaret: "slow" },
       });
     });
     it("should fail for no setting groups in partial presets", async () => {
@@ -235,7 +261,7 @@ describe("PresetController", () => {
           config: {
             extra: "extra",
             autoSwitchTheme: "yes",
-            confidenceMode: "pretty",
+            smoothCaret: "pretty",
           },
         })
         .expect(422);
@@ -244,9 +270,8 @@ describe("PresetController", () => {
       expect(body).toStrictEqual({
         message: "Invalid request data schema",
         validationErrors: [
-          `"config.confidenceMode" Invalid enum value. Expected 'off' | 'on' | 'max', received 'pretty'`,
+          `"config.smoothCaret" Invalid enum value. Expected 'off' | 'slow' | 'medium' | 'fast', received 'pretty'`,
           `"config.autoSwitchTheme" Expected boolean, received string`,
-          `"config" Unrecognized key(s) in object: 'extra'`,
           `Unrecognized key(s) in object: '_id', 'extra'`,
         ],
       });
@@ -264,9 +289,7 @@ describe("PresetController", () => {
           settingGroups: ["hideElements", "hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
         .expect(422);
@@ -301,7 +324,7 @@ describe("PresetController", () => {
           _id: "1",
           name: "new",
           config: {
-            language: "english",
+            smoothCaret: "slow",
             tags: ["one", "two"],
           },
         })
@@ -316,7 +339,7 @@ describe("PresetController", () => {
       expect(editPresetMock).toHaveBeenCalledWith(uid, {
         _id: "1",
         name: "new",
-        config: { language: "english", tags: ["one", "two"] },
+        config: { smoothCaret: "slow", tags: ["one", "two"] },
       });
     });
     it("should update the users partial preset", async () => {
@@ -334,9 +357,7 @@ describe("PresetController", () => {
           settingGroups: ["hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
         .expect(200);
@@ -353,9 +374,7 @@ describe("PresetController", () => {
         settingGroups: ["hideElements"],
         config: {
           showKeyTips: true,
-          capsLockWarning: true,
-          showOutOfFocusWarning: true,
-          showAverage: "off",
+          smoothCaret: "slow",
         },
       });
     });
@@ -413,7 +432,7 @@ describe("PresetController", () => {
           config: {
             extra: "extra",
             autoSwitchTheme: "yes",
-            confidenceMode: "pretty",
+            smoothCaret: "pretty",
           },
         })
         .expect(422);
@@ -422,10 +441,9 @@ describe("PresetController", () => {
       expect(body).toStrictEqual({
         message: "Invalid request data schema",
         validationErrors: [
-          `"settingGroups.0" Invalid enum value. Expected 'test' | 'behavior' | 'input' | 'sound' | 'caret' | 'appearance' | 'theme' | 'hideElements' | 'hidden' | 'ads', received 'mappers'`,
-          `"config.confidenceMode" Invalid enum value. Expected 'off' | 'on' | 'max', received 'pretty'`,
+          `"settingGroups" Array must contain at least 1 element(s)`,
+          `"config.smoothCaret" Invalid enum value. Expected 'off' | 'slow' | 'medium' | 'fast', received 'pretty'`,
           `"config.autoSwitchTheme" Expected boolean, received string`,
-          `"config" Unrecognized key(s) in object: 'extra'`,
           `Unrecognized key(s) in object: 'extra'`,
         ],
       });
@@ -444,9 +462,7 @@ describe("PresetController", () => {
           settingGroups: ["hideElements", "hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
         .expect(422);

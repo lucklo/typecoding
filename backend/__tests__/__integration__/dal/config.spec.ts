@@ -13,31 +13,36 @@ describe("ConfigDal", () => {
       await getConfigCollection().insertOne({
         uid,
         config: {
-          ads: "on",
-          time: 60,
+          ads: "on", //purged config key
+          time: 60, //purged config key
           quickTab: true, //legacy value
+          smoothCaret: "medium",
         },
       } as any);
 
       //WHEN
       await ConfigDal.saveConfig(uid, {
-        ads: "on",
-        difficulty: "normal",
-      } as any);
+        smoothCaret: "slow",
+        codeIncludeTestFiles: true,
+      });
 
       //WHEN
-      await ConfigDal.saveConfig(uid, { ads: "off" });
+      await ConfigDal.saveConfig(uid, { smoothCaret: "off" });
 
       //THEN
       const savedConfig = (await ConfigDal.getConfig(
         uid,
       )) as ConfigDal.DBConfig;
 
-      expect(savedConfig.config.ads).toBe("off");
-      expect(savedConfig.config.time).toBe(60);
+      expect(savedConfig.config.smoothCaret).toBe("off");
+      expect(savedConfig.config.codeIncludeTestFiles).toBe(true);
 
       //should remove legacy values
       expect((savedConfig.config as any)["quickTab"]).toBeUndefined();
+
+      //should lazily remove keys purged from the config schema
+      expect((savedConfig.config as any)["ads"]).toBeUndefined();
+      expect((savedConfig.config as any)["time"]).toBeUndefined();
     });
   });
 });

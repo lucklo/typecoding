@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-import { QuoteLength } from "@monkeytype/schemas/configs";
 import {
   ResultFilterPresetNameSchema,
   ResultFilters,
-  ResultFiltersGroupItem,
   ResultFiltersKeys,
 } from "@monkeytype/schemas/users";
 import { createMemo, createSignal, For, JSXElement, Show } from "solid-js";
@@ -15,7 +13,6 @@ import {
   useResultFilterPresetsLiveQuery,
 } from "../../../collections/result-filter-presets";
 import { type TagItem, useTagsLiveQuery } from "../../../collections/tags";
-import { getConfig } from "../../../config/store";
 import defaultResultFilters from "../../../constants/default-result-filters";
 import { SimpleModal } from "../../../elements/simple-modal";
 import { FaSolidIcon } from "../../../types/font-awesome";
@@ -286,10 +283,6 @@ export function Filters(props: {
             onClick={() => props.onChangeFilters(fromDefaultSettings(tags()))}
           />
           <Button
-            text="current settings"
-            onClick={() => props.onChangeFilters(fromCurrentSettings(tags()))}
-          />
-          <Button
             text="advanced"
             active={isShowAdvanced()}
             onClick={() => setShowAdvanced((old) => !old)}
@@ -382,81 +375,6 @@ function noFilters(): ResultFilters {
     .forEach((group) =>
       Object.keys(group).forEach((it) => (group[it] = false)),
     );
-
-  return filters;
-}
-
-function fromCurrentSettings(tags: TagItem[]): ResultFilters {
-  const filters = noFilters();
-
-  filters.pb.no = true;
-  filters.pb.yes = true;
-
-  filters.difficulty[getConfig.difficulty] = true;
-  filters.mode[getConfig.mode] = true;
-  if (getConfig.mode === "time") {
-    if ([15, 30, 60, 120].includes(getConfig.time)) {
-      const configTime = `${getConfig.time}` as keyof typeof filters.time;
-      filters.time[configTime] = true;
-    } else {
-      filters.time.custom = true;
-    }
-  } else if (getConfig.mode === "words") {
-    if ([10, 25, 50, 100, 200].includes(getConfig.words)) {
-      const configWords = `${getConfig.words}` as keyof typeof filters.words;
-      filters.words[configWords] = true;
-    } else {
-      filters.words.custom = true;
-    }
-  } else if (getConfig.mode === "quote") {
-    const filterName: ResultFiltersGroupItem<"quoteLength">[] = [
-      "short",
-      "medium",
-      "long",
-      "thicc",
-    ];
-    filterName.forEach((ql, index) => {
-      if (getConfig.quoteLength.includes(index as QuoteLength)) {
-        filters.quoteLength[ql] = true;
-      } else {
-        filters.quoteLength[ql] = false;
-      }
-    });
-  }
-  if (getConfig.punctuation) {
-    filters.punctuation.on = true;
-  } else {
-    filters.punctuation.off = true;
-  }
-  if (getConfig.numbers) {
-    filters.numbers.on = true;
-  } else {
-    filters.numbers.off = true;
-  }
-  if (getConfig.mode === "quote" && /english.*/.test(getConfig.language)) {
-    filters.language["english"] = true;
-  } else {
-    filters.language[getConfig.language] = true;
-  }
-
-  if (getConfig.funbox.length === 0) {
-    filters.funbox["none"] = true;
-  } else {
-    for (const f of getConfig.funbox) {
-      filters.funbox[f] = true;
-    }
-  }
-
-  filters.tags["none"] = true;
-
-  tags.forEach((tag) => {
-    if (tag.active) {
-      filters.tags["none"] = false;
-      filters.tags[tag._id] = true;
-    }
-  });
-
-  filters.date.all = true;
 
   return filters;
 }

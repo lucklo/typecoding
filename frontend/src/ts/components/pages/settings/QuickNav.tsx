@@ -70,15 +70,6 @@ export function QuickNav(): JSXElement {
           }}
         />
         <Button
-          class={buttonClass}
-          variant="text"
-          href="#group_hideElements"
-          text="hide elements"
-          fa={{
-            icon: "fa-eye-slash",
-          }}
-        />
-        <Button
           class={cn(buttonClass, "pr-6")}
           variant="text"
           href="#group_dangerZone"

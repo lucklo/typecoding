@@ -12,7 +12,6 @@ import "./dev/signal-tracker";
 import "solid-devtools";
 
 import "./event-handlers/global";
-import "./event-handlers/keymap";
 
 import { init } from "./auth-client";
 import * as Logger from "./utils/logger";

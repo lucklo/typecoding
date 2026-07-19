@@ -36,6 +36,22 @@ const ignored = (t) => IGNORE.some((re) => re.test(t));
 
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const page = await browser.newPage();
+// The caret now GLIDES between typing positions (CSS transition on transform,
+// duration per the smoothCaret config — on by default). The sweeps below assert
+// caret↔char geometry immediately after dispatch, which is only meaningful when
+// the caret moves instantly — so pin smoothCaret off for the whole run (the
+// animation itself is spot-checked via computed style right after load).
+// The pin is suspendable (marker "__pinSmoothOff" = "0") so the caret-config
+// phase below can probe the ON states and the style variants with real configs.
+await page.addInitScript(() => {
+  if (localStorage.getItem("__pinSmoothOff") !== "0") {
+    const cur = JSON.parse(localStorage.getItem("config") ?? "{}");
+    localStorage.setItem(
+      "config",
+      JSON.stringify({ ...cur, smoothCaret: "off" }),
+    );
+  }
+});
 const errors = [];
 page.on("console", (msg) => {
   const t = `${msg.type()}: ${msg.text()}`;
@@ -55,6 +71,70 @@ await page.goto(`${baseUrl}/code`, {
 // Wait for the engine to be ready: the caret only renders once state exists.
 await page.waitForSelector('#pageCode [class*="bg-caret"]', { timeout: 15000 });
 // Let the mount-time centering + animate-gate settle (double rAF).
+await page.waitForTimeout(400);
+
+// Smooth-caret wiring spot-check: with smoothCaret pinned "off" (init script),
+// the caret span must have a 0s transform transition and — while idle — the
+// HARD square-wave blink (caretFlashHard), matching upstream's off behavior.
+const caretConfigProbe = await page.evaluate(() => {
+  const c = document.querySelector('#pageCode [class*="bg-caret"]');
+  if (!c) return null;
+  const cs = getComputedStyle(c);
+  return {
+    transitionDuration: cs.transitionDuration,
+    animationName: cs.animationName,
+  };
+});
+
+// Positive coverage of the smooth-caret ON states and the caretStyle variants:
+// suspend the off-pin, reload with each config, and assert the caret span's
+// computed style. Catches a regression that silently loses the glide for the
+// shipped default (smoothCaret "medium") or breaks a style variant — states
+// the off-pinned sweeps below structurally never exercise.
+const CARET_SEL =
+  '#pageCode [class*="bg-caret"], #pageCode [class*="border-caret"]';
+const caretVariantProbes = {};
+for (const [name, cfg] of [
+  ["medium-line", { smoothCaret: "medium", caretStyle: "default" }],
+  ["block", { smoothCaret: "medium", caretStyle: "block" }],
+  ["underline", { smoothCaret: "fast", caretStyle: "underline" }],
+  ["outline", { smoothCaret: "slow", caretStyle: "outline" }],
+]) {
+  await page.evaluate((c) => {
+    localStorage.setItem("__pinSmoothOff", "0");
+    const cur = JSON.parse(localStorage.getItem("config") ?? "{}");
+    localStorage.setItem("config", JSON.stringify({ ...cur, ...c }));
+  }, cfg);
+  await page.reload({ waitUntil: "networkidle", timeout: 20000 });
+  await page.waitForSelector(CARET_SEL, { timeout: 15000 });
+  await page.waitForTimeout(500); // mount snap window + idle-blink settle
+  caretVariantProbes[name] = await page.evaluate((sel) => {
+    const c = document.querySelector(sel);
+    if (!c) return null;
+    const cs = getComputedStyle(c);
+    const r = c.getBoundingClientRect();
+    return {
+      transitionDuration: cs.transitionDuration.split(",")[0].trim(),
+      animationName: cs.animationName,
+      width: Math.round(r.width * 10) / 10,
+      height: Math.round(r.height * 10) / 10,
+      zIndex: cs.zIndex,
+      border: cs.borderTopWidth,
+      bg: cs.backgroundColor,
+    };
+  }, CARET_SEL);
+}
+// Restore the off-pin for the geometry sweeps and re-arm it on this profile.
+await page.evaluate(() => {
+  localStorage.removeItem("__pinSmoothOff");
+  const cur = JSON.parse(localStorage.getItem("config") ?? "{}");
+  localStorage.setItem(
+    "config",
+    JSON.stringify({ ...cur, smoothCaret: "off", caretStyle: "default" }),
+  );
+});
+await page.reload({ waitUntil: "networkidle", timeout: 20000 });
+await page.waitForSelector('#pageCode [class*="bg-caret"]', { timeout: 15000 });
 await page.waitForTimeout(400);
 
 const report = await page.evaluate(async () => {
@@ -762,6 +842,52 @@ console.log(
 console.log(
   `${PASS(caretStableAtLineEnd)}  caret stable at line end (top delta ${report.endOfLineCaretTopDelta}px, want <= 1.5)`,
 );
+// smoothCaret is pinned "off" via init script: the caret must not transition
+// (0s) and the idle blink must be the hard square-wave (upstream parity).
+const smoothOffHonored =
+  caretConfigProbe !== null &&
+  caretConfigProbe.transitionDuration.split(",")[0].trim() === "0s";
+const hardBlinkHonored =
+  caretConfigProbe !== null &&
+  caretConfigProbe.animationName.includes("caretFlashHard");
+console.log(
+  `${PASS(smoothOffHonored)}  smoothCaret=off → no caret transition (duration ${caretConfigProbe?.transitionDuration})`,
+);
+console.log(
+  `${PASS(hardBlinkHonored)}  smoothCaret=off → hard idle blink (animation ${caretConfigProbe?.animationName})`,
+);
+// ON-state + variant assertions from the caretVariantProbes phase.
+const vp = caretVariantProbes;
+const glideOnHonored =
+  vp["medium-line"]?.transitionDuration === "0.1s" &&
+  vp["medium-line"]?.width <= 3 &&
+  vp["medium-line"]?.animationName.includes("caretFlashSmooth");
+const blockHonored =
+  vp["block"]?.transitionDuration === "0.1s" &&
+  vp["block"]?.width > 8 && // char-cell width, not the 2px line
+  vp["block"]?.zIndex === "-10"; // behind the glyph
+const underlineHonored =
+  vp["underline"]?.transitionDuration === "0.085s" &&
+  vp["underline"]?.width > 8 &&
+  vp["underline"]?.height < 6; // thin bar
+const outlineHonored =
+  vp["outline"]?.transitionDuration === "0.15s" &&
+  parseFloat(vp["outline"]?.border ?? "0") > 0 &&
+  (vp["outline"]?.bg === "rgba(0, 0, 0, 0)" ||
+    vp["outline"]?.bg === "transparent") &&
+  vp["outline"]?.animationName === "none"; // outline never blinks
+console.log(
+  `${PASS(glideOnHonored)}  smoothCaret=medium → 100ms glide + smooth blink (${JSON.stringify(vp["medium-line"])})`,
+);
+console.log(
+  `${PASS(blockHonored)}  caretStyle=block → char-wide, behind glyph (${JSON.stringify(vp["block"])})`,
+);
+console.log(
+  `${PASS(underlineHonored)}  caretStyle=underline → thin char-wide bar, fast glide (${JSON.stringify(vp["underline"])})`,
+);
+console.log(
+  `${PASS(outlineHonored)}  caretStyle=outline → border-only, never blinks, slow glide (${JSON.stringify(vp["outline"])})`,
+);
 console.log(
   `${PASS(errors.length === 0)}  console clean (${errors.length} errors)`,
 );
@@ -834,6 +960,12 @@ const fail =
   report.lineCompleteNoAutoAdvance !== true ||
   report.enterAdvanced !== true ||
   !caretStableAtLineEnd ||
+  !smoothOffHonored ||
+  !hardBlinkHonored ||
+  !glideOnHonored ||
+  !blockHonored ||
+  !underlineHonored ||
+  !outlineHonored ||
   !caretSweptEnough ||
   !caretAlignedSettled ||
   !caretAlignedAfterEnter ||

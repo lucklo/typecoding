@@ -26,6 +26,12 @@ export type CodeEngineState = {
   activeChunkIndex: number;
   /** chunk-local line index within the active chunk */
   activeLineIndex: number;
+  /**
+   * File-global ordinal in the engine's flattened TYPEABLE-line stream — the
+   * monotonic "which line" axis: typing advances are exactly ±1 regardless of
+   * chunk boundaries or non-typeable lines; a |Δ| > 1 is always a seek/reset.
+   */
+  lineOrdinal: number;
   /** index into the active line's typeable char stream */
   caretCharIndex: number;
   /** keyed by `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into typeable stream) */

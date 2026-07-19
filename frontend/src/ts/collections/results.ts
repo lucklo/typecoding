@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { ResultMinified } from "@monkeytype/schemas/results";
-import { Difficulty, Mode, Mode2 } from "@monkeytype/schemas/shared";
+import { Mode } from "@monkeytype/schemas/shared";
 import { ResultFilters } from "@monkeytype/schemas/users";
 import { queryCollectionOptions } from "@tanstack/query-db-collection";
 import {
@@ -22,7 +22,7 @@ import {
   useLiveQuery,
 } from "@tanstack/solid-db";
 import { queryOptions } from "@tanstack/solid-query";
-import { Accessor, createMemo } from "solid-js";
+import { Accessor } from "solid-js";
 import Ape from "../ape";
 import { SnapshotResult } from "../constants/default-snapshot";
 import { createEffectOn } from "../hooks/effects";
@@ -30,17 +30,8 @@ import { queryClient } from "../queries";
 import { baseKey } from "../queries/utils/keys";
 import { isAuthenticated } from "../states/core";
 import { getLastResult, setLastResult } from "../states/snapshot";
-import {
-  getActiveTagsOnce,
-  getTagsOnce,
-  reconcileLocalTagPB,
-  saveLocalTagPB,
-  useActiveTagsLiveQuery,
-} from "./tags";
+import { getTagsOnce, reconcileLocalTagPB, saveLocalTagPB } from "./tags";
 import { applyIdWorkaround } from "./utils/misc";
-import { getConfig } from "../config/store";
-import { getMode2 } from "../utils/misc";
-import { getCurrentQuote } from "../states/test";
 
 export type ResultsQueryState = {
   difficulty: SnapshotResult<Mode>["difficulty"][];
@@ -580,115 +571,6 @@ export const getSingleResultQueryOptions = (_id: string) =>
     },
     staleTime: Infinity,
   });
-
-export type CurrentSettingsFilter = {
-  mode: Mode;
-  mode2: Mode2<Mode>;
-  punctuation: boolean;
-  numbers: boolean;
-  language: string;
-  difficulty: Difficulty;
-  lazyMode: boolean;
-};
-
-// oxlint-disable-next-line typescript/explicit-function-return-type
-export function useUserAverage10LiveQuery(options: {
-  isEnabled: Accessor<boolean>;
-}) {
-  const settingsFilter = createMemo(() => ({
-    ...getConfig,
-    mode2: getMode2(getConfig, getCurrentQuote()),
-  }));
-
-  const activeTagsQuery = useActiveTagsLiveQuery();
-
-  return useLiveQuery((q) => {
-    //disable query
-    if (!options.isEnabled()) return undefined;
-
-    return q
-      .from({
-        //we use sub-query to filter first and then aggregate
-        last10: buildSettingsResultsQuery(settingsFilter(), {
-          tagIds: activeTagsQuery().map((it) => it._id),
-        })
-          .orderBy(({ r }) => r.timestamp, "desc")
-          .limit(10),
-      })
-      .select(({ last10 }) => ({ wpm: avg(last10.wpm), acc: avg(last10.acc) }))
-      .findOne();
-  });
-}
-
-export async function getUserAverage10Once(
-  options: CurrentSettingsFilter,
-): Promise<{ wpm: number; acc: number }> {
-  //exit early if there is no user. Don't init the result collection
-  if (!isAuthenticated()) return { wpm: 0, acc: 0 };
-  const tagIds = (await getActiveTagsOnce()).map((it) => it._id);
-
-  const result = await queryOnce((q) =>
-    q
-      .from({
-        //we use sub-query to filter first and then aggregate
-        last10: buildSettingsResultsQuery(options, { tagIds })
-          .orderBy(({ r }) => r.timestamp, "desc")
-          .limit(10),
-      })
-      .select(({ last10 }) => ({ wpm: avg(last10.wpm), acc: avg(last10.acc) }))
-      .findOne(),
-  );
-
-  return result ?? { wpm: 0, acc: 0 };
-}
-
-export async function getUserDailyBestOnce(
-  options: CurrentSettingsFilter,
-): Promise<{ wpm: number; acc: number }> {
-  //exit early if there is no user. Don't init the result collection
-  if (!isAuthenticated()) return { wpm: 0, acc: 0 };
-  const tagIds = (await getActiveTagsOnce()).map((it) => it._id);
-
-  const result = await queryOnce(() =>
-    buildSettingsResultsQuery(options, { tagIds })
-      .where(({ r }) => gte(r.timestamp, Date.now() - 24 * 60 * 60 * 1000))
-      .orderBy(({ r }) => r.wpm, "desc")
-      .limit(1)
-      .findOne(),
-  );
-
-  return result ?? { wpm: 0, acc: 0 };
-}
-
-// oxlint-disable-next-line typescript/explicit-function-return-type
-function buildSettingsResultsQuery(
-  filter: CurrentSettingsFilter,
-  options?: { tagIds?: string[] },
-) {
-  const tagIds = options?.tagIds;
-
-  let query = new Query()
-    .from({ r: resultsCollection })
-    .where(({ r }) => eq(r.mode, filter.mode))
-    .where(({ r }) => eq(r.mode2, filter.mode2))
-    .where(({ r }) => eq(r.punctuation, filter.punctuation))
-    .where(({ r }) => eq(r.numbers, filter.numbers))
-    .where(({ r }) => eq(r.language, filter.language))
-    .where(({ r }) => eq(r.difficulty, filter.difficulty))
-    .where(({ r }) => eq(r.lazyMode, filter.lazyMode));
-
-  if (tagIds !== undefined) {
-    query = query.where(({ r }) =>
-      or(
-        false,
-        tagIds.length === 0,
-        ...tagIds.map((it) => inArray(it, r.tags)),
-      ),
-    );
-  }
-
-  return query;
-}
 
 export function isResultsReady(): boolean {
   return resultsCollection.isReady();

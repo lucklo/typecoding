@@ -17,10 +17,9 @@
 }
 
 @layer custom-styles {
-  @import "buttons", "404", "ads", "test-activity", "animations", "caret",
-    "commandline", "core", "fonts", "inputs", "keymap", "popups",
-    "scroll", "account-settings", "test", "loading", "friends", "code",
-    "footer", "media-queries";
+  @import "buttons", "404", "test-activity", "animations", "commandline",
+    "core", "fonts", "inputs", "popups", "scroll", "account-settings",
+    "loading", "friends", "code", "footer", "media-queries";
 
   .chartCanvas {
     width: 100% !important;

@@ -11,16 +11,14 @@ describe("PresetDal", () => {
       const decoyUid = new ObjectId().toHexString();
       const first = await PresetDal.addPreset(uid, {
         name: "first",
-        config: { ads: "sellout" },
+        config: { smoothCaret: "slow" },
       });
       const second = await PresetDal.addPreset(uid, {
         name: "second",
         settingGroups: ["hideElements"],
         config: {
           showKeyTips: true,
-          capsLockWarning: true,
-          showOutOfFocusWarning: true,
-          showAverage: "off",
+          smoothCaret: "slow",
         },
       });
 
@@ -40,7 +38,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(first.presetId),
             uid: uid,
             name: "first",
-            config: { ads: "sellout" },
+            config: { smoothCaret: "slow" },
           }),
           expect.objectContaining({
             _id: new ObjectId(second.presetId),
@@ -49,9 +47,7 @@ describe("PresetDal", () => {
             settingGroups: ["hideElements"],
             config: {
               showKeyTips: true,
-              capsLockWarning: true,
-              showOutOfFocusWarning: true,
-              showAverage: "off",
+              smoothCaret: "slow",
             },
           }),
         ]),
@@ -83,7 +79,7 @@ describe("PresetDal", () => {
       const newPreset = await PresetDal.addPreset(uid, {
         name: "new",
         config: {
-          ads: "sellout",
+          smoothCaret: "slow",
         },
       });
 
@@ -97,7 +93,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(newPreset.presetId),
             uid: uid,
             name: "new",
-            config: { ads: "sellout" },
+            config: { smoothCaret: "slow" },
           }),
         ]),
       );
@@ -121,21 +117,21 @@ describe("PresetDal", () => {
       const first = (
         await PresetDal.addPreset(uid, {
           name: "first",
-          config: { ads: "sellout" },
+          config: { smoothCaret: "slow" },
         })
       ).presetId;
       const second = (
         await PresetDal.addPreset(uid, {
           name: "second",
           config: {
-            ads: "result",
+            smoothCaret: "medium",
           },
         })
       ).presetId;
       const decoy = (
         await PresetDal.addPreset(decoyUid, {
           name: "unknown",
-          config: { ads: "result" },
+          config: { smoothCaret: "medium" },
         })
       ).presetId;
 
@@ -143,7 +139,7 @@ describe("PresetDal", () => {
       await PresetDal.editPreset(uid, {
         _id: first,
         name: "newName",
-        config: { ads: "off" },
+        config: { smoothCaret: "off" },
       });
 
       //THEN
@@ -155,13 +151,13 @@ describe("PresetDal", () => {
             _id: new ObjectId(first),
             uid: uid,
             name: "newName",
-            config: { ads: "off" },
+            config: { smoothCaret: "off" },
           }),
           expect.objectContaining({
             _id: new ObjectId(second),
             uid: uid,
             name: "second",
-            config: { ads: "result" },
+            config: { smoothCaret: "medium" },
           }),
         ]),
       );
@@ -171,7 +167,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(decoy),
             uid: decoyUid,
             name: "unknown",
-            config: { ads: "result" },
+            config: { smoothCaret: "medium" },
           }),
         ]),
       );
@@ -183,7 +179,7 @@ describe("PresetDal", () => {
       const first = (
         await PresetDal.addPreset(uid, {
           name: "first",
-          config: { ads: "sellout" },
+          config: { smoothCaret: "slow" },
         })
       ).presetId;
 
@@ -198,7 +194,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(first),
             uid: uid,
             name: "newName",
-            config: { ads: "sellout" },
+            config: { smoothCaret: "slow" },
           }),
         ]),
       );
@@ -212,9 +208,7 @@ describe("PresetDal", () => {
           settingGroups: ["hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
       ).presetId;
@@ -233,9 +227,7 @@ describe("PresetDal", () => {
             settingGroups: ["hideElements"],
             config: {
               showKeyTips: true,
-              capsLockWarning: true,
-              showOutOfFocusWarning: true,
-              showAverage: "off",
+              smoothCaret: "slow",
             },
           }),
         ]),
@@ -248,7 +240,7 @@ describe("PresetDal", () => {
       const first = (
         await PresetDal.addPreset(uid, {
           name: "first",
-          config: { ads: "sellout" },
+          config: { smoothCaret: "slow" },
         })
       ).presetId;
 
@@ -256,7 +248,7 @@ describe("PresetDal", () => {
       await PresetDal.editPreset(decoyUid, {
         _id: first,
         name: "newName",
-        config: { ads: "off" },
+        config: { smoothCaret: "off" },
       });
 
       //THEN
@@ -268,7 +260,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(first),
             uid: uid,
             name: "first",
-            config: { ads: "sellout" },
+            config: { smoothCaret: "slow" },
           }),
         ]),
       );
@@ -282,9 +274,7 @@ describe("PresetDal", () => {
           settingGroups: ["hideElements"],
           config: {
             showKeyTips: true,
-            capsLockWarning: true,
-            showOutOfFocusWarning: true,
-            showAverage: "off",
+            smoothCaret: "slow",
           },
         })
       ).presetId;
@@ -293,7 +283,7 @@ describe("PresetDal", () => {
         _id: first,
         name: "newName",
         settingGroups: null,
-        config: { ads: "off" },
+        config: { smoothCaret: "off" },
       });
 
       //THEN
@@ -303,7 +293,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(first),
             uid: uid,
             name: "newName",
-            config: { ads: "off" },
+            config: { smoothCaret: "off" },
             settingGroups: null,
           }),
         ]),
@@ -316,7 +306,7 @@ describe("PresetDal", () => {
         await PresetDal.addPreset(uid, {
           name: "first",
           config: {
-            ads: "off",
+            smoothCaret: "off",
           },
         })
       ).presetId;
@@ -328,9 +318,7 @@ describe("PresetDal", () => {
         settingGroups: ["hideElements"],
         config: {
           showKeyTips: true,
-          capsLockWarning: true,
-          showOutOfFocusWarning: true,
-          showAverage: "off",
+          smoothCaret: "slow",
         },
       });
 
@@ -344,9 +332,7 @@ describe("PresetDal", () => {
             settingGroups: ["hideElements"],
             config: {
               showKeyTips: true,
-              capsLockWarning: true,
-              showOutOfFocusWarning: true,
-              showAverage: "off",
+              smoothCaret: "slow",
             },
           }),
         ]),
@@ -371,13 +357,13 @@ describe("PresetDal", () => {
       const second = (
         await PresetDal.addPreset(uid, {
           name: "second",
-          config: { ads: "result" },
+          config: { smoothCaret: "medium" },
         })
       ).presetId;
       const decoy = (
         await PresetDal.addPreset(decoyUid, {
           name: "unknown",
-          config: { ads: "result" },
+          config: { smoothCaret: "medium" },
         })
       ).presetId;
 
@@ -393,7 +379,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(second),
             uid: uid,
             name: "second",
-            config: { ads: "result" },
+            config: { smoothCaret: "medium" },
           }),
         ]),
       );
@@ -403,7 +389,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(decoy),
             uid: decoyUid,
             name: "unknown",
-            config: { ads: "result" },
+            config: { smoothCaret: "medium" },
           }),
         ]),
       );
@@ -415,7 +401,7 @@ describe("PresetDal", () => {
       const first = (
         await PresetDal.addPreset(uid, {
           name: "first",
-          config: { ads: "sellout" },
+          config: { smoothCaret: "slow" },
         })
       ).presetId;
 
@@ -433,7 +419,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(first),
             uid: uid,
             name: "first",
-            config: { ads: "sellout" },
+            config: { smoothCaret: "slow" },
           }),
         ]),
       );
@@ -452,12 +438,12 @@ describe("PresetDal", () => {
       await PresetDal.addPreset(uid, { name: "first", config: {} });
       await PresetDal.addPreset(uid, {
         name: "second",
-        config: { ads: "result" },
+        config: { smoothCaret: "medium" },
       });
       const decoy = (
         await PresetDal.addPreset(decoyUid, {
           name: "unknown",
-          config: { ads: "result" },
+          config: { smoothCaret: "medium" },
         })
       ).presetId;
 
@@ -474,7 +460,7 @@ describe("PresetDal", () => {
             _id: new ObjectId(decoy),
             uid: decoyUid,
             name: "unknown",
-            config: { ads: "result" },
+            config: { smoothCaret: "medium" },
           }),
         ]),
       );

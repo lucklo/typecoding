@@ -53,21 +53,6 @@ export async function loadFromLocalStorage(): Promise<void> {
   loadDone();
 }
 
-const lastConfigsToApply: Set<keyof ConfigSchemas.Config> = new Set([
-  "keymapMode",
-  "minWpm",
-  "minAcc",
-  "minBurst",
-  "paceCaret",
-  "quoteLength", //quote length sets mode,
-  "words",
-  "time",
-  "mode", // mode sets punctuation and numbers
-  "numbers",
-  "punctuation",
-  "funbox",
-]);
-
 export async function applyConfig(
   partialConfig: Partial<ConfigSchemas.Config>,
 ): Promise<void> {
@@ -86,11 +71,7 @@ export async function applyConfig(
 
   const configKeysToReset: (keyof ConfigSchemas.Config)[] = [];
 
-  const firstKeys = typedKeys(fullConfig).filter(
-    (key) => !lastConfigsToApply.has(key),
-  );
-
-  for (const configKey of [...firstKeys, ...lastConfigsToApply]) {
+  for (const configKey of typedKeys(fullConfig)) {
     const configValue = fullConfig[configKey];
 
     const set = setConfig(configKey, configValue, {

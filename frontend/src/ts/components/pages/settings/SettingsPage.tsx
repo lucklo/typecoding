@@ -9,7 +9,6 @@ import { configMetadata, OptionMetadata } from "../../../config/metadata";
 import { setConfig } from "../../../config/setters";
 import { getConfig } from "../../../config/store";
 import {
-  playTimeWarning,
   previewClick,
   previewError,
 } from "../../../controllers/sound-controller";
@@ -38,19 +37,8 @@ import { AnimationFpsLimit } from "./custom-setting/AnimationFpsLimit";
 import { AutoSwitchTheme } from "./custom-setting/AutoSwitchTheme";
 import { CustomBackground } from "./custom-setting/CustomBackground";
 import { CustomBackgroundFilters } from "./custom-setting/CustomBackgroundFilters";
-import { CustomLayoutfluid } from "./custom-setting/CustomLayoutfluid";
-import { CustomPolyglot } from "./custom-setting/CustomPolyglot";
 import { FontFamily } from "./custom-setting/FontFamily";
 import { ImportExport } from "./custom-setting/ImportExport";
-import { KeymapLayout } from "./custom-setting/KeymapLayout";
-import { KeymapSize } from "./custom-setting/KeymapSize";
-import { Language } from "./custom-setting/Language";
-import { Layout } from "./custom-setting/Layout";
-import { MaxLineWidth } from "./custom-setting/MaxLineWidth";
-import { MinAcc } from "./custom-setting/MinAcc";
-import { MinBurst } from "./custom-setting/MinBurst";
-import { MinSpeed } from "./custom-setting/MinSpeed";
-import { PaceCaret } from "./custom-setting/PaceCaret";
 import { Presets } from "./custom-setting/Presets";
 import { SoundVolume } from "./custom-setting/SoundVolume";
 import { Tags } from "./custom-setting/Tags";
@@ -125,35 +113,11 @@ function SettingsTabContent(): JSXElement {
           <Show when={isAuthenticated()}>
             <Tags />
             <Presets />
-            <AutoSetting key="resultSaving" />
           </Show>
-          <AutoSetting key="difficulty" />
           <AutoSetting key="quickRestart" />
-          <AutoSetting key="repeatQuotes" />
-          <AutoSetting key="blindMode" />
-          <AutoSetting key="alwaysShowWordsHistory" />
           <AutoSetting key="singleListCommandLine" />
-          <MinSpeed />
-          <MinAcc />
-          <MinBurst />
-          <AutoSetting key="britishEnglish" />
-          <Language />
-          <CustomLayoutfluid />
-          <CustomPolyglot />
         </Section>
         <Section title="input">
-          <AutoSetting key="freedomMode" />
-          <AutoSetting key="strictSpace" />
-          <AutoSetting key="oppositeShiftMode" />
-          <AutoSetting key="stopOnError" />
-          <AutoSetting key="confidenceMode" />
-          <AutoSetting key="quickEnd" />
-          <AutoSetting key="indicateTypos" />
-          <AutoSetting key="hideExtraLetters" />
-          <AutoSetting key="compositionDisplay" />
-          <AutoSetting key="lazyMode" />
-          <Layout />
-          <AutoSetting key="codeUnindentOnBackspace" />
           <AutoSetting key="codeIncludeTestFiles" />
         </Section>
         <Section title="sound">
@@ -174,53 +138,19 @@ function SettingsTabContent(): JSXElement {
               void previewError(option);
             }}
           />
-          <AutoSetting
-            key="playTimeWarning"
-            wide
-            onOptionClick={(option) => {
-              if (option === "off") return;
-              void playTimeWarning();
-            }}
-          />
         </Section>
         <Section title="caret">
           <AutoSetting key="smoothCaret" />
           <AutoSetting key="caretStyle" wide />
-          <PaceCaret />
-          <AutoSetting key="repeatedPace" />
-          <AutoSetting key="paceCaretStyle" wide />
         </Section>
         <Section title="appearance">
-          <AutoSetting key="timerStyle" wide />
-          <AutoSetting key="liveSpeedStyle" />
-          <AutoSetting key="liveAccStyle" />
-          <AutoSetting key="liveBurstStyle" />
-          <AutoSetting key="timerColor" />
-          <AutoSetting key="timerOpacity" />
-          <AutoSetting key="highlightMode" wide />
-          <AutoSetting key="typedEffect" />
-          <AutoSetting key="tapeMode" />
-          <AutoSetting key="tapeMargin" />
-          <AutoSetting key="smoothLineScroll" />
-          <AutoSetting key="showAllLines" />
           <AutoSetting key="alwaysShowDecimalPlaces" />
           <AutoSetting key="typingSpeedUnit" />
           <AutoSetting key="startGraphsAtZero" />
-          <MaxLineWidth />
-          <AutoSetting key="fontSize" />
           <FontFamily />
-          <AutoSetting key="keymapMode" />
-          <Show when={getConfig.keymapMode !== "off"}>
-            <KeymapLayout />
-            <AutoSetting key="keymapStyle" wide />
-            <AutoSetting key="keymapLegendStyle" wide />
-            <AutoSetting key="keymapShowTopRow" wide />
-            <KeymapSize />
-          </Show>
+          <AutoSetting key="showKeyTips" />
         </Section>
         <Section title="theme">
-          <AutoSetting key="flipTestColors" />
-          <AutoSetting key="colorfulMode" />
           <CustomBackground />
           <Show when={getConfig.customBackground !== "" || hasLocalBg()}>
             <CustomBackgroundFilters />
@@ -229,15 +159,8 @@ function SettingsTabContent(): JSXElement {
           <AutoSetting key="randomTheme" wide />
           <Theme />
         </Section>
-        <Section title="hide elements">
-          <AutoSetting key="showKeyTips" />
-          <AutoSetting key="showOutOfFocusWarning" />
-          <AutoSetting key="capsLockWarning" />
-          <AutoSetting key="showAverage" />
-        </Section>
         <Section title="danger zone">
           <ImportExport />
-          <AutoSetting key="ads" />
           <Setting
             key="cookies"
             title="update cookie preferences"

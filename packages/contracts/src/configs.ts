@@ -36,7 +36,11 @@ export const configsContract = c.router(
         "Update the config of the current user. Only provided values will be updated while the missing values will be unchanged.",
       method: "PATCH",
       path: "",
-      body: PartialConfigSchema.strict(),
+      // strip(), not strict(): stale cached bundles (service-worker) keep
+      // sending config keys that were purged from the schema when the product
+      // became code-only. Dropping unknown keys server-side keeps those
+      // clients' saves working instead of 422ing until they refresh.
+      body: PartialConfigSchema.strip(),
       responses: {
         200: MonkeyResponseSchema,
       },

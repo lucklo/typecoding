@@ -14,8 +14,22 @@ export type CharState = "untyped" | "correct" | "incorrect";
  */
 export type CodeEngineState = {
   activeChunkIndex: number;
-  /** absolute line index within the file */
+  /**
+   * CHUNK-LOCAL raw index into the active chunk's `lines` array (including
+   * non-typeable lines) — it resets at every chunk boundary and can jump by
+   * more than one across comment/blank clusters. Pairs with activeChunkIndex;
+   * never compare it across chunks.
+   */
   activeLineIndex: number;
+  /**
+   * File-global ordinal of the active line in the engine's flattened
+   * TYPEABLE-line stream. This is the only monotonic "which line am I on"
+   * axis: every typing advance (Enter, skip) is exactly +1 and
+   * backspace-unskip is exactly −1, regardless of chunk boundaries or
+   * non-typeable lines — so a |Δ| > 1 between successive states is always a
+   * seek/reset, never a typing step.
+   */
+  lineOrdinal: number;
   /** index into the active line's typeable char stream */
   caretCharIndex: number;
   /** key `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into the line's TYPEABLE char stream) */

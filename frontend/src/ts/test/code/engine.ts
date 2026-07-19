@@ -2,6 +2,17 @@
 import { CodeFile, CodeLine } from "@monkeytype/schemas/codebases";
 import { CharState, CodeEngineState, CodeEngineStats } from "./types";
 
+/**
+ * Outcome of one keystroke, reported to the caller for UI feedback (typing
+ * sounds). "correct" = the keystroke was accepted (including backspace, which
+ * always clicks — master parity); "incorrect" = the user pressed a wrong key
+ * (mismatch, Enter on an unfinished line, Tab on a code char, or any key while
+ * blocked on an outstanding error); "ignored" = the keystroke had no meaning
+ * here (file done, caret past line end, lone-space Tab no-op) and must stay
+ * silent.
+ */
+export type CodeKeyOutcome = "correct" | "incorrect" | "ignored";
+
 /** A typeable char with provenance back to its segment (for token scoring). */
 type TypeableChar = {
   ch: string;
@@ -235,15 +246,15 @@ export class CodeEngine {
     }
   }
 
-  public handleChar(ch: string, now = this.lastNow): void {
+  public handleChar(ch: string, now = this.lastNow): CodeKeyOutcome {
     this.lastNow = now;
-    if (this.done) return;
+    if (this.done) return "ignored";
     const lv = this.active;
-    if (lv === undefined) return;
+    if (lv === undefined) return "ignored";
 
     const idx = this.caretCharIndex;
     const target = lv.chars[idx];
-    if (target === undefined) return; // line already fully correct (shouldn't happen)
+    if (target === undefined) return "ignored"; // line already fully correct (shouldn't happen)
 
     this.startedAt ??= now;
 
@@ -252,7 +263,7 @@ export class CodeEngine {
     // Block: if current char is already marked incorrect, must backspace first.
     if (prev === "incorrect") {
       this.totalKeystrokes++;
-      return;
+      return "incorrect";
     }
 
     this.totalKeystrokes++;
@@ -264,8 +275,10 @@ export class CodeEngine {
       // NOTE: a fully-typed line is NOT auto-advanced — the caret waits at the
       // end of the line until the user presses Enter (see handleEnter). This
       // mirrors real typing/IDE behaviour and feels more natural.
+      return "correct";
     } else {
       this.status.set(key, "incorrect");
+      return "incorrect";
     }
   }
 
@@ -273,14 +286,16 @@ export class CodeEngine {
    * Advance to the next line. Only takes effect once every typeable char on the
    * active line is correct; otherwise it's a no-op (you can't skip ahead).
    */
-  public handleEnter(now = this.lastNow): void {
+  public handleEnter(now = this.lastNow): CodeKeyOutcome {
     this.lastNow = now;
-    if (this.done) return;
+    if (this.done) return "ignored";
     const lv = this.active;
-    if (lv === undefined) return;
-    // Line not finished yet — ignore Enter (the trailing chars must be typed).
-    if (this.caretCharIndex < lv.chars.length) return;
+    if (lv === undefined) return "ignored";
+    // Line not finished yet — Enter is a wrong key here (the trailing chars
+    // must be typed first); state is untouched but the press sounds an error.
+    if (this.caretCharIndex < lv.chars.length) return "incorrect";
     this.completeLine(lv, now);
+    return "correct";
   }
 
   /**
@@ -378,25 +393,24 @@ export class CodeEngine {
    *
    * The fill counts as exactly one keystroke; no-op paths count nothing.
    */
-  public handleTab(now = this.lastNow): void {
+  public handleTab(now = this.lastNow): CodeKeyOutcome {
     this.lastNow = now;
-    if (this.done) return;
+    if (this.done) return "ignored";
     const lv = this.active;
-    if (lv === undefined) return;
+    if (lv === undefined) return "ignored";
 
     const idx = this.caretCharIndex;
     const target = lv.chars[idx];
-    if (target === undefined) return; // caret past line end
-    // Only act on whitespace (if the caret already sits on a code char there is
-    // nothing to fill).
-    if (target.ch !== " " && target.ch !== "\t") return;
+    if (target === undefined) return "ignored"; // caret past line end
+    // Tab on a code char has nothing to fill — a wrong key, sounds an error.
+    if (target.ch !== " " && target.ch !== "\t") return "incorrect";
 
     const key = this.charKey(lv, idx);
     // Block if the current char is already wrong — backspace first (mirrors
     // handleChar so a Tab can't skip past an outstanding error).
     if (this.status.get(key) === "incorrect") {
       this.totalKeystrokes++;
-      return;
+      return "incorrect";
     }
 
     // Mid-line alignment gap: find the contiguous whitespace run [idx, end).
@@ -408,7 +422,7 @@ export class CodeEngine {
     }
     // A lone single space is typed normally (no-op, no keystroke). A lone tab,
     // or any multi-char gap, is filled.
-    if (end - idx < 2 && target.ch !== "\t") return;
+    if (end - idx < 2 && target.ch !== "\t") return "ignored";
 
     this.startedAt ??= now;
     this.totalKeystrokes++;
@@ -417,13 +431,14 @@ export class CodeEngine {
       this.status.set(this.charKey(lv, i), "correct");
       this.creditTokens(lv, i); // no-op for whitespace (tokens:0)
     }
+    return "correct";
   }
 
-  public handleBackspace(now = this.lastNow): void {
+  public handleBackspace(now = this.lastNow): CodeKeyOutcome {
     this.lastNow = now;
-    if (this.done) return;
+    if (this.done) return "ignored";
     const lv = this.active;
-    if (lv === undefined) return;
+    if (lv === undefined) return "ignored";
 
     // Never undo auto-applied leading indentation (the user didn't type it) —
     // mirrors IDE dedent semantics, and backspace already never crosses to the
@@ -439,15 +454,17 @@ export class CodeEngine {
     }
     if (i < 0) {
       // Nothing to undo on this line — reverse the previous line's skip, if
-      // that is what brought the caret here.
+      // that is what brought the caret here. Still "correct": master clicks
+      // on every delete, even one that deleted nothing.
       this.unskipPrevious();
-      return;
+      return "correct";
     }
     this.status.delete(this.charKey(lv, i));
     // token credit is only granted on full-segment completion, which requires
     // the trailing chars; clearing this char re-opens the segment automatically
     // via creditedSegments check below.
     this.uncreditSegment(lv, i);
+    return "correct";
   }
 
   /** Credit a segment's tokens once all its typeable chars are correct. */
@@ -597,6 +614,7 @@ export class CodeEngine {
     return {
       activeChunkIndex: lv?.chunkIndex ?? this.lastChunkIndex(),
       activeLineIndex: lv?.lineIndex ?? this.lastLineIndex(),
+      lineOrdinal: this.activeIndex,
       caretCharIndex: this.caretCharIndex,
       status: this.buildStatus(),
       skippedLineKeys,

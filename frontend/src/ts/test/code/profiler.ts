@@ -31,6 +31,7 @@
 
 export type KeystrokeStage =
   | "handle"
+  | "sound"
   | "focus"
   | "getState"
   | "render"
@@ -39,6 +40,7 @@ export type KeystrokeStage =
 
 const STAGES: readonly KeystrokeStage[] = [
   "handle",
+  "sound",
   "focus",
   "getState",
   "render",
@@ -361,6 +363,7 @@ export function start(key: string): KeystrokeStamp {
     key,
     t0,
     handle: 0,
+    sound: 0,
     focus: 0,
     getState: 0,
     render: 0,

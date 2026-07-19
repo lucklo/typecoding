@@ -12,6 +12,7 @@ import {
   onMount,
 } from "solid-js";
 
+import { getConfig } from "../../../config/store";
 import { setCodeColumnFont } from "../../../states/code-layout";
 import { cn } from "../../../utils/cn";
 import { Fa } from "../../common/Fa";
@@ -83,6 +84,12 @@ const ROW_PX_PER_EM = 1.8;
 // engine advances into it: sync() runs synchronously on an activeChunkIndex change,
 // so the about-to-be-active chunk must already be rendered, not un-skipped that frame.
 const KEEP_RENDERED_CHUNKS = 1;
+// Caret glide duration (ms) per smoothCaret setting — the same speeds upstream
+// Monkeytype's smooth caret uses (elements/caret.ts on master), so the feel
+// matches the original. Applied as a CSS transition on the caret's transform
+// (compositor-only); never as a JS animation loop, which would re-enter the
+// keystroke hot path.
+const SMOOTH_CARET_MS = { off: 0, slow: 150, medium: 100, fast: 85 } as const;
 export function CodeView(props: {
   file: CodeFile;
   state: CodeEngineState;
@@ -117,7 +124,31 @@ export function CodeView(props: {
     left: number;
     top: number;
     height: number;
+    /** Advance width of the current char cell, for the full-width caret
+     * styles (block/outline/underline); the line variant ignores it. */
+    width: number;
   }>();
+  // Gate the caret glide, mirroring the scroll layer's animate() gate: false
+  // during mount / file switch / resize / seek so the caret SNAPS to its new
+  // position there instead of streaking across the screen. Typing keystrokes
+  // are the only moves that glide.
+  const [caretAnimate, setCaretAnimate] = createSignal(false);
+  // True when the last sync() moved the caret's row (Enter / wrap descent /
+  // skip). The glide then reuses the scroll layer's glideMs() + easing so the
+  // caret's Y-delta and the layer's offset-delta cancel at every t and the
+  // caret stays pinned to the anchored row — a flat config duration against
+  // the adaptive layer duration would read as a visible bounce.
+  const [rowMoved, setRowMoved] = createSignal(false);
+  const caretDurMs = (): number => {
+    if (!caretAnimate() || getConfig.smoothCaret === "off") return 0;
+    return rowMoved() ? glideMs() : SMOOTH_CARET_MS[getConfig.smoothCaret];
+  };
+  // "off" deliberately renders as the default 2px line — the code caret is
+  // never hidden; hidden legacy styles (carrot/banana/monkey) fall back too.
+  const caretVariant = (): "line" | "block" | "outline" | "underline" => {
+    const s = getConfig.caretStyle;
+    return s === "block" || s === "outline" || s === "underline" ? s : "line";
+  };
   // Viewport y of the active-line anchor (see measureVisibleHeight) — positions
   // the skip button level with the active line.
   const [anchorY, setAnchorY] = createSignal(0);
@@ -142,6 +173,27 @@ export function CodeView(props: {
   // later (see the caret effect). -1 = not yet synced.
   let lastChunk = -1;
   let chunkResyncRaf: number | undefined;
+  // Active line ORDINAL at the last sync-effect run (plain local, NOT
+  // tracked). lineOrdinal is the engine's flat typeable-line index — the only
+  // monotonic axis where every typing advance (Enter/skip) is exactly +1 and
+  // backspace-unskip exactly −1 across chunk boundaries and comment/blank
+  // clusters alike (activeLineIndex is CHUNK-LOCAL and resets per chunk, so
+  // it cannot be compared across keystrokes). A |Δ| > 1 is therefore always a
+  // reset, seek, or resume, which must snap. This is the only signal for the
+  // same-file retype case: getFile is memoized, so reopening the same file
+  // changes neither props.file identity nor remounts CodeView.
+  let lastSyncedOrdinal = -1;
+  let caretSnapRaf: number | undefined;
+  // Disable the caret glide for this task's placements and re-enable two
+  // frames later — after any deferred fit()/sync() writes have rendered once
+  // with duration 0 (same double-rAF shape as the mount-time animate() gate).
+  const snapCaret = (): void => {
+    setCaretAnimate(false);
+    if (caretSnapRaf !== undefined) cancelAnimationFrame(caretSnapRaf);
+    caretSnapRaf = requestAnimationFrame(() => {
+      caretSnapRaf = requestAnimationFrame(() => setCaretAnimate(true));
+    });
+  };
 
   // Sequential 1-based display line numbers for the left gutter. The data has no
   // real source line numbers (chunks are non-contiguous excerpts, so real ones
@@ -299,10 +351,27 @@ export function CodeView(props: {
     // Caret height derived from the font (not the measured inline box, which
     // varies) so it stays a consistent ~1.25em bar, centered on the row.
     const caretHeight = fontSize() * 1.25;
+    // Advance width of the current char cell, for the full-width caret styles.
+    // The end-of-line marker is a zero-width WORD JOINER, so its own width is
+    // 0 — fall back to one monospace advance off the char probe (the analog of
+    // master's spacing-width fallback past the last letter). Captured
+    // unconditionally so a live caretStyle switch never renders from stale
+    // geometry; the extra offsetWidth read hits the same clean layout as the
+    // reads above.
+    let cellWidth = target.offsetWidth;
+    if (cellWidth <= 0) {
+      const approxAdvance = fontSize() * 0.6;
+      cellWidth =
+        vp.querySelector<HTMLElement>("[data-char-probe]")?.offsetWidth ??
+        approxAdvance;
+    }
     setCaretGeom({
-      left: target.offsetLeft - 1, // straddle the boundary before the char
+      // Raw cell-left: the line variant applies its −1 straddle nudge at
+      // render time, so the full-width styles align exactly to the cell.
+      left: target.offsetLeft,
       top: rowCenter - caretHeight / 2,
       height: caretHeight,
+      width: cellWidth,
     });
     // The caret just moved → the user is typing: render it solid (suppress the
     // per-vsync blink paint) and arm the timer that restores the idle blink after
@@ -324,6 +393,10 @@ export function CodeView(props: {
     if (jump >= 1) {
       setGlideMs(Math.round(Math.min(90 + (jump / caretHeight) * 35, 160)));
     }
+    // Row-move flag for the caret glide duration (see rowMoved). Solid's
+    // default signal equality dedupes the common same-value writes, so this
+    // adds no per-keystroke subscriber churn.
+    setRowMoved(jump >= 1);
     setOffset(nextOffset);
   };
 
@@ -338,10 +411,18 @@ export function CodeView(props: {
   // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs here.
   createEffect(() => {
     void props.state.activeLineIndex;
+    const ordinal = props.state.lineOrdinal;
     const chunk = props.state.activeChunkIndex;
     void props.state.caretCharIndex;
     void viewportEl();
     void fontSize();
+    // A >1-ordinal jump is a reset/seek/resume, never a typing step (see
+    // lastSyncedOrdinal) — snap the caret there. Δ ≤ 1 (Enter, skip,
+    // backspace-unskip, wrap descent, horizontal moves) glides.
+    if (lastSyncedOrdinal !== -1 && Math.abs(ordinal - lastSyncedOrdinal) > 1) {
+      snapCaret();
+    }
+    lastSyncedOrdinal = ordinal;
     sync();
     // A chunk-boundary advance toggles content-visibility on the chunks entering /
     // leaving the kept-rendered window (see the virtualize() style on the chunk
@@ -395,6 +476,12 @@ export function CodeView(props: {
     on(
       () => props.file,
       () => {
+        // A different file is never a typing step — the caret must not glide
+        // across the screen to its landing position. Runs synchronously on
+        // setFileData, i.e. before the opened state's placement sync, so both
+        // that placement and the deferred fit() re-measure land inside the
+        // snap window.
+        snapCaret();
         requestAnimationFrame(() => fit());
       },
       { defer: true },
@@ -407,6 +494,10 @@ export function CodeView(props: {
     // resize). This fits + centers the FIRST line at load — regardless of when
     // the flex layout resolves the viewport's size.
     const ro = new ResizeObserver(() => {
+      // Resize/sidebar-toggle/font-refit re-measures reposition the caret
+      // without typing — snap, don't ease. A live drag keeps re-arming the
+      // window, so the caret never glides mid-resize.
+      snapCaret();
       measureVisibleHeight();
       fit();
       // Defer sync one frame: fit() writes fontSize as an async signal, and the
@@ -417,6 +508,13 @@ export function CodeView(props: {
       requestAnimationFrame(() => sync());
     });
     if (vp !== undefined) ro.observe(vp);
+    // Arm the caret-glide enable through the same snap window every other
+    // disruption uses (rather than a direct set in the double-rAF below): the
+    // RO's initial callback and the mount-time placements each re-arm it, so
+    // there is exactly one enable path and it always lands AFTER the last
+    // mount-time placement — a direct enable could race the RO's deferred
+    // sync and let the first-load placement glide.
+    snapCaret();
     // Scrolling the (content-driven) page changes the viewport's distance below
     // the fold, so refresh the cached visible height — the next sync() (next
     // keystroke / line advance) picks it up. Passive: read-only, never blocks
@@ -428,6 +526,7 @@ export function CodeView(props: {
       window.removeEventListener("scroll", onScroll);
       if (typingTimer !== undefined) clearTimeout(typingTimer);
       if (chunkResyncRaf !== undefined) cancelAnimationFrame(chunkResyncRaf);
+      if (caretSnapRaf !== undefined) cancelAnimationFrame(caretSnapRaf);
     });
     // Fit + center instantly first, then enable the transition for later moves.
     requestAnimationFrame(() =>
@@ -436,6 +535,8 @@ export function CodeView(props: {
         fit();
         sync();
         setAnimate(true);
+        // Caret glide enables via the snapCaret() chain armed above (re-armed
+        // by the RO's initial callback), never directly here — see onMount.
       }),
     );
   });
@@ -533,8 +634,10 @@ export function CodeView(props: {
         {/* Overlay caret: a direct child of the transform layer (so it rides the
             centering translateY with the code) but OUT of the text flow, so it
             never affects wrapping. Positioned from the measured active char via
-            sync(); height is font-derived (~1.25em). Reuses the inline caret's
-            look (bg-caret + caretFlashSmooth blink). */}
+            sync(); height is font-derived (~1.25em). Styled per the caretStyle
+            config (line/block/outline/underline) and glides between typing
+            positions per the smoothCaret config (CSS transition on transform,
+            compositor-only). */}
         <Show when={caretGeom()}>
           {(g) => (
             <span
@@ -547,21 +650,65 @@ export function CodeView(props: {
               // (transforms multiply down the tree); the blink animates opacity
               // only, so it never contends with this transform.
               class={cn(
-                "pointer-events-none absolute top-0 left-0 w-[2px] rounded-full bg-caret",
+                "pointer-events-none absolute top-0 left-0",
+                // Style variants (config caretStyle; "off" and hidden legacy
+                // styles render as the line — see caretVariant). block/outline
+                // sit BEHIND the glyph (master parity: z-index −1) so the
+                // letter stays visible through the fill; the full-width
+                // variants also transition width (master animates it too) —
+                // the line's width is static so transform alone suffices.
+                caretVariant() === "line" &&
+                  "w-[2px] rounded-full bg-caret transition-transform",
+                caretVariant() === "block" &&
+                  "-z-10 rounded-[0.05em] bg-caret transition-[transform,width]",
+                caretVariant() === "outline" &&
+                  "-z-10 rounded-[0.05em] border-[0.05em] border-caret transition-[transform,width]",
+                caretVariant() === "underline" &&
+                  "rounded-full bg-caret transition-[transform,width]",
+                "motion-reduce:transition-none",
                 // Blink ONLY when idle. A steady typist sees a SOLID caret: the
                 // perpetual opacity blink would otherwise force a paint every vsync
                 // on top of the per-keystroke paints. While typing, isTyping() is
                 // true so the animation class is dropped and opacity is pinned to 1
                 // (below); ~900ms after the last keystroke it flips back to blink.
-                !isTyping() &&
-                  "motion-safe:animate-[caretFlashSmooth_1s_infinite]",
+                // Master parity: smooth caret off → hard square-wave blink; the
+                // outline style never blinks at all. Both class literals stay
+                // verbatim for Tailwind's scanner.
+                caretVariant() !== "outline" &&
+                  !isTyping() &&
+                  (getConfig.smoothCaret === "off"
+                    ? "motion-safe:animate-[caretFlashHard_1s_infinite]"
+                    : "motion-safe:animate-[caretFlashSmooth_1s_infinite]"),
               )}
               style={{
-                transform: `translate(${g().left}px, ${g().top}px)`,
-                height: `${g().height}px`,
+                transform: `translate(${
+                  // The line variant straddles the boundary before the char
+                  // (the historical −1 nudge); full-width variants align to
+                  // the cell's left edge exactly.
+                  caretVariant() === "line" ? g().left - 1 : g().left
+                }px, ${
+                  // Underline: a thin bar at the bottom of the caret cell.
+                  caretVariant() === "underline"
+                    ? g().top + g().height
+                    : g().top
+                }px)`,
+                height:
+                  caretVariant() === "underline"
+                    ? `${fontSize() * 0.1}px`
+                    : `${g().height}px`,
+                width: caretVariant() === "line" ? undefined : `${g().width}px`,
+                // Glide between typing positions per the smoothCaret setting;
+                // 0ms inside a snap window (mount/file switch/resize/seek) or
+                // when the setting is off. Row moves reuse the scroll layer's
+                // duration + curve so both transitions cancel and the caret
+                // stays pinned to the anchored row (see rowMoved).
+                "transition-duration": `${caretDurMs()}ms`,
+                "transition-timing-function": "cubic-bezier(0.22, 1, 0.36, 1)",
                 // Solid (visible) while typing — no animation is driving opacity
-                // then; when idle, leave opacity to the blink animation.
-                opacity: isTyping() ? 1 : undefined,
+                // then; when idle, leave opacity to the blink animation. The
+                // outline variant never blinks, so it's pinned visible.
+                opacity:
+                  caretVariant() === "outline" || isTyping() ? 1 : undefined,
               }}
             ></span>
           )}

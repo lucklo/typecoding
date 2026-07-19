@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { lastElementFromArray } from "./arrays";
-import { Config } from "@monkeytype/schemas/configs";
-import { Mode, Mode2, PersonalBests } from "@monkeytype/schemas/shared";
+import { Mode } from "@monkeytype/schemas/shared";
 import { Result } from "@monkeytype/schemas/results";
 import { RankAndCount } from "@monkeytype/schemas/users";
 import { roundTo2 } from "@monkeytype/util/numbers";
@@ -233,30 +232,6 @@ export async function swapElements(
   }
 
   return;
-}
-
-export function getMode2<M extends keyof PersonalBests>(
-  config: Config,
-  randomQuote: { id: number } | null,
-): Mode2<M> {
-  const mode = config.mode;
-  let retVal: string;
-
-  if (mode === "time") {
-    retVal = config.time.toString();
-  } else if (mode === "words") {
-    retVal = config.words.toString();
-  } else if (mode === "custom") {
-    retVal = "custom";
-  } else if (mode === "zen") {
-    retVal = "zen";
-  } else if (mode === "quote") {
-    retVal = `${randomQuote?.id ?? -1}`;
-  } else {
-    throw new Error("Invalid mode");
-  }
-
-  return retVal as Mode2<M>;
 }
 
 export async function downloadResultsCSV(array: Result<Mode>[]): Promise<void> {

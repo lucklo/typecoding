@@ -15,12 +15,14 @@ describe("ConfigController", () => {
     });
 
     it("should get the users config", async () => {
-      //GIVEN
+      //GIVEN a stored config still carrying a PURGED key ("language"): the
+      //GET path returns raw DB data unvalidated — stale keys must pass
+      //through untouched (the frontend strips them on ingest).
       getConfigMock.mockResolvedValue({
         _id: new ObjectId(),
         uid: uid,
         config: { language: "english" },
-      });
+      } as unknown as ConfigDal.DBConfig);
 
       //WHEN
       const { body } = await mockApp
@@ -53,7 +55,7 @@ describe("ConfigController", () => {
         .patch("/configs")
         .set("Authorization", `Bearer ${uid}`)
         .accept("application/json")
-        .send({ language: "english" })
+        .send({ smoothCaret: "slow" })
         .expect(200);
 
       //THEN
@@ -63,25 +65,53 @@ describe("ConfigController", () => {
       });
 
       expect(saveConfigMock).toHaveBeenCalledWith(uid, {
-        language: "english",
+        smoothCaret: "slow",
       });
     });
-    it("should fail with unknown config", async () => {
+    it("should strip unknown config keys (stale clients send purged keys)", async () => {
+      //GIVEN
+      saveConfigMock.mockResolvedValue({} as any);
+
+      //WHEN the body schema is strip(), not strict(): unknown/purged keys are
+      //silently dropped so cached pre-purge bundles keep saving successfully
+      const { body } = await mockApp
+        .patch("/configs")
+        .set("Authorization", `Bearer ${uid}`)
+        .accept("application/json")
+        .send({ smoothCaret: "slow", blindMode: true, unknownValue: "unknown" })
+        .expect(200);
+
+      //THEN
+      expect(body).toStrictEqual({
+        message: "Config updated",
+        data: null,
+      });
+
+      expect(saveConfigMock).toHaveBeenCalledWith(uid, {
+        smoothCaret: "slow",
+      });
+    });
+    it("should accept a body of ONLY purged keys (strips to {})", async () => {
+      //GIVEN the commonest stale-client save: a delta containing nothing but
+      //a purged key — strips to an empty object, which must still 200 (and
+      //the dal still runs its legacy-key $unset cleanup on that save)
+      saveConfigMock.mockResolvedValue({} as any);
+
       //WHEN
       const { body } = await mockApp
         .patch("/configs")
         .set("Authorization", `Bearer ${uid}`)
         .accept("application/json")
-        .send({ unknownValue: "unknown" })
-        .expect(422);
+        .send({ tapeMode: "letter" })
+        .expect(200);
 
       //THEN
       expect(body).toStrictEqual({
-        message: "Invalid request data schema",
-        validationErrors: [`Unrecognized key(s) in object: 'unknownValue'`],
+        message: "Config updated",
+        data: null,
       });
 
-      expect(saveConfigMock).not.toHaveBeenCalled();
+      expect(saveConfigMock).toHaveBeenCalledWith(uid, {});
     });
     it("should fail with invalid configs", async () => {
       //WHEN
@@ -89,14 +119,14 @@ describe("ConfigController", () => {
         .patch("/configs")
         .set("Authorization", `Bearer ${uid}`)
         .accept("application/json")
-        .send({ autoSwitchTheme: "yes", confidenceMode: "pretty" })
+        .send({ autoSwitchTheme: "yes", smoothCaret: "pretty" })
         .expect(422);
 
       //THEN
       expect(body).toStrictEqual({
         message: "Invalid request data schema",
         validationErrors: [
-          `"confidenceMode" Invalid enum value. Expected 'off' | 'on' | 'max', received 'pretty'`,
+          `"smoothCaret" Invalid enum value. Expected 'off' | 'slow' | 'medium' | 'fast', received 'pretty'`,
           `"autoSwitchTheme" Expected boolean, received string`,
         ],
       });

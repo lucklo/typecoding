@@ -33,6 +33,7 @@ import {
   getManifest,
   getNextFile,
 } from "../../../controllers/codebase-controller";
+import * as SoundController from "../../../controllers/sound-controller";
 import { applyCodeCompletionReward } from "../../../db";
 import {
   activeBundleIdFor,
@@ -50,7 +51,7 @@ import {
   firstBundleFile,
   getNextBundleFile,
 } from "../../../test/code/bundle-progress";
-import { CodeEngine } from "../../../test/code/engine";
+import { CodeEngine, CodeKeyOutcome } from "../../../test/code/engine";
 import * as keystrokeProfiler from "../../../test/code/profiler";
 import {
   backfillTotals,
@@ -103,6 +104,7 @@ function emptyState(): CodeEngineState {
   return {
     activeChunkIndex: 0,
     activeLineIndex: 0,
+    lineOrdinal: 0,
     caretCharIndex: 0,
     status: {},
     skippedLineKeys: {},
@@ -1098,20 +1100,38 @@ export function CodeTrainer(): JSXElement {
     // splits the handler so we can see *which* stage spikes — see profiler.ts.
     const stamp = import.meta.env.DEV ? keystrokeProfiler.start(e.key) : null;
     const now = performance.now();
+    let outcome: CodeKeyOutcome;
     if (e.key === "Backspace") {
-      engine.handleBackspace(now);
+      outcome = engine.handleBackspace(now);
     } else if (e.key === "Enter") {
-      engine.handleEnter(now);
+      outcome = engine.handleEnter(now);
     } else if (e.key === "Tab") {
       // Tab fills whitespace in one press: one indent level of leading
       // indentation (4 spaces in Python, 2 in 2-space langs, or a real \t), or
       // a mid-line alignment gap (e.g. gofmt struct column padding) up to the
       // next token — instead of forcing the user to press space N times.
-      engine.handleTab(now);
+      outcome = engine.handleTab(now);
     } else {
-      engine.handleChar(e.key, now);
+      outcome = engine.handleChar(e.key, now);
     }
     stamp?.stage("handle");
+    // Typing sounds, master semantics (test-ui afterAnyTestInput): click on an
+    // accepted keystroke; error REPLACES click on a wrong one — unless the
+    // error sound is off, then wrong input clicks too. Fire-and-forget: the
+    // only awaited work (sample-pack init/load) defers to a microtask that
+    // runs after this handler and the synchronous render flush, so the
+    // keystroke budget is untouched. e.code feeds the note-mode packs' pitch
+    // mapping. "ignored" outcomes (done, caret past line end) stay silent.
+    if (outcome === "correct") {
+      void SoundController.playClick(e.code);
+    } else if (outcome === "incorrect") {
+      if (getConfig.playSoundOnError === "off") {
+        void SoundController.playClick(e.code);
+      } else {
+        void SoundController.playError();
+      }
+    }
+    stamp?.stage("sound");
     e.preventDefault();
     // Enter focus mode: typing hides the surrounding chrome (sidebar, header
     // nav, footer links) so only the code, top stats, and bottom shortcuts
@@ -1324,6 +1344,15 @@ export function CodeTrainer(): JSXElement {
     // raw data + aggregates are on window.__codeProfiler. See profiler.ts and
     // scripts/code-typing-profile.mjs.
     if (import.meta.env.DEV) keystrokeProfiler.init();
+
+    // Preload the configured sound packs (howler module + samples) off the
+    // keystroke path, so the first click isn't silent while they fetch.
+    if (
+      getConfig.playSoundOnClick !== "off" ||
+      getConfig.playSoundOnError !== "off"
+    ) {
+      void SoundController.init();
+    }
 
     window.addEventListener("keydown", onKeyDown);
     // Reveal the chrome again on any pointer activity. pointerdown covers a

@@ -928,3 +928,127 @@ describe("CodeEngine — line skipping", () => {
     });
   });
 });
+
+describe("CodeEngine — keystroke outcomes (typing sounds)", () => {
+  let engine: CodeEngine;
+  beforeEach(() => {
+    engine = new CodeEngine(clone(FIXTURE));
+  });
+
+  it("returns correct for an accepted char", () => {
+    expect(engine.handleChar("p")).toBe("correct");
+  });
+
+  it("returns incorrect for a wrong char", () => {
+    engine.handleChar("p");
+    expect(engine.handleChar("X")).toBe("incorrect");
+  });
+
+  it("returns incorrect while blocked on an outstanding error", () => {
+    engine.handleChar("p");
+    engine.handleChar("X");
+    // even the would-be-right char errors until the mistake is backspaced
+    expect(engine.handleChar("a")).toBe("incorrect");
+  });
+
+  it("returns incorrect for Enter on an unfinished line", () => {
+    engine.handleChar("p");
+    expect(engine.handleEnter()).toBe("incorrect");
+  });
+
+  it("returns correct for Enter on a finished line", () => {
+    for (const ch of "package greeter") engine.handleChar(ch);
+    expect(engine.handleEnter()).toBe("correct");
+  });
+
+  it("returns incorrect for Tab on a code char", () => {
+    expect(engine.handleTab()).toBe("incorrect");
+  });
+
+  it("returns ignored for Tab on a lone single space", () => {
+    for (const ch of "package") engine.handleChar(ch);
+    // caret sits on the single space before "greeter" — typed by hand, no fill
+    expect(engine.handleTab()).toBe("ignored");
+  });
+
+  it("returns correct for backspace, with or without something to undo", () => {
+    expect(engine.handleBackspace()).toBe("correct"); // nothing to undo
+    engine.handleChar("p");
+    expect(engine.handleBackspace()).toBe("correct"); // undoes the 'p'
+  });
+
+  it("returns ignored for every handler once the file is done", () => {
+    type(engine, "package greeter");
+    type(engine, 'import "fmt"');
+    type(engine, "func Greet() {");
+    type(engine, "}");
+    expect(engine.getState().done).toBe(true);
+    expect(engine.handleChar("x")).toBe("ignored");
+    expect(engine.handleEnter()).toBe("ignored");
+    expect(engine.handleTab()).toBe("ignored");
+    expect(engine.handleBackspace()).toBe("ignored");
+  });
+});
+
+describe("CodeEngine — lineOrdinal (flat typeable-line axis)", () => {
+  it("advances by exactly 1 per Enter, across chunk boundaries and skipped blanks", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    expect(e.getState().lineOrdinal).toBe(0);
+    type(e, "package greeter");
+    expect(e.getState().lineOrdinal).toBe(1); // skipped the blank line, still +1
+    type(e, 'import "fmt"');
+    // chunk 0 -> chunk 1: activeLineIndex resets to 0, the ordinal does not
+    const s = e.getState();
+    expect(s.activeChunkIndex).toBe(1);
+    expect(s.activeLineIndex).toBe(0);
+    expect(s.lineOrdinal).toBe(2);
+  });
+
+  it("moves ±1 for skip and backspace-unskip", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    e.handleSkipLine();
+    expect(e.getState().lineOrdinal).toBe(1);
+    e.handleBackspace(); // un-skip
+    expect(e.getState().lineOrdinal).toBe(0);
+  });
+});
+
+describe("CodeEngine — Tab outcome edge cases", () => {
+  it("returns incorrect for Tab while blocked on an outstanding error", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    for (const ch of "package") e.handleChar(ch);
+    e.handleChar("X"); // wrong for the space
+    expect(e.handleTab()).toBe("incorrect");
+  });
+
+  it("returns correct for a Tab that fills a multi-char alignment gap", () => {
+    // Synthetic line with a 2-space mid-line gap: "a  b"
+    const file = clone(FIXTURE);
+    file.chunks = [
+      {
+        ...file.chunks[0]!,
+        lines: [
+          {
+            typeable: true,
+            hasCode: true,
+            tokenCount: 2,
+            segments: [
+              { text: "a", tokenType: "plain", typeable: true, tokens: 1 },
+              {
+                text: "  ",
+                tokenType: "whitespace",
+                typeable: true,
+                tokens: 0,
+              },
+              { text: "b", tokenType: "plain", typeable: true, tokens: 1 },
+            ],
+          },
+        ],
+      },
+    ];
+    const e = new CodeEngine(file);
+    e.handleChar("a");
+    expect(e.handleTab()).toBe("correct");
+    expect(e.getState().caretCharIndex).toBe(3); // gap filled, caret on "b"
+  });
+});
