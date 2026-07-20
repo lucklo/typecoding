@@ -79,3 +79,10 @@ addToGlobal({
 });
 
 mountComponents();
+
+// Initialize the command line controller. Its module-scope setup constructs the
+// AnimatedModal and the store->show reactive bridge; without this import nothing
+// reacts to showModal("Commandline") and the whole command line (footer theme
+// button + Ctrl/Cmd+Shift+P) is dead. Imported AFTER mountComponents so its
+// dialog host exists. (The fork conversion dropped the original import.)
+void import("./commandline/commandline");

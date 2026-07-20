@@ -23,7 +23,7 @@ import { debounce } from "throttle-debounce";
 import { intersect } from "@monkeytype/util/arrays";
 import { createInputEventHandler } from "../elements/input-validation";
 import { qs } from "../utils/dom";
-import { createEffect } from "solid-js";
+import { createEffect, createRoot } from "solid-js";
 import {
   getModalVisibility,
   hideModal as storeHideModal,
@@ -990,37 +990,45 @@ const modal = new AnimatedModal({
 
 let lastVisibility: { visible: boolean; chained: boolean } | null = null;
 
-createEffect(() => {
-  const visibility = getModalVisibility(MODAL_STORE_ID);
-  const isVisible = visibility?.visible ?? false;
-  const wasVisible = lastVisibility?.visible ?? false;
+// This module-scope effect bridges the modal store (showModal("Commandline"))
+// to the imperative AnimatedModal. It MUST run inside a reactive owner:
+// created bare at module scope it logs "computations created outside a
+// `createRoot`" and never tracks the store, so nothing opened the command line
+// (footer theme button AND Ctrl/Cmd+Shift+P were dead). createRoot gives it a
+// permanent owner (the commandline is an app-lifetime singleton, never disposed).
+createRoot(() => {
+  createEffect(() => {
+    const visibility = getModalVisibility(MODAL_STORE_ID);
+    const isVisible = visibility?.visible ?? false;
+    const wasVisible = lastVisibility?.visible ?? false;
 
-  // Show when visibility changes from false to true
-  if (isVisible && !wasVisible) {
-    show();
-  }
-  // Hide when visibility changes from true to false (triggered by store)
-  else if (!isVisible && wasVisible) {
-    // Only trigger hide if modal is actually open
-    if (modal.isOpen()) {
-      clearFontPreview();
-      void ThemeController.clearPreview();
-      // The store already updated, just trigger the animation
-      void modal.hide({
-        clearModalChain: !visibility?.chained,
-        afterAnimation: async () => {
-          hideWarning();
-          addCommandlineBackground();
-          if (getActivePage() !== "test") {
-            (document.activeElement as HTMLElement | undefined)?.blur();
-          }
-          isAnimating = false;
-          subgroupOverride = null;
-          setCommandlineSubgroup(null);
-        },
-      });
+    // Show when visibility changes from false to true
+    if (isVisible && !wasVisible) {
+      show();
     }
-  }
+    // Hide when visibility changes from true to false (triggered by store)
+    else if (!isVisible && wasVisible) {
+      // Only trigger hide if modal is actually open
+      if (modal.isOpen()) {
+        clearFontPreview();
+        void ThemeController.clearPreview();
+        // The store already updated, just trigger the animation
+        void modal.hide({
+          clearModalChain: !visibility?.chained,
+          afterAnimation: async () => {
+            hideWarning();
+            addCommandlineBackground();
+            if (getActivePage() !== "test") {
+              (document.activeElement as HTMLElement | undefined)?.blur();
+            }
+            isAnimating = false;
+            subgroupOverride = null;
+            setCommandlineSubgroup(null);
+          },
+        });
+      }
+    }
 
-  lastVisibility = visibility ? { ...visibility } : null;
+    lastVisibility = visibility ? { ...visibility } : null;
+  });
 });
