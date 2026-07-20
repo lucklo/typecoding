@@ -130,13 +130,7 @@ export function FontFamily(): JSXElement {
                 const displayString =
                   match?.displayString ?? String(option).replace(/_/g, " ");
 
-                const fontFamily = () => {
-                  if (option === "Comic_Sans_MS") {
-                    return "Comic Sans MS";
-                  }
-
-                  return `${option.replace(/_/g, " ")} Preview`;
-                };
+                const fontFamily = () => `${option.replace(/_/g, " ")} Preview`;
 
                 return (
                   <div
