@@ -19,10 +19,7 @@
   ],
   "excluded": {
     "_note": "Deliberately NOT permissive \u2014 never ingest. Kept here so the exclusion is explicit, not accidental.",
-    "GPL-2.0-only": [
-      "torvalds/linux",
-      "git/git"
-    ],
+    "GPL-2.0-only": ["torvalds/linux", "git/git"],
     "GPL-3.0 / AGPL-3.0": [
       "grafana/grafana",
       "redis/redis (>=7.4)",
@@ -30,10 +27,7 @@
       "drupal/drupal",
       "zed-industries/zed"
     ],
-    "SSPL": [
-      "mongodb/mongo",
-      "elastic/elasticsearch"
-    ],
+    "SSPL": ["mongodb/mongo", "elastic/elasticsearch"],
     "BSL-1.1 / BUSL-1.1": [
       "hashicorp/terraform",
       "hashicorp/vault",
@@ -270,6 +264,13 @@
     "go": {
       "displayName": "Go",
       "codebases": [
+        {
+          "slug": "kubernetes",
+          "repo": "kubernetes/kubernetes",
+          "url": "https://github.com/kubernetes/kubernetes",
+          "license": "Apache-2.0",
+          "commit": "9edcffcde5595e8a5b1a35f88c421764e575afce"
+        },
         {
           "slug": "prometheus",
           "repo": "prometheus/prometheus",

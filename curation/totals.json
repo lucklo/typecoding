@@ -184,6 +184,11 @@
     "files": 822,
     "tokens": 783949
   },
+  "go/kubernetes": {
+    "codeLines": 1463970,
+    "files": 9738,
+    "tokens": 8466623
+  },
   "go/lazygit": {
     "codeLines": 102039,
     "files": 982,

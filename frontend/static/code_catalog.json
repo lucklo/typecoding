@@ -233,6 +233,13 @@
       "displayName": "Go",
       "codebases": [
         {
+          "slug": "kubernetes",
+          "repo": "kubernetes/kubernetes",
+          "available": true,
+          "totals": { "tokens": 8466623, "codeLines": 1463970, "files": 9738 },
+          "bundles": 0
+        },
+        {
           "slug": "prometheus",
           "repo": "prometheus/prometheus",
           "available": true,

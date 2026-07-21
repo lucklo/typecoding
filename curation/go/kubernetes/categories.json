@@ -1,0 +1,20 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": ["vendor/**", "third_party/**", "_output/**", "**/testdata/**"]
+    },
+    {
+      "category": "excluded",
+      "match": [
+        "**/zz_generated*.go",
+        "**/*.pb.go",
+        "**/*.pb.gw.go",
+        "**/generated.pb.go",
+        "**/*_generated.go",
+        "**/types_swagger_doc_generated.go"
+      ]
+    }
+  ]
+}
