@@ -1,0 +1,921 @@
+{
+  "version": 1,
+  "language": "go",
+  "codebase": "kubernetes",
+  "commit": "9edcffcde5595e8a5b1a35f88c421764e575afce",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "feature-gates",
+      "name": "Feature gates & versioned feature registry",
+      "shortDescription": "Learn how Kubernetes manages graduated feature flags through a versioned gate registry.",
+      "longDescription": "The feature-gate system is the foundation every Kubernetes component depends on to guard in-progress capabilities. Start with `kube_features.go`, which declares every feature constant and its stability tier. `versioned_kube_features.go` layers on version-specific defaults so gates can flip automatically on upgrade. `client_adapter.go` bridges the internal gate type to the public `featuregate.Feature` interface used by client-go and other staging libraries. Two tiny tests follow to verify registration and adapter behaviour, giving you the full lifecycle of a feature flag from declaration through consumption.",
+      "buildsOn": [],
+      "files": [
+        "pkg/features/kube_features.go",
+        "pkg/features/versioned_kube_features.go",
+        "pkg/features/client_adapter.go",
+        "pkg/features/client_adapter_test.go",
+        "pkg/features/kube_features_test.go"
+      ]
+    },
+    {
+      "id": "api-legacyscheme-install",
+      "name": "Legacy scheme & API group installation",
+      "shortDescription": "See how all built-in API groups are registered into Kubernetes' global runtime scheme.",
+      "longDescription": "Kubernetes uses a central runtime.Scheme to map API group/version/kind triples to Go types. `scheme.go` declares the singleton `Scheme`, `Codecs`, and `ParameterCodec` globals that the entire server imports. Each `install.go` file then calls `AddToScheme` for one API group — core, apps, batch, autoscaling, certificates, networking, rbac, storage, and more — wiring its internal types and all versioned conversions into the scheme in a single `init()`. `import_known_versions.go` in the printers package acts as a side-effect import to ensure all groups are registered before printing begins. `install_test.go` validates that the core group registered correctly. This cluster teaches the canonical Go `init`-chain registration pattern used throughout Kubernetes.",
+      "buildsOn": ["feature-gates"],
+      "files": [
+        "pkg/api/legacyscheme/scheme.go",
+        "pkg/apis/core/install/install.go",
+        "pkg/apis/apps/install/install.go",
+        "pkg/apis/batch/install/install.go",
+        "pkg/apis/autoscaling/install/install.go",
+        "pkg/apis/authentication/install/install.go",
+        "pkg/apis/authorization/install/install.go",
+        "pkg/apis/certificates/install/install.go",
+        "pkg/apis/coordination/install/install.go",
+        "pkg/apis/discovery/install/install.go",
+        "pkg/apis/events/install/install.go",
+        "pkg/apis/extensions/install/install.go",
+        "pkg/apis/networking/install/install.go",
+        "pkg/apis/policy/install/install.go",
+        "pkg/apis/rbac/install/install.go",
+        "pkg/apis/resource/install/install.go",
+        "pkg/apis/scheduling/install/install.go",
+        "pkg/apis/storage/install/install.go",
+        "pkg/apis/flowcontrol/install/install.go",
+        "pkg/apis/admission/install/install.go",
+        "pkg/apis/admissionregistration/install/install.go",
+        "pkg/printers/internalversion/import_known_versions.go",
+        "pkg/controlplane/import_known_versions.go",
+        "pkg/apis/core/install/install_test.go"
+      ]
+    },
+    {
+      "id": "apis-core-types-helpers",
+      "name": "Core API types, helpers & taint utilities",
+      "shortDescription": "Explore the internal core types and the helper functions that bridge internal and v1 representations.",
+      "longDescription": "Before diving into controllers you need to understand the internal type layer. `pkg/apis/core/helper/helpers.go` provides functions that work on internal `core.` types — protocol checks, resource matching, and toleration logic. `pkg/apis/core/v1/helper/helpers.go` is the mirror for the public `v1.` types consumers actually receive. `pkg/util/taints/taints.go` implements taint and toleration matching which node lifecycle and scheduler both depend on. Tests follow each source file, making the semantics of each helper concrete.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/apis/core/helper/helpers.go",
+        "pkg/apis/core/helper/helpers_test.go",
+        "pkg/apis/core/v1/helper/helpers.go",
+        "pkg/apis/core/v1/helper/helpers_test.go",
+        "pkg/util/taints/taints.go",
+        "pkg/util/taints/taints_test.go"
+      ]
+    },
+    {
+      "id": "controller-utils",
+      "name": "Controller utilities & owner-reference management",
+      "shortDescription": "Master the shared controller primitives — expectation tracking, owner references, and worker queues.",
+      "longDescription": "Every Kubernetes controller needs three capabilities: tracking how many replicas it is waiting on (expectations), claiming or releasing owned objects (owner-reference management), and queuing work efficiently. `controller_utils.go` implements `UIDTrackingControllerExpectations` and the helpers that let controllers back off when pod events arrive out of order. `controller_ref_manager.go` provides the generic `BaseControllerRefManager` that ReplicaSet, StatefulSet, and DaemonSet all embed to adopt or orphan pods. The tests exercise both independently so you can see the race-resistant patterns in action.",
+      "buildsOn": ["apis-core-types-helpers"],
+      "files": [
+        "pkg/controller/doc.go",
+        "pkg/controller/controller_utils.go",
+        "pkg/controller/controller_utils_test.go",
+        "pkg/controller/controller_ref_manager.go",
+        "pkg/controller/controller_ref_manager_test.go"
+      ]
+    },
+    {
+      "id": "rbac-bootstrap-policy",
+      "name": "RBAC bootstrap policy & authorizer",
+      "shortDescription": "Study how Kubernetes seeds built-in ClusterRoles and wires the RBAC authorizer on startup.",
+      "longDescription": "Kubernetes ships with a rich set of built-in ClusterRoles so that system components can function before an administrator creates any RBAC objects. `policy.go` declares the foundational roles — `cluster-admin`, `system:node`, public discovery bindings — while `controller_policy.go` adds the per-controller roles that the controller manager needs. Together they are applied by the bootstrap reconciler at every API server start. `rbac.go` is the actual RBAC authorizer: given a request it evaluates ClusterRoles, Roles, and their bindings in order. `subject_locator.go` handles the reverse lookup — which subjects have a given permission. The authorizer is hooked into the request pipeline via the `kubeapiserver/authorizer` package.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/features/kube_features.go",
+        "pkg/features/versioned_kube_features.go",
+        "pkg/features/client_adapter.go",
+        "plugin/pkg/auth/authorizer/rbac/bootstrappolicy/policy.go",
+        "plugin/pkg/auth/authorizer/rbac/bootstrappolicy/controller_policy.go",
+        "plugin/pkg/auth/authorizer/rbac/bootstrappolicy/controller_policy_test.go",
+        "plugin/pkg/auth/authorizer/rbac/rbac.go",
+        "plugin/pkg/auth/authorizer/rbac/rbac_test.go",
+        "plugin/pkg/auth/authorizer/rbac/subject_locator.go"
+      ]
+    },
+    {
+      "id": "node-authorizer",
+      "name": "Node authorizer & API server authorization chain",
+      "shortDescription": "Follow how the node authorizer restricts kubelets to only accessing their own pods and secrets.",
+      "longDescription": "The node authorizer is Kubernetes' answer to the principle of least privilege for kubelets. `node_authorizer.go` implements a graph-based check: it looks up the node a request comes from, then walks the pod-to-secret and pod-to-configmap edges to decide whether the requesting kubelet is allowed to read a particular object. `abac.go` is the older Attribute-Based Access Control authorizer still supported for legacy deployments. `modes.go` lists the authorizer mode names used in the API server flag. `config.go` and `reload.go` wire multiple authorizers into a chain that is re-evaluated per-request, and `authorization.go` defines the CLI flags that select which authorizers run.",
+      "buildsOn": ["rbac-bootstrap-policy"],
+      "files": [
+        "pkg/kubeapiserver/authorizer/modes/modes.go",
+        "pkg/auth/authorizer/abac/abac.go",
+        "plugin/pkg/auth/authorizer/node/node_authorizer.go",
+        "pkg/kubeapiserver/authorizer/config.go",
+        "pkg/kubeapiserver/authorizer/reload.go",
+        "pkg/kubeapiserver/options/authorization.go",
+        "pkg/auth/authorizer/abac/abac_test.go"
+      ]
+    },
+    {
+      "id": "api-testing-fuzzers",
+      "name": "API fuzzer infrastructure for round-trip testing",
+      "shortDescription": "Learn how Kubernetes generates random API objects to validate serialization round-trips.",
+      "longDescription": "Kubernetes uses fuzz testing to guarantee that every internal API type can survive a serialization round-trip through all supported wire formats without data loss. `pkg/api/testing/fuzzer.go` is the aggregator that wires together per-group fuzzers and registers seed functions with the generic fuzzing harness. Each `fuzzer.go` in an API group package (`admissionregistration`, `apps`, `autoscaling`, `batch`, `certificates`, `core`, `discovery`, `extensions`, `flowcontrol`, `networking`) defines custom fill functions for fields that need special treatment — byte-aligned sizes, non-zero port numbers, valid selector syntax — so fuzz-generated objects pass API validation. Typing through this cluster reveals how every new field needs a matching fuzzer entry.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/apis/core/fuzzer/fuzzer.go",
+        "pkg/apis/apps/fuzzer/fuzzer.go",
+        "pkg/apis/autoscaling/fuzzer/fuzzer.go",
+        "pkg/apis/batch/fuzzer/fuzzer.go",
+        "pkg/apis/certificates/fuzzer/fuzzer.go",
+        "pkg/apis/admissionregistration/fuzzer/fuzzer.go",
+        "pkg/apis/discovery/fuzzer/fuzzer.go",
+        "pkg/apis/extensions/fuzzer/fuzzer.go",
+        "pkg/apis/flowcontrol/fuzzer/fuzzer.go",
+        "pkg/apis/networking/fuzzer/fuzzer.go",
+        "pkg/api/testing/fuzzer.go"
+      ]
+    },
+    {
+      "id": "apps-types-conversions",
+      "name": "Apps API types & version conversion",
+      "shortDescription": "Walk through how Deployments, DaemonSets, and ReplicaSets are defined and converted across versions.",
+      "longDescription": "The `apps` API group introduced most of the higher-level workload abstractions. Start with `doc.go` and `register.go` to see how the group is named and registered. `types.go` (internal) defines DeploymentSpec, StatefulSetSpec, and DaemonSetSpec in their canonical internal form. The three conversion files (`v1/`, `v1beta1/`, `v1beta2/`) translate between the internal representation and each versioned wire format, handling field renames and semantic shifts. `pkg/apis/core/v1/conversion.go` is the largest single file — it converts Pod, Container, Volume, and PersistentVolumeClaim between internal and v1, showing how backward-compatible field evolution works in practice.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/apis/apps/doc.go",
+        "pkg/apis/apps/register.go",
+        "pkg/apis/apps/types.go",
+        "pkg/apis/apps/install/install.go",
+        "pkg/apis/apps/v1/conversion.go",
+        "pkg/apis/apps/v1beta1/conversion.go",
+        "pkg/apis/apps/v1beta2/conversion.go",
+        "pkg/apis/core/v1/conversion.go"
+      ]
+    },
+    {
+      "id": "service-ip-allocator",
+      "name": "Service IP allocation & CIDR controller",
+      "shortDescription": "Understand how Kubernetes assigns cluster IPs to Services using bitmap and CIDR-range allocators.",
+      "longDescription": "Every Service with `type: ClusterIP` needs a stable IP from the cluster's service CIDR. `interfaces.go` defines the `Interface` that both allocator implementations satisfy. `bitmap.go` is the legacy in-memory bitmap allocator keyed to a single CIDR range. `ipallocator.go` is the façade that handles dual-stack dual-allocator delegation. `cidrallocator.go` is the new allocator backed by ServiceCIDR objects stored in etcd, enabling dynamic CIDR expansion. `metrics.go` exposes allocation utilisation to Prometheus. `pkg/api/servicecidr/servicecidr.go` provides helper functions for the ServiceCIDR resource itself. `servicecidrs_controller.go` reconciles ServiceCIDR objects, allocates IPs from them, and cleans up stale entries. Tests for bitmap and cidr allocators validate edge cases like exhaustion and IP conflicts.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/api/servicecidr/servicecidr.go",
+        "pkg/api/servicecidr/servicecidr_test.go",
+        "pkg/registry/core/service/ipallocator/interfaces.go",
+        "pkg/registry/core/service/ipallocator/bitmap.go",
+        "pkg/registry/core/service/ipallocator/bitmap_test.go",
+        "pkg/registry/core/service/ipallocator/ipallocator.go",
+        "pkg/registry/core/service/ipallocator/ipallocator_test.go",
+        "pkg/registry/core/service/ipallocator/cidrallocator.go",
+        "pkg/registry/core/service/ipallocator/cidrallocator_test.go",
+        "pkg/registry/core/service/ipallocator/metrics.go",
+        "pkg/controller/servicecidrs/servicecidrs_controller.go",
+        "pkg/controller/servicecidrs/servicecidrs_controller_test.go"
+      ]
+    },
+    {
+      "id": "serviceaccount-tokens",
+      "name": "Service account JWT tokens & OIDC metadata",
+      "shortDescription": "Trace how the API server issues, validates, and rotates service account tokens.",
+      "longDescription": "Service accounts are the identity primitive for workloads. `jwt.go` implements RSA/ECDSA signing and verification of bound service account tokens — the current format with audience, expiry, and pod binding claims. `legacy.go` handles the older non-expiring token format for backward compatibility. `metrics.go` tracks token validation latency. `openidmetadata.go` implements the OIDC discovery document and JWKS endpoint so external systems can verify tokens. In the controller layer, `tokengetter.go` provides a simple interface to fetch service accounts and secrets, and `tokens_controller.go` reconciles long-lived token secrets, creating them for new service accounts and deleting them when the account is removed. The tests confirm JWT structure and OIDC document correctness.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/serviceaccount/jwt.go",
+        "pkg/serviceaccount/jwt_test.go",
+        "pkg/serviceaccount/legacy.go",
+        "pkg/serviceaccount/metrics.go",
+        "pkg/serviceaccount/openidmetadata.go",
+        "pkg/serviceaccount/openidmetadata_test.go",
+        "pkg/controller/serviceaccount/tokengetter.go",
+        "pkg/controller/serviceaccount/tokens_controller.go",
+        "pkg/controller/serviceaccount/tokens_controller_test.go"
+      ]
+    },
+    {
+      "id": "garbage-collector",
+      "name": "Garbage collector & cascading deletion",
+      "shortDescription": "Study how the garbage collector follows owner references to delete orphaned API objects.",
+      "longDescription": "Kubernetes garbage collection lets any object declare owners; when all owners are gone the object is deleted. `garbagecollector.go` is the controller that watches all resource types, maintains an in-memory dependency graph, and enqueues objects whose owners have been deleted. It issues foreground or background deletions depending on the DeletionPolicy. `metrics.go` tracks graph size and processing latency. The controller depends on `controller_utils.go` for shared worker-queue patterns. The GC is one of the most architecturally sophisticated controllers in Kubernetes because it uses a generic informer that dynamically discovers all registered resource types.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controller/garbagecollector/metrics/metrics.go",
+        "pkg/controller/garbagecollector/garbagecollector.go"
+      ]
+    },
+    {
+      "id": "endpointslice-controller",
+      "name": "EndpointSlice controller & mirroring",
+      "shortDescription": "See how Kubernetes auto-generates EndpointSlices from Services and mirrors legacy Endpoints.",
+      "longDescription": "EndpointSlices replaced Endpoints to scale service discovery to large clusters. `errors.go` defines the typed error set used across the controller. `endpointslice_controller.go` watches Services and Pods, groups ready pod addresses into EndpointSlice objects of up to 100 entries, and reconciles diffs. `endpointslicemirroring_controller.go` handles the backward-compat case: hand-managed Endpoints objects are mirrored into EndpointSlices so that new consumers do not need a special code path. `controller_ref_manager.go` (shared) helps claim which slices belong to which service. Tests drive the full sync loop with synthetic pod and service objects.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controller/util/endpointslice/errors.go",
+        "pkg/controller/endpointslice/endpointslice_controller.go",
+        "pkg/controller/endpointslice/endpointslice_controller_test.go",
+        "pkg/controller/endpointslicemirroring/endpointslicemirroring_controller.go",
+        "pkg/controller/endpointslicemirroring/endpointslicemirroring_controller_test.go"
+      ]
+    },
+    {
+      "id": "pod-gc-disruption",
+      "name": "Pod GC, disruption budget & node lifecycle",
+      "shortDescription": "Follow how Kubernetes evicts pods safely: disruption budgets, node taints, and the pod GC loop.",
+      "longDescription": "Safe pod removal requires cooperation between three controllers. `gc_controller.go` (pod GC) deletes orphaned and terminated pods that have exceeded the terminated-pod threshold. `disruption.go` implements PodDisruptionBudget — it tracks disruptions in-flight and blocks evictions that would violate `minAvailable` or `maxUnavailable`. `node_lifecycle_controller.go` is the most complex: it watches node heartbeats, applies the `node.kubernetes.io/not-ready` taint, and coordinates pod eviction from unreachable nodes while respecting zone-based disruption limits. Together they implement the complete safety-first pod removal flow.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controller/podgc/gc_controller.go",
+        "pkg/controller/disruption/disruption.go",
+        "pkg/controller/util/node/controller_utils.go",
+        "pkg/controller/nodelifecycle/node_lifecycle_controller.go"
+      ]
+    },
+    {
+      "id": "daemon-controller",
+      "name": "DaemonSet controller & rolling update",
+      "shortDescription": "Understand how DaemonSets schedule one pod per node and roll out updates without downtime.",
+      "longDescription": "DaemonSets guarantee that every (or a filtered subset of) nodes runs exactly one copy of a pod. `daemon_controller.go` is the main reconcile loop: it lists nodes, computes which are eligible given node selectors and taints/tolerations, and creates or deletes pods to match. `update.go` implements the `RollingUpdate` strategy — it calculates how many nodes can be simultaneously updated, respects `maxUnavailable`, and handles the tricky ordering when both old and new pods are temporarily present. `daemonset_util.go` provides shared helpers for computing eligibility and scheduling decisions. Tests use a fake node lister and kubelet to drive the full scheduling and update cycle.",
+      "buildsOn": ["pod-gc-disruption"],
+      "files": [
+        "pkg/controller/daemon/util/daemonset_util.go",
+        "pkg/controller/daemon/util/daemonset_util_test.go",
+        "pkg/controller/daemon/daemon_controller.go",
+        "pkg/controller/daemon/update.go"
+      ]
+    },
+    {
+      "id": "replicaset-job-controller",
+      "name": "ReplicaSet & Job controllers",
+      "shortDescription": "Study the two workload controllers that underpin Deployments and batch processing.",
+      "longDescription": "ReplicaSet and Job represent the two fundamental workload patterns: long-running replicas and finite-completion batch work. `replica_set.go` implements the ReplicaSet reconcile loop — count running pods, create missing ones, delete excess ones, and manage expectations to avoid thrashing. `job_controller.go` is more complex: it handles parallelism, backoff on failure, indexed completion mode, pod replacement policies, and the `activeDeadlineSeconds` timeout. Both controllers share the `UIDTrackingControllerExpectations` from the controller-utils bundle to prevent duplicate pod creation during bursts. This pair illustrates the two dominant controller patterns in Kubernetes.",
+      "buildsOn": ["daemon-controller"],
+      "files": [
+        "pkg/controller/replicaset/replica_set.go",
+        "pkg/controller/job/job_controller.go"
+      ]
+    },
+    {
+      "id": "deployment-util",
+      "name": "Deployment utilities & label management",
+      "shortDescription": "Learn the helper layer that supports Deployment rollout math and pod label manipulation.",
+      "longDescription": "Deployments orchestrate rolling updates via ReplicaSets and rely on a rich set of utility functions. `labels.go` provides generic label merging helpers used across controllers. `deployment_util.go` is the workhorse: it calculates maxSurge and maxUnavailable from percentage or absolute values, finds old ReplicaSets, determines whether a rollout is complete, and handles the pod-template hash label that distinguishes ReplicaSet generations. `test/utils/deployment.go` gathers integration-test helpers that wait for rollout completion and verify replica counts. This cluster shows how a seemingly simple feature — rolling update — requires careful accounting of in-flight pods across multiple ReplicaSet generations.",
+      "buildsOn": ["replicaset-job-controller"],
+      "files": [
+        "pkg/util/labels/doc.go",
+        "pkg/util/labels/labels.go",
+        "pkg/util/labels/labels_test.go",
+        "pkg/controller/deployment/util/deployment_util.go",
+        "pkg/controller/deployment/util/deployment_util_test.go",
+        "test/utils/deployment.go"
+      ]
+    },
+    {
+      "id": "hpa-controller",
+      "name": "Horizontal Pod Autoscaler controller",
+      "shortDescription": "Follow the HPA reconcile loop from metric collection through replica-count decisions.",
+      "longDescription": "The Horizontal Pod Autoscaler adjusts replica counts in response to observed resource utilisation or custom metrics. `bimultimap.go` is a bidirectional multi-map used to track which HPAs are watching which pods, enabling efficient invalidation when pod labels change. `metrics.go` declares the HPA-specific Prometheus metrics for scale decisions and errors. `monitor.go` wraps the metrics client to record each metrics-fetch with its latency and error rate. `horizontal.go` is the HPA controller itself: it fetches metrics for the target workload, runs the desired-replica formula (current × metric/target), applies stabilisation windows and scale-down delays, and issues scale subresource calls. Typing through it reveals the full autoscaling decision pipeline.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controller/util/selectors/bimultimap.go",
+        "pkg/controller/util/selectors/bimultimap_test.go",
+        "pkg/controller/podautoscaler/monitor/metrics.go",
+        "pkg/controller/podautoscaler/monitor/monitor.go",
+        "pkg/controller/podautoscaler/horizontal.go"
+      ]
+    },
+    {
+      "id": "storage-version-gc",
+      "name": "StorageVersion GC & API server lease tracking",
+      "shortDescription": "See how stale StorageVersion entries and expired API server leases are cleaned up automatically.",
+      "longDescription": "When API servers are upgraded or removed, they leave behind StorageVersion records and Lease objects that must be garbage collected. `gc_controller.go` (storageversiongc) watches API server leases and deletes StorageVersion entries that no longer have an active server. `gc_controller.go` in the apiserverleasegc package deletes expired Lease objects in the `kube-system` namespace that are more than `LeaseExpiry` old. Both are lightweight controllers that run in the kube-controller-manager and depend only on the informer framework. The `controlplane/doc.go` sets package documentation for the larger controlplane package they belong to.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controlplane/doc.go",
+        "pkg/controller/storageversiongc/gc_controller.go",
+        "pkg/controller/storageversiongc/gc_controller_test.go",
+        "pkg/controlplane/controller/apiserverleasegc/gc_controller.go",
+        "pkg/controlplane/controller/apiserverleasegc/gc_controller_test.go"
+      ]
+    },
+    {
+      "id": "controlplane-reconcilers",
+      "name": "Control-plane endpoint reconcilers",
+      "shortDescription": "Learn the three reconciler strategies that keep the kubernetes.default.svc endpoints current.",
+      "longDescription": "The `kubernetes.default.svc` Service is the in-cluster entry point for API servers. Its endpoint list must stay accurate as API server pods start and stop. Kubernetes offers three reconciler strategies controlled by a startup flag. `reconcilers.go` defines the `EndpointReconciler` interface and the master-count strategy that assumes a fixed number of API server replicas. `endpointsadapter.go` wraps the EndpointSlice API to look like an Endpoints API so the reconcilers can work with either backend. `none.go` provides a no-op reconciler for single-server setups. The tests drive the adapter through creation, update, and deletion scenarios using a fake client.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/controlplane/reconcilers/doc.go",
+        "pkg/controlplane/reconcilers/reconcilers.go",
+        "pkg/controlplane/reconcilers/endpointsadapter.go",
+        "pkg/controlplane/reconcilers/endpointsadapter_test.go",
+        "pkg/controlplane/reconcilers/none.go"
+      ]
+    },
+    {
+      "id": "leader-election",
+      "name": "Leader election & lease candidate GC",
+      "shortDescription": "Understand how API server components elect a leader and clean up stale lease candidates.",
+      "longDescription": "High-availability Kubernetes deployments run multiple replicas of each component, but many operations — such as endpoint reconciliation — must be performed by only one instance at a time. `election.go` defines the `LeaderElector` wrapper around the client-go leader election library, injecting component-specific callbacks. `run_with_leaderelection.go` provides the canonical `RunWithLeaderElection` helper that most controller loops call. `leaderelection_controller.go` watches the LeaderElection CRD (alpha feature) and coordinates identity assignment via leases. `leasecandidategc_controller.go` garbage-collects `LeaseCandidates` that are older than the GC period and have no associated lease. The four tests validate election startup, context cancellation, and GC logic.",
+      "buildsOn": ["controlplane-reconcilers"],
+      "files": [
+        "pkg/controlplane/controller/leaderelection/election.go",
+        "pkg/controlplane/controller/leaderelection/election_test.go",
+        "pkg/controlplane/controller/leaderelection/run_with_leaderelection.go",
+        "pkg/controlplane/controller/leaderelection/leaderelection_controller.go",
+        "pkg/controlplane/controller/leaderelection/leaderelection_controller_test.go",
+        "pkg/controlplane/controller/leaderelection/leasecandidategc_controller.go",
+        "pkg/controlplane/controller/leaderelection/leasecandidategc_controller_test.go"
+      ]
+    },
+    {
+      "id": "apiserver-routes",
+      "name": "API server route registration & token tracking",
+      "shortDescription": "See how the API server mounts diagnostic routes and tracks legacy token usage.",
+      "longDescription": "Beyond the main REST API, the Kubernetes API server exposes several auxiliary routes. `logs.go` mounts `/logs/` to serve log files from the host filesystem — a long-standing debug endpoint. `openidmetadata.go` registers the OIDC discovery endpoints (`/.well-known/openid-configuration` and `/openid/v1/jwks`) introduced for workload identity federation. `legacy_serviceaccount_token_cleaner.go` is a controller that detects when auto-generated legacy service account token secrets are being actively used and records the usage so they are not prematurely deleted. `cluster_authentication_trust_controller.go` maintains the `kube-root-ca.crt` ConfigMap in every namespace so pods can verify the API server's TLS certificate. `apiserver/server.go` ties these auxiliary pieces together alongside the main handler chain.",
+      "buildsOn": ["leader-election"],
+      "files": [
+        "pkg/routes/doc.go",
+        "pkg/routes/logs.go",
+        "pkg/routes/openidmetadata.go",
+        "pkg/controller/serviceaccount/legacy_serviceaccount_token_cleaner.go",
+        "pkg/controlplane/controller/legacytokentracking/controller.go",
+        "pkg/controlplane/controller/clusterauthenticationtrust/cluster_authentication_trust_controller.go",
+        "pkg/controlplane/controller/clusterauthenticationtrust/cluster_authentication_trust_controller_test.go",
+        "pkg/controlplane/apiserver/server.go"
+      ]
+    },
+    {
+      "id": "kube-apiserver-entry",
+      "name": "API server binary entry point & aggregator wiring",
+      "shortDescription": "Walk the kube-apiserver startup: capabilities, server build, and aggregator setup.",
+      "longDescription": "The kube-apiserver binary is the central hub of a Kubernetes cluster. `capabilities.go` and `doc.go` define the Capabilities singleton — a set of feature toggles that the binary sets on startup and the rest of the server reads. `server.go` is the top-level command entry: it parses flags, creates the GenericAPIServer, mounts the legacy and extensions API groups, runs admission plugins, and starts the informer factory. `aggregator.go` (pkg) sets up the kube-aggregator layer that proxies requests to extension API servers registered via APIService objects. `apiextensions.go` registers the CustomResourceDefinition extension API server. `completion.go` and `peer.go` handle flag-completion callbacks and HA peer discovery respectively. `cmd/kube-apiserver/app/aggregator.go` is the thin cmd-layer wrapper that calls the pkg layer.",
+      "buildsOn": ["apiserver-routes"],
+      "files": [
+        "pkg/capabilities/doc.go",
+        "pkg/capabilities/capabilities.go",
+        "pkg/api/legacyscheme/scheme.go",
+        "pkg/controlplane/apiserver/completion.go",
+        "pkg/controlplane/apiserver/peer.go",
+        "pkg/controlplane/apiserver/apiextensions.go",
+        "pkg/controlplane/apiserver/aggregator.go",
+        "cmd/kube-apiserver/app/aggregator.go",
+        "cmd/kube-apiserver/app/server.go"
+      ]
+    },
+    {
+      "id": "kube-scheduler-framework",
+      "name": "Scheduler framework — types, events & cycle state",
+      "shortDescription": "Learn the scheduling framework's core abstractions: plugins, cycle state, and node scores.",
+      "longDescription": "The Kubernetes scheduler uses a plugin-based framework where each scheduling step is a hook point. `interface.go` defines the Plugin interface and the individual extension-point interfaces — `FilterPlugin`, `ScorePlugin`, `ReservePlugin`, `BindPlugin` — along with `NodeInfo` and `PodInfo`. `types.go` provides the rich resource quantity types (`Resource`, `ImageStateSummary`) used inside the framework. `cycle_state.go` is the per-scheduling-cycle key-value store that plugins use to share computed state without coupling to each other. `events.go` lists the cluster events that trigger rescheduling of unschedulable pods. `listers.go` defines the NodeInfoLister interface. `runtime/registry.go` manages plugin registration. `runtime/waiting_pods_map.go` tracks pods held in the waiting state by Permit plugins. `profile.go` assembles all plugins into a named scheduler profile.",
+      "buildsOn": ["feature-gates"],
+      "files": [
+        "pkg/scheduler/framework/interface.go",
+        "pkg/scheduler/framework/types.go",
+        "pkg/scheduler/framework/cycle_state.go",
+        "pkg/scheduler/framework/events.go",
+        "pkg/scheduler/framework/listers.go",
+        "pkg/scheduler/framework/extender.go",
+        "pkg/scheduler/framework/runtime/registry.go",
+        "pkg/scheduler/framework/runtime/waiting_pods_map.go",
+        "pkg/scheduler/framework/runtime/instrumented_plugins.go",
+        "pkg/scheduler/profile/profile.go"
+      ]
+    },
+    {
+      "id": "kube-scheduler-server",
+      "name": "Scheduler server startup & plugin wiring",
+      "shortDescription": "Follow kube-scheduler from its main() through framework plugin registration to the event loop.",
+      "longDescription": "The scheduler server ties the framework to the actual pod queue and binding loop. `scheduler.go` (cmd) is a two-liner that calls `app/server.go`. `app/server.go` parses the KubeSchedulerConfiguration, constructs the Scheduler object, registers all in-tree plugins via the plugin registry, starts the informer caches, and runs the scheduling goroutines. `feature.go` lists the feature-gated plugin set, ensuring plugins are only registered when their gate is open. `fake_extender.go` and `fake_plugins.go` provide test doubles for the extender gRPC interface and for arbitrary in-tree plugins. `testing.go` supplies harness helpers for unit tests that need a minimal framework instance.",
+      "buildsOn": ["kube-scheduler-framework"],
+      "files": [
+        "cmd/kube-scheduler/scheduler.go",
+        "cmd/kube-scheduler/app/server.go",
+        "pkg/scheduler/framework/plugins/feature/feature.go",
+        "pkg/scheduler/framework/plugins/testing/testing.go",
+        "pkg/scheduler/testing/framework/fake_extender.go",
+        "pkg/scheduler/testing/framework/fake_plugins.go"
+      ]
+    },
+    {
+      "id": "kube-proxy-core",
+      "name": "kube-proxy core — service & endpoint change tracking",
+      "shortDescription": "See how kube-proxy tracks Service and EndpointSlice changes to keep iptables/ipvs rules current.",
+      "longDescription": "kube-proxy translates Service and EndpointSlice objects into OS-level network rules. `types.go` defines the `ProxyProvider` interface that all backend proxiers satisfy. `serviceport.go` and `endpoint.go` are the lightweight value types representing a service port and an endpoint address inside the proxy. `servicechangetracker.go` watches Service events and computes diffs as `ServiceChangeMap` entries. `endpointschangetracker.go` does the same for EndpointSlice events, converting them into a topology-aware map of ready endpoints. `endpointslicecache.go` caches the raw EndpointSlice objects to reconstruct per-service endpoint lists. `topology.go` filters endpoints by zone hints when topology-aware routing is enabled. `node.go` keeps the local node's labels cached so topology decisions stay current. The tests are extensive and drive the trackers through add, update, and delete events.",
+      "buildsOn": ["feature-gates"],
+      "files": [
+        "pkg/proxy/doc.go",
+        "pkg/proxy/types.go",
+        "pkg/proxy/serviceport.go",
+        "pkg/proxy/endpoint.go",
+        "pkg/proxy/node.go",
+        "pkg/proxy/node_test.go",
+        "pkg/proxy/topology.go",
+        "pkg/proxy/topology_test.go",
+        "pkg/proxy/servicechangetracker.go",
+        "pkg/proxy/servicechangetracker_test.go",
+        "pkg/proxy/endpointschangetracker.go",
+        "pkg/proxy/endpointschangetracker_test.go",
+        "pkg/proxy/endpointslicecache.go",
+        "pkg/proxy/endpointslicecache_test.go"
+      ]
+    },
+    {
+      "id": "kube-proxy-ipvs-util",
+      "name": "kube-proxy IPVS & ipset utilities",
+      "shortDescription": "Study the low-level IPVS and ipset helpers that the IPVS proxier uses to program the kernel.",
+      "longDescription": "The IPVS proxier is kube-proxy's highest-performance backend. `pkg/proxy/ipvs/util/ipvs.go` defines the `Interface` for speaking to the kernel IPVS subsystem. `ipvs_linux.go` implements it via netlink, using libnetlink to create virtual servers and real servers. `pkg/proxy/ipvs/util/testing/fake.go` provides a complete in-memory fake of that interface for unit tests. `pkg/proxy/ipvs/ipset/ipset.go` wraps the `ipset` command to manage the IP sets used to mark packets for IPVS handling. `pkg/proxy/ipvs/ipset.go` is the higher-level set manager used by the proxier itself. `graceful_termination.go` implements the IPVS graceful-termination feature — a background loop that polls for connections draining before removing a real server. `netlink_linux.go` manages dummy network interfaces. `conntrack.go`, `cleanup.go`, and `fake.go` (conntrack) manage conntrack table entries for NAT consistency.",
+      "buildsOn": ["kube-proxy-core"],
+      "files": [
+        "pkg/proxy/ipvs/util/doc.go",
+        "pkg/proxy/ipvs/util/ipvs.go",
+        "pkg/proxy/ipvs/util/ipvs_linux.go",
+        "pkg/proxy/ipvs/util/ipvs_test.go",
+        "pkg/proxy/ipvs/util/testing/doc.go",
+        "pkg/proxy/ipvs/util/testing/fake.go",
+        "pkg/proxy/ipvs/ipset/doc.go",
+        "pkg/proxy/ipvs/ipset/ipset.go",
+        "pkg/proxy/ipvs/ipset/ipset_test.go",
+        "pkg/proxy/ipvs/ipset.go",
+        "pkg/proxy/ipvs/graceful_termination.go",
+        "pkg/proxy/ipvs/graceful_termination_test.go",
+        "pkg/proxy/ipvs/netlink.go",
+        "pkg/proxy/ipvs/netlink_linux.go",
+        "pkg/proxy/conntrack/doc.go",
+        "pkg/proxy/conntrack/conntrack.go",
+        "pkg/proxy/conntrack/fake.go",
+        "pkg/proxy/conntrack/cleanup.go",
+        "pkg/proxy/conntrack/conntrack_test.go",
+        "pkg/proxy/conntrack/cleanup_test.go"
+      ]
+    },
+    {
+      "id": "kube-proxy-proxiers",
+      "name": "kube-proxy iptables, nftables & Windows proxiers",
+      "shortDescription": "Compare three proxier backends: iptables, nftables, and Windows HNS kernel network rules.",
+      "longDescription": "kube-proxy's backend is selected at startup and then runs a hot reconcile loop. `metrics.go` declares all kube-proxy Prometheus metrics. `util/endpoints.go`, `util/linebuffer.go`, `util/localdetector.go`, `util/network.go`, and `util/nodeport_addresses.go` form the shared utilities for all proxiers — detecting local traffic, building iptables rule buffers, and filtering node-port addresses by CIDR. `proxier.go` (iptables) is the canonical reference implementation: it rebuilds the full rule set every sync interval using a `LineBuffer` and applies it atomically via `iptables-restore`. `proxier.go` (nftables) is the modern equivalent using nftables tables and sets for improved performance. `proxier.go` (winkernel) implements the same abstractions on Windows using the HNS API. `meta_proxier.go` multiplexes IPv4 and IPv6 traffic to separate proxier instances. `healthcheck/proxier_health.go` exposes a health-check HTTP endpoint. `util/async/bounded_frequency_runner.go` is the timer that prevents sync storms.",
+      "buildsOn": ["kube-proxy-ipvs-util"],
+      "files": [
+        "pkg/proxy/metrics/metrics.go",
+        "pkg/proxy/util/endpoints.go",
+        "pkg/proxy/util/endpoints_test.go",
+        "pkg/proxy/util/linebuffer.go",
+        "pkg/proxy/util/linebuffer_test.go",
+        "pkg/proxy/util/localdetector.go",
+        "pkg/proxy/util/localdetector_test.go",
+        "pkg/proxy/util/network.go",
+        "pkg/proxy/util/nodeport_addresses.go",
+        "pkg/proxy/util/nodeport_addresses_test.go",
+        "pkg/proxy/healthcheck/doc.go",
+        "pkg/proxy/healthcheck/common.go",
+        "pkg/proxy/healthcheck/proxier_health.go",
+        "pkg/util/async/runner.go",
+        "pkg/util/async/runner_test.go",
+        "pkg/util/async/bounded_frequency_runner.go",
+        "pkg/util/async/bounded_frequency_runner_test.go",
+        "pkg/proxy/metaproxier/meta_proxier.go",
+        "pkg/proxy/iptables/proxier.go",
+        "pkg/proxy/nftables/proxier.go",
+        "pkg/proxy/winkernel/proxier.go"
+      ]
+    },
+    {
+      "id": "kube-proxy-config",
+      "name": "kube-proxy configuration & startup",
+      "shortDescription": "Walk the kube-proxy configuration API, validation, and server startup sequence.",
+      "longDescription": "kube-proxy externalises almost all its tuneable parameters into a versioned KubeProxyConfiguration API. `config/types.go` defines the internal configuration struct with all proxy mode, connection tracking, and iptables tuning fields. `config/register.go` registers the API with a scheme. `config/scheme/scheme.go` creates the proxy-config-specific scheme. `config/v1alpha1/conversion.go` handles format evolution between the single versioned form and the internal type. `config/validation/validation.go` checks that the configuration values are consistent — e.g., the mode is known, the sync period is positive. `app/options.go` maps the struct to Cobra CLI flags. `app/conntrack.go` reads conntrack-related options and applies sysctl tuning at startup. `app/server_linux.go` is the Linux-specific startup path that selects the proxier backend and starts the sync loop.",
+      "buildsOn": ["kube-proxy-proxiers"],
+      "files": [
+        "pkg/proxy/apis/config/doc.go",
+        "pkg/proxy/apis/config/types.go",
+        "pkg/proxy/apis/config/register.go",
+        "pkg/proxy/apis/config/scheme/scheme.go",
+        "pkg/proxy/apis/config/v1alpha1/conversion.go",
+        "pkg/proxy/apis/config/validation/validation.go",
+        "cmd/kube-proxy/app/options.go",
+        "cmd/kube-proxy/app/conntrack.go",
+        "cmd/kube-proxy/app/init_linux.go",
+        "cmd/kube-proxy/app/init_other.go",
+        "cmd/kube-proxy/app/server_linux.go",
+        "cmd/kube-proxy/app/server_other.go"
+      ]
+    },
+    {
+      "id": "volume-plugin-framework",
+      "name": "Volume plugin framework & plugin registry",
+      "shortDescription": "Understand the VolumePlugin interface and how storage backends register themselves.",
+      "longDescription": "Kubernetes supports many storage backends through a unified plugin interface. `plugins.go` defines `VolumePlugin`, `Mounter`, `Unmounter`, `Attacher`, `Detacher`, and the `VolumePluginMgr` registry that the kubelet and attach/detach controller use to look up the right plugin for a given volume spec. `hostpath/host_path.go` is the simplest concrete plugin — it maps a host directory into a pod — making it easy to understand the plugin contract. `nfs/nfs.go` shows a network-backed plugin that needs to mount a remote share. `util/recyclerclient/recycler_client.go` implements the pod-based recycler used for `Retain` or `Recycle` PV policies. Tests for each plugin validate the Mount, Unmount, and setup lifecycle.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "pkg/volume/plugins.go",
+        "pkg/volume/plugins_test.go",
+        "pkg/volume/hostpath/host_path.go",
+        "pkg/volume/hostpath/host_path_test.go",
+        "pkg/volume/nfs/nfs.go",
+        "pkg/volume/nfs/nfs_test.go",
+        "pkg/volume/util/recyclerclient/recycler_client.go",
+        "pkg/volume/util/recyclerclient/recycler_client_test.go"
+      ]
+    },
+    {
+      "id": "volume-configmap-secret",
+      "name": "ConfigMap, Secret & projected volume plugins",
+      "shortDescription": "See how ConfigMaps, Secrets, DownwardAPI, and projected volumes are mounted into pods.",
+      "longDescription": "The most commonly used volume types in Kubernetes are the ones that inject configuration data. `configmap/configmap.go` implements the ConfigMap volume plugin, writing ConfigMap keys as files into a tmpfs mount. `secret/secret.go` does the same for Secret data, adding an auto-refresh loop. `downwardapi/downwardapi.go` serialises pod metadata fields (labels, annotations, resource limits) into files. `projected/projected.go` combines all three (plus service account tokens) into a single volume mount point using atomic symlink swaps to ensure consistent updates. `cmd/kubelet/app/plugins.go` is where the kubelet registers all these plugins into the VolumePluginMgr at startup. `hollow_kubelet.go` shows how kubemark uses the same plugin list for load simulation.",
+      "buildsOn": ["volume-plugin-framework"],
+      "files": [
+        "pkg/volume/configmap/doc.go",
+        "pkg/volume/configmap/configmap.go",
+        "pkg/volume/configmap/configmap_test.go",
+        "pkg/volume/secret/doc.go",
+        "pkg/volume/secret/secret.go",
+        "pkg/volume/secret/secret_test.go",
+        "pkg/volume/downwardapi/downwardapi.go",
+        "pkg/volume/downwardapi/downwardapi_test.go",
+        "pkg/volume/projected/projected.go",
+        "pkg/volume/projected/projected_test.go",
+        "cmd/kubelet/app/plugins.go"
+      ]
+    },
+    {
+      "id": "volume-flexvolume",
+      "name": "FlexVolume driver interface & lifecycle",
+      "shortDescription": "Study how kube-proxy delegates volume operations to external driver binaries via FlexVolume.",
+      "longDescription": "FlexVolume is the predecessor to CSI — it calls an out-of-tree binary for each volume operation. `plugin.go` defines the FlexVolume plugin, discovers driver executables on disk, and dispatches operations. `driver-call.go` marshals each operation (Init, Attach, Detach, Mount, Unmount) into a JSON command-line call and unmarshals the response. `attacher.go` and `detacher.go` implement the attach/detach interface by delegating to the driver binary. `mounter.go` and `unmounter.go` handle mount/unmount. `expander.go` handles online volume expansion. `probe.go` watches the driver directory for new or removed drivers via fsnotify. Default implementations in `*-defaults.go` files return `not supported` for optional capabilities. `util.go` provides helpers for path construction and driver validation.",
+      "buildsOn": ["volume-plugin-framework"],
+      "files": [
+        "pkg/volume/flexvolume/volume.go",
+        "pkg/volume/flexvolume/util.go",
+        "pkg/volume/flexvolume/driver-call.go",
+        "pkg/volume/flexvolume/probe.go",
+        "pkg/volume/flexvolume/plugin.go",
+        "pkg/volume/flexvolume/plugin-defaults.go",
+        "pkg/volume/flexvolume/attacher-defaults.go",
+        "pkg/volume/flexvolume/attacher.go",
+        "pkg/volume/flexvolume/detacher-defaults.go",
+        "pkg/volume/flexvolume/detacher.go",
+        "pkg/volume/flexvolume/mounter-defaults.go",
+        "pkg/volume/flexvolume/mounter.go",
+        "pkg/volume/flexvolume/unmounter-defaults.go",
+        "pkg/volume/flexvolume/unmounter.go",
+        "pkg/volume/flexvolume/expander-defaults.go",
+        "pkg/volume/flexvolume/expander.go",
+        "pkg/volume/flexvolume/fake_watcher.go"
+      ]
+    },
+    {
+      "id": "pv-protection-controller",
+      "name": "PV & PVC protection controllers",
+      "shortDescription": "See how Kubernetes prevents accidental deletion of PersistentVolumes that are still in use.",
+      "longDescription": "Accidental deletion of a PVC while a pod is using it would destroy data. The protection controllers use finalizers to prevent this. `common.go` provides the `VolumeOperationAlgorithmManager` base used by volume operation workers. `utils.go` in protectionutil checks whether a PVC is currently referenced by any pod. `pvc_protection_controller.go` watches PVCs: when a PVC is deleted it checks for pod references and, if any exist, keeps the `kubernetes.io/pvc-protection` finalizer in place until all pods are gone. `pv_protection_controller.go` mirrors this for PVs — it waits until the PV is no longer bound to any PVC before removing the `kubernetes.io/pv-protection` finalizer. `pv_controller_base.go` provides the shared base for the PV reclaim controller used alongside protection.",
+      "buildsOn": ["controller-utils"],
+      "files": [
+        "pkg/controller/volume/common/common.go",
+        "pkg/controller/volume/protectionutil/utils.go",
+        "pkg/controller/volume/pvcprotection/pvc_protection_controller.go",
+        "pkg/controller/volume/pvprotection/pv_protection_controller.go",
+        "pkg/controller/volume/persistentvolume/pv_controller_base.go"
+      ]
+    },
+    {
+      "id": "security-context",
+      "name": "Security context accessors & utilities",
+      "shortDescription": "Learn the accessor pattern used to read security context fields from both Pod and Container specs.",
+      "longDescription": "Kubernetes security contexts appear at both pod level and container level, with container settings taking precedence. `accessors.go` defines the `PodSecurityContextAccessor` and `ContainerSecurityContextAccessor` interfaces together with their concrete implementations. This accessor pattern lets the kubelet query security settings without duplicating the merging logic everywhere. `util.go` implements `DetermineEffectiveSecurityContext` — the merge function that combines pod-level and container-level settings. `fake.go` provides test doubles. `doc.go` describes the package. Alongside these, `pkg/kubelet/kuberuntime/security_context.go` translates Kubernetes security contexts into the CRI `LinuxContainerSecurityContext` proto, and the platform-specific variants handle Windows and generic Unix.",
+      "buildsOn": ["apis-core-types-helpers"],
+      "files": [
+        "pkg/securitycontext/doc.go",
+        "pkg/securitycontext/accessors.go",
+        "pkg/securitycontext/util.go",
+        "pkg/securitycontext/fake.go"
+      ]
+    },
+    {
+      "id": "kubelet-kuberuntime",
+      "name": "Kubelet container runtime manager",
+      "shortDescription": "Trace how the kubelet drives the CRI to start, stop, and sync containers for a pod.",
+      "longDescription": "The kubelet talks to container runtimes through the Container Runtime Interface (CRI). `kuberuntime_manager.go` is the central orchestrator: it implements `SyncPod`, computing the diff between the desired pod spec and the actual running containers, then calling `startContainer`, `killContainer`, or leaving containers unchanged. `kuberuntime_container.go` contains `startContainer` — pulling the image, building the CRI `ContainerConfig`, calling `RunContainerInPod`, and streaming stdout/stderr to the log driver. `kuberuntime_sandbox.go` manages the pause container (pod sandbox) lifecycle. `helpers.go` provides format converters and status mappers. `security_context.go` translates the k8s SecurityContext to CRI protos. `convert.go` converts between CRI and internal types. `util/util.go` formats container log paths. `fake_kuberuntime_manager.go` and `container/helpers.go` support test harness construction.",
+      "buildsOn": ["security-context"],
+      "files": [
+        "pkg/kubelet/kuberuntime/util/util.go",
+        "pkg/kubelet/container/helpers.go",
+        "pkg/kubelet/kuberuntime/helpers.go",
+        "pkg/kubelet/kuberuntime/convert.go",
+        "pkg/kubelet/kuberuntime/security_context.go",
+        "pkg/kubelet/kuberuntime/security_context_others.go",
+        "pkg/kubelet/kuberuntime/security_context_windows.go",
+        "pkg/kubelet/kuberuntime/kuberuntime_sandbox.go",
+        "pkg/kubelet/kuberuntime/kuberuntime_container.go",
+        "pkg/kubelet/kuberuntime/kuberuntime_container_windows.go",
+        "pkg/kubelet/kuberuntime/kuberuntime_manager.go",
+        "pkg/kubelet/kuberuntime/fake_kuberuntime_manager.go"
+      ]
+    },
+    {
+      "id": "kubelet-prober",
+      "name": "Kubelet liveness, readiness & startup probes",
+      "shortDescription": "Follow how the kubelet runs liveness, readiness, and startup probes and acts on their results.",
+      "longDescription": "Container health probing is a kubelet core responsibility. `pkg/probe/exec/exec.go` implements exec-based probing by running a command inside the container via the CRI exec API. `prober.go` is the kubelet's probe execution engine: it manages the per-container goroutines, selects the right probe type (HTTP, TCP, gRPC, or exec), applies the configured timeout, and returns `Success`, `Failure`, or `Unknown`. `events/event.go` declares all kubelet event reason strings used in probe result reporting. The prober test constructs fake containers and verifies the transition from probe results to container restart decisions.",
+      "buildsOn": ["kubelet-kuberuntime"],
+      "files": [
+        "pkg/kubelet/events/event.go",
+        "pkg/probe/exec/exec.go",
+        "pkg/probe/exec/exec_test.go",
+        "pkg/kubelet/prober/prober.go",
+        "pkg/kubelet/prober/prober_test.go"
+      ]
+    },
+    {
+      "id": "kubelet-volume-host",
+      "name": "Kubelet volume host & manager integration",
+      "shortDescription": "See how the kubelet wires ConfigMap, Secret, token, and cluster-trust managers to volume plugins.",
+      "longDescription": "Volume plugins need to call back into the kubelet to read ConfigMaps, Secrets, and tokens for projected volumes. `configmap_manager.go` and `secret_manager.go` each implement a simple cached manager that watches for changes and re-reads when needed. `token_manager.go` manages projected service account tokens with automatic refresh before expiry. `clustertrustbundle_manager.go` fetches and caches ClusterTrustBundle objects for projected TLS trust anchors. `volume/util/util.go` provides path helpers and the `MakeAbsolutePath` function. `volume/util/nested_volumes.go` validates that volume mounts do not nest inside each other. `volume_host.go` is the concrete `VolumeHost` implementation — the interface the kubelet presents to all volume plugins, giving them access to the kubelet's managers.",
+      "buildsOn": ["volume-plugin-framework"],
+      "files": [
+        "pkg/kubelet/configmap/configmap_manager.go",
+        "pkg/kubelet/configmap/configmap_manager_test.go",
+        "pkg/kubelet/secret/secret_manager.go",
+        "pkg/kubelet/secret/secret_manager_test.go",
+        "pkg/kubelet/token/token_manager.go",
+        "pkg/kubelet/token/token_manager_test.go",
+        "pkg/kubelet/clustertrustbundle/clustertrustbundle_manager.go",
+        "pkg/kubelet/clustertrustbundle/clustertrustbundle_manager_test.go",
+        "pkg/volume/util/nested_volumes.go",
+        "pkg/volume/util/util.go",
+        "pkg/kubelet/volume_host.go"
+      ]
+    },
+    {
+      "id": "kubelet-cgroup-manager",
+      "name": "Kubelet cgroup & resource isolation",
+      "shortDescription": "Understand how the kubelet translates pod resource requests into cgroup constraints.",
+      "longDescription": "Resource isolation in Kubernetes is enforced at the cgroup level by the kubelet's container manager. `util/cgroups_linux.go` provides helpers for constructing cgroup paths on cgroupv1 and cgroupv2 hierarchies. `util/cgroups_unsupported.go` is the no-op stub for non-Linux builds. `pkg/util/oom/oom_linux.go` exposes the OOM score adjustment, allowing the kubelet to protect critical system processes. `cgroup_v2_manager_linux.go` implements the cgroup v2 manager that writes `memory.max`, `cpu.weight`, and `pids.max` files. `helpers_linux.go` computes cgroup resource values from pod QoS class and resource requests. `container_manager_linux.go` is the top-level container manager: it creates per-QoS and per-pod cgroup hierarchies, enforces system-reserved resources, and applies NUMA topology policies. `node_container_manager_linux.go` manages the node-level `Allocatable` cgroup that caps total pod resource usage.",
+      "buildsOn": ["kubelet-kuberuntime"],
+      "files": [
+        "pkg/kubelet/cm/util/cgroups_linux.go",
+        "pkg/kubelet/cm/util/cgroups_unsupported.go",
+        "pkg/util/oom/oom_linux.go",
+        "pkg/util/oom/oom_linux_test.go",
+        "pkg/kubelet/cm/cgroup_v2_manager_linux.go",
+        "pkg/kubelet/cm/helpers_linux.go",
+        "pkg/kubelet/cm/helpers_linux_test.go",
+        "pkg/kubelet/cm/node_container_manager_linux.go",
+        "pkg/kubelet/cm/node_container_manager_linux_test.go",
+        "pkg/kubelet/cm/container_manager_linux.go",
+        "pkg/kubelet/cm/container_manager_linux_test.go"
+      ]
+    },
+    {
+      "id": "kubelet-pod-workers",
+      "name": "Kubelet pod worker & status manager",
+      "shortDescription": "Trace the kubelet's per-pod goroutine model and how pod status is synced back to the API server.",
+      "longDescription": "Each pod managed by the kubelet gets its own goroutine driven by the pod worker framework. `pod_workers.go` implements `PodWorkers`: it maintains a map of per-pod channels, coalesces rapid updates into single sync calls, and drives the pod through its lifecycle phases — `SyncPod`, `TerminatingPod`, `TerminatedPod`. When the sync completes it calls the status manager. `kubelet_getters.go` provides read-only accessor methods on the Kubelet struct used by the pod worker and the status manager. `status/status_manager.go` is the status manager: it batches pod status updates, handles resource version conflicts with optimistic concurrency, and periodically reconciles all cached statuses against the API server to fix any drift.",
+      "buildsOn": ["kubelet-prober"],
+      "files": [
+        "pkg/kubelet/kubelet_getters.go",
+        "pkg/kubelet/pod_workers.go",
+        "pkg/kubelet/status/status_manager.go"
+      ]
+    },
+    {
+      "id": "kubelet-server",
+      "name": "Kubelet HTTP server & pod-resource API",
+      "shortDescription": "Explore the kubelet's built-in HTTP server: healthz, metrics, exec, logs, and pod-resource endpoints.",
+      "longDescription": "The kubelet exposes several HTTP endpoints for monitoring, debugging, and resource introspection. `server.go` is the HTTP handler mux: it mounts `/healthz`, `/metrics`, `/pods`, `/exec`, `/logs`, `/attach`, `/portForward`, and others, applying authentication and authorisation middleware. `container/ref.go` constructs the ObjectReference values placed in pod events so cluster operators can trace events back to their originating pod. The pod-resource API (introduced for device plugins) is served by `apis/podresources/server_v1.go` and `server_v1alpha1.go`, which list per-container CPU and device allocations for monitoring tools. `metrics/metrics.go` registers all kubelet Prometheus metrics. `kubelet_volumes.go` exposes volume mount state through the kubelet API.",
+      "buildsOn": ["kubelet-pod-workers"],
+      "files": [
+        "pkg/kubelet/container/ref.go",
+        "pkg/kubelet/metrics/metrics.go",
+        "pkg/kubelet/kubelet_volumes.go",
+        "pkg/kubelet/apis/podresources/server_v1alpha1.go",
+        "pkg/kubelet/apis/podresources/server_v1.go",
+        "pkg/kubelet/server/server.go"
+      ]
+    },
+    {
+      "id": "etcd-migrator",
+      "name": "etcd data migration tooling",
+      "shortDescription": "Study the etcd migration helper used when upgrading between incompatible etcd versions.",
+      "longDescription": "Kubernetes ships a migration binary inside the etcd image to handle upgrades between major etcd versions. `options.go` defines the CLI flags — source version, target version, data directory, etcd endpoints. `versions.go` maps version strings to supported migration paths and provides the `EtcdVersionPair` type. `data_dir.go` inspects the etcd data directory to determine the current version. `migrate.go` is the migration orchestrator: it determines what steps are needed and sequences them. `migrate_client.go` wraps the etcd v3 client for migration operations. `migrate_server.go` starts a temporary etcd server when needed to read data. `migrator.go` implements each migration step. `copy_file.go` provides atomic file copy for safe data directory manipulation. Tests validate version parsing, data-dir detection, and options parsing.",
+      "buildsOn": [],
+      "files": [
+        "cluster/images/etcd/migrate/copy_file.go",
+        "cluster/images/etcd/migrate/versions.go",
+        "cluster/images/etcd/migrate/versions_test.go",
+        "cluster/images/etcd/migrate/options.go",
+        "cluster/images/etcd/migrate/options_test.go",
+        "cluster/images/etcd/migrate/data_dir.go",
+        "cluster/images/etcd/migrate/data_dir_test.go",
+        "cluster/images/etcd/migrate/migrate_client.go",
+        "cluster/images/etcd/migrate/migrate_server.go",
+        "cluster/images/etcd/migrate/migrator.go",
+        "cluster/images/etcd/migrate/migrate.go",
+        "cluster/images/etcd/migrate/util_others.go",
+        "cluster/images/etcd/migrate/utils_windows.go"
+      ]
+    },
+    {
+      "id": "kubeadm-constants-certs",
+      "name": "kubeadm constants, PKI helpers & cert phases",
+      "shortDescription": "Walk kubeadm's certificate generation: constants, PKI utilities, cert list, and renewal manager.",
+      "longDescription": "kubeadm bootstraps a Kubernetes cluster by generating a complete PKI from scratch. `constants.go` is the single source of truth for directory paths, file names, port numbers, and annotation keys used throughout kubeadm. `pkg/volume/util/util.go` / `certs/util.go` provides the low-level RSA/ECDSA key generation and certificate signing primitives. `pki_helpers.go` wraps them with Kubernetes-specific logic — building certificate subject names, adding SANs for API server addresses, encoding PEM files. `phases/certs/doc.go` documents the certs phase. `certlist.go` declares every certificate that kubeadm generates (CA, apiserver, front-proxy, etcd, sa keypair) along with their configuration. `certs.go` orchestrates generation — for each cert in the list it generates or loads an existing cert and writes PEM files to disk. `renewal/manager.go` handles certificate renewal for `kubeadm certs renew`. `staticpod/utils.go` and `staticpod/utils_linux.go` build the static pod manifests for the control plane components.",
+      "buildsOn": [],
+      "files": [
+        "cmd/kubeadm/app/constants/constants.go",
+        "cmd/kubeadm/app/constants/constants_unix.go",
+        "cmd/kubeadm/app/constants/constants_windows.go",
+        "cmd/kubeadm/app/constants/constants_test.go",
+        "cmd/kubeadm/app/util/certs/util.go",
+        "cmd/kubeadm/app/util/pkiutil/pki_helpers.go",
+        "cmd/kubeadm/app/phases/certs/doc.go",
+        "cmd/kubeadm/app/phases/certs/certlist.go",
+        "cmd/kubeadm/app/phases/certs/certs.go",
+        "cmd/kubeadm/app/phases/certs/renewal/manager.go",
+        "cmd/kubeadm/app/util/staticpod/utils.go",
+        "cmd/kubeadm/app/util/staticpod/utils_linux.go"
+      ]
+    },
+    {
+      "id": "kubeadm-apis-types",
+      "name": "kubeadm API types & KubeConfig generation",
+      "shortDescription": "Explore kubeadm's configuration types and how it generates kubeconfig files for each component.",
+      "longDescription": "kubeadm has its own versioned configuration API that captures cluster topology, network settings, and component overrides. `apis/kubeadm/doc.go` and `register.go` declare the kubeadm API group. `types.go` defines InitConfiguration, JoinConfiguration, ClusterConfiguration, and supporting types. `apiendpoint.go` represents an etcd or API server endpoint with host and port. `argument.go` maps extra arguments added by users. `timeoututils.go` wraps duration fields with user-friendly defaults. `scheme/scheme.go` creates the kubeadm-specific runtime scheme. `phases/kubeconfig/kubeconfig.go` generates the kubeconfig files for admin, controller-manager, scheduler, and kubelet — each with the right certificate and server address embedded. `test/util.go` provides test helpers used across kubeadm unit tests.",
+      "buildsOn": ["kubeadm-constants-certs"],
+      "files": [
+        "cmd/kubeadm/app/apis/kubeadm/doc.go",
+        "cmd/kubeadm/app/apis/kubeadm/register.go",
+        "cmd/kubeadm/app/apis/kubeadm/types.go",
+        "cmd/kubeadm/app/apis/kubeadm/apiendpoint.go",
+        "cmd/kubeadm/app/apis/kubeadm/argument.go",
+        "cmd/kubeadm/app/apis/kubeadm/timeoututils.go",
+        "cmd/kubeadm/app/apis/kubeadm/scheme/scheme.go",
+        "cmd/kubeadm/app/phases/kubeconfig/kubeconfig.go",
+        "cmd/kubeadm/test/util.go"
+      ]
+    },
+    {
+      "id": "kubeadm-init-phases",
+      "name": "kubeadm init phases & workflow runner",
+      "shortDescription": "See how kubeadm structures its init command into composable phases driven by a runner.",
+      "longDescription": "kubeadm `init` is decomposed into named phases so users can skip or re-run individual steps. `workflow/doc.go` describes the design. `workflow/phase.go` defines the `Phase` struct — name, description, run function, and sub-phases. `workflow/runner.go` is the `Runner` that processes the phase tree: it resolves command-line `--skip-phases` arguments, builds the cobra command hierarchy, and calls phase functions in dependency order. Each init phase file wires in one step: `preflight.go` (pre-flight checks), `certs.go` (PKI generation), `kubeconfig.go` (kubeconfig files), `etcd.go` (etcd static pod), `controlplane.go` (apiserver/scheduler/cm static pods), `kubelet.go` (kubelet config), `addons.go` (coredns/kube-proxy), `bootstraptoken.go`, `uploadconfig.go`, `uploadcerts.go`, `markcontrolplane.go`, and `waitcontrolplane.go`. `phases/etcd/local.go` generates the etcd static pod manifest. `phases/reset/removeetcdmember.go` is reused by `kubeadm reset` to remove a member from the etcd cluster.",
+      "buildsOn": ["kubeadm-apis-types"],
+      "files": [
+        "cmd/kubeadm/app/cmd/phases/workflow/doc.go",
+        "cmd/kubeadm/app/cmd/phases/workflow/phase.go",
+        "cmd/kubeadm/app/cmd/phases/workflow/runner.go",
+        "cmd/kubeadm/app/cmd/phases/reset/removeetcdmember.go",
+        "cmd/kubeadm/app/phases/etcd/local.go",
+        "cmd/kubeadm/app/phases/controlplane/volumes.go",
+        "cmd/kubeadm/app/cmd/phases/init/preflight.go",
+        "cmd/kubeadm/app/cmd/phases/init/certs.go",
+        "cmd/kubeadm/app/cmd/phases/init/kubeconfig.go",
+        "cmd/kubeadm/app/cmd/phases/init/etcd.go",
+        "cmd/kubeadm/app/cmd/phases/init/controlplane.go",
+        "cmd/kubeadm/app/cmd/phases/init/kubelet.go",
+        "cmd/kubeadm/app/cmd/phases/init/kubeletfinalize.go",
+        "cmd/kubeadm/app/cmd/phases/init/addons.go",
+        "cmd/kubeadm/app/cmd/phases/init/bootstraptoken.go",
+        "cmd/kubeadm/app/cmd/phases/init/uploadconfig.go",
+        "cmd/kubeadm/app/cmd/phases/init/uploadcerts.go",
+        "cmd/kubeadm/app/cmd/phases/init/markcontrolplane.go",
+        "cmd/kubeadm/app/cmd/phases/init/waitcontrolplane.go",
+        "cmd/kubeadm/app/cmd/phases/init/showjoincommand.go"
+      ]
+    },
+    {
+      "id": "client-go-applyconfigurations",
+      "name": "client-go apply-configuration builders for extensions/v1beta1",
+      "shortDescription": "Explore the generated fluent builder types for server-side apply of DaemonSets, Deployments, and Ingresses.",
+      "longDescription": "Server-side apply introduced a declarative ownership model backed by field managers. client-go ships generated apply-configuration builder types for every API resource. The `extensions/v1beta1` package covers the legacy forms of DaemonSet, Deployment, and Ingress that were promoted to `apps/v1` and `networking/v1` but still need builders for backward compatibility. Each file defines a struct mirroring the API type with pointer fields (nil = not specified = field not managed) and fluent `WithXxx` setters. `daemonset.go`, `deployment.go`, `ingress.go`, and `networkpolicy.go` are the top-level resource builders; the remaining files cover their nested spec, status, and condition types. This bundle teaches the pattern used to generate builders for all 400+ API types in Kubernetes.",
+      "buildsOn": ["api-legacyscheme-install"],
+      "files": [
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/daemonset.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/daemonsetcondition.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/daemonsetspec.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/daemonsetstatus.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/daemonsetupdatestrategy.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/deployment.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/deploymentcondition.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/deploymentspec.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/deploymentstatus.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/deploymentstrategy.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingress.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressbackend.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/httpingresspath.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/httpingressrulevalue.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressloadbalanceringress.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressloadbalancerstatus.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressportstatus.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressrule.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressrulevalue.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressspec.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingressstatus.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ingresstls.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/ipblock.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/networkpolicy.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/networkpolicyegressrule.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/networkpolicyingressrule.go",
+        "staging/src/k8s.io/client-go/applyconfigurations/extensions/v1beta1/networkpolicypeer.go"
+      ]
+    },
+    {
+      "id": "e2e-framework-core",
+      "name": "E2E test framework core",
+      "shortDescription": "Learn how Kubernetes' Ginkgo-based E2E test framework sets up clusters, namespaces, and assertions.",
+      "longDescription": "The Kubernetes E2E test suite is one of the largest in open source. `framework.go` is the heart of it: it creates a test namespace per spec, captures cluster logs on failure, and manages the test lifecycle from `BeforeEach` to `AfterEach`. `ginkgowrapper.go` wraps Ginkgo's `It`, `Describe`, and `Context` to inject automatic failure context. `expect.go` provides `ExpectNoError`, `Gomega`, and other assertion helpers. `log.go` and `ginkgologger.go` wire the framework logger to Ginkgo's `GinkgoWriter`. `get.go` exposes a `Get` helper for fetching resources with retry. `bugs.go` and `flake_reporting_util.go` handle test flake tracking. `namespacedname.go` and `nodes_util.go` provide small utilities. Provider stubs (`aws`, `gce`, `azure`, etc.) implement the `ProviderInterface` used by cloud-specific tests.",
+      "buildsOn": [],
+      "files": [
+        "test/e2e/framework/log.go",
+        "test/e2e/framework/ginkgologger.go",
+        "test/e2e/framework/namespacedname.go",
+        "test/e2e/framework/nodes_util.go",
+        "test/e2e/framework/bugs.go",
+        "test/e2e/framework/flake_reporting_util.go",
+        "test/e2e/framework/get.go",
+        "test/e2e/framework/expect.go",
+        "test/e2e/framework/ginkgowrapper.go",
+        "test/e2e/framework/framework.go",
+        "test/e2e/framework/providers/aws/aws.go",
+        "test/e2e/framework/providers/azure/doc.go",
+        "test/e2e/framework/providers/azure/azure.go",
+        "test/e2e/framework/providers/gce/doc.go",
+        "test/e2e/framework/providers/gce/gce.go",
+        "test/e2e/framework/providers/openstack/openstack.go",
+        "test/e2e/framework/providers/vsphere/vsphere.go",
+        "test/e2e/framework/providers/kubemark/kubemark.go"
+      ]
+    },
+    {
+      "id": "e2e-storage-tests",
+      "name": "E2E storage tests — volumes, CSI mock & PV lifecycle",
+      "shortDescription": "See how Kubernetes end-to-end tests validate persistent volume provisioning, CSI snapshots, and node shutdown.",
+      "longDescription": "Storage is one of the most complex areas in Kubernetes and its E2E tests exercise the full stack. `test/e2e/framework/skipper/skipper.go` provides `Skip*` helpers for filtering tests by environment capability. `test/e2e/framework/pv/pv.go` implements the PV/PVC lifecycle helper — create, bind, use, delete — used across many tests. `test/e2e/framework/volume/fixtures.go` builds test Pods that mount volumes. `drivers/in_tree.go` registers the test configurations for every in-tree volume driver. `csimock/csi_snapshot.go` and `csi_honor_pv_reclaim_policy.go` use a mock CSI driver to test fine-grained CSI behaviour. The remaining files test specific scenarios: `persistent_volumes-local.go` (local PVs), `volume_provisioning.go` (dynamic provisioning), `non_graceful_node_shutdown.go` (data safety during node drain), `mounted_volume_resize.go`, and `volume_metrics.go` (Prometheus metrics from the kubelet volume manager).",
+      "buildsOn": ["e2e-framework-core"],
+      "files": [
+        "test/e2e/framework/skipper/skipper.go",
+        "test/e2e/framework/pv/pv.go",
+        "test/e2e/framework/volume/fixtures.go",
+        "test/e2e/storage/drivers/in_tree.go",
+        "test/e2e/storage/csimock/csi_snapshot.go",
+        "test/e2e/storage/csimock/csi_honor_pv_reclaim_policy.go",
+        "test/e2e/storage/persistent_volumes-local.go",
+        "test/e2e/storage/volume_provisioning.go",
+        "test/e2e/storage/volume_metrics.go",
+        "test/e2e/storage/mounted_volume_resize.go",
+        "test/e2e/storage/flexvolume.go",
+        "test/e2e/storage/detach_mounted.go",
+        "test/e2e/storage/static_pods.go",
+        "test/e2e/storage/non_graceful_node_shutdown.go",
+        "test/e2e/storage/nfs_persistent_volume-disruptive.go",
+        "test/e2e/storage/generic_persistent_volume-disruptive.go"
+      ]
+    },
+    {
+      "id": "e2e-node-tests",
+      "name": "E2E node tests — container lifecycle & scheduling predicates",
+      "shortDescription": "Explore E2E tests for container probes, node conditions, init containers, and scheduling.",
+      "longDescription": "Node-level E2E tests exercise what the kubelet does with pods under real cluster conditions. `test/utils/image/manifest.go` manages the test-image registry and provides `GetE2EImage` used throughout E2E tests. `test/e2e/feature/feature.go` declares the E2E feature labels used for selective test runs. `test/e2e/common/node/container_probe.go` is one of the largest test files — it drives liveness, readiness, and startup probes through success, failure, and restart scenarios. `init_container.go` validates init-container ordering and failure handling. `pods.go` covers the broad pod lifecycle. `security_context.go` validates seccomp, AppArmor, and capabilities. `ephemeral_containers.go` tests the attach-to-running-pod debugging feature. `test/e2e/scheduling/predicates.go` is a comprehensive test of all scheduler predicate plugins. `test/e2e/node/kubelet.go` tests kubelet-specific behaviours accessible only via the node's API.",
+      "buildsOn": ["e2e-framework-core"],
+      "files": [
+        "test/utils/image/manifest.go",
+        "test/utils/image/csi_manifest.go",
+        "test/e2e/feature/feature.go",
+        "test/e2e/framework/pod/output/output.go",
+        "test/e2e/common/node/container.go",
+        "test/e2e/common/node/containers.go",
+        "test/e2e/common/node/pods.go",
+        "test/e2e/common/node/init_container.go",
+        "test/e2e/common/node/container_probe.go",
+        "test/e2e/common/node/configmap.go",
+        "test/e2e/common/node/secrets.go",
+        "test/e2e/common/node/downwardapi.go",
+        "test/e2e/common/node/expansion.go",
+        "test/e2e/common/node/lifecycle_hook.go",
+        "test/e2e/common/node/security_context.go",
+        "test/e2e/common/node/ephemeral_containers.go",
+        "test/e2e/common/node/kubelet.go",
+        "test/e2e/common/node/image_credential_provider.go",
+        "test/e2e/node/kubelet.go",
+        "test/e2e/scheduling/predicates.go"
+      ]
+    },
+    {
+      "id": "test-images-agnhost",
+      "name": "agnhost multi-purpose test image",
+      "shortDescription": "Study the agnhost image that powers most Kubernetes E2E test workloads.",
+      "longDescription": "agnhost (\"agnostic host\") is a single binary bundled in a container image that provides many test server behaviours via sub-commands. `agnhost.go` is the cobra root that registers each sub-command. `liveness/server.go` serves an HTTP endpoint that starts returning 500 after a configurable number of requests — used by liveness probe tests. `connect/connect.go` is a TCP connectivity checker that exits with success when a remote port is reachable. `grpc-health-checking/grpc-health-checking.go` implements a gRPC health server for probe tests. `guestbook/guestbook.go` implements a toy Redis-backed guestbook for multi-tier app tests. `net/main.go` is a network testing tool with UDP, TCP, and SCTP server modes. `logs-generator/logs_generator.go` produces configurable log volumes. `inclusterclient/main.go` makes API server calls from within a pod to test in-cluster auth. `audit-proxy/main.go` and `fakegitserver/gitserver.go` support audit and gitops tests.",
+      "buildsOn": [],
+      "files": [
+        "test/images/agnhost/agnhost.go",
+        "test/images/agnhost/liveness/server.go",
+        "test/images/agnhost/connect/connect.go",
+        "test/images/agnhost/grpc-health-checking/grpc-health-checking.go",
+        "test/images/agnhost/guestbook/guestbook.go",
+        "test/images/agnhost/net/main.go",
+        "test/images/agnhost/logs-generator/logs_generator.go",
+        "test/images/agnhost/inclusterclient/main.go",
+        "test/images/agnhost/audit-proxy/main.go",
+        "test/images/agnhost/entrypoint-tester/ep.go",
+        "test/images/agnhost/fakegitserver/gitserver.go"
+      ]
+    }
+  ]
+}

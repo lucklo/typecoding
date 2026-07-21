@@ -237,7 +237,7 @@
           "repo": "kubernetes/kubernetes",
           "available": true,
           "totals": { "tokens": 8466623, "codeLines": 1463970, "files": 9738 },
-          "bundles": 0
+          "bundles": 48
         },
         {
           "slug": "prometheus",
