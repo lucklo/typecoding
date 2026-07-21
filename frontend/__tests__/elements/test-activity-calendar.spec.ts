@@ -4,6 +4,7 @@ import {
   TestActivityCalendar,
   ModifiableTestActivityCalendar,
   TestActivityDay,
+  fullYearCalendarFromDayCounts,
 } from "../../src/ts/elements/test-activity-calendar";
 import * as Dates from "date-fns";
 import { MatcherResult } from "../vitest";
@@ -72,6 +73,10 @@ describe("test-activity-calendar.ts", () => {
             text: "mar",
             weeks: 5,
           },
+          {
+            text: "apr",
+            weeks: 1,
+          },
         ]);
       });
       it("for lastDay in april start weeks on monday", () => {
@@ -128,6 +133,10 @@ describe("test-activity-calendar.ts", () => {
             text: "mar",
             weeks: 4,
           },
+          {
+            text: "apr",
+            weeks: 2,
+          },
         ]);
       });
 
@@ -138,7 +147,7 @@ describe("test-activity-calendar.ts", () => {
 
         expect(calendar.getMonths()).toEqual([
           {
-            text: "",
+            text: "apr",
             weeks: 2,
           },
           {
@@ -199,7 +208,7 @@ describe("test-activity-calendar.ts", () => {
 
         expect(calendar.getMonths()).toEqual([
           {
-            text: "",
+            text: "apr",
             weeks: 1,
           },
           {
@@ -305,6 +314,10 @@ describe("test-activity-calendar.ts", () => {
           {
             text: "dec",
             weeks: 4,
+          },
+          {
+            text: "jan",
+            weeks: 1,
           },
         ]);
       });
@@ -600,14 +613,14 @@ describe("test-activity-calendar.ts", () => {
           },
         ]);
       });
-      it("no double month for for 16th june", () => {
+      it("labels both partial junes a year apart for 16th june", () => {
         //set today
         vi.setSystemTime(getDate("2024-06-16"));
         const calendar = new TestActivityCalendar([], getDate("2024-06-01"), 0);
 
         expect(calendar.getMonths()).toEqual([
           {
-            text: "",
+            text: "jun",
             weeks: 2,
           },
           {
@@ -659,6 +672,32 @@ describe("test-activity-calendar.ts", () => {
             weeks: 3,
           },
         ]);
+      });
+      it("weeks in getMonths sum to the columns in getDays", () => {
+        const dates = [
+          "2024-04-10",
+          "2024-06-16",
+          "2023-01-01",
+          "2026-07-19",
+          "2024-12-31",
+        ];
+        for (const date of dates) {
+          vi.setSystemTime(getDate(date));
+          for (const firstDay of [0, 1, 6] as const) {
+            for (const fullYear of [false, true]) {
+              const calendar = new TestActivityCalendar(
+                [],
+                getDate(date),
+                firstDay,
+                fullYear,
+              );
+              const weeks = calendar
+                .getMonths()
+                .reduce((sum, month) => sum + month.weeks, 0);
+              expect(calendar.getDays()).toHaveLength(weeks * 7);
+            }
+          }
+        }
       });
     });
 
@@ -841,6 +880,34 @@ describe("test-activity-calendar.ts", () => {
         expect(days[368]).toBeFiller();
         expect(days[369]).toBeFiller();
         expect(days[370]).toBeFiller();
+      });
+
+      it("for full year starting sunday with weeks starting on monday", () => {
+        //GIVEN
+        const data = getData("2023-01-01", "2023-12-31");
+        vi.setSystemTime(getDate("2023-12-31"));
+        const calendar = new TestActivityCalendar(
+          data,
+          getDate("2023-12-31"),
+          1,
+          true,
+        );
+
+        //WHEN
+        const days = calendar.getDays();
+
+        //THEN
+        //2023 starts with a sunday, which sits at the END of a monday-first
+        //week, so six fillers lead and none trail
+        expect(days).toHaveLength(6 + 365 + 0);
+        for (let day = 0; day < 6; day++) {
+          expect(days[day]).toBeFiller();
+        }
+        expect(days[6]).toBeDate("2023-01-01").toHaveTests(1).toHaveLevel(1);
+        expect(days[370])
+          .toBeDate("2023-12-31")
+          .toHaveTests(365)
+          .toHaveLevel(4);
       });
 
       it("ignores data before calendar range", () => {
@@ -1211,6 +1278,44 @@ describe("test-activity-calendar.ts", () => {
       expect(fullYear.getTotalTests()).toEqual(3 + 4);
     });
   });
+  describe("fullYearCalendarFromDayCounts", () => {
+    it("aligns a full non-leap year with Dec-31 activity to the SAME year", () => {
+      // bucketHistoryByYearAndDay yields length = dayOfYear + 1 = 365 for a
+      // non-leap year with activity on every day through Dec 31.
+      const data = new Array(365).fill(1) as number[];
+      const cal = fullYearCalendarFromDayCounts(2025, data, 0);
+
+      expect(cal.getTotalTests()).toBe(365);
+      const firstReal = cal.getDays().find((d) => d.level !== "filler");
+      // must render 2025 (a +length lastDay would spill into 2026 with total 1)
+      expect(firstReal?.label).toContain("01 Jan 2025");
+    });
+
+    it("puts the day-0 count on Jan 1, not Jan 2", () => {
+      // last activity Jun 10 => dayOfYear 160 => length 161; element 0 is Jan 1.
+      const data = new Array(161).fill(null) as (number | null)[];
+      data[0] = 7; // Jan 1
+      data[160] = 3; // Jun 10
+      const days = fullYearCalendarFromDayCounts(2025, data, 0).getDays();
+      const labelled = days.filter(
+        (d) => d.label !== undefined && !d.label.startsWith("no activity"),
+      );
+
+      expect(
+        labelled.some((d) => d.label?.includes("7 files on Wednesday 01 Jan")),
+      ).toBe(true);
+      expect(
+        labelled.some((d) => d.label?.includes("3 files on Tuesday 10 Jun")),
+      ).toBe(true);
+    });
+
+    it("renders the requested year for empty input", () => {
+      const firstReal = fullYearCalendarFromDayCounts(2025, [], 0)
+        .getDays()
+        .find((d) => d.level !== "filler");
+      expect(firstReal?.label).toContain("2025");
+    });
+  });
 });
 
 function getDate(date: string): Date {
@@ -1239,7 +1344,7 @@ expect.extend({
     };
   },
   toHaveTests(received: TestActivityDay, expected: number): MatcherResult {
-    const expectedLabel = `${expected} ${expected == 1 ? "test" : "tests"}`;
+    const expectedLabel = `${expected} ${expected == 1 ? "file" : "files"}`;
     const actual = received.label?.substring(0, received.label.indexOf(" on"));
 
     return {

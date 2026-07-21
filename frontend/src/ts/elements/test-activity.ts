@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
+import { fmtNum } from "../utils/code-format";
 import {
   TestActivityCalendar,
   TestActivityMonth,
@@ -27,7 +28,7 @@ export function update(
   element: HTMLElement,
   calendar?: TestActivityCalendar,
 ): void {
-  const container = element.querySelector(".activity");
+  const container = element.querySelector<HTMLElement>(".activity");
 
   if (container === null) {
     return;
@@ -36,46 +37,76 @@ export function update(
   container.innerHTML = "";
 
   if (calendar === undefined) {
-    updateMonths([]);
+    updateMonths(element, []);
     element.querySelector(".nodata")?.classList.remove("hidden");
 
     return;
   }
 
-  updateMonths(calendar.getMonths());
+  const months = calendar.getMonths();
+  updateMonths(element, months);
   element.querySelector(".nodata")?.classList.add("hidden");
 
   const title = element.querySelector(".title");
-  {
-    if (title !== null) {
-      title.innerHTML = `${calendar.getTotalTests()} tests`;
-    }
+  if (title !== null) {
+    title.textContent = `${fmtNum(calendar.getTotalTests())} files`;
   }
 
-  for (const day of calendar.getDays()) {
-    const elem = document.createElement("div");
-    elem.setAttribute("data-level", day.level);
-    if (day.label !== undefined) {
-      elem.setAttribute("aria-label", day.label);
-      elem.setAttribute("data-balloon-pos", "up");
+  // The day cells and the month labels share one track list (built in
+  // updateMonths): a group of week columns per month with a fixed-width spacer
+  // track between months. Cells flow column-first, so at each month boundary a
+  // column of invisible spacer cells is inserted to occupy the spacer track.
+  container.style.gridTemplateColumns = trackList(months);
+
+  const days = calendar.getDays();
+  let cursor = 0;
+  const pushCells = (count: number): void => {
+    for (let i = 0; i < count && cursor < days.length; i++, cursor++) {
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      const day = days[cursor]!;
+      const elem = document.createElement("div");
+      elem.setAttribute("data-level", day.level);
+      if (day.label !== undefined) {
+        elem.setAttribute("aria-label", day.label);
+        elem.setAttribute("data-balloon-pos", "up");
+      }
+      container.appendChild(elem);
     }
-    container.appendChild(elem);
+  };
+  for (let m = 0; m < months.length; m++) {
+    const isLast = m === months.length - 1;
+    pushCells(isLast ? days.length - cursor : (months[m]?.weeks ?? 0) * 7);
+    if (!isLast) {
+      for (let i = 0; i < 7; i++) {
+        const spacer = document.createElement("div");
+        spacer.setAttribute("data-level", "spacer");
+        container.appendChild(spacer);
+      }
+    }
   }
 }
 
-function updateMonths(months: TestActivityMonth[]): void {
-  const element = document.querySelector(".testActivity .months");
+/** One `grid-template-columns` value shared by `.activity` and `.months`. */
+function trackList(months: TestActivityMonth[]): string {
+  return months
+    .map((month) => `repeat(${month.weeks}, 1fr)`)
+    .join(" var(--month-gap) ");
+}
 
-  if (element === null) {
+function updateMonths(element: HTMLElement, months: TestActivityMonth[]): void {
+  const monthsElement = element.querySelector<HTMLElement>(".months");
+
+  if (monthsElement === null) {
     return;
   }
 
-  element.innerHTML = months
+  monthsElement.style.gridTemplateColumns = trackList(months);
+  monthsElement.innerHTML = months
     .map(
       (month) =>
         `<div style="grid-column: span ${month.weeks}">${month.text}</div>`,
     )
-    .join("");
+    .join("<div></div>");
 }
 
 const daysDisplay = [

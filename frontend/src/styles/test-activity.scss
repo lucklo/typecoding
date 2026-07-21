@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 .testActivity {
-  // width: max-content;
-  // justify-self: center;
   background: var(--sub-alt-color);
   border-radius: var(--roundness);
   padding: 1rem;
-  display: flex;
-  justify-content: center;
+  display: grid;
+  gap: 0.75rem;
 
   --gap-size: 0.25em;
   --font-size: 1em;
+  // Width of the empty track separating one month's columns from the next.
+  // Derived from --gap-size so it shrinks together with the inter-cell gap at
+  // the narrow breakpoints (which only step down --gap-size) — otherwise the
+  // fixed month gaps would dominate the chart on small screens.
+  --month-gap: calc(var(--gap-size) * 2);
+
+  .heading {
+    color: var(--sub-color);
+  }
 
   .wrapper {
     width: 100%;
     max-width: 80em;
+    justify-self: center;
     display: grid;
     grid-template-columns: min-content 1fr;
     grid-template-rows: min-content 1fr min-content;
@@ -75,11 +83,15 @@
   .months {
     grid-area: month;
     display: grid;
-    grid-template-columns: repeat(53, 1fr);
+    // template columns come inline from test-activity.ts — the same track list
+    // as .activity, so the labels can never drift from the day columns. The
+    // column-gap must match .activity's gap for the tracks to line up.
+    column-gap: var(--gap-size);
 
     div {
-      width: 100%;
-      text-align: center;
+      display: flex;
+      justify-content: center;
+      white-space: nowrap;
     }
     font-size: var(--font-size);
   }
@@ -120,16 +132,15 @@
     display: grid;
     grid-auto-flow: column;
     grid-template-rows: repeat(7, 1fr);
-    grid-template-columns: repeat(53, 1fr);
+    // template columns come inline from test-activity.ts (per-month groups)
     gap: var(--gap-size);
-    // width: max-content;
-    // max-width: 100%;
 
     div {
       &:hover {
         border: 2px solid var(--text-color);
       }
-      &[data-level="filler"]:hover {
+      &[data-level="filler"]:hover,
+      &[data-level="spacer"]:hover {
         border: none;
       }
     }
@@ -159,8 +170,18 @@
     border-radius: var(--gap-size);
     place-self: center;
 
-    &[data-level="filler"] {
+    &[data-level="filler"],
+    &[data-level="spacer"] {
       background: none;
+    }
+    // Spacers occupy the fixed --month-gap column purely to make the day cells
+    // skip that track. The shared `width: 100%; aspect-ratio: 1` above would
+    // otherwise size them to the gap width and floor every row's height, so
+    // collapse them to zero — they must contribute no width or height.
+    &[data-level="spacer"] {
+      width: 0;
+      height: 0;
+      aspect-ratio: auto;
     }
     &[data-level="0"] {
       background-color: color-mix(

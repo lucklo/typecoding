@@ -13,14 +13,17 @@ import {
   init as initTestActivity,
   update,
 } from "../../../elements/test-activity";
-import { TestActivityCalendar } from "../../../elements/test-activity-calendar";
+import {
+  fullYearCalendarFromDayCounts,
+  TestActivityCalendar,
+} from "../../../elements/test-activity-calendar";
 import { useRefWithUtils } from "../../../hooks/useRefWithUtils";
 import { getHistory } from "../../../test/code/progress";
 import { getFirstDayOfTheWeek } from "../../../utils/date-and-time";
+import { Fa } from "../../common/Fa";
 import SlimSelect, { SlimSelectProps } from "../../ui/SlimSelect";
 
 const firstDayOfTheWeek = getFirstDayOfTheWeek();
-const MS_PER_DAY = 86_400_000;
 
 export function ActivityCalendar(props: {
   isAccountPage?: true;
@@ -53,16 +56,12 @@ export function ActivityCalendar(props: {
         firstDayOfTheWeek,
       );
     }
-    // A specific year => full Jan–Dec calendar; lastDay = year start + #days.
-    const testsByDays = byYear[yearString] ?? [];
-    const lastDay = new Date(
-      Date.UTC(Number(yearString), 0, 1) + testsByDays.length * MS_PER_DAY,
-    );
-    return new TestActivityCalendar(
-      testsByDays,
-      lastDay,
+    // A specific year => full Jan–Dec calendar (the helper owns the day-of-year
+    // → lastDay alignment so the day math lives next to the calendar class).
+    return fullYearCalendarFromDayCounts(
+      Number(yearString),
+      byYear[yearString] ?? [],
       firstDayOfTheWeek,
-      true,
     );
   };
 
@@ -93,7 +92,7 @@ export function ActivityCalendar(props: {
     );
     initTestActivity(el.native, calendar);
     const title = el.qsr(".top .title");
-    title.appendHtml(" last 12 months");
+    title.appendHtml(" in the last 12 months");
   };
 
   onMount(() => sync());
@@ -130,6 +129,10 @@ export function ActivityCalendar(props: {
 
   return (
     <div class="testActivity" ref={elementRef}>
+      <div class="heading flex items-center gap-2">
+        <Fa icon="fa-calendar-alt" fixedWidth />
+        <span class="text-sm">activity</span>
+      </div>
       <div class="wrapper">
         <div class="top">
           <Show when={props.isAccountPage}>

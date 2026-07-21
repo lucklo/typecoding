@@ -31,6 +31,30 @@ export type TestActivityMonth = {
   weeks: number;
 };
 
+const MS_PER_DAY = 86_400_000;
+
+/**
+ * Builds a full Jan–Dec calendar for a single `year` from a day-of-year-indexed
+ * count array (element 0 = Jan 1), as produced by `bucketHistoryByYearAndDay`.
+ *
+ * The calendar's contract is that the LAST element of `data` sits on `lastDay`,
+ * and the array is indexed by day-of-year, so its last element belongs to
+ * `Jan 1 + (length - 1)` days — NOT `+ length`. Using `length` shifts every day
+ * one ahead and, for a year with Dec-31 activity, pushes the whole calendar into
+ * the following year. Empty input pins `lastDay` to Jan 1 so `fullYear` still
+ * renders the requested year rather than the previous one.
+ */
+export function fullYearCalendarFromDayCounts(
+  year: number,
+  data: (number | null | undefined)[],
+  firstDayOfWeek: Day,
+): TestActivityCalendar {
+  const lastDay = new UTCDateMini(
+    Date.UTC(year, 0, 1) + Math.max(0, data.length - 1) * MS_PER_DAY,
+  );
+  return new TestActivityCalendar(data, lastDay, firstDayOfWeek, true);
+}
+
 export class TestActivityCalendar implements TestActivityCalendar {
   protected data: (number | null | undefined)[];
   protected startDay: Date;
@@ -108,14 +132,13 @@ export class TestActivityCalendar implements TestActivityCalendar {
       }
 
       const weeks = differenceInWeeks(end, start, { roundingMethod: "ceil" });
-      if (weeks > 2) {
-        results.push({
-          text: format(month, "MMM").toLowerCase(),
-          weeks: weeks,
-        });
-      } else if (i === 0) {
-        results.push({ text: "", weeks: weeks });
-      }
+      //a month can own zero weeks when its only days sit in a week credited to
+      //the neighboring month — such a month gets no column group at all
+      if (weeks < 1) continue;
+      results.push({
+        text: format(month, "MMM").toLowerCase(),
+        weeks: weeks,
+      });
     }
     return results;
   }
@@ -133,8 +156,10 @@ export class TestActivityCalendar implements TestActivityCalendar {
       return "4";
     };
 
-    //skip weekdays in the previous month
-    for (let i = 0; i < this.startDay.getDay() - this.firstDayOfWeek; i++) {
+    //skip weekdays in the previous month (mod keeps the count in 0..6 when the
+    //week starts after sunday, e.g. monday-first locales)
+    const leading = (this.startDay.getDay() - this.firstDayOfWeek + 7) % 7;
+    for (let i = 0; i < leading; i++) {
       result.push({
         level: "filler",
       });
@@ -151,14 +176,15 @@ export class TestActivityCalendar implements TestActivityCalendar {
         level: getValue(count),
         label:
           count !== undefined && count !== null
-            ? `${count} ${count === 1 ? "test" : "tests"} on ${day}`
+            ? `${count} ${count === 1 ? "file" : "files"} on ${day}`
             : `no activity on ${day}`,
       });
       currentDate = addDays(currentDate, 1);
     }
 
-    //add weekdays missing
-    for (let i = this.endDay.getDay() - this.firstDayOfWeek; i < 6; i++) {
+    //add weekdays missing (same mod as above so the total stays a multiple of 7)
+    const trailing = 6 - ((this.endDay.getDay() - this.firstDayOfWeek + 7) % 7);
+    for (let i = 0; i < trailing; i++) {
       result.push({
         level: "filler",
       });
