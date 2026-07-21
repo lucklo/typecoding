@@ -3,7 +3,7 @@ import { Config, CustomThemeColors } from "@monkeytype/schemas/configs";
 
 const obj: Config = {
   theme: "serika_dark",
-  themeLight: "serika",
+  themeLight: "slambook",
   themeDark: "serika_dark",
   autoSwitchTheme: false,
   customTheme: false,
