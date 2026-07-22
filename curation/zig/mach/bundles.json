@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "mach",
+  "commit": "4be8e50fc89a532878887dba002f590cc50d8e89",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "mach-math",
+      "name": "Mach Math Library",
+      "shortDescription": "Generic vector, matrix, quaternion, ray, and collision-detection types that underpin all 3-D math in Mach.",
+      "longDescription": "The math module is the numerical foundation for everything else in Mach. `main.zig` re-exports the public surface and declares shared scalar helpers. `vec.zig` defines comptime-generic Vec2/3/4 types with swizzle, dot, cross, normalize, and lerp operations. `mat.zig` provides Mat3x3/4x4 with perspective, look-at, and transformation constructors. `quat.zig` adds quaternion rotation and slerp. `ray.zig` models 3-D rays used for picking. `collision.zig` builds axis-aligned bounding-box and sphere tests on top of the vector primitives. Together these six files teach Zig's comptime generics, operator-overload pattern, and the math patterns you'll encounter throughout the engine.",
+      "buildsOn": [],
+      "files": [
+        "src/math/main.zig",
+        "src/math/vec.zig",
+        "src/math/mat.zig",
+        "src/math/quat.zig",
+        "src/math/ray.zig",
+        "src/math/collision.zig"
+      ]
+    },
+    {
+      "id": "mach-module-ecs",
+      "name": "Mach Module / ECS System",
+      "shortDescription": "The comptime module graph, MPSC message channel, and interned string table that form Mach's ECS-style dispatch layer.",
+      "longDescription": "Mach uses a module system rather than a traditional ECS to organise game objects and systems. `graph.zig` builds a comptime dependency graph used to determine module initialisation order. `mpsc.zig` is a lock-free multi-producer single-consumer ring-buffer used to pass messages between modules without allocations. `StringTable.zig` interns byte slices into a comptime-stable integer index, giving O(1) identity comparisons for component names. `module.zig` is the main orchestration layer: it registers modules, wires their `init`/`deinit`/`tick` callbacks, and dispatches scheduled work through the MPSC queues. These four files together show how Mach achieves compile-time composition with zero runtime type-erasure overhead.",
+      "buildsOn": ["mach-math"],
+      "files": [
+        "src/graph.zig",
+        "src/mpsc.zig",
+        "src/StringTable.zig",
+        "src/module.zig"
+      ]
+    },
+    {
+      "id": "mach-app-core",
+      "name": "Mach App Entrypoint, Core & Time",
+      "shortDescription": "The top-level library root, testing helpers, the high-resolution timer module, and the Core windowing/event abstraction.",
+      "longDescription": "`main.zig` is the mach library root: it re-exports all sub-packages and sets up the public API surface. `testing.zig` provides lightweight `expect*` wrappers used in inline tests throughout the codebase. The time module (`time/main.zig`, `time/Timer.zig`, `time/Frequency.zig`) gives nanosecond-resolution monotonic clocks and a helpers for tracking tick frequency. `entrypoint/main.zig` is the platform-agnostic `main()` shim that bootstraps the module system and calls into Core. `gpu.zig` is a thin re-export that exposes `mach.gpu` pointing at the sysgpu WebGPU namespace. `Core.zig` is the heart of the windowing layer: it manages the window lifecycle, input event queue, and cross-platform surface creation. Reading these files shows how a single `mach.App` struct wires the ECS modules, the timer, and the GPU surface into one coherent game loop.",
+      "buildsOn": ["mach-module-ecs"],
+      "files": [
+        "src/main.zig",
+        "src/testing.zig",
+        "src/time/main.zig",
+        "src/time/Timer.zig",
+        "src/time/Frequency.zig",
+        "src/entrypoint/main.zig",
+        "src/gpu.zig",
+        "src/Core.zig"
+      ]
+    },
+    {
+      "id": "mach-sysgpu-api",
+      "name": "sysgpu WebGPU API Types & Objects",
+      "shortDescription": "All WebGPU-compatible GPU object types, descriptor structs, and enums that every sysgpu backend must implement.",
+      "longDescription": "sysgpu is Mach's portable GPU abstraction, wire-compatible with the WebGPU specification. The `sysgpu/sysgpu/` sub-directory contains one file per GPU object type. `adapter.zig`, `instance.zig` cover device discovery. `device.zig` and `queue.zig` are the central command-submission objects. Buffer types live in `buffer.zig`. Textures are split across `texture.zig`, `texture_view.zig`, and `sampler.zig`. Binding resources are in `bind_group.zig`, `bind_group_layout.zig`, and `pipeline_layout.zig`. Pipelines are in `render_pipeline.zig`, `compute_pipeline.zig`, and `shader_module.zig`. Command recording uses `command_encoder.zig`, `command_buffer.zig`, `render_pass_encoder.zig`, `compute_pass_encoder.zig`, `render_bundle.zig`, and `render_bundle_encoder.zig`. Queries, surfaces, swap-chains, and extended sharing round out the API in `query_set.zig`, `surface.zig`, `swap_chain.zig`, `shared_fence.zig`, `shared_texture_memory.zig`, and `external_texture.zig`. `limits.zig` lists hardware limits. `main.zig` re-exports everything. Together they define the complete contract every backend must satisfy.",
+      "buildsOn": ["mach-app-core"],
+      "files": [
+        "src/sysgpu/limits.zig",
+        "src/sysgpu/sysgpu/adapter.zig",
+        "src/sysgpu/sysgpu/instance.zig",
+        "src/sysgpu/sysgpu/device.zig",
+        "src/sysgpu/sysgpu/queue.zig",
+        "src/sysgpu/sysgpu/buffer.zig",
+        "src/sysgpu/sysgpu/texture.zig",
+        "src/sysgpu/sysgpu/texture_view.zig",
+        "src/sysgpu/sysgpu/sampler.zig",
+        "src/sysgpu/sysgpu/bind_group.zig",
+        "src/sysgpu/sysgpu/bind_group_layout.zig",
+        "src/sysgpu/sysgpu/pipeline_layout.zig",
+        "src/sysgpu/sysgpu/shader_module.zig",
+        "src/sysgpu/sysgpu/render_pipeline.zig",
+        "src/sysgpu/sysgpu/compute_pipeline.zig",
+        "src/sysgpu/sysgpu/command_encoder.zig",
+        "src/sysgpu/sysgpu/command_buffer.zig",
+        "src/sysgpu/sysgpu/render_pass_encoder.zig",
+        "src/sysgpu/sysgpu/compute_pass_encoder.zig",
+        "src/sysgpu/sysgpu/render_bundle.zig",
+        "src/sysgpu/sysgpu/render_bundle_encoder.zig",
+        "src/sysgpu/sysgpu/query_set.zig",
+        "src/sysgpu/sysgpu/surface.zig",
+        "src/sysgpu/sysgpu/swap_chain.zig",
+        "src/sysgpu/sysgpu/shared_fence.zig",
+        "src/sysgpu/sysgpu/shared_texture_memory.zig",
+        "src/sysgpu/sysgpu/external_texture.zig",
+        "src/sysgpu/sysgpu/main.zig"
+      ]
+    },
+    {
+      "id": "mach-sysgpu-shader",
+      "name": "sysgpu WGSL Shader Compiler",
+      "shortDescription": "The WGSL-to-AIR compiler pipeline: tokeniser, parser, AST, semantic analysis, AIR IR, and multi-target code-generators (GLSL, HLSL, MSL).",
+      "longDescription": "Mach includes a fully hand-written WGSL shader compiler. The pipeline starts with `shader/wgsl.zig` (language version constants), then `shader/Token.zig` and `shader/Tokenizer.zig` (lexer producing a flat token stream). `shader/Ast.zig` defines the concrete syntax tree nodes; `shader/Parser.zig` is the recursive-descent parser that builds it. `shader/Air.zig` is the Abstract Intermediate Representation: arena-allocated typed IR capturing functions, variables, and instructions after semantic analysis. `shader/ErrorList.zig` accumulates source-located diagnostics. `shader/CodeGen.zig` dispatches to target-specific backends; `shader/print_air.zig` pretty-prints AIR for debugging. The code-generators `codegen/glsl.zig`, `codegen/hlsl.zig`, and `codegen/msl.zig` each traverse the AIR and emit the target shading language. `shader.zig` is the thin public entry-point. Note: AstGen.zig and the SPIR-V backends are auto-excluded at build due to size; the files here cover the complete human-readable pipeline.",
+      "buildsOn": ["mach-sysgpu-api"],
+      "files": [
+        "src/sysgpu/shader/wgsl.zig",
+        "src/sysgpu/shader/ErrorList.zig",
+        "src/sysgpu/shader/Token.zig",
+        "src/sysgpu/shader/Tokenizer.zig",
+        "src/sysgpu/shader/Ast.zig",
+        "src/sysgpu/shader/Parser.zig",
+        "src/sysgpu/shader/Air.zig",
+        "src/sysgpu/shader/CodeGen.zig",
+        "src/sysgpu/shader/print_air.zig",
+        "src/sysgpu/shader/codegen/spirv/Section.zig",
+        "src/sysgpu/shader/codegen/glsl.zig",
+        "src/sysgpu/shader/codegen/hlsl.zig",
+        "src/sysgpu/shader/codegen/msl.zig",
+        "src/sysgpu/shader.zig"
+      ]
+    },
+    {
+      "id": "mach-sysgpu-backends",
+      "name": "sysgpu GPU Backends (Metal, Vulkan, D3D12, OpenGL)",
+      "shortDescription": "The platform GPU backends that implement the sysgpu WebGPU interface against Metal, Vulkan, Direct3D 12, and OpenGL.",
+      "longDescription": "With the API types and shader compiler in place, these files implement the sysgpu interface against real graphics drivers. Shared utilities come first: `utils.zig` (error helpers, format tables) and `gpu_allocator.zig` (sub-allocation of GPU heaps). Each backend has a `conv.zig` file that maps sysgpu descriptor structs and enums to the native API equivalents. The Metal backend (`metal/conv.zig`, `metal.zig`) uses Objective-C via `@cImport`. The Direct3D 12 backend (`d3d12/c.zig`, `d3d12/conv.zig`) provides the C-binding layer and conversion helpers (the main d3d12.zig is auto-excluded due to size). The OpenGL backend (`opengl/c.zig`, `opengl/conv.zig`) covers desktop GL (the proc loader is excluded due to size). The Vulkan backend (`vulkan/proc.zig`, `vulkan/conv.zig`) handles loader dispatch and type conversion (the main vulkan.zig is excluded due to size). `main.zig` selects the active backend at comptime based on the target triple. Studying these backends shows how a single abstract interface maps to wildly different native APIs.",
+      "buildsOn": ["mach-sysgpu-shader"],
+      "files": [
+        "src/sysgpu/utils.zig",
+        "src/sysgpu/gpu_allocator.zig",
+        "src/sysgpu/metal/conv.zig",
+        "src/sysgpu/metal.zig",
+        "src/sysgpu/d3d12/c.zig",
+        "src/sysgpu/d3d12/conv.zig",
+        "src/sysgpu/opengl/c.zig",
+        "src/sysgpu/opengl/conv.zig",
+        "src/sysgpu/vulkan/proc.zig",
+        "src/sysgpu/vulkan/conv.zig",
+        "src/sysgpu/main.zig"
+      ]
+    },
+    {
+      "id": "mach-sysaudio",
+      "name": "sysaudio Cross-Platform Audio",
+      "shortDescription": "The sysaudio abstraction and its platform backends (CoreAudio, ALSA, PulseAudio, PipeWire, JACK, WASAPI) plus the high-level Audio and Opus modules.",
+      "longDescription": "sysaudio is Mach's portable audio I/O library, mirroring the design philosophy of sysgpu. `conv.zig` converts sample formats (f32, i16, u8, etc.) between representations. `util.zig` provides ring-buffer and channel-mapping helpers. `main.zig` declares the public `Context`, `Device`, `Player`, and `Recorder` types and the backend interface struct. `backends.zig` selects the active backend at comptime. Platform backends each implement that interface: `coreaudio_c.zig` and `coreaudio.zig` (macOS/iOS), `alsa.zig` (Linux ALSA), `pulseaudio.zig` (PulseAudio), `pipewire.zig` (PipeWire), `jack.zig` (JACK), `wasapi.zig` (Windows WASAPI), and `dummy.zig` (null backend for headless use). `Audio.zig` is the high-level Mach module that wraps sysaudio into the module/ECS dispatch loop. `Opus.zig` adds an Opus decoder module built on the libopus C library, enabling compressed audio streaming.",
+      "buildsOn": ["mach-app-core"],
+      "files": [
+        "src/sysaudio/conv.zig",
+        "src/sysaudio/util.zig",
+        "src/sysaudio/main.zig",
+        "src/sysaudio/backends.zig",
+        "src/sysaudio/dummy.zig",
+        "src/sysaudio/coreaudio_c.zig",
+        "src/sysaudio/coreaudio.zig",
+        "src/sysaudio/alsa.zig",
+        "src/sysaudio/pulseaudio.zig",
+        "src/sysaudio/pipewire.zig",
+        "src/sysaudio/jack.zig",
+        "src/sysaudio/wasapi.zig",
+        "src/Audio.zig",
+        "src/Opus.zig"
+      ]
+    },
+    {
+      "id": "mach-gfx",
+      "name": "Mach gfx: Sprites, Text, Fonts & Atlas",
+      "shortDescription": "High-level 2-D rendering helpers built on sysgpu: texture atlas packer, native font rasteriser, rich text layout, and sprite batcher.",
+      "longDescription": "The gfx module provides ready-to-use 2-D rendering primitives on top of the raw sysgpu GPU API. `atlas/Atlas.zig` is a 2-D bin-packing texture atlas that grows as glyphs and sprites are added. The font stack consists of `font/native/ft.zig` (FreeType bindings), `font/native/Font.zig` (face loading, glyph metrics, rasterisation), `font/native/TextRun.zig` (shaped run of glyphs), and `font/main.zig` (public API for font loading and layout). `util.zig` has gfx-internal helpers. `Text.zig` builds on the font and atlas layers to provide full Unicode text rendering with style spans, wrapping, and GPU upload. `Sprite.zig` manages a growable sprite batch: it uploads quad geometry and UV coordinates into GPU buffers and issues instanced draw calls. `main.zig` is the gfx package root that ties all sub-modules together and exposes the pipeline-creation helpers.",
+      "buildsOn": ["mach-sysgpu-backends"],
+      "files": [
+        "src/gfx/util.zig",
+        "src/gfx/atlas/Atlas.zig",
+        "src/gfx/font/native/ft.zig",
+        "src/gfx/font/native/Font.zig",
+        "src/gfx/font/native/TextRun.zig",
+        "src/gfx/font/main.zig",
+        "src/gfx/Text.zig",
+        "src/gfx/Sprite.zig",
+        "src/gfx/main.zig"
+      ]
+    }
+  ]
+}

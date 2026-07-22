@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "excluded",
+      "match": ["test/**", "doc/**", "stage1/**", "ci/**"]
+    }
+  ]
+}

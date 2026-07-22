@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "zls",
+  "commit": "494486203c3a48927f2383aa3d5ce5fca112186d",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "ast-and-offsets",
+      "name": "AST helpers & source-offset utilities",
+      "shortDescription": "The two most-imported modules: AST traversal helpers and byte/character offset conversion.",
+      "longDescription": "Every ZLS feature bottoms out on these two files. `ast.zig` extends the standard-library Zig AST with convenience traversal, node-kind predicates, and iterator helpers used by all 30+ consumers. `offsets.zig` converts between byte offsets, UTF-16 code-unit positions (required by the LSP wire format), and line/column pairs — it is the single source of truth for any position translation in the server. Typing them first gives you the vocabulary that every subsequent bundle assumes.",
+      "buildsOn": [],
+      "files": ["src/ast.zig", "src/offsets.zig"]
+    },
+    {
+      "id": "uri-and-document-store",
+      "name": "URI handling, document store & scope",
+      "shortDescription": "File URI parsing, the central in-memory document store, and the per-file scope tree for name resolution.",
+      "longDescription": "`Uri.zig` provides a minimal file-URI parser/formatter — every document reference in ZLS passes through it. `DocumentStore.zig` is the heart of ZLS: it owns all open documents, maintains their parsed AST, resolves cross-file imports, and tracks build-runner metadata. `DocumentScope.zig` builds on top of the store: it walks each parsed AST and constructs a hierarchical scope tree — one scope per block, function, and container — with declared symbols mapped to their AST node indices. This scope structure is the foundation for go-to-definition, find-references, and completions.",
+      "buildsOn": ["ast-and-offsets"],
+      "files": ["src/Uri.zig", "src/DocumentStore.zig", "src/DocumentScope.zig"]
+    },
+    {
+      "id": "tracy-and-config",
+      "name": "Tracy profiling shim & server configuration",
+      "shortDescription": "Zero-cost Tracy profiling integration and the configuration schema that controls ZLS behavior.",
+      "longDescription": "`tracy.zig` is a thin comptime shim: when the `tracy_enable` build option is on it forwards to the Tracy C library; otherwise every call compiles away to nothing. It appears in 64 files, so understanding the pattern early pays dividends. `configuration.zig` defines the typed `Config` struct (workspace root, code-action preferences, inlay-hint toggles, etc.) and the JSON deserialization logic that reads `zls.json`.",
+      "buildsOn": [],
+      "files": ["src/tracy.zig", "src/configuration.zig"]
+    },
+    {
+      "id": "build-runner",
+      "name": "Build-runner integration",
+      "shortDescription": "How ZLS spawns and communicates with a child build-runner process to extract Zig build-graph metadata.",
+      "longDescription": "`build_runner/shared.zig` defines the IPC message types exchanged between ZLS and the injected build runner. `build_runner/build_runner.zig` is the runner itself — a Zig program injected as `--build-runner` that walks the user's `build.zig` graph, collects module root-source-file paths, include directories, and C macros, then streams them back to the server over stdout. `build.zig` at the repo root wires this into the ZLS build step and shows how the runner is compiled and launched.",
+      "buildsOn": ["tracy-and-config"],
+      "files": [
+        "src/build_runner/shared.zig",
+        "src/build_runner/build_runner.zig",
+        "build.zig"
+      ]
+    },
+    {
+      "id": "server-entry",
+      "name": "Server entry point & LSP dispatch",
+      "shortDescription": "The main entry point that starts the LSP loop and the Server struct that dispatches every LSP method.",
+      "longDescription": "`main.zig` parses CLI flags, sets up the allocator, initialises the Tracy session if enabled, and hands control to the transport layer. `Server.zig` is the largest file: it implements the JSON-RPC dispatcher, owns the document store and configuration, and routes each LSP request (`initialize`, `textDocument/completion`, `textDocument/definition`, etc.) to the appropriate feature module. Reading it reveals how ZLS's single-threaded event loop works and how every feature module plugs in.",
+      "buildsOn": [
+        "uri-and-document-store",
+        "tracy-and-config",
+        "build-runner"
+      ],
+      "files": ["src/main.zig", "src/Server.zig"]
+    },
+    {
+      "id": "diagnostics-pipeline",
+      "name": "Diagnostics collection & publishing",
+      "shortDescription": "The two-layer diagnostics pipeline: a per-URI collection store and the feature module that drives Zig compiler and build-runner diagnostics.",
+      "longDescription": "`DiagnosticsCollection.zig` is a per-URI sorted list of `Diagnostic` values; it deduplicates, stores, and retrieves diagnostics without knowing their source. `features/diagnostics.zig` is the producer: it drives `zig ast-check` for syntax errors, invokes the build runner for semantic errors, and populates the collection. Together they show how ZLS separates storage from production and how it publishes `textDocument/publishDiagnostics` notifications.",
+      "buildsOn": ["server-entry"],
+      "files": ["src/DiagnosticsCollection.zig", "src/features/diagnostics.zig"]
+    },
+    {
+      "id": "analyser-core",
+      "name": "Analyser core & type-resolution completions",
+      "shortDescription": "The analyser namespace entry point and the completion-list builder that works with resolved types.",
+      "longDescription": "`analyser/analyser.zig` is a tiny re-export hub that makes the analyser sub-package addressable as a single import. `analyser/completions.zig` contains the type-aware completion logic: given an already-resolved type from the intern pool it enumerates fields, declarations, and enum tags to produce LSP `CompletionItem` values. This is the inner engine that `features/completions.zig` calls after performing the initial name resolution.",
+      "buildsOn": ["uri-and-document-store"],
+      "files": ["src/analyser/analyser.zig", "src/analyser/completions.zig"]
+    },
+    {
+      "id": "completions-feature",
+      "name": "Completion provider",
+      "shortDescription": "The full textDocument/completion handler: position-context detection, dot-access resolution, and item assembly.",
+      "longDescription": "`snippets.zig` holds the keyword and snippet strings that appear in completion lists (built-in functions, control-flow snippets, type keywords). `features/completions.zig` is the main handler: it identifies the cursor's position context (field access, import path, global scope, etc.), resolves the prefix type through the analyser, then assembles the final `CompletionList`. Typing this bundle shows how ZLS threads the AST, scope, and analyser layers together to answer a single `textDocument/completion` request.",
+      "buildsOn": ["analyser-core", "server-entry"],
+      "files": ["src/snippets.zig", "src/features/completions.zig"]
+    },
+    {
+      "id": "navigation-features",
+      "name": "Go-to-definition, find-references & document symbols",
+      "shortDescription": "The three navigation features that let users jump to declarations and enumerate symbols.",
+      "longDescription": "`features/goto.zig` resolves a cursor position to a declaration node and returns its URI and range, handling both same-file and cross-file jumps. `features/references.zig` performs the inverse: given a declaration it finds every usage site across the document store. `features/document_symbol.zig` flattens the scope tree into a hierarchical `DocumentSymbol` list for the editor's outline view. `features/workspace_symbols.zig` extends this across all open files using the trigram store for fast fuzzy filtering.",
+      "buildsOn": ["uri-and-document-store", "server-entry"],
+      "files": [
+        "src/features/goto.zig",
+        "src/features/references.zig",
+        "src/features/document_symbol.zig",
+        "src/features/workspace_symbols.zig"
+      ]
+    },
+    {
+      "id": "hover-and-signatures",
+      "name": "Hover & signature help",
+      "shortDescription": "Rich hover documentation and function-signature parameter hints.",
+      "longDescription": "`features/hover.zig` produces `textDocument/hover` responses: it resolves the hovered token to a declaration, renders its type and doc-comment as Markdown, and handles built-in function documentation lookups. `features/signature_help.zig` tracks the cursor's position within a call expression, identifies the active parameter index, and returns `SignatureInformation` with parameter labels — the floating tooltip editors show while you type arguments.",
+      "buildsOn": ["completions-feature"],
+      "files": ["src/features/hover.zig", "src/features/signature_help.zig"]
+    },
+    {
+      "id": "semantic-and-inlay",
+      "name": "Semantic tokens & inlay hints",
+      "shortDescription": "Whole-file semantic highlighting and inline type-annotation hints.",
+      "longDescription": "`features/semantic_tokens.zig` walks the entire AST and emits a delta-encoded array of `SemanticToken` values: token type (variable, function, type, etc.) plus modifiers (declaration, read-only, etc.). This drives syntax-aware colorisation beyond what a grammar can provide. `features/inlay_hints.zig` produces the small annotations editors render inline — inferred variable types, resolved generic parameters, and implicit return types — by re-traversing the AST and resolving types through the analyser.",
+      "buildsOn": ["analyser-core", "server-entry"],
+      "files": [
+        "src/features/semantic_tokens.zig",
+        "src/features/inlay_hints.zig"
+      ]
+    },
+    {
+      "id": "editing-and-actions",
+      "name": "Diff, code actions, selection ranges & folding",
+      "shortDescription": "Document-editing support: text-diff generation, code actions, structural selection, and folding regions.",
+      "longDescription": "`diff.zig` computes a minimal list of `TextEdit` ranges between two source strings, used when applying formatter output. `features/code_actions.zig` inspects the AST around the cursor range and proposes fixes — adding missing fields, converting between string representations, inserting `unreachable` arms, and more. `features/selection_range.zig` returns structurally expanding selections (word → expression → statement → block) by walking AST parent chains. `features/folding_range.zig` emits collapsible regions for functions, structs, comments, and imports.",
+      "buildsOn": ["server-entry"],
+      "files": [
+        "src/diff.zig",
+        "src/features/code_actions.zig",
+        "src/features/selection_range.zig",
+        "src/features/folding_range.zig"
+      ]
+    },
+    {
+      "id": "auxiliary-tools",
+      "name": "AST printer, C translation, trigram index & config codegen",
+      "shortDescription": "Supporting tools: pretty-print the Zig AST, bridge cImport, power fuzzy search, and generate configuration schemas.",
+      "longDescription": "`src/print_ast.zig` renders a Zig AST as indented S-expressions, useful for debugging and the `--dump-ast` flag. `src/translate_c.zig` wraps the compiler's `@cImport` machinery so ZLS can surface C declarations in completions and hover. `src/TrigramStore.zig` builds and queries a trigram index over all visible symbol names, giving workspace-symbol search its sub-millisecond performance. `src/tools/config_gen.zig` reads the `configuration.zig` types and auto-generates the JSON schema and VS Code extension `package.json` contributions — showing how ZLS keeps its config surface self-documenting.",
+      "buildsOn": ["build-runner", "analyser-core"],
+      "files": [
+        "src/print_ast.zig",
+        "src/translate_c.zig",
+        "src/TrigramStore.zig",
+        "src/analyser/degibberish.zig",
+        "src/tools/config_gen.zig"
+      ]
+    }
+  ]
+}

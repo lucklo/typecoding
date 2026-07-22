@@ -387,6 +387,35 @@ func title(_ value: String) -> String {
 }
 `,
   },
+  zig: {
+    "src/util.zig": `//! Small shared helpers.
+const std = @import("std");
+
+/// Returned when a lookup misses.
+pub const NotFoundError = error{NotFound};
+
+/// Returns the first item of the slice, or null when empty.
+pub fn first(comptime T: type, items: []const T) ?T {
+    if (items.len == 0) return null;
+    return items[0];
+}
+
+test "first returns null on empty" {
+    const empty: []const u8 = &.{};
+    try std.testing.expect(first(u8, empty) == null);
+}
+`,
+    "src/strings.zig": `const std = @import("std");
+
+/// Upper-cases the first byte of s, leaving the rest unchanged.
+/// Caller owns the returned slice.
+pub fn title(allocator: std.mem.Allocator, s: []const u8) ![]u8 {
+    const out = try allocator.dupe(u8, s);
+    if (out.len > 0) out[0] = std.ascii.toUpper(out[0]);
+    return out;
+}
+`,
+  },
 };
 
 type ResolvedSource = {

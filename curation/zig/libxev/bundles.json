@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "libxev",
+  "commit": "9ce8e8e6ff89e583258a7f8e7adeeeaeae8611bf",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "core-api-and-primitives",
+      "name": "Core API, completion model & shared primitives",
+      "shortDescription": "The public entry point, platform-selector, proactor API types, and the posix completion-queue primitives that all backends share.",
+      "longDescription": "libxev is built around a proactor completion model: callers submit operations and receive callbacks when they finish. This bundle walks the foundational layer in dependency order. `src/main.zig` is the public root — it re-exports the correct platform loop type and defines the Completion struct that travels through the entire system. `src/backend.zig` is the comptime switch that picks which backend to compile based on the target OS. `src/api.zig` lays out the generic Loop and Watcher interfaces that every high-level watcher conforms to. Finally, `src/posix.zig` implements the shared POSIX completion-result types, fd helpers, and the intrusive linked-list queues that back the readiness model on all POSIX backends — making it the single largest piece of shared infrastructure in the library.",
+      "buildsOn": [],
+      "files": [
+        "src/main.zig",
+        "src/backend.zig",
+        "src/api.zig",
+        "src/posix.zig"
+      ]
+    },
+    {
+      "id": "thread-pool-and-build",
+      "name": "Thread pool & build system",
+      "shortDescription": "The generic work-stealing thread pool used by blocking backends, plus the build.zig that wires everything together.",
+      "longDescription": "Several libxev backends (kqueue on macOS, epoll for file I/O) need to off-load blocking syscalls to worker threads because the OS offers no truly async alternative. `src/ThreadPool.zig` is the library's own work-stealing thread pool: it manages worker lifetime, a lock-free task queue, and cooperative park/unpark, and is designed so it can be shared across multiple event-loop instances. `build.zig` then shows how the whole library is assembled: it detects the target OS, enables the correct backend, links system libraries, and exposes the C header target — giving a complete picture of what gets compiled and why before diving into the implementations.",
+      "buildsOn": ["core-api-and-primitives"],
+      "files": ["src/ThreadPool.zig", "build.zig"]
+    },
+    {
+      "id": "linux-backends",
+      "name": "Linux backends: io_uring & epoll",
+      "shortDescription": "Both Linux backends — the modern io_uring submission-queue path and the legacy epoll readiness path — implementing the full Loop interface.",
+      "longDescription": "On Linux libxev ships two backends selectable at compile time. `src/backend/io_uring.zig` implements the loop using io_uring: it sets up the SQE/CQE rings, maps operations to submission entries, drains the completion ring, and calls the user callback with the result — all without intermediate kernel notifications. `src/backend/epoll.zig` provides the fallback path: it translates completion submissions into epoll_ctl registrations, waits with epoll_wait, and then performs the actual I/O once the fd is ready, bridging readiness-based OS feedback into libxev's proactor contract. Reading them side-by-side makes the architectural trade-offs concrete: io_uring defers everything to the kernel; epoll is a two-phase dance the library orchestrates itself.",
+      "buildsOn": ["core-api-and-primitives", "thread-pool-and-build"],
+      "files": ["src/backend/io_uring.zig", "src/backend/epoll.zig"]
+    },
+    {
+      "id": "macos-wasi-backends",
+      "name": "macOS kqueue & WASI poll backends",
+      "shortDescription": "The kqueue backend for macOS/BSD and the wasi_poll backend for WebAssembly, each mapping libxev completions onto their OS primitives.",
+      "longDescription": "This bundle covers the two remaining POSIX-ish backends. `src/backend/kqueue.zig` is the largest file in the library: kqueue kevent64 calls have a richer event taxonomy than epoll, and supporting timers, signals, processes, and I/O through a single kevent array requires careful state management and thread-pool integration for file operations that kqueue cannot watch asynchronously. `src/backend/wasi_poll.zig` targets WebAssembly: it uses WASI's `poll_oneoff` to multiplex subscriptions, handles both the threaded and non-threaded runtimes, and implements the same Loop interface with significantly different syscall conventions — illustrating how libxev abstracts over fundamentally different OS models.",
+      "buildsOn": ["core-api-and-primitives", "thread-pool-and-build"],
+      "files": ["src/backend/kqueue.zig", "src/backend/wasi_poll.zig"]
+    },
+    {
+      "id": "windows-backend",
+      "name": "Windows IOCP backend",
+      "shortDescription": "The Windows I/O Completion Port backend, including the Windows-specific syscall shims and the IOCP loop implementation.",
+      "longDescription": "Windows async I/O uses a fundamentally different model from POSIX: the kernel posts completed operations to an I/O Completion Port rather than signalling fd readiness. `src/windows.zig` contains the Win32 type definitions, handle wrappers, and helper routines that the IOCP backend needs — overlapped structures, handle-to-fd mapping, and the GetQueuedCompletionStatusEx polling loop. `src/backend/iocp.zig` is the largest backend file: it implements the full libxev Loop on top of IOCP, translating every timer, socket, file, and process operation into overlapped I/O or thread-pool work items, then dispatching the completion callbacks. Together they show how libxev's uniform proactor interface maps onto Windows' native async model.",
+      "buildsOn": ["core-api-and-primitives", "thread-pool-and-build"],
+      "files": ["src/windows.zig", "src/backend/iocp.zig"]
+    },
+    {
+      "id": "timer-and-async-watchers",
+      "name": "Timer & cross-thread async watchers",
+      "shortDescription": "High-level platform-agnostic timer scheduling and the async notifier that lets foreign threads safely wake the event loop.",
+      "longDescription": "With the backends established this bundle introduces the first two high-level watchers. `src/watcher/common.zig` holds the tiny shared CallbackAction enum used by every watcher callback to tell the loop whether to re-arm or disarm the operation. `src/watcher/timer.zig` wraps the per-backend timer primitives into a consistent interface: one-shot and repeating timers, cancellation, and the comptime mixin pattern libxev uses to generate backend-specific implementations from a single generic body. `src/dynamic.zig` implements the runtime-polymorphic loop facade that lets user code hold a Loop without knowing the backend type at compile time — important for libraries that must support multiple platforms. `src/watcher/async.zig` then builds the cross-thread wakeup notifier: it uses platform eventfd/pipe/kevent pairs so a thread that is not the loop owner can safely enqueue work and wake the sleeping poll call.",
+      "buildsOn": [
+        "core-api-and-primitives",
+        "linux-backends",
+        "macos-wasi-backends",
+        "windows-backend"
+      ],
+      "files": [
+        "src/watcher/common.zig",
+        "src/watcher/timer.zig",
+        "src/dynamic.zig",
+        "src/watcher/async.zig"
+      ]
+    },
+    {
+      "id": "stream-file-process-watchers",
+      "name": "Stream, file & process watchers",
+      "shortDescription": "Byte-stream I/O abstraction, async file operations, and child-process lifecycle management built on the proactor layer.",
+      "longDescription": "This bundle covers the three watchers that deal with sequential data and OS processes. `src/watcher/stream.zig` is the heaviest file in the watcher layer: it provides a generic Stream abstraction over any fd-like handle, implementing buffered reads (with comptime-selectable strategies: queue, fill, readv) and writes with flow-control callbacks. It is used directly by TCP and UDP via composition rather than inheritance. `src/watcher/file.zig` wraps file descriptors with async open, read, write, seek, and close — forwarding to thread-pool tasks on backends that cannot do file I/O asynchronously (kqueue/epoll). `src/watcher/process.zig` manages child-process spawning and wait: it translates SIGCHLD (POSIX) or job-object notifications (Windows) into proactor completions so callers can await process exit non-blockingly, with proper handling for the race between spawn and the child exiting immediately.",
+      "buildsOn": ["core-api-and-primitives", "timer-and-async-watchers"],
+      "files": [
+        "src/watcher/stream.zig",
+        "src/watcher/file.zig",
+        "src/watcher/process.zig"
+      ]
+    },
+    {
+      "id": "tcp-udp-and-c-api",
+      "name": "TCP & UDP watchers and C-compatible API",
+      "shortDescription": "Non-blocking TCP and UDP socket watchers composing the stream layer, plus the C-ABI shim that exposes libxev to non-Zig callers.",
+      "longDescription": "The final bundle completes the high-level API. `src/watcher/tcp.zig` builds TCP support: accept loops, connect, and a Stream composition for per-connection reads and writes — handling platform differences in non-blocking connect semantics across io_uring, kqueue, and IOCP. `src/watcher/udp.zig` provides stateless datagram send/recv with recvmsg/sendmsg to preserve peer addresses, plus multicast-group join/leave helpers. Both watchers demonstrate how the Stream mixin is reused across socket types. `src/darwin.zig` supplies the low-level kqueue syscall bindings and macOS-specific type definitions that the kqueue backend and TCP/UDP watchers call into. Finally, `src/c_api.zig` wraps the entire library in an `extern` surface with C calling conventions, manually managing Zig-heap allocations so C programs and any language with a C FFI can use libxev without knowing Zig — closing the loop on the library's cross-language ambitions.",
+      "buildsOn": [
+        "core-api-and-primitives",
+        "stream-file-process-watchers",
+        "thread-pool-and-build"
+      ],
+      "files": [
+        "src/darwin.zig",
+        "src/watcher/tcp.zig",
+        "src/watcher/udp.zig",
+        "src/c_api.zig"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "http.zig",
+  "commit": "52eb187cff75e168316b44480cd9f0fae26a1c5e",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "foundation-utilities",
+      "name": "Foundation utilities: buffer, key-value store, URL & metrics",
+      "shortDescription": "Learn the low-level building blocks that every other module depends on.",
+      "longDescription": "http.zig decomposes its internals into tight, single-purpose modules. This bundle walks them in dependency order. t.zig is the shared test-helper and internal type alias file that nearly every other module imports; understanding it first makes the rest of the codebase legible. buffer.zig implements a growable byte buffer used to accumulate headers and bodies without heap allocation pressure. key_value.zig provides the typed, case-insensitive key/value store used for both headers and query parameters. url.zig layers URL parsing — percent-decoding, path splitting, query-string extraction — on top of key_value. metrics.zig closes the bundle with a lightweight atomic counter struct that the server exposes for observability.",
+      "buildsOn": [],
+      "files": [
+        "src/t.zig",
+        "src/buffer.zig",
+        "src/key_value.zig",
+        "src/url.zig",
+        "src/metrics.zig"
+      ]
+    },
+    {
+      "id": "platform-io-layer",
+      "name": "Cross-platform I/O: POSIX sockets & Windows Winsock2",
+      "shortDescription": "Trace how http.zig abstracts socket I/O across POSIX and Windows without libuv.",
+      "longDescription": "http.zig avoids libuv and std.http.Server by writing its own cross-platform socket layer. ws2_32.zig comes first: it is the Zig extern-binding file for the Winsock2 DLL, declaring every constant, struct, and syscall needed for Windows TCP. windows.zig builds on those bindings to implement the higher-level Windows I/O completion-port (IOCP) event loop, wrapping AcceptEx, overlapped reads, and GetQueuedCompletionStatusEx. posix.zig then provides the parallel POSIX path — kqueue on macOS, epoll on Linux — with the same accept/read/write interface. Together these three files show how idiomatic Zig comptime-selects between backends and how to write zero-cost cross-platform network code without a C runtime.",
+      "buildsOn": ["foundation-utilities"],
+      "files": ["src/ws2_32.zig", "src/windows.zig", "src/posix.zig"]
+    },
+    {
+      "id": "request-response-parsing",
+      "name": "HTTP/1.1 request parsing & response serialisation",
+      "shortDescription": "Follow a raw TCP stream through header parsing, body reading, and response writing.",
+      "longDescription": "This bundle covers the two most token-rich files in the library and the heart of any HTTP server: reading bytes off a socket and turning them into structured data, then serialising a response back out. request.zig implements a hand-rolled HTTP/1.1 parser: it reads headers into the key_value store, handles chunked and content-length bodies, provides multipart form helpers, and manages arena lifetimes so each request gets a fresh bump allocator. response.zig mirrors it on the write side — it builds the status line, headers, and body into the buffer, supports streaming via writer() and Server-Sent Events, and handles WebSocket upgrade handshakes. Reading these two files together reveals how http.zig achieves its 140K req/s throughput: zero-copy header parsing, arena-per-request allocation, and deferred flushing.",
+      "buildsOn": ["foundation-utilities"],
+      "files": ["src/request.zig", "src/response.zig"]
+    },
+    {
+      "id": "server-core-worker",
+      "name": "Server lifecycle, thread pool & connection worker",
+      "shortDescription": "See how the server initialises, spawns workers, and drives connections through the I/O loop.",
+      "longDescription": "With the platform I/O layer and request/response types understood, this bundle shows how they are orchestrated. thread_pool.zig is a fixed-size thread pool whose workers block on a task queue; it provides the concurrency model httpz defaults to for CPU-bound handlers. httpz.zig is the main public API surface: it defines Server(H), the comptime-generic type that wires together configuration, the router, the thread pool, and the platform I/O backend into a single listen() call; it also re-exports Request, Response, and all public helpers. worker.zig is the per-connection state machine — it owns the socket fd, drives the async read loop through the posix/windows backend, calls the router on each parsed request, and returns connection objects to the free list. Typing all three files in order gives a complete mental model of how an HTTP request travels from accept() to handler and back.",
+      "buildsOn": ["platform-io-layer", "request-response-parsing"],
+      "files": ["src/thread_pool.zig", "src/httpz.zig", "src/worker.zig"]
+    },
+    {
+      "id": "router-middleware-testing",
+      "name": "Router, CORS middleware & in-process testing harness",
+      "shortDescription": "Learn radix-trie routing, the middleware chain, and how to test handlers without a live socket.",
+      "longDescription": "This bundle covers the three remaining modules that application developers interact with most. router.zig implements a radix trie with named-parameter capture (`:id`, `*glob`), method-dispatch tables, and group/scope helpers; it is the component most users configure directly. middleware/Cors.zig demonstrates the middleware interface pattern: it wraps a handler to inspect and rewrite request/response headers, showing how arbitrary pre/post-processing hooks compose cleanly. testing.zig provides the in-process test shim — it constructs fake Request and Response objects backed by real buffers without opening a socket, so handler logic can be unit-tested at the function level with no network overhead. test_runner.zig closes the bundle as the top-level test orchestrator that imports every sub-package and drives the Zig test harness, illustrating how a library structures its test build.",
+      "buildsOn": ["server-core-worker"],
+      "files": [
+        "src/router.zig",
+        "src/middleware/Cors.zig",
+        "src/testing.zig",
+        "test_runner.zig"
+      ]
+    }
+  ]
+}

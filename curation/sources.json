@@ -942,6 +942,81 @@
           "commit": "3270e09ac0f11e804c400db01c2afd6393ce3c6f"
         }
       ]
+    },
+    "zig": {
+      "displayName": "Zig",
+      "codebases": [
+        {
+          "slug": "zig",
+          "repo": "ziglang/zig",
+          "url": "https://github.com/ziglang/zig",
+          "license": "MIT",
+          "commit": "e4cbd752c8c05f131051f8c873cff7823177d7d3"
+        },
+        {
+          "slug": "tigerbeetle",
+          "repo": "tigerbeetle/tigerbeetle",
+          "url": "https://github.com/tigerbeetle/tigerbeetle",
+          "license": "Apache-2.0",
+          "commit": "cc1c06a924e49b11089c521b2209d34c92caaf18"
+        },
+        {
+          "slug": "ghostty",
+          "repo": "ghostty-org/ghostty",
+          "url": "https://github.com/ghostty-org/ghostty",
+          "license": "MIT",
+          "commit": "332b2aefc6e72d363aa93ab6ecfc86eeeeb5ed28"
+        },
+        {
+          "slug": "zls",
+          "repo": "zigtools/zls",
+          "url": "https://github.com/zigtools/zls",
+          "license": "MIT",
+          "commit": "494486203c3a48927f2383aa3d5ce5fca112186d"
+        },
+        {
+          "slug": "libxev",
+          "repo": "mitchellh/libxev",
+          "url": "https://github.com/mitchellh/libxev",
+          "license": "MIT",
+          "commit": "9ce8e8e6ff89e583258a7f8e7adeeeaeae8611bf"
+        },
+        {
+          "slug": "http.zig",
+          "repo": "karlseguin/http.zig",
+          "url": "https://github.com/karlseguin/http.zig",
+          "license": "MIT",
+          "commit": "52eb187cff75e168316b44480cd9f0fae26a1c5e"
+        },
+        {
+          "slug": "zig-clap",
+          "repo": "Hejsil/zig-clap",
+          "url": "https://github.com/Hejsil/zig-clap",
+          "license": "MIT",
+          "commit": "8d97efa1ee1e575443c7888d5c38e1c3fc145cf5"
+        },
+        {
+          "slug": "dvui",
+          "repo": "david-vanderson/dvui",
+          "url": "https://github.com/david-vanderson/dvui",
+          "license": "MIT",
+          "commit": "85c4cb4c28813743b191c691ba74ccd1cf52eff6"
+        },
+        {
+          "slug": "mach",
+          "repo": "hexops/mach",
+          "url": "https://github.com/hexops/mach",
+          "license": "Apache-2.0 OR MIT",
+          "commit": "4be8e50fc89a532878887dba002f590cc50d8e89"
+        },
+        {
+          "slug": "libvaxis",
+          "repo": "rockorager/libvaxis",
+          "url": "https://github.com/rockorager/libvaxis",
+          "license": "MIT",
+          "commit": "2ab3b46e89bced844b60601c7ab9961420d15994"
+        }
+      ]
     }
   }
 }

@@ -203,6 +203,12 @@ const TEST_RULES: Record<string, TestRule> = {
     dirs: ["test", "tests", "__tests__"],
     regexes: [/\.(test|spec)\.(js|jsx|mjs|cjs|ts|tsx|mts|cts)$/],
   },
+  // Zig mostly uses inline `test "…" {}` blocks (which stay in their core file),
+  // but standalone test files and behaviour-test dirs also exist.
+  zig: {
+    dirs: ["test", "tests"],
+    regexes: [/_test\.zig$/, /(^|\/)tests?\.zig$/],
+  },
 };
 
 /**

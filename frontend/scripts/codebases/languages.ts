@@ -11,7 +11,9 @@
  * Grammars: 10 are official `tree-sitter-*` npm packages shipping a prebuilt
  * `.wasm` + `queries/highlights.scm`; Swift and Kotlin have no npm wasm so we
  * vendor a locally-built one under `wasm/` (their highlight queries still come
- * from the npm package).
+ * from the npm package). Zig has no npm grammar at all, so BOTH its `wasm/` and
+ * its `highlights.scm` are vendored (from tree-sitter-grammars/tree-sitter-zig,
+ * MIT — see queries/zig/LICENSE), built with the pinned tree-sitter-cli.
  */
 import {
   type CodeChunkKind,
@@ -31,7 +33,8 @@ export type LanguageId =
   | "python"
   | "rust"
   | "swift"
-  | "typescript";
+  | "typescript"
+  | "zig";
 
 /** A tree-sitter grammar (one per parser wasm). `.tsx` needs its own grammar. */
 export type GrammarKey =
@@ -47,7 +50,8 @@ export type GrammarKey =
   | "python"
   | "rust"
   | "swift"
-  | "kotlin";
+  | "kotlin"
+  | "zig";
 
 /** A highlights.scm source: an npm package query file, or a vendored path. */
 export type HighlightSource =
@@ -164,6 +168,12 @@ export const GRAMMARS: Record<GrammarKey, GrammarSpec> = {
       { pkg: "tree-sitter-kotlin", query: "queries/highlights.scm" },
     ],
   },
+  // No npm grammar exists for Zig; both the wasm and the highlights query are
+  // vendored from tree-sitter-grammars/tree-sitter-zig (MIT, queries/zig/LICENSE).
+  zig: {
+    wasm: { vendored: "wasm/zig.wasm" },
+    highlights: [{ vendored: "queries/zig/highlights.scm" }],
+  },
 };
 
 /**
@@ -218,6 +228,9 @@ export const LANGUAGE_EXTENSIONS: Record<LanguageId, string[]> = {
   rust: [".rs"],
   swift: [".swift"],
   typescript: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
+  // Only .zig source; .zon (Zig Object Notation build/manifest data, e.g.
+  // build.zig.zon) is data, not code, and is not covered by the grammar.
+  zig: [".zig"],
 };
 
 /** Extension -> grammar (".h" is resolved by language in grammarKeyForFile). */
@@ -251,6 +264,7 @@ const EXT_GRAMMAR: Record<string, GrammarKey> = {
   ".h++": "cpp",
   ".ipp": "cpp",
   ".tpp": "cpp",
+  ".zig": "zig",
 };
 
 /** Directory path components excluded for every language. */
@@ -334,6 +348,9 @@ const EXCLUDES: Record<LanguageId, ExcludeRule> = {
   typescript: {
     suffixes: [".min.js", ".d.ts"],
   },
+  // Zig has no standard generated-file naming convention; per-repo generated code
+  // (e.g. microzig's SVD-derived registers) is excluded via curation categories.json.
+  zig: {},
 };
 
 /** Lowercased file extension including the dot, or "" if none. */
@@ -564,5 +581,20 @@ export const DECL_KEYWORDS: Record<GrammarKey, Record<string, DeclRule>> = {
     var: VAR,
     import: IMPORT,
     package: IMPORT,
+  },
+  // Zig has no top-level `class`/`func` keyword: functions are `fn` (often behind
+  // `pub`/`export`/`extern`, which precede it on the line), types are declared as
+  // `const X = struct|enum|union|opaque {…}` (so `const` and the type keyword both
+  // appear — TYPE's higher priority wins), and `test "…" {…}` blocks are functions.
+  // fn/test use anyIndent so struct methods (indented) still start chunks.
+  zig: {
+    fn: FUNC,
+    test: FUNC,
+    struct: TYPE(false),
+    enum: TYPE(false),
+    union: TYPE(false),
+    opaque: TYPE(false),
+    const: CONST,
+    var: VAR,
   },
 };

@@ -1,0 +1,227 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "dvui",
+  "commit": "85c4cb4c28813743b191c691ba74ccd1cf52eff6",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "primitives",
+      "name": "Primitive Types: Points, Rects, Colors, Enums, Easing",
+      "shortDescription": "The foundational value types and enumerations that every other dvui module builds on.",
+      "longDescription": "Start with dvui's atoms: Point and Size express 2-D coordinates; Rect adds intersection/containment math and RectScale pairs a Rect with a pixel-density scale factor. Vertex is the GPU-ready vertex struct. enums.zig catalogs all cross-cutting key codes, mouse buttons, cursors and alignment constants; enums_backend.zig adds platform-specific variants. Color provides RGBA value semantics plus conversion helpers. hsluv.zig implements the HSLuv perceptual color model used by themes. easing.zig collects the standard animation curves (ease-in, ease-out, bounce, elastic) used by the animation system.",
+      "buildsOn": [],
+      "files": [
+        "src/Point.zig",
+        "src/Size.zig",
+        "src/Rect.zig",
+        "src/RectScale.zig",
+        "src/Vertex.zig",
+        "src/enums_backend.zig",
+        "src/enums.zig",
+        "src/Color.zig",
+        "src/hsluv.zig",
+        "src/easing.zig"
+      ]
+    },
+    {
+      "id": "window-event-loop",
+      "name": "Window and Immediate-Mode Event Loop",
+      "shortDescription": "The core immediate-mode Window that drives every frame: event dispatch, widget-ID tree, persistent state, and the testing harness.",
+      "longDescription": "Event.zig defines every user input event dvui understands. Widget.zig is the thin vtable interface all widgets satisfy. WidgetData.zig holds the per-call layout rectangle, options, and accessibility node for one widget invocation. WidgetStack.zig keeps the live parent/child stack during a frame. tracking_hash_map.zig is a hash map that detects unused entries across frames used for garbage-collecting per-widget state. cacheBuster.zig issues monotonic IDs for cache-invalidation. Data.zig is the persistent typed key-value store widgets use to survive across frames. Subwindows.zig manages the ordered list of layered sub-windows. ScrollInfo.zig holds scroll offset and velocity state. Options.zig defines the per-widget styling record. Window.zig is the central hub: it begins and ends each immediate-mode frame, routes events, manages the widget-ID stack, and paints sub-windows in order. testing.zig provides a headless Window plus snapshot utilities so widget logic can be tested without a GPU.",
+      "buildsOn": ["primitives"],
+      "files": [
+        "src/Event.zig",
+        "src/Widget.zig",
+        "src/WidgetData.zig",
+        "src/WidgetStack.zig",
+        "src/tracking_hash_map.zig",
+        "src/cacheBuster.zig",
+        "src/Data.zig",
+        "src/Subwindows.zig",
+        "src/ScrollInfo.zig",
+        "src/Options.zig",
+        "src/Window.zig",
+        "src/testing.zig"
+      ]
+    },
+    {
+      "id": "render-pipeline",
+      "name": "Render Pipeline: Triangles, Textures, and Backend Interface",
+      "shortDescription": "How dvui turns widget draw calls into GPU triangles: the texture atlas, triangle batcher, render helpers, and the pluggable backend interface.",
+      "longDescription": "Triangles.zig batches textured triangles into draw lists. Texture.zig manages GPU texture handles and the built-in glyph/image atlas. render.zig sits above the backend and provides high-level draw primitives such as filled rects, rounded rects, shadows, and images. Backend.zig declares the interface every backend must implement including texture upload, scissor, triangle submission, clipboard, IME, and timing. backends/common.zig holds shared logic reused across multiple backends. backends/render/default.zig and backends/render/opengl.zig provide a software-fallback path and the portable OpenGL renderer used by several backends. PNGEncoder.zig and JPGEncoder.zig let dvui capture screenshots and export textures without external libraries.",
+      "buildsOn": ["primitives"],
+      "files": [
+        "src/Triangles.zig",
+        "src/Texture.zig",
+        "src/render.zig",
+        "src/Backend.zig",
+        "src/backends/common.zig",
+        "src/backends/render/default.zig",
+        "src/backends/render/opengl.zig",
+        "src/PNGEncoder.zig",
+        "src/JPGEncoder.zig"
+      ]
+    },
+    {
+      "id": "font-and-icons",
+      "name": "Font Management and Icon Library",
+      "shortDescription": "Font loading, glyph rasterization into the texture atlas, text shaping helpers, and the built-in Entypo icon set.",
+      "longDescription": "icons/entypo.zig maps every Entypo icon name to its Unicode codepoint and is imported by virtually every file in dvui. Font.zig wraps FreeType to load TTF/OTF files, rasterize glyphs on demand into the shared texture atlas, measure string extents, and cache glyph metrics. selection.zig models a cursor/selection range in a UTF-8 string, providing the movement and deletion primitives that TextEntry builds on. layout.zig contains text-line layout utilities including word-wrapping, tab-stop expansion, and min-width calculation used by TextLayout and other text-rendering widgets.",
+      "buildsOn": ["primitives", "window-event-loop", "render-pipeline"],
+      "files": [
+        "src/icons/entypo.zig",
+        "src/Font.zig",
+        "src/selection.zig",
+        "src/layout.zig"
+      ]
+    },
+    {
+      "id": "theme-system",
+      "name": "Theme System and Built-in Themes",
+      "shortDescription": "The Theme struct that parameterises every visual aspect of dvui, plus six ready-to-use themes.",
+      "longDescription": "Theme.zig defines the dvui theme record: fonts, colors for every widget state such as normal, hover, press, and focus, border radii, padding scales, and icon sizes. Themes are plain Zig structs so the compiler verifies completeness. themes/Adwaita.zig is the default GNOME-inspired light/dark pair. themes/Dracula.zig and themes/Gruvbox.zig are popular dark palettes. themes/Jungle.zig and themes/win98.zig demonstrate how far the system can be pushed with one earthy-green and one pixel-perfect Windows 98 recreation. themes/OpenDyslexic.zig swaps the body font for the OpenDyslexic typeface to demonstrate accessibility-first theme customisation.",
+      "buildsOn": ["primitives", "font-and-icons"],
+      "files": [
+        "src/Theme.zig",
+        "src/themes/Adwaita.zig",
+        "src/themes/Dracula.zig",
+        "src/themes/Gruvbox.zig",
+        "src/themes/Jungle.zig",
+        "src/themes/win98.zig",
+        "src/themes/OpenDyslexic.zig"
+      ]
+    },
+    {
+      "id": "path-drawing",
+      "name": "Vector Path Drawing",
+      "shortDescription": "The immediate-mode 2-D path API for drawing strokes, fills, arcs, and bezier curves.",
+      "longDescription": "Path.zig implements dvui's retained 2-D path builder. You push moveTo, lineTo, bezierTo, and arcTo commands, then call stroke() or fill() to tessellate the path into triangle fans and emit them to the current draw list. It handles anti-aliased stroke caps and joins, and supports clipping to the current widget rectangle. src/Examples/StrokeTest.zig is a self-contained visual regression test that draws every stroke-cap and join style, making it a good example of how the path API is exercised in practice.",
+      "buildsOn": ["primitives", "render-pipeline"],
+      "files": ["src/Path.zig", "src/Examples/StrokeTest.zig"]
+    },
+    {
+      "id": "core-widgets",
+      "name": "Core Widget Library: Labels, Buttons, Boxes, and Containers",
+      "shortDescription": "The workhorse widgets every dvui application uses: labels, icons, buttons, layout boxes, overlays, tabs, focus groups, and animation wrappers.",
+      "longDescription": "import_widgets.zig re-exports all widget types from one convenient namespace. LabelWidget.zig renders single- or multi-line styled text. IconWidget.zig draws one Entypo glyph at theme size. ButtonWidget.zig is the archetypal interactive widget: it wraps a LabelWidget, manages hover/press/focus state, fires onClick, and shows keyboard focus outlines. BoxWidget.zig is dvui's primary layout container that stacks children horizontally or vertically, distributes flexible space, and clips overflow. OverlayWidget.zig layers children at the same position for badge and indicator patterns. FlexBoxWidget.zig is a CSS-flexbox-like alternative with grow/shrink ratios. AnimateWidget.zig drives time-based property transitions. ContextWidget.zig provides a scoped override for the ambient Options so callers can change color, font, or padding for a subtree. VirtualParentWidget.zig is a zero-size logical parent used to group widgets without inserting a layout box. FocusGroupWidget.zig lets keyboard Tab navigation move only within a group. TabsWidget.zig builds a tabbed panel from a list of label and content pairs. CacheWidget.zig and CacheSizeWidget.zig cache a subtree's rendered texture so unchanged panels skip redraw.",
+      "buildsOn": [
+        "primitives",
+        "window-event-loop",
+        "render-pipeline",
+        "font-and-icons",
+        "theme-system"
+      ],
+      "files": [
+        "src/import_widgets.zig",
+        "src/widgets/LabelWidget.zig",
+        "src/widgets/IconWidget.zig",
+        "src/widgets/ButtonWidget.zig",
+        "src/widgets/BoxWidget.zig",
+        "src/widgets/OverlayWidget.zig",
+        "src/widgets/FlexBoxWidget.zig",
+        "src/widgets/AnimateWidget.zig",
+        "src/widgets/ContextWidget.zig",
+        "src/widgets/VirtualParentWidget.zig",
+        "src/widgets/FocusGroupWidget.zig",
+        "src/widgets/TabsWidget.zig",
+        "src/widgets/CacheSizeWidget.zig",
+        "src/widgets/CacheWidget.zig"
+      ]
+    },
+    {
+      "id": "scroll-system",
+      "name": "Scroll System: Bars, Containers, Areas, and Panes",
+      "shortDescription": "dvui's layered scroll infrastructure: the scroll-bar widget, the clipping container, the public scroll-area composite, and the split-pane layout.",
+      "longDescription": "ScrollBarWidget.zig renders a clickable and draggable scrollbar track and thumb that reads and writes a ScrollInfo. ScrollContainerWidget.zig is the clipping and offset widget that translates its children by the current scroll position and handles wheel and touch events. ScrollAreaWidget.zig composes a ScrollContainer with optional horizontal and vertical ScrollBars into the high-level scroll view that most code uses. PanedWidget.zig implements a split pane with a drag handle making it straightforward to build file-browser and inspector layouts.",
+      "buildsOn": [
+        "primitives",
+        "window-event-loop",
+        "render-pipeline",
+        "core-widgets"
+      ],
+      "files": [
+        "src/widgets/ScrollBarWidget.zig",
+        "src/widgets/ScrollContainerWidget.zig",
+        "src/widgets/ScrollAreaWidget.zig",
+        "src/widgets/PanedWidget.zig"
+      ]
+    },
+    {
+      "id": "overlay-and-menus",
+      "name": "Floating Overlays, Menus, Dropdowns, and Dialogs",
+      "shortDescription": "The popup/overlay layer: floating windows, menus, tooltips, dropdowns, drag-and-drop, and the dialog system.",
+      "longDescription": "FloatingWidget.zig is the low-level popup container that escapes the normal widget tree and paints into a new sub-window layer at an absolute screen position. FloatingWindowWidget.zig wraps FloatingWidget into a titled, resizable, movable dialog. FloatingMenuWidget.zig positions a menu panel next to its anchor widget, auto-flipping when near screen edges. FloatingTooltipWidget.zig shows an on-hover tooltip after a configurable delay. MenuWidget.zig manages keyboard navigation across a list of menu entries. MenuItemWidget.zig is one menu row with optional icon, label, shortcut, and sub-menu arrow. DropdownWidget.zig combines a ButtonWidget trigger with a floating MenuWidget to produce a standard combo-box. Dragging.zig tracks the global drag-and-drop state so widgets can register as drag sources and drop targets. Dialogs.zig provides blocking-style modal dialog helpers built on FloatingWindow.",
+      "buildsOn": [
+        "primitives",
+        "window-event-loop",
+        "render-pipeline",
+        "core-widgets",
+        "scroll-system"
+      ],
+      "files": [
+        "src/Dragging.zig",
+        "src/Dialogs.zig",
+        "src/widgets/FloatingWidget.zig",
+        "src/widgets/FloatingWindowWidget.zig",
+        "src/widgets/FloatingMenuWidget.zig",
+        "src/widgets/FloatingTooltipWidget.zig",
+        "src/widgets/MenuWidget.zig",
+        "src/widgets/MenuItemWidget.zig",
+        "src/widgets/DropdownWidget.zig"
+      ]
+    },
+    {
+      "id": "text-entry",
+      "name": "Text Entry, Autocomplete, and Color Picker",
+      "shortDescription": "Rich text-input widgets: the full-featured TextEntry editor, SuggestionWidget autocomplete, and the HSV/hex ColorPicker.",
+      "longDescription": "TextLayoutWidget.zig is the core rich-text rendering and hit-testing engine. It lays out styled text runs, handles bidirectional text, exposes character-level hit-testing for click-to-place-cursor, and draws selection highlights. TextEntryWidget.zig uses TextLayout as its view and adds the full editing model: keyboard navigation, IME composition, clipboard cut/copy/paste, undo history, and touch magnifier support. SuggestionWidget.zig shows an autocomplete dropdown anchored to a TextEntry. ColorPickerWidget.zig combines a hue ring, saturation/value square, hex-input TextEntry, and RGB/HSL sliders into the standard dvui color picker.",
+      "buildsOn": [
+        "primitives",
+        "window-event-loop",
+        "render-pipeline",
+        "font-and-icons",
+        "core-widgets",
+        "scroll-system",
+        "overlay-and-menus"
+      ],
+      "files": [
+        "src/widgets/TextLayoutWidget.zig",
+        "src/widgets/TextEntryWidget.zig",
+        "src/widgets/SuggestionWidget.zig",
+        "src/widgets/ColorPickerWidget.zig"
+      ]
+    },
+    {
+      "id": "backends",
+      "name": "Platform Backends: SDL, GLFW, DX11, Raylib, Wio, Web",
+      "shortDescription": "All platform backends that implement the Backend interface: SDL3, SDL3GPU, DX11, GLFW+OpenGL, Raylib (C and Zig), Wio, and WebAssembly.",
+      "longDescription": "Each backend in this bundle implements Backend.zig's interface for a specific platform. backends/testing.zig is a headless stub used in unit tests. backends/web.zig targets WebAssembly via a minimal JS shim, using 2-D canvas for rendering. backends/glfw.zig drives a GLFW window with the OpenGL renderer. backends/wio.zig uses the wio cross-platform windowing library. backends/raylib-c.zig and backends/raylib-zig.zig integrate the Raylib game framework via its C API and the raylib-zig binding respectively. backends/sdl.zig is the SDL2/SDL3 backend using the SDL renderer for drawing. backends/sdl3gpu.zig is the SDL3 GPU backend which submits draw lists directly through the SDL GPU API. backends/dx11.zig implements the Windows Direct3D 11 path including shader compilation at startup, MSAA resolve, and IME integration via TSF.",
+      "buildsOn": ["primitives", "window-event-loop", "render-pipeline"],
+      "files": [
+        "src/backends/testing.zig",
+        "src/backends/web.zig",
+        "src/backends/glfw.zig",
+        "src/backends/wio.zig",
+        "src/backends/raylib-c.zig",
+        "src/backends/raylib-zig.zig",
+        "src/backends/sdl.zig",
+        "src/backends/sdl3gpu.zig",
+        "src/backends/dx11.zig"
+      ]
+    },
+    {
+      "id": "accessibility",
+      "name": "AccessKit Accessibility Tree",
+      "shortDescription": "dvui's full AccessKit integration: building and diffing the accessibility tree every frame, and the codegen tool that generates the Zig bindings.",
+      "longDescription": "AccessKit.zig implements dvui's screen-reader integration. Every widget that renders text, is interactive, or has a meaningful role calls into AccessKit.zig to register an accessibility node with its label, role, bounding rect, and state. At the end of each frame dvui diffs the node tree against the previous frame and sends incremental updates to the platform's accessibility API (AT-SPI on Linux, UIAutomation on Windows, NSAccessibility on macOS). tools/accesskit_gen.zig is the code-generator that reads the upstream AccessKit C header and produces the Zig binding stubs used by AccessKit.zig, teaching how dvui keeps its bindings up to date.",
+      "buildsOn": [
+        "primitives",
+        "window-event-loop",
+        "font-and-icons",
+        "core-widgets"
+      ],
+      "files": ["src/AccessKit.zig", "tools/accesskit_gen.zig"]
+    }
+  ]
+}

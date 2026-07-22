@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "libvaxis",
+  "commit": "2ab3b46e89bced844b60601c7ab9961420d15994",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "cell-style-primitives",
+      "name": "Cell, style & color primitives",
+      "shortDescription": "The leaf data types that every other module builds on: cells, styles, colors, hyperlinks, and Unicode width measurement.",
+      "longDescription": "`src/gwidth.zig` implements grapheme-width calculation with three methods (unicode, wcwidth, no_zwj) using the zg DisplayWidth library — it is imported by 13 other files and has no local dependencies, making it the true leaf of the graph. `src/Mouse.zig` defines the mouse event struct (button, modifiers, position) and the cursor Shape enum; it is likewise a pure-data leaf (4 in-degree, 0 out-degree). `src/Cell.zig` is the central display atom: it holds a Character (grapheme + width), Style (fg/bg/ul colors, SGR attributes), Hyperlink, and an optional Image placement. Every rendering path ultimately writes Cells. `src/Image.zig` defines the Kitty graphics placement struct and draw options that Cell embeds; it imports only Window. Together these four files establish the complete vocabulary of what appears on screen.",
+      "buildsOn": [],
+      "files": [
+        "src/gwidth.zig",
+        "src/Mouse.zig",
+        "src/Cell.zig",
+        "src/Image.zig"
+      ]
+    },
+    {
+      "id": "unicode-screen-model",
+      "name": "Unicode data, screen buffer & window abstraction",
+      "shortDescription": "Unicode grapheme/width data wrapper, the public Screen cell buffer, the internal diff screen, and the Window clipping layer.",
+      "longDescription": "`src/Unicode.zig` wraps the zg `GraphemeData` and `DisplayWidthData` into a single struct that every text-rendering path initialises once and passes around by pointer. `src/Screen.zig` is the public cell grid: it allocates a flat `[]Cell` buffer sized to the terminal dimensions and exposes `writeCell`, `readCell`, and cursor helpers; Vaxis writes to this screen during the render phase. `src/InternalScreen.zig` is the shadow screen that Vaxis keeps from the previous render — it stores `InternalCell` values (heap-allocated char/uri ArrayLists) and drives the diff that produces minimal escape-sequence output. `src/Window.zig` is the clipping and offset layer that application code works with: a Window holds a pointer to a Screen plus x/y offsets and dimensions, and exposes `child`, `writeCell`, `printSegment`, and `fill` methods. Typing these four files together internalises the entire screen-model pipeline.",
+      "buildsOn": ["cell-style-primitives"],
+      "files": [
+        "src/Unicode.zig",
+        "src/Screen.zig",
+        "src/InternalScreen.zig",
+        "src/Window.zig"
+      ]
+    },
+    {
+      "id": "key-event-input",
+      "name": "Key events, VT parser & mouse/event model",
+      "shortDescription": "The Key struct with Kitty flags and matching helpers, the Mouse event, the typed Event union, and the full VT escape-sequence parser.",
+      "longDescription": "`src/Key.zig` is the keyboard event type (3,137 estimated tokens, 47 in-degree): it defines `Modifiers`, `KittyFlags`, and the codepoint/text/shifted-codepoint fields, plus `matches`, `matchExact`, `matchText`, and `matchShiftedCodepoint` — the methods application code calls in every event loop. `src/event.zig` defines the `Event` tagged union that the Loop emits: key_press, key_release, mouse, focus_in/out, paste, color_report, winsize, and capability-discovery events (cap_kitty_keyboard etc.). `src/GraphemeCache.zig` is an 8 KB ring buffer that stores grapheme text slices whose lifetime is bounded to the current event — the Parser writes into it, Key.text points into it. `src/queue.zig` is the generic thread-safe blocking SPSC/MPSC queue (fixed-size ring buffer, mutex + condvars); Loop instantiates it at Queue(T, 512). `src/Parser.zig` is the top-level VT escape-sequence parser (8,632 tokens): it implements a state machine that turns raw TTY bytes into `Event` values — CSI/OSC/APC/DCS/ground dispatch, Kitty keyboard protocol, SGR mouse, bracketed paste, color reports, and DA1 responses.",
+      "buildsOn": ["cell-style-primitives"],
+      "files": [
+        "src/Key.zig",
+        "src/event.zig",
+        "src/GraphemeCache.zig",
+        "src/queue.zig",
+        "src/Parser.zig"
+      ]
+    },
+    {
+      "id": "tty-vaxis-render",
+      "name": "TTY layer, Vaxis core & render loop",
+      "shortDescription": "The POSIX TTY raw-mode driver, the central Vaxis object that owns the screen and capability state, and the diff-based render loop.",
+      "longDescription": "`src/posix/Tty.zig` opens `/dev/tty`, puts it into raw mode, installs a SIGWINCH handler, and exposes `anyWriter` / `anyReader` for the event loop to use. It also keeps a `global_tty` pointer for panic recovery. `src/ctlseqs.zig` is the catalog of every escape sequence the library emits — queries (DA1, xtversion, DECRQM), feature enables/disables (Kitty keyboard push/pop, mouse set/reset, bracketed paste, alt screen, sync), SGR color sequences, OSC clipboard, Kitty graphics preambles. It has 95 in-degree references across the codebase. `src/main.zig` is the library root: it re-exports Vaxis, Loop, Key, Cell, Screen, Window, widgets and the platform Tty; it also defines `Winsize`, the `panic_handler`, and runs the test suite. `src/Vaxis.zig` is the central object (8,836 tokens): it owns the Screen, InternalScreen, Unicode data, Capabilities, and image table; it implements `render` (the diff loop that writes minimal escape sequences to the TTY), capability-detection helpers (`deviceStatusReport`, `queryTerminal`, `notifyColor`), `enterAltScreen`/`leaveAltScreen`, and Kitty image transmission. Application code holds exactly one Vaxis instance for the lifetime of the program.",
+      "buildsOn": ["unicode-screen-model", "key-event-input"],
+      "files": [
+        "src/ctlseqs.zig",
+        "src/posix/Tty.zig",
+        "src/main.zig",
+        "src/Vaxis.zig"
+      ]
+    },
+    {
+      "id": "event-loop",
+      "name": "Event loop: threaded posix & libxev integrations",
+      "shortDescription": "The built-in threaded event loop that drives TTY reads and capability queries, plus the libxev async alternative.",
+      "longDescription": "`src/Loop.zig` is the general-purpose event loop (0 in-degree — it is always the outermost layer): `Loop(T)` is a comptime-generic struct that spawns a reader thread, feeds TTY bytes to the Parser, translates `Event` values to the caller's `T` event type, and handles SIGWINCH resize notifications. It also sends the initial capability query burst (`queryTerminal`) and processes cap-discovery events to update `Vaxis.caps`. `src/xev.zig` is an alternative integration for applications using the libxev async I/O library: `TtyWatcher(Userdata)` registers file-read and async-wakeup completions with an `xev.Loop` to achieve the same event delivery without a dedicated reader thread. `src/aio.zig` provides a third integration path for the `zig-aio` library. Typing all three event-loop drivers makes the architectural flexibility of libvaxis concrete.",
+      "buildsOn": ["tty-vaxis-render"],
+      "files": ["src/Loop.zig", "src/xev.zig", "src/aio.zig"]
+    },
+    {
+      "id": "core-widgets",
+      "name": "Core widgets: border, alignment, scrollbar, text input & table",
+      "shortDescription": "The widget catalogue: box-drawing borders, centering helpers, a scrollbar, a gap-buffer text-input, and a full-featured data table.",
+      "longDescription": "`src/widgets.zig` is the widgets module re-export that re-exports all widget sub-modules. `src/widgets/alignment.zig` provides a single `center(parent, cols, rows)` helper that creates a centred child Window. `src/widgets/border.zig` draws rounded-corner box borders (`all`, `right`, `bottom`) using box-drawing characters, returning the inner Window. `src/widgets/Scrollbar.zig` renders a proportional scrollbar track onto any Window given a total-items / visible-items ratio. `src/widgets/ScrollView.zig` is a scrollable viewport with optional vertical scrollbar; it exposes standard key bindings (arrows, page-up/down) and a `draw` method that clips a virtual content size to the visible window. `src/widgets/TextInput.zig` is a gap-buffer single-line text editor (3,683 tokens): it handles cursor movement, deletion, paste, Emacs-style bindings, and Unicode-aware grapheme navigation; it renders with horizontal scroll and an ellipsis indicator. `src/widgets/Table.zig` is a full-featured data-table widget (3,113 tokens): it draws a column-header row and paginated data rows with alternating background colors, selection highlighting, and an optional active-row content-expansion callback.",
+      "buildsOn": ["tty-vaxis-render"],
+      "files": [
+        "src/widgets.zig",
+        "src/widgets/alignment.zig",
+        "src/widgets/border.zig",
+        "src/widgets/Scrollbar.zig",
+        "src/widgets/ScrollView.zig",
+        "src/widgets/TextInput.zig",
+        "src/widgets/Table.zig"
+      ]
+    },
+    {
+      "id": "text-view-widgets",
+      "name": "Text display widgets: TextView, LineNumbers, View & CodeView",
+      "shortDescription": "Multi-line text display with grapheme-aware layout, line-number gutter, oversized virtual View, and a syntax-highlighted CodeView.",
+      "longDescription": "`src/widgets/LineNumbers.zig` draws a gutter of line numbers with optional highlight for the current line; it computes digit counts and renders right-aligned numbers into a Window column. `src/widgets/TextView.zig` is a multi-line, grapheme-aware text display widget: its `Buffer` type stores a `MultiArrayList(grapheme.Grapheme)` and a per-grapheme style map; `BufferWriter` bridges it to `std.io.Writer`. The widget measures grapheme widths, wraps lines, and renders through a `ScrollView`. `src/widgets/View.zig` is an oversized virtual Screen that can be written to at any position and then rendered into a smaller Window with scroll offsets — useful for content larger than the terminal. `src/widgets/CodeView.zig` composes `ScrollView`, `LineNumbers`, and `TextView.Buffer` into a code-browsing widget with optional indentation guides and line highlighting.",
+      "buildsOn": ["core-widgets"],
+      "files": [
+        "src/widgets/LineNumbers.zig",
+        "src/widgets/TextView.zig",
+        "src/widgets/View.zig",
+        "src/widgets/CodeView.zig"
+      ]
+    },
+    {
+      "id": "terminal-widget",
+      "name": "Embedded terminal widget: PTY, ANSI parser & VT screen",
+      "shortDescription": "A fully functional in-process VT terminal emulator widget: PTY allocation, ANSI escape parser, VT screen model, key encoding, and child-process management.",
+      "longDescription": "`src/widgets/terminal/ansi.zig` defines the C0 control-byte enum and CSI/OSC/APC structs used by the widget-internal parser. `src/widgets/terminal/Parser.zig` is a streaming ANSI VT parser built on a buffered `AnyReader`: it dispatches print, c0, csi, osc, apc, and escape events for the Terminal to process. `src/widgets/terminal/Screen.zig` is the VT terminal screen model (3,923 tokens): it maintains a scrollback ring of Cell rows with per-cell char/style/uri ArrayLists, a Cursor with SGR state, and methods for erase, scroll, resize, and dirty-tracking. `src/widgets/terminal/key.zig` encodes a vaxis `Key` event as the escape sequence a child process would receive, supporting legacy xterm encoding. `src/widgets/terminal/Pty.zig` allocates a POSIX PTY pair (`/dev/ptmx` on Linux) and sets its window size. `src/widgets/terminal/Command.zig` forks a child process into the PTY, sets the controlling terminal, and manages the child's environment. `src/widgets/terminal/Terminal.zig` orchestrates all of the above (6,030 tokens): it owns the PTY, the screen, the ANSI parser, and a reader thread; it implements the full VT command set (cursor movement, SGR, erase, scroll, resize, OSC title/pwd) and draws itself into a vaxis Window on demand.",
+      "buildsOn": ["event-loop", "core-widgets"],
+      "files": [
+        "src/widgets/terminal/ansi.zig",
+        "src/widgets/terminal/Parser.zig",
+        "src/widgets/terminal/Screen.zig",
+        "src/widgets/terminal/key.zig",
+        "src/widgets/terminal/Pty.zig",
+        "src/widgets/terminal/Command.zig",
+        "src/widgets/terminal/Terminal.zig"
+      ]
+    }
+  ]
+}

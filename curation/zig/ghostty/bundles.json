@@ -1,0 +1,485 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "ghostty",
+  "commit": "332b2aefc6e72d363aa93ab6ecfc86eeeeb5ed28",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "build-config-allocator",
+      "name": "Build configuration & allocator utilities",
+      "shortDescription": "Foundation layer: compile-time build options and allocator convenience wrappers used throughout the codebase.",
+      "longDescription": "Start with `src/lib/allocator.zig` which defines allocator types used everywhere, then `src/lib/allocator/convenience.zig` which adds helper wrappers. These are zero-dependency leaves imported by nearly every subsystem. `src/build_config.zig` captures compile-time feature flags (apprt backend, Sentry, SIMD level, etc.) and is referenced by 44 files; typing it first makes every later conditional clear.",
+      "buildsOn": [],
+      "files": [
+        "src/lib/allocator.zig",
+        "src/lib/allocator/convenience.zig",
+        "src/build_config.zig"
+      ]
+    },
+    {
+      "id": "terminal-c-api",
+      "name": "Terminal C API: key events, encoding & SGR",
+      "shortDescription": "The libghostty C-facing layer for key-event structs, key encoding, and SGR attribute marshalling.",
+      "longDescription": "`src/terminal/c/key_event.zig` defines the C-ABI key-event struct (17 in-degree callers). `src/terminal/c/key_encode.zig` translates those events into escape sequences, delegating to the key-event type. `src/terminal/c/sgr.zig` serialises Select Graphic Rendition attributes for the C caller. `src/terminal/c/main.zig` is the re-export hub (in-degree 40) that ties all three together and is the entry point for the C library. Finally `src/lib_vt.zig` is the top-level VT library root that re-exports everything downstream consumers need.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/terminal/c/key_event.zig",
+        "src/terminal/c/key_encode.zig",
+        "src/terminal/c/sgr.zig",
+        "src/terminal/c/main.zig",
+        "src/lib_vt.zig"
+      ]
+    },
+    {
+      "id": "os-abstraction",
+      "name": "OS abstraction layer: paths, pipes, hostname & systemd",
+      "shortDescription": "Cross-platform OS helpers for process environment, hostname lookup, anonymous pipes, and systemd socket activation.",
+      "longDescription": "`src/os/windows.zig` is a pure leaf (in-degree 41) that provides Windows-specific compat shims referenced everywhere cross-platform code appears. `src/os/main.zig` is the OS module entry re-exporting all platform helpers. `src/os/hostname.zig` resolves the local hostname across platforms. `src/os/pipe.zig` creates anonymous pipes used by the PTY and command subsystems. `src/os/systemd.zig` handles sd_notify socket activation for the daemon mode.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/os/windows.zig",
+        "src/os/main.zig",
+        "src/os/hostname.zig",
+        "src/os/pipe.zig",
+        "src/os/systemd.zig"
+      ]
+    },
+    {
+      "id": "cli-args-config-io",
+      "name": "CLI argument parsing & config I/O",
+      "shortDescription": "Generic comptime argument parser and the config read/write pipeline that loads ghostty config files.",
+      "longDescription": "`src/cli/args.zig` is a 1,628-line comptime argument parser (in-degree 23) that maps field types to CLI flags via reflection — the backbone of every CLI action. `src/config/RepeatableStringMap.zig` extends it with ordered multi-value string map support. `src/config/io.zig` knows how to read and write the config file on disk. `src/cli/new_window.zig` demonstrates a concrete CLI action that drives a new-window request, showing the full arg-parse → action pipeline.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/cli/args.zig",
+        "src/config/RepeatableStringMap.zig",
+        "src/config/io.zig",
+        "src/cli/new_window.zig"
+      ]
+    },
+    {
+      "id": "config-system",
+      "name": "Configuration system: loading, editing & C API",
+      "shortDescription": "How Ghostty loads, validates, hot-reloads, and exposes its configuration to C embedders.",
+      "longDescription": "`src/config.zig` is the top-level config re-export (in-degree 22). `src/config/file_load.zig` handles parsing config files from disk with include-directory support. `src/config/edit.zig` opens the config in an editor and watches for changes, calling into `file_load`. `src/config/CApi.zig` exposes the config struct to C callers and delegates writes back through `edit`. `src/config/c_get.zig` provides typed getter helpers for C consumers. `src/config/url.zig` parses and validates URL-valued config fields.",
+      "buildsOn": ["cli-args-config-io"],
+      "files": [
+        "src/config.zig",
+        "src/config/file_load.zig",
+        "src/config/edit.zig",
+        "src/config/CApi.zig",
+        "src/config/c_get.zig",
+        "src/config/url.zig"
+      ]
+    },
+    {
+      "id": "app-entry-actions",
+      "name": "Application entry, CLI actions & apprt dispatch",
+      "shortDescription": "The main entry point, CLI action dispatcher, apprt backend selector, and crash/Sentry integration.",
+      "longDescription": "`src/main.zig` is the binary entry point (out-degree 1, bootstraps everything). `src/main_ghostty.zig` initialises the ghostty runtime. `src/build_config.zig` (already typed) is referenced here for feature flags. `src/apprt.zig` selects between GTK, embedded, and other application runtime backends at compile time. `src/cli/action.zig` enumerates every CLI subcommand and dispatches to its handler. `src/cli/ghostty.zig` is the top-level CLI entry that parses args and calls `action`. `src/cli/version.zig` implements `ghostty --version`. `src/global.zig` holds process-global state (locale, signal handlers, etc.). `src/crash/sentry.zig` wires up Sentry-based crash reporting.",
+      "buildsOn": ["build-config-allocator", "os-abstraction", "config-system"],
+      "files": [
+        "src/apprt.zig",
+        "src/cli/action.zig",
+        "src/cli/ghostty.zig",
+        "src/cli/version.zig",
+        "src/global.zig",
+        "src/main_ghostty.zig",
+        "src/crash/sentry.zig",
+        "src/main.zig"
+      ]
+    },
+    {
+      "id": "command-pty",
+      "name": "Process spawning: Command & PTY",
+      "shortDescription": "Cross-platform child-process spawning and pseudo-terminal allocation that backs every terminal session.",
+      "longDescription": "`src/os/macos.zig` provides macOS-specific sysctl / proc helpers needed by the Command spawner. `src/Command.zig` is the cross-platform child-process abstraction (in-degree 33, out-degree 24): it fork/execs, manages file descriptors, and handles pre-exec hooks. `src/pty.zig` allocates and configures the PTY pair that the child process writes into and the terminal reads from. `src/apprt/gtk/post_fork.zig` runs between fork and exec in the GTK backend to set up the PTY and close unnecessary file descriptors. `src/apprt/gtk/pre_exec.zig` handles the final pre-exec environment fixups.",
+      "buildsOn": ["build-config-allocator", "os-abstraction"],
+      "files": [
+        "src/os/macos.zig",
+        "src/Command.zig",
+        "src/pty.zig",
+        "src/apprt/gtk/post_fork.zig",
+        "src/apprt/gtk/pre_exec.zig"
+      ]
+    },
+    {
+      "id": "shell-integration-termio",
+      "name": "Shell integration & terminal I/O thread",
+      "shortDescription": "Shell prompt injection, the termio executor that drives the PTY, and the dedicated I/O thread that services it.",
+      "longDescription": "`src/termio.zig` is the termio module re-export. `src/termio/mailbox.zig` implements the lock-free mailbox used to send messages between the UI thread and the I/O thread. `src/termio/shell_integration.zig` injects shell-integration hooks into bash/zsh/fish startup files. `src/termio/Termio.zig` owns the full terminal I/O object: it holds the PTY, the parser, and the grid, and processes bytes from the child process. `src/termio/Exec.zig` is the executor variant that spawns a real shell process. `src/termio/stream_handler.zig` is the VT-stream callback handler that interprets parsed escape sequences and mutates the terminal grid. `src/termio/Thread.zig` drives the I/O thread event loop, polling the PTY fd and dispatching to Termio.",
+      "buildsOn": ["command-pty", "config-system"],
+      "files": [
+        "src/termio.zig",
+        "src/termio/mailbox.zig",
+        "src/termio/shell_integration.zig",
+        "src/termio/Termio.zig",
+        "src/termio/Exec.zig",
+        "src/termio/stream_handler.zig",
+        "src/termio/Thread.zig"
+      ]
+    },
+    {
+      "id": "terminal-parse-table",
+      "name": "VT parser state machine & mouse shape",
+      "shortDescription": "The DFA parse table that drives the VT/ANSI escape-sequence state machine, plus mouse-cursor shape mappings.",
+      "longDescription": "`src/terminal/build_options.zig` captures terminal-subsystem compile options. `src/terminal/parse_table.zig` (in-degree 29) is the generated DFA transition table for the VT parser; every byte fed to the terminal is dispatched through it. `src/terminal/mouse_shape.zig` maps cursor-shape escape codes to platform cursor names, a small but dependency-heavy file.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/terminal/build_options.zig",
+        "src/terminal/parse_table.zig",
+        "src/terminal/mouse_shape.zig"
+      ]
+    },
+    {
+      "id": "terminal-color-sgr-style",
+      "name": "Terminal color, SGR parsing & cell styles",
+      "shortDescription": "Color representation, SGR escape-sequence parsing, and the packed cell-style type that drives rendering.",
+      "longDescription": "`src/terminal/color.zig` (8,721 tokens, in-degree 16) defines all color types: indexed, RGB, default, special. `src/terminal/sgr.zig` parses the Select Graphic Rendition (SGR) escape parameter list into typed attributes using the color types. `src/terminal/style.zig` packs SGR attributes into the compact cell-style struct stored in the screen grid. These three files form the complete attribute pipeline from escape bytes to renderable style.",
+      "buildsOn": ["terminal-parse-table"],
+      "files": [
+        "src/terminal/color.zig",
+        "src/terminal/sgr.zig",
+        "src/terminal/style.zig"
+      ]
+    },
+    {
+      "id": "terminal-selection-hash-render",
+      "name": "Terminal selection, hash map & render pipeline",
+      "shortDescription": "Text selection semantics, the open-addressing hash map for cell styles, and the render-data extraction path.",
+      "longDescription": "`src/terminal/hash_map.zig` (10,768 tokens) is a bespoke open-addressing hash map optimised for the style table used in terminal cells. `src/terminal/Selection.zig` (13,641 tokens, in-degree 26) models rectangular, line, and semantic text selections with extensive tests covering edge cases. `src/terminal/render.zig` walks the screen grid and produces render cells for the GPU backend, combining styles, selections, and sprite glyphs. `src/terminal/search.zig` re-exports the search module used by the inspector and the search thread.",
+      "buildsOn": ["terminal-color-sgr-style"],
+      "files": [
+        "src/terminal/hash_map.zig",
+        "src/terminal/Selection.zig",
+        "src/terminal/search.zig",
+        "src/terminal/render.zig"
+      ]
+    },
+    {
+      "id": "simd-base64-vt",
+      "name": "SIMD helpers: base64 & VT scanning",
+      "shortDescription": "SIMD-accelerated base64 codec and byte-range VT scanner used by the image protocol and stream parser.",
+      "longDescription": "`src/simd/main.zig` is the SIMD module entry point. `src/simd/base64_scalar.zig` is the scalar fallback base64 implementation. `src/simd/base64.zig` selects between the SIMD and scalar paths at runtime. `src/simd/vt.zig` uses SIMD to scan for VT-significant bytes in the byte stream, accelerating the inner parser loop.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/simd/main.zig",
+        "src/simd/base64_scalar.zig",
+        "src/simd/base64.zig",
+        "src/simd/vt.zig"
+      ]
+    },
+    {
+      "id": "osc-stream",
+      "name": "OSC parsing, VT stream handler & synthetic generators",
+      "shortDescription": "Operating System Command parser, the read-only VT stream processor, and synthetic sequence generators for testing.",
+      "longDescription": "`src/terminal/osc/parsers.zig` (in-degree 42) is the parser-combinators leaf for individual OSC values. `src/terminal/osc.zig` ties the parsers into the full OSC dispatcher, handling title sets, clipboard, hyperlinks, etc. `src/terminal/stream_readonly.zig` is a read-only VT stream walker used by the inspector. `src/synthetic/Bytes.zig` generates raw byte sequences for corpus/fuzzing. `src/synthetic/Osc.zig` generates syntactically valid OSC sequences for property-based tests.",
+      "buildsOn": ["terminal-parse-table", "simd-base64-vt"],
+      "files": [
+        "src/terminal/osc/parsers.zig",
+        "src/terminal/osc.zig",
+        "src/terminal/stream_readonly.zig",
+        "src/synthetic/Bytes.zig",
+        "src/synthetic/Osc.zig"
+      ]
+    },
+    {
+      "id": "font-foundation",
+      "name": "Font subsystem foundation: types, metrics & embedded data",
+      "shortDescription": "Core font types, glyph-metric calculations, and the embedded fallback font blob that every font path references.",
+      "longDescription": "`src/unicode/main.zig` is the tiny unicode module entry that provides codepoint iteration. `src/font/embedded.zig` (in-degree 110) embeds the built-in fallback font bytes as a comptime byte slice. `src/font/opentype.zig` (in-degree 12) re-exports OpenType table types. `src/font/Metrics.zig` (4,116 tokens, in-degree 18) computes cell dimensions, underline positions, and strikethrough metrics from font-unit values. `src/font/main.zig` is the font module entry re-exporting all sub-modules. These five files are depended on by nearly every other font file.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/unicode/main.zig",
+        "src/font/embedded.zig",
+        "src/font/opentype.zig",
+        "src/font/Metrics.zig",
+        "src/font/main.zig"
+      ]
+    },
+    {
+      "id": "font-opentype-tables",
+      "name": "OpenType table parsing: sfnt, head, hhea & OS/2",
+      "shortDescription": "Low-level OpenType binary table readers for the four metric-critical tables used to derive cell dimensions.",
+      "longDescription": "`src/font/opentype/sfnt.zig` (in-degree 25) parses the sfnt container and offset table, providing random-access to named tables. `src/font/opentype/head.zig` reads the `head` table for units-per-em, bounding box, and index-to-loc format. `src/font/opentype/hhea.zig` reads the horizontal header for ascender, descender, and line-gap. `src/font/opentype/os2.zig` reads the OS/2 table for typographic metrics and Unicode range coverage. Together these four tables give Ghostty everything it needs to size cells without relying on FreeType.",
+      "buildsOn": ["font-foundation"],
+      "files": [
+        "src/font/opentype/sfnt.zig",
+        "src/font/opentype/head.zig",
+        "src/font/opentype/hhea.zig",
+        "src/font/opentype/os2.zig"
+      ]
+    },
+    {
+      "id": "font-face-atlas",
+      "name": "Font faces, atlas & codepoint map",
+      "shortDescription": "Font face abstraction, GPU texture atlas for glyph bitmaps, and the per-font codepoint override map.",
+      "longDescription": "`src/font/face.zig` is the comptime-dispatched face interface (freetype vs. coretext vs. web-canvas). `src/font/Atlas.zig` (6,463 tokens, in-degree 19) implements the shelf-packing texture atlas that stores rasterised glyphs for the GPU. `src/font/CodepointMap.zig` (in-degree 19) maps Unicode codepoints to specific font indices, enabling per-character font overrides. `src/font/DeferredFace.zig` (in-degree 19) wraps a not-yet-loaded font face with lazy-loading logic.",
+      "buildsOn": ["font-foundation"],
+      "files": [
+        "src/font/face.zig",
+        "src/font/Atlas.zig",
+        "src/font/CodepointMap.zig",
+        "src/font/DeferredFace.zig"
+      ]
+    },
+    {
+      "id": "font-faces-backend",
+      "name": "Font face backends: FreeType, CoreText & web-canvas",
+      "shortDescription": "Platform-specific font-face implementations that rasterise glyphs via FreeType, CoreText, or the web canvas API.",
+      "longDescription": "`src/font/face/freetype.zig` (8,132 tokens) is the FreeType-backed face: it loads a font file, scales it, and rasterises glyphs into RGBA bitmaps for the atlas. `src/font/face/coretext.zig` (6,752 tokens) does the same through Apple's CoreText API on macOS. `src/font/face/web_canvas.zig` uses the browser Canvas API for the WASM build. Each file implements the same comptime interface defined by `src/font/face.zig`, making them interchangeable.",
+      "buildsOn": ["font-face-atlas", "font-opentype-tables"],
+      "files": [
+        "src/font/face/freetype.zig",
+        "src/font/face/coretext.zig",
+        "src/font/face/web_canvas.zig"
+      ]
+    },
+    {
+      "id": "font-sprite-drawing",
+      "name": "Sprite font: box-drawing, powerline & legacy symbols",
+      "shortDescription": "Procedurally-generated sprite glyphs for box-drawing, Powerline symbols, and legacy-computing Unicode blocks.",
+      "longDescription": "`src/font/sprite.zig` (in-degree 13) is the sprite module entry that maps codepoints to draw functions. `src/font/sprite/Face.zig` (in-degree 17) is the sprite-face implementation that renders each glyph on demand into the atlas. `src/font/sprite/draw/special.zig` (in-degree 33) draws special characters: cursor shapes, underlines, strikethroughs. `src/font/sprite/draw/box.zig` draws the full Unicode box-drawing and block-elements set using sub-pixel math. `src/font/sprite/draw/block.zig` handles the legacy block-element subset. `src/font/sprite/draw/powerline.zig` draws Powerline prompt glyphs using box.zig geometry. `src/font/sprite/draw/symbols_for_legacy_computing.zig` covers the Symbols for Legacy Computing block. `src/font/sprite/draw/symbols_for_legacy_computing_supplement.zig` covers the Supplement block.",
+      "buildsOn": ["font-face-atlas"],
+      "files": [
+        "src/font/sprite.zig",
+        "src/font/sprite/Face.zig",
+        "src/font/sprite/draw/special.zig",
+        "src/font/sprite/draw/box.zig",
+        "src/font/sprite/draw/block.zig",
+        "src/font/sprite/draw/powerline.zig",
+        "src/font/sprite/draw/symbols_for_legacy_computing.zig",
+        "src/font/sprite/draw/symbols_for_legacy_computing_supplement.zig"
+      ]
+    },
+    {
+      "id": "font-collection-grid",
+      "name": "Font collection, shared grid & codepoint resolver",
+      "shortDescription": "The multi-font collection, the shared glyph grid shared across surfaces, and the codepoint-to-face resolver.",
+      "longDescription": "`src/font/shape.zig` defines the shaper interface types used by all shapers. `src/font/Collection.zig` (7,503 tokens, in-degree 41) manages an ordered list of font faces for a single style (regular/bold/italic/bold-italic), handling fallback chain lookup. `src/font/SharedGrid.zig` is the glyph grid shared across all terminal surfaces with the same font config — it owns the atlas and caches rendered glyphs. `src/font/CodepointResolver.zig` (in-degree 2, out-degree 22) resolves a codepoint to the correct face in the collection, handling emoji vs. text presentation. `src/font/SharedGridSet.zig` (5,713 tokens, in-degree 16) manages the full set of shared grids keyed by font configuration.",
+      "buildsOn": ["font-faces-backend", "font-sprite-drawing"],
+      "files": [
+        "src/font/shape.zig",
+        "src/font/Collection.zig",
+        "src/font/SharedGrid.zig",
+        "src/font/CodepointResolver.zig",
+        "src/font/SharedGridSet.zig"
+      ]
+    },
+    {
+      "id": "font-shaper",
+      "name": "Text shaping: HarfBuzz, CoreText & run segmentation",
+      "shortDescription": "Font shaping pipeline that turns Unicode text runs into positioned glyph IDs via HarfBuzz or CoreText.",
+      "longDescription": "`src/font/shaper/run.zig` segments a line of terminal cells into shaping runs (same face, same direction, same script). `src/font/shaper/harfbuzz.zig` (13,600 tokens) drives the HarfBuzz shaping engine for Linux/cross-platform runs. `src/font/shaper/coretext.zig` (17,647 tokens) drives CoreText shaping on macOS, including emoji cluster handling. `src/font/shaper/web_canvas.zig` provides a lightweight shaper for the WASM build using the browser text API.",
+      "buildsOn": ["font-collection-grid"],
+      "files": [
+        "src/font/shaper/run.zig",
+        "src/font/shaper/harfbuzz.zig",
+        "src/font/shaper/coretext.zig",
+        "src/font/shaper/web_canvas.zig"
+      ]
+    },
+    {
+      "id": "font-discovery-cli",
+      "name": "Font discovery & CLI font utilities",
+      "shortDescription": "System font discovery (fontconfig / CoreText), plus CLI commands to list and inspect fonts.",
+      "longDescription": "`src/font/discovery.zig` (5,655 tokens) queries the platform font database (fontconfig on Linux, CoreText on macOS) to find font files matching family/style names. `src/cli/list_fonts.zig` exposes this as `ghostty +list-fonts`. `src/cli/show_face.zig` loads a specific font and dumps its metrics. `src/cli/list_themes.zig` (12,559 tokens) lists all available themes with sample rendering, heavily using the font pipeline. `src/cli/list_keybinds.zig` lists all configured keybindings with their descriptions.",
+      "buildsOn": ["font-collection-grid", "config-system"],
+      "files": [
+        "src/font/discovery.zig",
+        "src/cli/list_fonts.zig",
+        "src/cli/show_face.zig",
+        "src/cli/list_themes.zig",
+        "src/cli/list_keybinds.zig"
+      ]
+    },
+    {
+      "id": "input-key-encoding",
+      "name": "Input: key encoding, modifiers & function keys",
+      "shortDescription": "Full keyboard input pipeline: modifier decoding, Kitty keyboard protocol encoding, and function-key escape sequences.",
+      "longDescription": "`src/input.zig` is the input module re-export. `src/input/function_keys.zig` (in-degree 18) defines the escape sequence table for F1-F35 and special keys. `src/input/key_mods.zig` (5,875 tokens, in-degree 3) models modifier bitmasks and translates platform modifier state. `src/input/key_encode.zig` (15,718 tokens, in-degree 3) is the complete key-encoding implementation: it selects between legacy xterm, VT220, and Kitty keyboard protocol based on terminal mode flags. `src/input/helpgen_actions.zig` generates help text for key-binding actions.",
+      "buildsOn": ["terminal-c-api", "config-system"],
+      "files": [
+        "src/input.zig",
+        "src/input/function_keys.zig",
+        "src/input/key_mods.zig",
+        "src/input/key_encode.zig",
+        "src/input/helpgen_actions.zig"
+      ]
+    },
+    {
+      "id": "kitty-graphics",
+      "name": "Kitty graphics protocol: command, image & execution",
+      "shortDescription": "The Kitty terminal graphics protocol implementation for in-terminal image display.",
+      "longDescription": "`src/terminal/StringMap.zig` is a compact APC/OSC key-value map used to parse Kitty protocol header fields. `src/terminal/kitty/graphics_command.zig` (8,310 tokens, in-degree 10) parses and represents a Kitty graphics command with all its header fields. `src/terminal/kitty/graphics_image.zig` (5,763 tokens) handles the multi-chunk image assembly, base64 decoding, and format conversion. `src/terminal/kitty/graphics_exec.zig` (in-degree 32) executes a fully-assembled graphics command: places images on the grid, manages virtual placements, and sends acknowledgement responses.",
+      "buildsOn": ["simd-base64-vt", "terminal-selection-hash-render"],
+      "files": [
+        "src/terminal/StringMap.zig",
+        "src/terminal/kitty/graphics_command.zig",
+        "src/terminal/kitty/graphics_image.zig",
+        "src/terminal/kitty/graphics_exec.zig"
+      ]
+    },
+    {
+      "id": "datastruct",
+      "name": "Data structures: intrusive list & LRU cache",
+      "shortDescription": "Generic intrusive linked list and LRU cache used by the font atlas and renderer.",
+      "longDescription": "`src/datastruct/main.zig` is the data-structures module entry. `src/datastruct/intrusive_linked_list.zig` is a zero-allocation intrusive doubly-linked list where nodes embed the link pointers. `src/datastruct/lru.zig` builds an LRU cache on top of the intrusive list plus a hash map, used by the atlas to evict cold glyph entries. `src/datastruct/blocking_queue.zig` is a mutex-backed bounded queue used for cross-thread message passing.",
+      "buildsOn": ["build-config-allocator"],
+      "files": [
+        "src/datastruct/main.zig",
+        "src/datastruct/intrusive_linked_list.zig",
+        "src/datastruct/lru.zig",
+        "src/datastruct/blocking_queue.zig"
+      ]
+    },
+    {
+      "id": "renderer-metal",
+      "name": "Metal renderer: pipeline, textures & render passes",
+      "shortDescription": "Ghostty's macOS Metal renderer: API wrappers, pipeline compilation, texture management, and render-pass execution.",
+      "longDescription": "`src/renderer/metal/api.zig` (in-degree 27) provides thin Zig wrappers around the Metal Objective-C API, used by all other Metal files. `src/renderer/metal/IOSurfaceLayer.zig` manages the CAMetalLayer-backed IOSurface used for zero-copy display. `src/renderer/metal/Texture.zig` wraps `MTLTexture` creation and updates. `src/renderer/metal/Pipeline.zig` compiles and caches render pipeline state objects from MSL sources. `src/renderer/metal/RenderPass.zig` records a single frame's render commands. `src/renderer/Metal.zig` is the top-level Metal renderer that orchestrates all the above per frame.",
+      "buildsOn": ["font-collection-grid", "terminal-selection-hash-render"],
+      "files": [
+        "src/renderer/metal/api.zig",
+        "src/renderer/metal/IOSurfaceLayer.zig",
+        "src/renderer/metal/Texture.zig",
+        "src/renderer/metal/Pipeline.zig",
+        "src/renderer/metal/RenderPass.zig",
+        "src/renderer/Metal.zig"
+      ]
+    },
+    {
+      "id": "renderer-thread-link",
+      "name": "Renderer thread, hyperlinks & shadertoy",
+      "shortDescription": "The dedicated renderer thread, hyperlink detection pipeline, and the shadertoy custom shader loader.",
+      "longDescription": "`src/input/Link.zig` models a hyperlink with its URI and ID. `src/renderer/link.zig` (in-degree 0) scans the terminal grid for OSC 8 hyperlinks and builds the hit-test list for mouse hover. `src/renderer/Thread.zig` (3,166 tokens) is the renderer's dedicated event-loop thread; it wakes on vsync, calls into the renderer backend, and coordinates with the termio thread. `src/renderer/shadertoy.zig` loads and validates custom GLSL shaders from the config for the shadertoy background effect.",
+      "buildsOn": ["renderer-metal", "config-system"],
+      "files": [
+        "src/input/Link.zig",
+        "src/renderer/link.zig",
+        "src/renderer/Thread.zig",
+        "src/renderer/shadertoy.zig"
+      ]
+    },
+    {
+      "id": "app-core",
+      "name": "Core App object & apprt surface abstraction",
+      "shortDescription": "The central App object that manages all surfaces and windows, and the apprt surface trait shared by all backends.",
+      "longDescription": "`src/apprt/action.zig` (3,140 tokens, in-degree 6) defines the full set of app-level actions (new tab, close window, toggle fullscreen, etc.) as a tagged union. `src/apprt/surface.zig` (in-degree 5) is the per-surface apprt interface: it bridges the platform surface to the terminal core. `src/App.zig` (2,811 tokens, in-degree 16) is the central application object: it owns the font grid set, manages the surface list, drives configuration reloads, and forwards apprt actions.",
+      "buildsOn": [
+        "shell-integration-termio",
+        "font-collection-grid",
+        "input-key-encoding"
+      ],
+      "files": ["src/apprt/action.zig", "src/apprt/surface.zig", "src/App.zig"]
+    },
+    {
+      "id": "gtk-app-surface",
+      "name": "GTK application, surface & extensions",
+      "shortDescription": "GTK-specific application and surface objects, GObject extension helpers, and action bindings.",
+      "longDescription": "`src/apprt/gtk.zig` is the GTK backend module re-export. `src/apprt/gtk/ext.zig` (in-degree 24) provides GObject-C bridge utilities used by all GTK classes. `src/lib/main.zig` is the shared library module entry. `src/apprt/gtk/ext/slice.zig` adds Zig slice helpers for GLib pointer arrays. `src/apprt/gtk/ext/actions.zig` binds GAction groups to Ghostty actions. `src/apprt/gtk/Surface.zig` (in-degree 20) is the GTK drawing surface that receives keyboard and mouse events and forwards them to the terminal. `src/apprt/gtk/App.zig` (in-degree 17) is the GApplication subclass that owns the GtkApplication and drives the GTK event loop.",
+      "buildsOn": ["app-core"],
+      "files": [
+        "src/apprt/gtk.zig",
+        "src/apprt/gtk/ext.zig",
+        "src/lib/main.zig",
+        "src/apprt/gtk/ext/slice.zig",
+        "src/apprt/gtk/ext/actions.zig",
+        "src/apprt/gtk/Surface.zig",
+        "src/apprt/gtk/App.zig"
+      ]
+    },
+    {
+      "id": "gtk-windowing",
+      "name": "GTK windows, tabs & split tree",
+      "shortDescription": "GTK window management including the tab bar, split-pane tree, command palette, and window protocol handling.",
+      "longDescription": "`src/apprt/gtk/key.zig` (3,747 tokens, in-degree 13) translates GDK key events to Ghostty key events. `src/apprt/gtk/winproto.zig` handles window-protocol-specific features like blur-behind on KDE. `src/apprt/gtk/class/tab.zig` (3,446 tokens) implements the notebook tab widget with close button and title. `src/apprt/gtk/class/command_palette.zig` (4,301 tokens) is the fuzzy-search command palette triggered by a keybinding. `src/apprt/gtk/class/split_tree.zig` (6,788 tokens) manages the recursive split-pane layout, tracking which pane is active and handling resize. `src/apprt/gtk/class/window.zig` (11,180 tokens) is the top-level GtkApplicationWindow subclass that coordinates the headerbar, tab bar, and split tree.",
+      "buildsOn": ["gtk-app-surface"],
+      "files": [
+        "src/apprt/gtk/key.zig",
+        "src/apprt/gtk/winproto.zig",
+        "src/apprt/gtk/class/tab.zig",
+        "src/apprt/gtk/class/command_palette.zig",
+        "src/apprt/gtk/class/split_tree.zig",
+        "src/apprt/gtk/class/window.zig"
+      ]
+    },
+    {
+      "id": "gtk-ipc-flatpak",
+      "name": "GTK IPC: D-Bus, Flatpak & inspector window",
+      "shortDescription": "D-Bus IPC for new-window requests, Flatpak portal integration, and the developer inspector window.",
+      "longDescription": "`src/apprt/ipc.zig` defines the IPC message types for requesting new windows from a running instance. `src/apprt/gtk/ipc/DBus.zig` (1,215 tokens, in-degree 8) implements the D-Bus service and client for that IPC. `src/apprt/gtk/ipc/new_window.zig` handles the new-window D-Bus method. `src/apprt/gtk/flatpak.zig` wraps the Flatpak portal API for spawning processes inside the sandbox. `src/os/flatpak.zig` provides lower-level Flatpak D-Bus helpers. `src/apprt/gtk/class/inspector_window.zig` implements the debug inspector window. `src/apprt/gtk/class/imgui_widget.zig` embeds the Dear ImGui inspector UI inside a GTK widget.",
+      "buildsOn": ["gtk-windowing", "os-abstraction"],
+      "files": [
+        "src/apprt/ipc.zig",
+        "src/apprt/gtk/ipc/DBus.zig",
+        "src/apprt/gtk/ipc/new_window.zig",
+        "src/apprt/gtk/flatpak.zig",
+        "src/os/flatpak.zig",
+        "src/apprt/gtk/class/inspector_window.zig",
+        "src/apprt/gtk/class/imgui_widget.zig"
+      ]
+    },
+    {
+      "id": "embedded-apprt",
+      "name": "Embedded apprt & libghostty C entry points",
+      "shortDescription": "The libghostty embedded runtime and C entry points that expose Ghostty as an embeddable library.",
+      "longDescription": "`src/apprt/embedded.zig` (11,896 tokens, in-degree 1, out-degree 49) is the complete embedded runtime: it implements the same apprt interface as the GTK backend but drives everything through the C ABI callbacks passed in by the host application. `src/main_c.zig` (1,172 tokens) is the C library entry point that initialises the embedded runtime and exports the public C symbols. `src/main_build_data.zig` exports build-data metadata (version, features) as a C-callable function. `src/os/desktop.zig` opens URLs and files via platform desktop APIs, used by the embedded backend for hyperlink clicks.",
+      "buildsOn": ["app-core", "terminal-c-api"],
+      "files": [
+        "src/os/desktop.zig",
+        "src/apprt/embedded.zig",
+        "src/main_c.zig",
+        "src/main_build_data.zig"
+      ]
+    },
+    {
+      "id": "inspector-widgets",
+      "name": "Terminal inspector: screen, style & page-list widgets",
+      "shortDescription": "Dear ImGui widgets for the developer inspector: screen grid view, SGR style display, page-list, and search.",
+      "longDescription": "`src/inspector/widgets.zig` (in-degree 10) is the widgets module re-export providing shared ImGui utilities. `src/inspector/widgets/terminal.zig` (4,686 tokens, in-degree 19) renders the terminal cell grid inside an ImGui window, showing each cell's codepoint and color. `src/inspector/widgets/style.zig` (in-degree 0) renders the decoded SGR attributes for a selected cell. `src/inspector/widgets/screen.zig` (2,732 tokens) is the full screen inspector: it embeds the terminal and style widgets and adds per-cell tooltips. `src/inspector/widgets/pagelist.zig` (7,034 tokens) visualises the paged memory layout of the scrollback buffer with search integration.",
+      "buildsOn": ["terminal-selection-hash-render", "osc-stream"],
+      "files": [
+        "src/inspector/widgets.zig",
+        "src/inspector/widgets/terminal.zig",
+        "src/inspector/widgets/style.zig",
+        "src/inspector/widgets/screen.zig",
+        "src/inspector/widgets/pagelist.zig"
+      ]
+    },
+    {
+      "id": "ssh-cache",
+      "name": "SSH host-key cache",
+      "shortDescription": "On-disk SSH host-key cache that persists known-hosts entries across Ghostty sessions.",
+      "longDescription": "`src/os/xdg.zig` (2,115 tokens, in-degree 7) resolves XDG base-directory paths (config, data, cache) for the current user. `src/cli/ssh-cache/Entry.zig` (1,097 tokens, in-degree 3) represents a single cached SSH host-key entry with host, algorithm, and fingerprint. `src/cli/ssh-cache/DiskCache.zig` (3,798 tokens, in-degree 2) manages the on-disk cache file: it loads, serialises, and deduplicates entries in the XDG cache directory. `src/cli/ssh_cache.zig` (1,550 tokens) is the CLI action that exposes the cache with `ghostty +ssh-cache`.",
+      "buildsOn": ["os-abstraction", "cli-args-config-io"],
+      "files": [
+        "src/os/xdg.zig",
+        "src/cli/ssh-cache/Entry.zig",
+        "src/cli/ssh-cache/DiskCache.zig",
+        "src/cli/ssh_cache.zig"
+      ]
+    },
+    {
+      "id": "crash-reporting",
+      "name": "Crash reporting: Sentry envelope & boo easter-egg",
+      "shortDescription": "Sentry crash-report envelope serialiser and the boo easter-egg CLI action.",
+      "longDescription": "`src/crash/main.zig` is the crash-handler subprocess entry point. `src/crash/sentry_envelope.zig` (3,648 tokens, in-degree 7) serialises a Sentry crash envelope (event + attachments) using the Sentry envelope format for upload to the crash-reporting service. `src/cli/boo.zig` (1,435 tokens) is the `ghostty +boo` easter-egg command that prints a Halloween ghost in the terminal using Ghostty's own escape sequence handling.",
+      "buildsOn": ["cli-args-config-io"],
+      "files": [
+        "src/crash/main.zig",
+        "src/crash/sentry_envelope.zig",
+        "src/cli/boo.zig"
+      ]
+    },
+    {
+      "id": "os-temp-extra",
+      "name": "OS temp directory, vim syntax & desktop integration",
+      "shortDescription": "Temporary directory helper, Vim syntax highlighting definition generator, and OS temp-file utilities.",
+      "longDescription": "`src/os/TempDir.zig` (in-degree 0) creates a scoped temporary directory that is deleted when the object is dropped, used for sandboxed font loading. `src/extra/vim.zig` (in-degree 4) defines Ghostty config syntax for Vim/Neovim highlight files. `src/main_build_data.zig` (already in embedded-apprt bundle but the vim entry is standalone enough) — dropped; instead this bundle focuses on the purely OS-support utilities not captured elsewhere.",
+      "buildsOn": ["os-abstraction"],
+      "files": ["src/os/TempDir.zig", "src/extra/vim.zig"]
+    }
+  ]
+}

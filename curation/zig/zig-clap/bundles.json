@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "zig-clap",
+  "commit": "8d97efa1ee1e575443c7888d5c38e1c3fc145cf5",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "foundation-args-parsers",
+      "name": "Argument iterators & value parsers",
+      "shortDescription": "The building-block types that feed raw strings into the rest of zig-clap: the SliceIterator arg source and the typed value-parser combinators.",
+      "longDescription": "zig-clap's parser stack sits on two thin but essential layers. `clap/args.zig` defines the `ArgIterator` contract and the allocator-free `SliceIterator` implementation — the source from which every higher-level API pulls its raw argument strings one at a time. `clap/parsers.zig` then provides the value-parser combinators (`string`, `int`, `float`, `enumeration`) and the `default` parser map, showing how Zig comptime generics turn a type name into a typed parse function. Typing these two files first gives you the vocabulary used everywhere else in the library without yet touching the tokenization or help-rendering machinery.",
+      "buildsOn": [],
+      "files": ["clap/args.zig", "clap/parsers.zig"]
+    },
+    {
+      "id": "codepoint-writer-streaming",
+      "name": "UTF-8 width tracking & streaming argument parser",
+      "shortDescription": "The low-level tokenization engine: a codepoint-counting writer for aligned help output and the stateful streaming Clap parser that handles flags, chaining, values, and positionals.",
+      "longDescription": "`clap/codepoint_counting_writer.zig` wraps any `std.Io.Writer` to count Unicode codepoints as bytes flow through — this is how the help-formatter later aligns columns across multi-byte characters. It includes its own fast ASCII bulk path and a careful truncation-safe UTF-8 counter, making it a self-contained lesson in Zig I/O vtables and Unicode handling. `clap/streaming.zig` builds on top of all three foundation modules to implement `Clap(Id, ArgIterator)`, the single-step streaming parser. Its internal `State` union drives three modes — normal, short-chain, and rest-are-positional — so typing this file shows the full state machine behind every `-abc`, `--flag=value`, and `--` idiom. The inline tests exercise short params, long params, positionals, custom separators, and error messages, giving immediate feedback on each parsing path.",
+      "buildsOn": ["foundation-args-parsers"],
+      "files": ["clap/codepoint_counting_writer.zig", "clap/streaming.zig"]
+    },
+    {
+      "id": "high-level-api-build",
+      "name": "High-level parse API, help rendering & build script",
+      "shortDescription": "The complete public surface of zig-clap: comptime param spec parsing, typed result structs, diagnostic reporting, help/usage formatting, and the zig build integration.",
+      "longDescription": "`clap.zig` is the library's root module and its largest file. It starts with the core `Names`, `Values`, and `Param` types, then provides the full suite of param-spec parsers — `parseParamsComptime`, `parseParams`, `parseParamsIntoSlice` — that turn a multi-line DSL string into a typed array at comptime or runtime. The `parse` and `parseEx` functions wrap the streaming engine with an allocator to produce a `Result` whose `args` and `positionals` fields are statically typed to match the caller's param spec, demonstrating Zig's comptime reflection at its most practical. The file also contains `Diagnostic`, `help`, `usage`, and `helpEx` — all the formatting machinery that turns a param list into a human-readable message, using `CodepointCountingWriter` for Unicode-aware column alignment. Finally, `build.zig` closes the loop by showing how the library module is declared, how tests are wired to the test step, and how each example executable is composed as a dependent module — a compact but complete demonstration of the Zig build system's dependency graph API.",
+      "buildsOn": ["codepoint-writer-streaming"],
+      "files": ["clap.zig", "build.zig"]
+    }
+  ]
+}

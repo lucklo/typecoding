@@ -603,5 +603,55 @@
     "codeLines": 51672,
     "files": 399,
     "tokens": 338775
+  },
+  "zig/dvui": {
+    "tokens": 370132,
+    "codeLines": 43424,
+    "files": 133
+  },
+  "zig/ghostty": {
+    "tokens": 771914,
+    "codeLines": 111963,
+    "files": 591
+  },
+  "zig/http.zig": {
+    "tokens": 82999,
+    "codeLines": 10709,
+    "files": 33
+  },
+  "zig/libvaxis": {
+    "tokens": 72075,
+    "codeLines": 9811,
+    "files": 50
+  },
+  "zig/libxev": {
+    "tokens": 111867,
+    "codeLines": 17538,
+    "files": 42
+  },
+  "zig/mach": {
+    "tokens": 302573,
+    "codeLines": 39265,
+    "files": 123
+  },
+  "zig/tigerbeetle": {
+    "tokens": 648863,
+    "codeLines": 98875,
+    "files": 232
+  },
+  "zig/zig": {
+    "tokens": 2679457,
+    "codeLines": 358778,
+    "files": 1068
+  },
+  "zig/zig-clap": {
+    "tokens": 16715,
+    "codeLines": 2616,
+    "files": 12
+  },
+  "zig/zls": {
+    "tokens": 228723,
+    "codeLines": 34243,
+    "files": 101
   }
 }

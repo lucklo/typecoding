@@ -918,6 +918,82 @@
           "bundles": 20
         }
       ]
+    },
+    {
+      "code": "zig",
+      "displayName": "Zig",
+      "codebases": [
+        {
+          "slug": "zig",
+          "repo": "ziglang/zig",
+          "available": true,
+          "totals": { "tokens": 2679457, "codeLines": 358778, "files": 1068 },
+          "bundles": 62
+        },
+        {
+          "slug": "tigerbeetle",
+          "repo": "tigerbeetle/tigerbeetle",
+          "available": true,
+          "totals": { "tokens": 648863, "codeLines": 98875, "files": 232 },
+          "bundles": 26
+        },
+        {
+          "slug": "ghostty",
+          "repo": "ghostty-org/ghostty",
+          "available": true,
+          "totals": { "tokens": 771914, "codeLines": 111963, "files": 591 },
+          "bundles": 35
+        },
+        {
+          "slug": "zls",
+          "repo": "zigtools/zls",
+          "available": true,
+          "totals": { "tokens": 228723, "codeLines": 34243, "files": 101 },
+          "bundles": 13
+        },
+        {
+          "slug": "libxev",
+          "repo": "mitchellh/libxev",
+          "available": true,
+          "totals": { "tokens": 111867, "codeLines": 17538, "files": 42 },
+          "bundles": 8
+        },
+        {
+          "slug": "http.zig",
+          "repo": "karlseguin/http.zig",
+          "available": true,
+          "totals": { "tokens": 82999, "codeLines": 10709, "files": 33 },
+          "bundles": 5
+        },
+        {
+          "slug": "zig-clap",
+          "repo": "Hejsil/zig-clap",
+          "available": true,
+          "totals": { "tokens": 16715, "codeLines": 2616, "files": 12 },
+          "bundles": 3
+        },
+        {
+          "slug": "dvui",
+          "repo": "david-vanderson/dvui",
+          "available": true,
+          "totals": { "tokens": 370132, "codeLines": 43424, "files": 133 },
+          "bundles": 12
+        },
+        {
+          "slug": "mach",
+          "repo": "hexops/mach",
+          "available": true,
+          "totals": { "tokens": 302573, "codeLines": 39265, "files": 123 },
+          "bundles": 8
+        },
+        {
+          "slug": "libvaxis",
+          "repo": "rockorager/libvaxis",
+          "available": true,
+          "totals": { "tokens": 72075, "codeLines": 9811, "files": 50 },
+          "bundles": 8
+        }
+      ]
     }
   ]
 }

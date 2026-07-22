@@ -1,0 +1,482 @@
+{
+  "version": 1,
+  "language": "zig",
+  "codebase": "tigerbeetle",
+  "commit": "cc1c06a924e49b11089c521b2209d34c92caaf18",
+  "retired": [],
+  "bundles": [
+    {
+      "id": "constants-and-config",
+      "name": "System constants & runtime configuration",
+      "shortDescription": "The compile-time constants and runtime config system that every module in TigerBeetle depends on.",
+      "longDescription": "TigerBeetle's entire behaviour is controlled by two interlinked files. `src/constants.zig` defines every hard-wired numerical limit — cluster sizes, batch capacities, I/O ring depths, LSM level counts — as comptime values. `src/config.zig` then selects a configuration variant at build time (production vs development) and validates that the chosen parameters are internally consistent. Typing these two files first wires the vocabulary of the whole codebase into your fingers: you will encounter every constant again in every subsequent bundle.",
+      "buildsOn": [],
+      "files": ["src/constants.zig", "src/config.zig"]
+    },
+    {
+      "id": "stdx-utilities",
+      "name": "stdx standard-library extensions",
+      "shortDescription": "TigerBeetle's own standard-library shim: deterministic PRNG, bounded collections, ring buffers, and system helpers.",
+      "longDescription": "`src/stdx/stdx.zig` is the single-import facade that re-exports everything in the stdx directory — it is imported by almost every other file. The PRNG in `src/stdx/prng.zig` is a high-quality, deterministic xoshiro256** generator used by fuzz harnesses throughout the project. `src/stdx/ring_buffer.zig` implements a comptime-generic fixed-capacity queue used for I/O completion queues and message pools. `src/stdx/bounded_array.zig` provides a stack-allocated growable array. `src/stdx/iops.zig` tracks in-flight I/O operation counts. Together these small, self-contained files showcase idiomatic Zig generics and comptime programming before you hit any complex domain logic.",
+      "buildsOn": ["constants-and-config"],
+      "files": [
+        "src/stdx/stdx.zig",
+        "src/stdx/prng.zig",
+        "src/stdx/ring_buffer.zig",
+        "src/stdx/bounded_array.zig",
+        "src/stdx/iops.zig",
+        "src/stdx/bit_set.zig",
+        "src/stdx/flags.zig"
+      ]
+    },
+    {
+      "id": "vsr-types",
+      "name": "VSR protocol types & message headers",
+      "shortDescription": "The core VSR type definitions, operation codes, and binary message header layout that underpins all inter-replica communication.",
+      "longDescription": "`src/vsr.zig` is TigerBeetle's most-imported file: it defines every enum, flag set, and status code in the Viewstamped Replication protocol — `Operation`, `Command`, `Status`, checkpoint IDs, snapshot references, and the cluster configuration type. `src/vsr/message_header.zig` then defines the exact binary layout of every network message header, including the 128-byte fixed-size header struct with its embedded checksum fields. Reading these two files gives you the complete vocabulary for how replicas communicate before you see a single line of replica state-machine logic.",
+      "buildsOn": ["constants-and-config", "stdx-utilities"],
+      "files": [
+        "src/vsr.zig",
+        "src/vsr/message_header.zig",
+        "src/vsr/checksum.zig"
+      ]
+    },
+    {
+      "id": "io-layer",
+      "name": "Async I/O abstraction (io_uring / kqueue / IOCP)",
+      "shortDescription": "Platform-specific async I/O backends — Linux io_uring, macOS kqueue, Windows IOCP — behind a single common interface.",
+      "longDescription": "`src/io/common.zig` declares the shared `Completion` struct and the callback type that all three backends implement identically. `src/io/linux.zig` drives the kernel io_uring ring with submit/reap loops, handling file reads, writes, and network ops entirely without blocking threads. `src/io/darwin.zig` achieves the same with kqueue and sendfile. `src/io/windows.zig` uses IOCP and completion ports. Typing across all three makes the platform-portability idiom in Zig (`@import(\"builtin\").os.tag` switch) concrete, and reveals how TigerBeetle achieves deterministic I/O latency without libuv or an event loop library.",
+      "buildsOn": ["constants-and-config", "stdx-utilities"],
+      "files": [
+        "src/io/common.zig",
+        "src/io/linux.zig",
+        "src/io/darwin.zig",
+        "src/io/windows.zig"
+      ]
+    },
+    {
+      "id": "storage-layer",
+      "name": "Direct-I/O storage engine",
+      "shortDescription": "The storage abstraction that performs sector-aligned direct I/O and tracks zone boundaries for the data file.",
+      "longDescription": "`src/storage.zig` wraps the I/O layer with zone-aware, sector-aligned direct I/O reads and writes. It is responsible for all physical access to the TigerBeetle data file: it enforces that every read and write is a multiple of the logical sector size, returns consistent errors, and provides the read/write callback interface that the journal and grid depend on. `src/storage_fuzz.zig` injects faults — torn writes, partial reads — to verify that upper layers can always recover. This pair teaches you how TigerBeetle achieves crash safety without relying on filesystem guarantees.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "io-layer"
+      ],
+      "files": ["src/storage.zig", "src/storage_fuzz.zig"]
+    },
+    {
+      "id": "message-pool",
+      "name": "Message pool & bus",
+      "shortDescription": "Pre-allocated fixed-size message buffers and the inter-replica message bus that routes them.",
+      "longDescription": "`src/message_pool.zig` maintains a pool of reference-counted 1 MiB message buffers — every message ever sent or received is carved from this pool with no heap allocation. `src/message_bus.zig` implements the TCP bus that connects replicas and clients: it multiplexes connections, handles reconnect back-off, and drives I/O completions via the storage I/O layer. `src/message_bus_fuzz.zig` exercises bus reconnection and out-of-order delivery. Understanding the pool's ref-counting discipline is essential before studying the replica, which passes messages between the bus and the state machine.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "io-layer"
+      ],
+      "files": [
+        "src/message_pool.zig",
+        "src/message_bus.zig",
+        "src/message_bus_fuzz.zig"
+      ]
+    },
+    {
+      "id": "vsr-clock-journal",
+      "name": "VSR clock synchronisation & WAL journal",
+      "shortDescription": "Marzullo-based clock synchronisation across replicas and the write-ahead journal that persists consensus decisions.",
+      "longDescription": "`src/vsr/clock.zig` implements Marzullo's algorithm to compute a tight intersection of clock readings from each replica, enabling TigerBeetle to assign monotonically increasing timestamps without an external time service. `src/vsr/marzullo.zig` provides the interval-arithmetic core. `src/vsr/journal.zig` is the write-ahead log: it stores prepare messages in a circular zone on disk and provides the crash-recovery read path that the replica uses on startup. Typing these files together shows the tight coupling between distributed time and durable consensus.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer",
+        "message-pool"
+      ],
+      "files": ["src/vsr/marzullo.zig", "src/vsr/clock.zig"]
+    },
+    {
+      "id": "vsr-superblock",
+      "name": "Superblock & free-set persistence",
+      "shortDescription": "The superblock quorum that persists cluster membership and checkpoint state across crashes, and the block free-set it manages.",
+      "longDescription": "`src/vsr/superblock_quorums.zig` defines the quorum logic for reading and writing the four on-disk superblock copies — a TigerBeetle replica always writes to all four and reads the highest-valid copy on recovery. `src/vsr/superblock.zig` orchestrates checkpoint: it serialises the current VSR state (view, op, checkpoint ID, manifest references) into the superblock and fans out the four writes. `src/vsr/free_set.zig` manages the EWAH-compressed bit-set of free blocks inside the data file. `src/vsr/superblock_fuzz.zig` and `src/vsr/superblock_quorums_fuzz.zig` inject superblock corruption to verify the quorum recovery path.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer"
+      ],
+      "files": [
+        "src/vsr/superblock_quorums.zig",
+        "src/vsr/superblock_quorums_fuzz.zig",
+        "src/vsr/free_set.zig",
+        "src/vsr/free_set_fuzz.zig",
+        "src/vsr/superblock.zig",
+        "src/vsr/superblock_fuzz.zig"
+      ]
+    },
+    {
+      "id": "vsr-grid",
+      "name": "Grid block cache & repair",
+      "shortDescription": "The grid layer that caches LSM data blocks in memory and orchestrates missing-block repair across replicas.",
+      "longDescription": "`src/vsr/grid.zig` sits between the storage layer and the LSM tree: it maintains an LRU cache of data blocks and queues reads and writes through the free-set allocator. When a block is missing after a crash or state-sync, the grid issues repair reads from other replicas. `src/vsr/grid_blocks_missing.zig` tracks which blocks are outstanding. `src/vsr/grid_scrubber.zig` performs background integrity scrubbing by re-reading every block and verifying its checksum. `src/vsr/client_replies.zig` stores committed reply messages so that retried client requests can be answered without re-executing. These files reveal how TigerBeetle keeps the storage layer and consensus layer cleanly separated.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer",
+        "vsr-superblock"
+      ],
+      "files": [
+        "src/vsr/grid.zig",
+        "src/vsr/grid_blocks_missing.zig",
+        "src/vsr/grid_scrubber.zig",
+        "src/vsr/client_replies.zig"
+      ]
+    },
+    {
+      "id": "vsr-replica",
+      "name": "VSR replica consensus engine",
+      "shortDescription": "The full Viewstamped Replication replica state machine that drives view changes, prepares, and commits.",
+      "longDescription": "`src/vsr/replica.zig` is the heart of TigerBeetle's consensus: it implements the complete Viewstamped Replication Made Famous protocol with extensions for snapshots, state sync, and checkpointing. Messages arrive from the bus, transition the replica through views and op sequences, drive the journal and grid, and ultimately deliver batches to the state machine. `src/vsr/sync.zig` handles state-sync — when a lagging replica needs to download a full checkpoint from a peer. `src/vsr/fault_detector.zig` detects silent network partitions. `src/vsr/repair_budget.zig` throttles repair I/O so that repair does not starve normal operation. `src/vsr/replica_format.zig` formats a brand-new data file. Typing this set gives you a complete picture of how a distributed financial database achieves exactly-once semantics.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer",
+        "message-pool",
+        "vsr-clock-journal",
+        "vsr-superblock",
+        "vsr-grid"
+      ],
+      "files": [
+        "src/vsr/replica_format.zig",
+        "src/vsr/fault_detector.zig",
+        "src/vsr/repair_budget.zig",
+        "src/vsr/sync.zig"
+      ]
+    },
+    {
+      "id": "lsm-primitives",
+      "name": "LSM tree primitives: schema, keys & binary search",
+      "shortDescription": "The schema types, key encoding, and high-performance binary search that the entire LSM stack builds on.",
+      "longDescription": "`src/lsm/schema.zig` describes the on-disk layout of every LSM table block — data blocks, index blocks, and the manifest format — as Zig packed structs that map directly to disk bytes without serialisation overhead. `src/lsm/composite_key.zig` and `src/lsm/unique_key.zig` define the typed key formats used by accounts and transfers. `src/lsm/binary_search.zig` implements a branchless SIMD-friendly binary search over sorted blocks; `src/lsm/binary_search_benchmark.zig` benchmarks it. `src/lsm/scratch_memory.zig` provides per-tree scratch buffers for compaction. These primitives are small, dense, and self-contained — ideal for internalising TigerBeetle's performance-first design philosophy.",
+      "buildsOn": ["constants-and-config", "stdx-utilities", "vsr-types"],
+      "files": [
+        "src/lsm/scratch_memory.zig",
+        "src/lsm/schema.zig",
+        "src/lsm/composite_key.zig",
+        "src/lsm/unique_key.zig",
+        "src/lsm/binary_search.zig",
+        "src/lsm/binary_search_benchmark.zig"
+      ]
+    },
+    {
+      "id": "lsm-tables-and-memory",
+      "name": "LSM table layout & in-memory mutable table",
+      "shortDescription": "The immutable SSTable block format and the in-memory mutable table that buffers incoming writes before compaction.",
+      "longDescription": "`src/lsm/table.zig` defines the immutable SSTable: a sorted, checksummed block sequence with an embedded index block. Each table block stores a batch of key-value pairs in sorted key order with a secondary index for value lookups. `src/lsm/table_memory.zig` is the mutable in-memory buffer: it accepts puts, removes, and scoped tombstones, and is sorted and flushed to an immutable table during compaction. `src/lsm/table_value_iterator.zig` iterates the values of a table block by block for scan operations. Typing this trio makes the boundary between the mutable and immutable worlds in an LSM concrete.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-primitives"
+      ],
+      "files": [
+        "src/lsm/table_memory.zig",
+        "src/lsm/table.zig",
+        "src/lsm/table_value_iterator.zig"
+      ]
+    },
+    {
+      "id": "lsm-manifest",
+      "name": "LSM manifest: level tracking & compaction plan",
+      "shortDescription": "The in-memory manifest that tracks which SSTable lives at which level, and drives the compaction decision.",
+      "longDescription": "`src/lsm/manifest_level.zig` maintains the sorted list of visible tables at a single LSM level; it supports range queries by key to locate the tables that overlap a given key range. `src/lsm/manifest.zig` composes the per-level lists into a tree-wide view and decides which tables to compact — always choosing the smallest set that restores the level size invariant. `src/lsm/manifest_log.zig` persists manifest changes as a RAFT-style log so that the manifest can be recovered after a crash without re-reading every data block. `src/lsm/manifest_level_fuzz.zig` and `src/lsm/manifest_log_fuzz.zig` stress-test the manifest under concurrent compaction and crash recovery.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-primitives",
+        "lsm-tables-and-memory",
+        "vsr-grid"
+      ],
+      "files": [
+        "src/lsm/node_pool.zig",
+        "src/lsm/segmented_array.zig",
+        "src/lsm/segmented_array_fuzz.zig",
+        "src/lsm/manifest_level.zig",
+        "src/lsm/manifest_level_fuzz.zig",
+        "src/lsm/manifest.zig",
+        "src/lsm/manifest_log.zig",
+        "src/lsm/manifest_log_fuzz.zig"
+      ]
+    },
+    {
+      "id": "lsm-compaction",
+      "name": "LSM compaction & the Tree",
+      "shortDescription": "The multi-way merge compaction pipeline and the top-level Tree type that wires together memory table, manifest, and grid.",
+      "longDescription": "`src/lsm/k_way_merge.zig` implements a priority-queue-based k-way merge iterator that merges sorted runs from multiple input tables during compaction. `src/lsm/compaction.zig` drives a full compaction round: it opens the input tables, drives the k-way merge, writes output blocks to the grid, and updates the manifest. `src/lsm/tree.zig` is the public interface: it exposes `put`, `remove`, and `get` operations, manages the memory table, schedules compaction after every batch, and coordinates with the forest during checkpointing. `src/lsm/tree_fuzz.zig` runs a reference-model fuzz against the entire tree including crash recovery. This set is where all the LSM primitives come together into a working storage engine.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-primitives",
+        "lsm-tables-and-memory",
+        "lsm-manifest",
+        "vsr-grid"
+      ],
+      "files": [
+        "src/lsm/k_way_merge.zig",
+        "src/lsm/k_way_merge_benchmark.zig",
+        "src/lsm/tree.zig",
+        "src/lsm/tree_fuzz.zig"
+      ]
+    },
+    {
+      "id": "lsm-scan",
+      "name": "LSM scan & query engine",
+      "shortDescription": "Range scans, multi-index merges, and the builder API that composes complex queries over the LSM forest.",
+      "longDescription": "`src/lsm/scan_state.zig` defines the state-machine enum for an in-progress scan (idle, seeking, buffering, draining). `src/lsm/scan_range.zig` and `src/lsm/scan_tree.zig` implement range scans over a single tree level, reading block by block. `src/lsm/scan_merge.zig` performs a merge of multiple sorted scan cursors — used to intersect secondary-index results. `src/lsm/scan_lookup.zig` looks up the full object for each key yielded by an index scan. `src/lsm/scan_buffer.zig` provides the fixed-size output buffer that accumulates results before returning them to the client. `src/lsm/scan_builder.zig` exposes the high-level query builder API. `src/lsm/timestamp_range.zig` supports filtering by timestamp. `src/lsm/scan_fuzz.zig` verifies that multi-index scans produce correct results under compaction.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-primitives",
+        "lsm-tables-and-memory",
+        "lsm-compaction"
+      ],
+      "files": [
+        "src/lsm/timestamp_range.zig",
+        "src/lsm/scan_state.zig",
+        "src/lsm/scan_range.zig",
+        "src/lsm/scan_buffer.zig",
+        "src/lsm/scan_tree.zig",
+        "src/lsm/scan_lookup.zig",
+        "src/lsm/scan_merge.zig",
+        "src/lsm/scan_builder.zig",
+        "src/lsm/zig_zag_merge.zig",
+        "src/lsm/forest_table_iterator.zig",
+        "src/lsm/scan_fuzz.zig"
+      ]
+    },
+    {
+      "id": "lsm-cache-and-forest",
+      "name": "LSM cache map, forest & groove",
+      "shortDescription": "The set-associative object cache, multi-tree forest, and the Groove index abstraction that maps TigerBeetle domain objects to LSM trees.",
+      "longDescription": "`src/lsm/set_associative_cache.zig` is a software-managed cache that sits above the grid: it keeps recently accessed objects (accounts, transfers) in a tag-matched associative array, avoiding grid reads on hot paths. `src/lsm/cache_map.zig` combines this cache with an LSM tree to form a unified put/get/scan interface. `src/lsm/forest.zig` composes multiple named trees — one for each object type and each secondary index — into a single checkpoint-coherent unit. `src/lsm/groove.zig` is the highest-level abstraction: it wraps a forest into a typed domain-object store with auto-generated secondary indices. `src/lsm/forest_fuzz.zig` and `src/lsm/cache_map_fuzz.zig` verify the cache-map and forest under simulated workloads.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-primitives",
+        "lsm-tables-and-memory",
+        "lsm-manifest",
+        "lsm-compaction",
+        "lsm-scan",
+        "vsr-grid"
+      ],
+      "files": [
+        "src/lsm/set_associative_cache.zig",
+        "src/lsm/cache_map.zig",
+        "src/lsm/cache_map_fuzz.zig",
+        "src/lsm/forest.zig",
+        "src/lsm/forest_fuzz.zig",
+        "src/lsm/groove.zig"
+      ]
+    },
+    {
+      "id": "state-machine",
+      "name": "Financial state machine: accounts & transfers",
+      "shortDescription": "The TigerBeetle domain logic — debit/credit account management, two-phase transfers, and the batch execution loop.",
+      "longDescription": "`src/tigerbeetle.zig` defines the public API types: `Account`, `Transfer`, and their flag sets — the exact same layout exposed to client libraries. `src/state_machine.zig` implements the state machine that the VSR replica calls: it receives a batch of operations, validates each account/transfer against the double-entry ledger rules (sufficient funds, matching ledger codes, linked-event atomicity), updates the groove objects, and returns results. The state machine is the only place where financial business logic lives — everything else is infrastructure. `src/state_machine_fuzz.zig` and `src/state_machine_tests.zig` provide extensive coverage. `src/state_machine/auditor.zig` maintains an in-memory reference model of account balances to verify state-machine correctness during simulation.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "lsm-cache-and-forest"
+      ],
+      "files": [
+        "src/tigerbeetle.zig",
+        "src/state_machine_fuzz.zig",
+        "src/state_machine/auditor.zig"
+      ]
+    },
+    {
+      "id": "aof-and-trace",
+      "name": "Append-only file log & tracing/metrics",
+      "shortDescription": "The append-only recovery file for debugging and the structured trace/metrics system that instruments every hot path.",
+      "longDescription": "`src/aof.zig` implements the Append-Only File: an optional secondary log that records every committed batch in replay-able form, enabling post-crash forensics without touching the main data file. `src/trace/event.zig` defines the structured event enum covering every significant operation (grid read, compaction start, replica view change). `src/trace.zig` is the runtime tracer that records events into a ring buffer and forwards them to subscribers. `src/trace/statsd.zig` emits StatsD-format metrics from the trace ring, enabling Prometheus / Grafana dashboards. Together these files show how TigerBeetle achieves observability without compromising its zero-allocation hot path.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer"
+      ],
+      "files": [
+        "src/aof.zig",
+        "src/trace/event.zig",
+        "src/trace.zig",
+        "src/trace/statsd.zig"
+      ]
+    },
+    {
+      "id": "vsr-client",
+      "name": "VSR client & session management",
+      "shortDescription": "The client library that packs requests into VSR messages, registers sessions with the cluster, and retries on view changes.",
+      "longDescription": "`src/vsr/client_sessions.zig` manages the table of registered client sessions stored inside the superblock — each client gets a monotonically advancing request number to enable exactly-once semantics. `src/vsr/client.zig` is the client state machine: it encodes a batch of operations into a prepare request, sends it to the primary, handles timeout/retry, redirects after view changes, and delivers the committed reply. `src/vsr/multi_batch.zig` enables clients to pipeline multiple independent batches. `src/vsr/checkpoint_trailer.zig` serialises per-checkpoint metadata that clients use to validate reply timestamps. Typing this set makes the client-server contract in a replicated system concrete.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "message-pool",
+        "vsr-superblock"
+      ],
+      "files": [
+        "src/vsr/client_sessions.zig",
+        "src/vsr/checkpoint_trailer.zig",
+        "src/vsr/multi_batch.zig",
+        "src/vsr/multi_batch_fuzz.zig",
+        "src/vsr/client.zig"
+      ]
+    },
+    {
+      "id": "repl-and-cli",
+      "name": "Interactive REPL & CLI argument parsing",
+      "shortDescription": "The command-line argument parser, the interactive REPL, and the request/response formatter for human-readable output.",
+      "longDescription": "`src/stdx/flags.zig` implements TigerBeetle's own CLI flag parser: it maps `--key=value` arguments onto Zig structs at comptime, with type-safe parsing and auto-generated help text. `src/repl/parser.zig` parses the REPL mini-language (`create_accounts id=1 ...`) into typed operation structs. `src/repl/terminal.zig` manages readline-style line editing with history. `src/repl/completion.zig` implements tab-completion for operation names and field names. `src/repl.zig` ties the pieces together: it accepts a line, parses it, submits the request via the client, and formats the JSON reply. `src/tigerbeetle/cli.zig` is the top-level CLI dispatcher that routes `format`, `start`, `repl`, `inspect`, and `benchmark` subcommands.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "vsr-client",
+        "state-machine"
+      ],
+      "files": [
+        "src/repl/terminal.zig",
+        "src/repl/completion.zig",
+        "src/repl/parser.zig",
+        "src/repl.zig",
+        "src/tigerbeetle/cli.zig"
+      ]
+    },
+    {
+      "id": "cdc-amqp",
+      "name": "Change data capture: AMQP 0-9-1 protocol & runner",
+      "shortDescription": "The change-data-capture pipeline that streams committed transactions to an AMQP broker using a hand-rolled 0-9-1 codec.",
+      "longDescription": "`src/cdc/amqp/spec.zig` is a machine-generated file that encodes every AMQP 0-9-1 method, property, and constant as Zig types. `src/cdc/amqp/protocol.zig` implements the binary framing layer: it reads and writes AMQP frames, dispatches method calls, and manages the connection/channel handshake. `src/cdc/amqp.zig` is the AMQP client: it establishes a connection, declares exchanges and queues, and publishes messages. `src/cdc/runner.zig` is the CDC pipeline driver: it subscribes to committed batches from the VSR replica, translates each TigerBeetle operation into an AMQP message, and publishes to the broker with flow control. Typing these four files shows how TigerBeetle extends beyond a database into an event-streaming platform.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "state-machine",
+        "io-layer"
+      ],
+      "files": [
+        "src/cdc/amqp/spec.zig",
+        "src/cdc/amqp/protocol.zig",
+        "src/cdc/amqp.zig",
+        "src/cdc/runner.zig"
+      ]
+    },
+    {
+      "id": "multiversion-build",
+      "name": "Multi-version binary & build system",
+      "shortDescription": "The multi-version binary embedding system and the Zig build script that orchestrates the entire release pipeline.",
+      "longDescription": "`src/multiversion.zig` implements TigerBeetle's rolling-upgrade capability: a single binary contains multiple historic versions of itself, and the process can hot-swap to an older version without downtime. It reads the embedded version catalog, validates checksums, and exec's the correct binary slice. `src/build_multiversion.zig` is the build-time helper that packs multiple version binaries into the final multi-version artifact. `build.zig` is the root of TigerBeetle's Zig build graph: it defines every build step — simulator, fuzzer, benchmark, client libraries, multi-version binary — as a directed graph of Zig `Build.Step` objects. Typing these files reveals how Zig's build system replaces Make, CMake, and shell scripts with a single type-safe Zig program.",
+      "buildsOn": ["constants-and-config", "stdx-utilities"],
+      "files": [
+        "src/multiversion.zig",
+        "src/build_multiversion.zig",
+        "build.zig"
+      ]
+    },
+    {
+      "id": "testing-infrastructure",
+      "name": "Testing infrastructure: fixtures, fuzz harness & storage mock",
+      "shortDescription": "The deterministic test fixtures, fuzz entry-point, and in-memory storage mock that underpin every simulator in the repo.",
+      "longDescription": "`src/testing/fixtures.zig` provides canonical account and transfer objects used across dozens of fuzz tests so that each test does not re-define its own magic constants. `src/testing/fuzz.zig` is the fuzz entry-point harness: it seeds the PRNG from environment variables (or AFL input), runs a bounded number of iterations, and reports the seed on failure for reproduction. `src/testing/storage.zig` is a fully-featured in-memory storage mock that injects configurable faults — torn writes, read errors — and records every I/O for post-mortem inspection. `src/testing/time.zig` provides a deterministic mock clock. These files are the foundation of TigerBeetle's famous simulation testing approach.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "storage-layer"
+      ],
+      "files": [
+        "src/testing/fixtures.zig",
+        "src/testing/fuzz.zig",
+        "src/testing/time.zig",
+        "src/testing/storage.zig"
+      ]
+    },
+    {
+      "id": "cluster-simulation",
+      "name": "Cluster simulation & VOPR",
+      "shortDescription": "The in-process multi-replica cluster simulator and VOPR fault injector that verify consensus correctness under arbitrary network conditions.",
+      "longDescription": "`src/testing/cluster/network.zig` simulates a packet-level network with configurable delay, loss, and reordering between replicas. `src/testing/cluster/message_bus.zig` provides an in-process message bus that uses the simulated network. `src/testing/cluster/state_checker.zig` verifies that all committed operations are linearisable across all replicas. `src/testing/cluster/storage_checker.zig` verifies that storage blocks are consistent after every checkpoint. `src/testing/cluster.zig` assembles the full simulated cluster: multiple replicas, a simulated network, and checkers. `src/vopr.zig` is the VOPR (View-Ordered Protocol Replayer): it generates random workloads, injects arbitrary faults, and drives the cluster simulation to exhaustively explore the VSR protocol state space. This is TigerBeetle's core correctness tool.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "testing-infrastructure",
+        "message-pool",
+        "vsr-replica",
+        "state-machine"
+      ],
+      "files": [
+        "src/testing/packet_simulator.zig",
+        "src/testing/cluster/network.zig",
+        "src/testing/cluster/message_bus.zig",
+        "src/testing/cluster/state_checker.zig",
+        "src/testing/cluster/storage_checker.zig",
+        "src/testing/cluster/journal_checker.zig",
+        "src/testing/cluster/manifest_checker.zig",
+        "src/testing/cluster/grid_checker.zig",
+        "src/testing/cluster.zig",
+        "src/vopr.zig"
+      ]
+    },
+    {
+      "id": "benchmark-and-inspect",
+      "name": "Benchmark load generator & data file inspector",
+      "shortDescription": "The TPC-C-style load benchmark and the offline data-file inspector that reads LSM blocks without a running replica.",
+      "longDescription": "`src/tigerbeetle/benchmark_load.zig` generates a sustained TPC-C-like workload against a live cluster: it creates accounts and transfers, measures throughput and latency, and reports a final histogram. `src/tigerbeetle/benchmark_driver.zig` is the thin CLI wrapper around the load generator. `src/tigerbeetle/inspect.zig` implements the `inspect` subcommand: it opens a data file read-only, decodes the superblock and every LSM block, and pretty-prints the contents — invaluable for post-mortem debugging. `src/tigerbeetle/inspect_integrity.zig` extends inspection with a full integrity check: it verifies every block checksum and cross-checks the manifest against the actual block layout.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "vsr-superblock",
+        "lsm-primitives",
+        "state-machine",
+        "vsr-client"
+      ],
+      "files": [
+        "src/tigerbeetle/benchmark_driver.zig",
+        "src/tigerbeetle/benchmark_load.zig",
+        "src/tigerbeetle/inspect.zig",
+        "src/tigerbeetle/inspect_integrity.zig"
+      ]
+    },
+    {
+      "id": "main-entrypoint",
+      "name": "Main entry point & server startup",
+      "shortDescription": "The `tigerbeetle` binary entry point that parses CLI args and starts the replica, client, or utility subcommand.",
+      "longDescription": "`src/tigerbeetle/main.zig` is the binary entry point: it dispatches `format`, `start`, `repl`, `inspect`, and `benchmark` subcommands after parsing CLI flags. For `start` it sets up the I/O ring, constructs the message pool, opens the storage file, initialises the superblock, constructs the replica, starts the message bus, and enters the I/O event loop. This file is intentionally thin — its job is only to wire together the components you have already typed — so it reads as a clean summary of the entire system architecture.",
+      "buildsOn": [
+        "constants-and-config",
+        "stdx-utilities",
+        "vsr-types",
+        "io-layer",
+        "storage-layer",
+        "message-pool",
+        "vsr-replica",
+        "repl-and-cli",
+        "benchmark-and-inspect"
+      ],
+      "files": ["src/tigerbeetle/main.zig", "src/tigerbeetle/libtb_client.zig"]
+    }
+  ]
+}

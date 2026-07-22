@@ -179,6 +179,16 @@ const SYNTAX: Record<LanguageId, LangSyntax> = {
     ],
   },
   typescript: TS_JS_SYNTAX,
+  zig: {
+    // Zig has only `//` line comments (and `///`/`//!` doc), no block comments.
+    lineComments: ["//"],
+    // Imports are `@import("path.zig")` — usually `const x = @import("…");`.
+    imports: [/@import\s*\(\s*"([^"]+)"\s*\)/],
+    decls: [
+      /^(?:pub\s+)?(?:export\s+|inline\s+|extern\s+(?:"[^"]*"\s+)?)*fn\s+([A-Za-z_]\w*)/,
+      /^(?:pub\s+)?(?:export\s+|extern\s+(?:"[^"]*"\s+)?)*(?:const|var)\s+([A-Za-z_]\w*)/,
+    ],
+  },
 };
 
 /** Analyze one file's source into facts. Exported for tests/smoke only. */

@@ -1,0 +1,9 @@
+{
+  "default": "core",
+  "rules": [
+    {
+      "category": "others",
+      "match": ["src/clients/**", "src/docs_website/**", "src/scripts/**"]
+    }
+  ]
+}
