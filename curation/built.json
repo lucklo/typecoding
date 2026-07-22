@@ -119,5 +119,15 @@
   "typescript/tanstack-query",
   "typescript/trpc",
   "typescript/vite",
-  "typescript/zod"
+  "typescript/zod",
+  "zig/dvui",
+  "zig/ghostty",
+  "zig/http.zig",
+  "zig/libvaxis",
+  "zig/libxev",
+  "zig/mach",
+  "zig/tigerbeetle",
+  "zig/zig",
+  "zig/zig-clap",
+  "zig/zls"
 ]
