@@ -14,16 +14,17 @@ import { getCodeProjectMeta } from "../../../test/code/project-meta";
 import { cn } from "../../../utils/cn";
 import { Button } from "../../common/Button";
 import { Fa } from "../../common/Fa";
+import { LanguageIcon } from "../../common/LanguageIcon";
 
 type Menu = "lang" | "codebase";
 
 /**
  * Header ribbon project picker. Loads the global code catalogue once and lets
  * the user switch the active language × codebase through two adjacent dropdowns:
- * a language picker (12 languages) and a codebase picker that lists only the
- * selected language's codebases. Splitting the formerly-flat 120-entry list into
- * two stages keeps each menu short. Picking a language resets the codebase to
- * that language's first available one.
+ * a language picker (each row led by its {@link LanguageIcon} brand mark) and a
+ * codebase picker that lists only the selected language's codebases. Splitting
+ * the formerly-flat per-codebase list into two stages keeps each menu short.
+ * Picking a language resets the codebase to that language's first available one.
  *
  * A single `openMenu` signal means opening one dropdown closes the other, and one
  * container ref + document mousedown listener (mirroring {@link AccountMenu})
@@ -92,6 +93,7 @@ export function ProjectSelector(): JSXElement {
           active={openMenu() === "lang"}
           class="max-w-[40vw] min-w-0 justify-start text-left lg:max-w-none"
         >
+          <LanguageIcon language={project().language} />
           <span class="min-w-0 truncate">
             {currentLang()?.displayName ?? project().language}
           </span>
@@ -110,7 +112,7 @@ export function ProjectSelector(): JSXElement {
                   onClick={() => selectLanguage(lang.code)}
                 >
                   <span class="flex items-center gap-2 font-medium">
-                    <Fa icon="fa-code" fixedWidth />
+                    <LanguageIcon language={lang.code} />
                     {lang.displayName}
                   </span>
                   <Show when={lang.code === project().language}>
