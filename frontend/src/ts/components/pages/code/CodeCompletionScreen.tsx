@@ -20,6 +20,7 @@ import { fileStreakMultiplier } from "../../../test/code/streak";
 import { cn } from "../../../utils/cn";
 import { Anime } from "../../common/anime";
 import { Fa } from "../../common/Fa";
+import { LanguageIcon } from "../../common/LanguageIcon";
 import { Bar } from "./Bar";
 import { BUNDLE_EXPLAINER, BundleCard } from "./BundleCard";
 import { BundleDetails } from "./BundleDetails";
@@ -141,7 +142,9 @@ const fmtSeconds = (s: number): string =>
     ? `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`
     : `${s.toFixed(1)}s`;
 
-/** Which face of the card is showing (all inside the same max-w-2xl card). */
+/** Which face of the card is showing. Both live in the same card, but it widens
+ *  for the two-column summary and narrows back to max-w-2xl for the details
+ *  prose. */
 type View = { kind: "summary" } | { kind: "details"; bundleId: string };
 
 /**
@@ -149,7 +152,30 @@ type View = { kind: "summary" } | { kind: "details"; bundleId: string };
  * run's stats, the score it added (codebase + language), XP earned with its
  * breakdown + level, the active streaks, bundle progress (with a celebration
  * when one completes), the ALWAYS-VISIBLE bundle picker (boxes, per spec — no
- * button to reach it), and what's next. The screen OWNS the keyboard while up
+ * button to reach it), and what's next.
+ *
+ * LAYOUT: landscape from md (849px) — a full-width header band, then two
+ * columns ("this run" left, "what's next" right), then a full-width action row;
+ * one column below that. The split is not decoration: stacked, these blocks run
+ * ~1300px tall and no laptop viewport can show them, and because the overlay
+ * centres its card the overflowing top was unreachable rather than merely
+ * off-screen. Two columns plus a compact header band bring it to ~658px, which
+ * fits every viewport down to 1280x720 — measured with kubernetes' deepest
+ * paths, which wrap the header to two lines. Keep new content balanced across
+ * the two columns rather than appending to one, or the screen grows back out of
+ * the viewport.
+ *
+ * CONTRAST: this surface deliberately does NOT use the `sub` colour for text.
+ * On the default dark theme `text-sub` measures 2.36:1 against the card and
+ * `text-sub/60` only 1.68:1 — under even the 3.0 large-text floor, which on a
+ * screen this dense reads as grey-on-grey and is tiring. Secondary text is
+ * `text-text/70` (5.1:1), recessive text `text-text/60` (4.2:1), and pure
+ * separators `text-text/50`; the values that matter stay full `text-text`
+ * (8.8:1). Opacity steps of the FOREGROUND keep the hierarchy while staying
+ * theme-agnostic, so this holds on light themes too. Don't reintroduce
+ * `text-sub` here.
+ *
+ * The screen OWNS the keyboard while up
  * (a capture-phase listener; CodeTrainer swallows everything else): summary —
  * Enter/Space advance (or start the next bundle when celebrating), Esc stays;
  * details — Enter types the bundle, Esc goes back.
@@ -258,9 +284,9 @@ export function CodeCompletionScreen(props: {
   });
 
   const tile = (label: string, value: JSXElement): JSXElement => (
-    <div class="flex flex-col items-center gap-1 rounded-lg bg-bg px-4 py-3 text-center">
-      <div class="text-xs text-sub uppercase">{label}</div>
-      <div class="text-2xl font-semibold text-text">{value}</div>
+    <div class="flex flex-col items-center gap-0.5 rounded-lg bg-bg px-2 py-2 text-center">
+      <div class="text-xs text-text/70 uppercase">{label}</div>
+      <div class="text-xl font-semibold text-text">{value}</div>
     </div>
   );
 
@@ -289,7 +315,7 @@ export function CodeCompletionScreen(props: {
    *  OTHER bundle; clicking one moves it up into the slot. */
   const pickerSection = (): JSXElement => (
     <div class="flex flex-col gap-1.5">
-      <div class="text-xs text-sub uppercase">
+      <div class="text-xs text-text/70 uppercase">
         {liveActive() !== undefined
           ? "continue typing your current bundle"
           : "continue typing the whole project"}
@@ -317,7 +343,7 @@ export function CodeCompletionScreen(props: {
             <span class="min-w-0 flex-1">
               <Bar value={progressFor(b().id)?.pct ?? 0} size="sm" />
             </span>
-            <span class="shrink-0 font-mono text-xs text-sub tabular-nums">
+            <span class="shrink-0 font-mono text-xs text-text/70 tabular-nums">
               {progressFor(b().id)?.codeFilesCompleted ?? 0}/
               {progressFor(b().id)?.codeFilesTotal ?? 0} files
             </span>
@@ -335,16 +361,16 @@ export function CodeCompletionScreen(props: {
                 b().id === s().bundle?.id && s().bundle?.memberIsTest === true
               }
             >
-              <span class="shrink-0 text-xs text-sub">
+              <span class="shrink-0 text-xs text-text/70">
                 test file — bonus practice
               </span>
             </Show>
-            <Fa icon="fa-times" class="shrink-0 text-sub" fixedWidth />
+            <Fa icon="fa-times" class="shrink-0 text-text/70" fixedWidth />
           </button>
         )}
       </Show>
       <div class="flex items-center gap-2">
-        <div class="text-xs text-sub uppercase">
+        <div class="text-xs text-text/70 uppercase">
           {liveActive() !== undefined
             ? "or pick another bundle"
             : "or pick a bundle"}
@@ -352,7 +378,7 @@ export function CodeCompletionScreen(props: {
         <button
           type="button"
           class={cn(
-            "cursor-pointer bg-transparent px-0.5 text-xs text-sub hover:text-text",
+            "cursor-pointer bg-transparent px-0.5 text-xs text-text/70 hover:text-text",
             explain() && "text-text",
           )}
           title="what is a bundle?"
@@ -367,11 +393,18 @@ export function CodeCompletionScreen(props: {
         </div>
       </Show>
       {/* Scrolls within the card: projects can curate dozens of bundles.
-          The max-h shows exactly two rows of the 2-col grid (4 bundles) —
+          15.625rem shows exactly two rows of the 2-col grid (4 bundles) —
           BundleCard is uniform-height, so the cap = 2 cards + gap + p-1 edges.
           p-1/-m-1 keeps card rings from being clipped at the scroll edges.
-          The CURRENT bundle is not offered here — it lives in the strip. */}
-      <div class="-m-1 grid max-h-[15.625rem] grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
+          The CURRENT bundle is not offered here — it lives in the strip.
+
+          The `min()` gives this list back to the viewport on SHORT screens: it
+          is the one block on the screen that already scrolls, so it is the
+          right place to absorb pressure rather than letting the whole card
+          overflow. Above ~50rem of viewport height nothing changes (the 2-row
+          cap wins); below it the list shrinks toward one row + a peek of the
+          next, which also signals that it scrolls. */}
+      <div class="-m-1 grid max-h-[min(15.625rem,calc(100dvh-34rem))] grid-cols-1 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
         <For
           each={sortedBundles().filter((b) => b.id !== props.activeBundleId)}
         >
@@ -394,7 +427,7 @@ export function CodeCompletionScreen(props: {
             title="no bundle — type the whole project in its own order"
             onClick={() => props.onSelectBundle(null)}
           >
-            <Fa icon="fa-globe" class="shrink-0 text-sub" fixedWidth />
+            <Fa icon="fa-globe" class="shrink-0 text-text/70" fixedWidth />
             <span class="min-w-0 truncate">whole project — free play</span>
           </button>
         </Show>
@@ -417,52 +450,132 @@ export function CodeCompletionScreen(props: {
     </div>
   );
 
+  /** Bundle-completion celebration — the progress strip lives in pickerSection.
+   *  Lives in the "what's next" column beside the picker it refers to. */
+  const celebrationSection = (): JSXElement => (
+    <Show when={celebrating() ? s().bundle : undefined}>
+      {(b) => (
+        <div class="flex flex-col gap-3 rounded-lg bg-success/10 p-4">
+          <div class="flex items-center gap-2 text-success">
+            <Fa icon="fa-trophy" />
+            <span class="text-lg font-semibold">
+              Bundle complete — {b().name}
+            </span>
+          </div>
+          <Show when={s().bundleXp}>
+            {(bxp) => (
+              <Show
+                when={!bxp().alreadyCredited}
+                fallback={
+                  <div class="flex items-center gap-2 text-sm text-text">
+                    <Fa icon="fa-check" class="text-success" />
+                    bonus already earned
+                  </div>
+                }
+              >
+                <div class="flex items-baseline gap-2 text-success">
+                  <Fa icon="fa-bolt" />
+                  <span class="text-xl font-bold">
+                    +<PunchNumber value={v(bxp().gained)} /> XP
+                  </span>
+                  <span class="text-xs text-text">one-time bonus</span>
+                </div>
+                <Show when={!bxp().persisted}>
+                  <div class="text-xs text-text">
+                    {s().signedIn
+                      ? "couldn't reach the server — bonus XP not saved"
+                      : "sign in to save your bonus XP to your profile"}
+                  </div>
+                </Show>
+              </Show>
+            )}
+          </Show>
+          <Show when={(s().alsoCompletedBundles?.length ?? 0) > 0}>
+            <div class="flex flex-wrap items-center gap-2 text-xs text-text">
+              also completed:
+              <For each={s().alsoCompletedBundles}>
+                {(name) => (
+                  <span class="rounded bg-bg px-2 py-1 font-mono text-text">
+                    {name}
+                  </span>
+                )}
+              </For>
+            </div>
+          </Show>
+        </div>
+      )}
+    </Show>
+  );
+
   const summaryView = (): JSXElement => (
-    <>
-      {/* header — a partial (sub-threshold) finish is unmistakably NOT a
-          completion: error-tinted mark, explicit headline + ratio subline. */}
-      <div class="flex flex-col items-center gap-2 text-center">
-        <div
-          class={cn(
-            "flex h-14 w-14 items-center justify-center rounded-full text-3xl",
-            partial() ? "bg-error/15 text-error" : "bg-success/15 text-success",
-          )}
-        >
-          <Fa icon={partial() ? "fa-forward" : "fa-check"} />
-        </div>
-        <div class="text-xl font-semibold text-text">
-          {partial() ? "File finished — partially typed" : "File complete"}
-        </div>
-        <Show when={partial()}>
-          <div class="max-w-md text-sm text-error">
-            {s().finish.typedLines} of {s().finish.totalLines} lines typed (
-            {s().finish.pctTyped}%) — below 90%, so this file is{" "}
-            <span class="font-semibold">not counted as completed</span>. Reopen
-            it later for a full retype to upgrade it.
+    // Landscape from md (849px): a full-width header band, two balanced columns
+    // — left "this run", right "what's next" — and a full-width action row. The
+    // single column below md is the original portrait stack. The split exists so
+    // the screen FITS the viewport instead of being clipped: stacked, these
+    // blocks run ~1300px tall, which loses its top half on any laptop.
+    // min-w-0 on both tracks: the file-path and bundle-name rows truncate, and
+    // without it their content would force the tracks wider than the card.
+    <div class="grid gap-3 md:grid-cols-2 md:gap-x-6">
+      {/* header band — a partial (sub-threshold) finish is unmistakably NOT a
+          completion: error-tinted mark, explicit headline + ratio subline.
+          Laid out as a row (disc beside the text, not above it) purely to buy
+          vertical room; every element of the old centred stack is still here. */}
+      <div class="flex min-w-0 flex-col gap-1 md:col-span-2">
+        {/* Outcome on the left, PROJECT identity pinned top-right. The project
+            used to trail the file path on one shared line, where "…/v1/
+            types.go Go / kubernetes" read as one run-on string with no visible
+            boundary between file and project. Pinning it to the opposite corner
+            makes them two distinct things and hands the entire next line to the
+            path, which for a repo like kubernetes is long enough to wrap. */}
+        <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <div
+            class={cn(
+              "flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xl",
+              partial()
+                ? "bg-error/15 text-error"
+                : "bg-success/15 text-success",
+            )}
+          >
+            <Fa icon={partial() ? "fa-forward" : "fa-check"} />
           </div>
-        </Show>
-        {/* penalty-gated: a no-credit retype skips lines but charges nothing —
-            claiming "penalty applied" there would be false */}
-        <Show
-          when={
-            !partial() &&
-            s().finish.skippedLines > 0 &&
-            (s().xp?.penalty ?? 0) > 0
-          }
-        >
-          <div class="flex items-center gap-1.5 rounded bg-error/10 px-2 py-1 text-xs text-error">
-            <Fa icon="fa-forward" />
-            {s().finish.skippedLines}{" "}
-            {s().finish.skippedLines === 1 ? "line" : "lines"} skipped — penalty
-            applied
-          </div>
-        </Show>
-        {/* max-w-full caps the row inside the items-center column; the dir
-            (min-w-0) gives way first so the file NAME stays whole — it only
-            truncates when it alone can't fit. */}
-        <div class="flex max-w-full items-center gap-2 font-mono text-sm text-sub">
-          <span class="min-w-0 truncate text-sub/60">{s().fileDir}</span>
-          <span class="max-w-full shrink-0 truncate text-text">
+          <span class="text-xl font-semibold text-text">
+            {partial() ? "File finished — partially typed" : "File complete"}
+          </span>
+          {/* penalty-gated: a no-credit retype skips lines but charges nothing
+              — claiming "penalty applied" there would be false */}
+          <Show
+            when={
+              !partial() &&
+              s().finish.skippedLines > 0 &&
+              (s().xp?.penalty ?? 0) > 0
+            }
+          >
+            <span class="flex items-center gap-1.5 rounded bg-error/10 px-2 py-1 text-xs text-error">
+              <Fa icon="fa-forward" />
+              {s().finish.skippedLines}{" "}
+              {s().finish.skippedLines === 1 ? "line" : "lines"} skipped —
+              penalty applied
+            </span>
+          </Show>
+          <span class="ml-auto flex shrink-0 items-center gap-1.5 rounded-lg bg-bg px-2.5 py-1 text-sm">
+            <LanguageIcon language={s().language} class="size-3.5 shrink-0" />
+            <span class="text-text/70">{s().languageLabel}</span>
+            <span class="text-text/50">/</span>
+            <Fa icon="fa-box" class="text-text/70" fixedWidth />
+            <span class="font-mono text-text">{s().codebase}</span>
+          </span>
+        </div>
+        {/* The path owns this line outright. It WRAPS rather than truncates —
+            deep monorepo paths (kubernetes: staging/src/k8s.io/apimachinery/…)
+            do not fit one line at any card width, and a truncated middle hides
+            exactly the part that identifies the file. wrap-anywhere only breaks
+            when a segment genuinely cannot fit. The directory stays dim and the
+            FILENAME is bright + semibold, so the eye lands on the file even
+            when the path runs to two lines. pl-13 = the 10-disc + gap-3 above,
+            so the path hangs under the headline rather than the icon. */}
+        <div class="flex min-w-0 items-baseline gap-1.5 font-mono text-sm md:pl-13">
+          <span class="wrap-anywhere text-text/60">{s().fileDir}</span>
+          <span class="font-semibold wrap-anywhere text-text">
             {s().fileName}
           </span>
           <Show when={s().githubUrl}>
@@ -470,330 +583,313 @@ export function CodeCompletionScreen(props: {
               href={s().githubUrl}
               target="_blank"
               rel="noopener"
-              class="shrink-0 text-sub transition-colors hover:text-text"
+              class="shrink-0 text-text/70 transition-colors hover:text-text"
               aria-label="open the original file on GitHub"
             >
               <Fa icon="fa-github" variant="brand" fixedWidth />
             </a>
           </Show>
         </div>
-        <div class="flex items-center gap-2 text-sm text-sub">
-          <span class="flex items-center gap-1.5">
-            <Fa icon="fa-code" class="text-main" fixedWidth />
-            {s().languageLabel}
-          </span>
-          <span class="text-sub/40">/</span>
-          <span class="flex items-center gap-1.5 font-mono text-text">
-            <Fa icon="fa-box" class="text-sub" fixedWidth />
-            {s().codebase}
-          </span>
-        </div>
-      </div>
-
-      {/* stat tiles */}
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
-        {tile(
-          "accuracy",
-          <PunchNumber value={`${v(s().stats.accuracy).toFixed(2)}%`} />,
-        )}
-        {tile("time", <PunchNumber value={fmtSeconds(v(s().stats.seconds))} />)}
-        {tile("tokens", <PunchNumber value={v(s().stats.tokens)} />)}
-        {tile("lines", <PunchNumber value={v(s().stats.lines)} />)}
-        {tile(
-          "tok/min",
-          <PunchNumber value={Math.round(v(s().stats.tokensPerMin))} />,
-        )}
-      </div>
-
-      {/* lines of code: cumulative LoC typed + precise completion % of the
-          whole codebase / language. Denominators run to millions of lines, so
-          the % (and this file's gain) are shown to 4 decimals to stay visible. */}
-      <div class="grid gap-2">
-        <div class="text-xs text-sub uppercase">lines of code</div>
-        <LocRow
-          label="codebase"
-          name={s().codebase}
-          typed={s().loc.projectTyped}
-          total={s().loc.projectTotal}
-          delta={s().loc.projectDelta}
-          note={`${s().score.filesCompleted} files done`}
-        />
-        <LocRow
-          label="language"
-          name={s().languageLabel}
-          typed={s().loc.languageTyped}
-          total={s().loc.languageTotal}
-          delta={s().loc.languageDelta}
-        />
-      </div>
-
-      {/* bundle celebration — the progress strip lives in pickerSection now */}
-      <Show when={celebrating() ? s().bundle : undefined}>
-        {(b) => (
-          <div class="flex flex-col gap-3 rounded-lg bg-success/10 p-4">
-            <div class="flex items-center gap-2 text-success">
-              <Fa icon="fa-trophy" />
-              <span class="text-lg font-semibold">
-                Bundle complete — {b().name}
-              </span>
-            </div>
-            <Show when={s().bundleXp}>
-              {(bxp) => (
-                <Show
-                  when={!bxp().alreadyCredited}
-                  fallback={
-                    <div class="flex items-center gap-2 text-sm text-text">
-                      <Fa icon="fa-check" class="text-success" />
-                      bonus already earned
-                    </div>
-                  }
-                >
-                  <div class="flex items-baseline gap-2 text-success">
-                    <Fa icon="fa-bolt" />
-                    <span class="text-xl font-bold">
-                      +<PunchNumber value={v(bxp().gained)} /> XP
-                    </span>
-                    <span class="text-xs text-text">one-time bonus</span>
-                  </div>
-                  <Show when={!bxp().persisted}>
-                    <div class="text-xs text-text">
-                      {s().signedIn
-                        ? "couldn't reach the server — bonus XP not saved"
-                        : "sign in to save your bonus XP to your profile"}
-                    </div>
-                  </Show>
-                </Show>
-              )}
-            </Show>
-            <Show when={(s().alsoCompletedBundles?.length ?? 0) > 0}>
-              <div class="flex flex-wrap items-center gap-2 text-xs text-text">
-                also completed:
-                <For each={s().alsoCompletedBundles}>
-                  {(name) => (
-                    <span class="rounded bg-bg px-2 py-1 font-mono text-text">
-                      {name}
-                    </span>
-                  )}
-                </For>
-              </div>
-            </Show>
+        <Show when={partial()}>
+          <div class="text-sm text-error md:pl-13">
+            {s().finish.typedLines} of {s().finish.totalLines} lines typed (
+            {s().finish.pctTyped}%) — below 90%, so this file is{" "}
+            <span class="font-semibold">not counted as completed</span>. Reopen
+            it later for a full retype to upgrade it.
           </div>
-        )}
-      </Show>
-
-      {/* XP — or an "already earned" note when this is an un-credited retype */}
-      <Show when={s().alreadyCredited}>
-        <div class="flex items-center justify-center gap-2 rounded-lg bg-bg p-4 text-sm text-sub">
-          <Fa icon="fa-check" class="text-success" />
-          already earned · retype for practice
-        </div>
-      </Show>
-      <Show when={!s().alreadyCredited && s().xp}>
-        {(xp) => (
-          <div class="flex flex-col gap-3 rounded-lg bg-bg p-4">
-            <div class="flex items-baseline justify-between">
-              {/* NET XP: negative when the skip penalty (+ any prior-partial
-                  deduction) outweighs what the typed content earned. */}
-              <div
-                class={cn(
-                  "flex items-center gap-2",
-                  xp().gained < 0 ? "text-error" : "text-success",
-                )}
-              >
-                <Fa icon="fa-bolt" />
-                <span class="text-2xl font-bold">
-                  {xp().gained < 0 ? "−" : "+"}
-                  <PunchNumber value={Math.abs(v(xp().gained))} /> XP
-                </span>
-              </div>
-              <Show
-                when={xp().leveledUp}
-                fallback={
-                  <span class="text-sm text-sub">level {xp().levelAfter}</span>
-                }
-              >
-                <span class="flex items-center gap-1 rounded bg-success/15 px-2 py-0.5 text-sm font-semibold text-success">
-                  <Fa icon="fa-arrow-up" fixedWidth />
-                  level {xp().levelAfter}
-                </span>
-              </Show>
-            </div>
-            {/* level progress bar */}
-            <div class="h-2 w-full overflow-hidden rounded-full bg-sub-alt">
-              <div
-                class="h-full rounded-full bg-main transition-[width] duration-700 ease-out"
-                style={{
-                  width: `${revealed() ? xp().progressPercent : 0}%`,
-                }}
-              ></div>
-            </div>
-            {/* breakdown chips */}
-            <div class="flex flex-wrap gap-2 text-xs text-sub">
-              <Chip label={`base ${xp().breakdown.base}`} />
-              <Chip label={`acc x${xp().breakdown.accuracyMult.toFixed(2)}`} />
-              <Chip
-                label={`streak x${xp().breakdown.fileStreakMult.toFixed(1)}`}
-              />
-              <Chip
-                label={`daily x${xp().breakdown.dailyStreakMult.toFixed(1)}`}
-              />
-            </div>
-            {/* skip penalty + upgrade deduction — spelled out so the net
-                headline is never a mystery */}
-            <Show when={xp().penalty > 0}>
-              <div class="flex items-center gap-2 text-sm text-error">
-                <Fa icon="fa-forward" fixedWidth />
-                <span>
-                  skip penalty −
-                  <PunchNumber
-                    value={v(xp().penalty)}
-                    class="font-semibold"
-                  />{" "}
-                  XP
-                </span>
-              </div>
-            </Show>
-            <Show when={xp().priorPartialXp !== 0}>
-              <div class="text-xs text-sub">
-                previously earned partial XP deducted: −{xp().priorPartialXp}
-              </div>
-            </Show>
-            <Show when={xp().upgradePending}>
-              <div class="text-xs text-sub">
-                upgrading a partially-typed file — the XP already earned for it
-                will be deducted once the server confirms
-              </div>
-            </Show>
-            <Show when={!s().persisted}>
-              <div class="text-xs text-sub">
-                {s().signedIn
-                  ? "couldn't reach the server — XP not saved"
-                  : partial()
-                    ? // Reconcile only claims COMPLETED files — a partial run's
-                      // XP can never materialize on sign-in; don't promise it.
-                      "partial XP is only awarded while signed in — sign in, then fully retype this file to earn XP for it"
-                    : "sign in to save your XP to your profile"}
-              </div>
-            </Show>
-          </div>
-        )}
-      </Show>
-
-      {/* streaks */}
-      <div class="flex flex-wrap items-center justify-center gap-3">
-        <span class="flex items-center gap-2 rounded-full bg-bg px-3 py-1.5 text-sm text-text">
-          <Fa icon="fa-fire" class="text-main" />
-          {s().fileStreak} in a row
-          <span class="text-sub">
-            x{fileStreakMultiplier(s().fileStreak).toFixed(1)}
-          </span>
-        </span>
-        <Show when={s().dailyStreak}>
-          {(d) => (
-            <span class="flex items-center gap-2 rounded-full bg-bg px-3 py-1.5 text-sm text-text">
-              <Fa icon="fa-calendar-check" class="text-success" />
-              {d()}-day streak
-            </span>
-          )}
         </Show>
       </div>
 
-      {/* next up — live: follows the popup's current bundle selection */}
-      <Show when={(props.liveNextFiles ?? s().nextFiles).length > 0}>
-        <div class="flex flex-col gap-1.5">
-          <div class="text-xs text-sub uppercase">next up</div>
-          <For each={props.liveNextFiles ?? s().nextFiles}>
-            {(f) => (
-              <div class="flex items-center gap-2 rounded bg-bg px-3 py-1.5 font-mono text-xs">
-                <Fa icon="fa-file-code" class="text-sub" fixedWidth />
-                <span class="shrink-0 text-main">{s().codebase}</span>
-                <span class="text-sub/40">/</span>
-                {/* dir yields (min-w-0) before the name truncates */}
-                <span class="min-w-0 truncate text-sub/60">{f.dir}</span>
-                <span class="max-w-full shrink-0 truncate text-text">
-                  {f.name}
-                </span>
-              </div>
-            )}
-          </For>
+      {/* LEFT COLUMN — "this run": what you just did and what it earned. */}
+      <div class="flex min-w-0 flex-col gap-3">
+        {/* stat tiles — five across only from lg: in a half-width column the
+            row has ~490px, so at md they wrap to 3+2 rather than being crushed. */}
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          {tile(
+            "accuracy",
+            <PunchNumber value={`${v(s().stats.accuracy).toFixed(2)}%`} />,
+          )}
+          {tile(
+            "time",
+            <PunchNumber value={fmtSeconds(v(s().stats.seconds))} />,
+          )}
+          {tile("tokens", <PunchNumber value={v(s().stats.tokens)} />)}
+          {tile("lines", <PunchNumber value={v(s().stats.lines)} />)}
+          {tile(
+            "tok/min",
+            <PunchNumber value={Math.round(v(s().stats.tokensPerMin))} />,
+          )}
         </div>
-      </Show>
 
-      {/* continue-typing strip + bundle boxes — always on screen when the
-          project curates any bundles */}
-      <Show when={props.bundles.length > 0}>{pickerSection()}</Show>
+        {/* lines of code: cumulative LoC typed + precise completion % of the
+            whole codebase / language. Denominators run to millions of lines, so
+            the % (and this file's gain) are shown to 4 decimals to stay visible. */}
+        <div class="grid gap-2">
+          <div class="text-xs text-text/70 uppercase">lines of code</div>
+          <LocRow
+            label="codebase"
+            name={s().codebase}
+            typed={s().loc.projectTyped}
+            total={s().loc.projectTotal}
+            delta={s().loc.projectDelta}
+            note={`${s().score.filesCompleted} files done`}
+          />
+          <LocRow
+            label="language"
+            name={s().languageLabel}
+            typed={s().loc.languageTyped}
+            total={s().loc.languageTotal}
+            delta={s().loc.languageDelta}
+          />
+        </div>
 
-      {/* actions — celebration offers the bundle flow, else next-file/stay */}
-      <Show
-        when={celebrating() && s().nextBundle}
-        fallback={
-          <div class="flex items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => props.onNext()}
-              class="flex items-center gap-2 rounded-lg bg-main px-5 py-2.5 font-semibold text-bg transition-colors hover:opacity-90"
-            >
-              Next file
-              <kbd class="rounded bg-bg/30 px-1.5 py-0.5 text-xs">enter</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => props.onStay()}
-              class="flex items-center gap-2 rounded-lg bg-bg px-5 py-2.5 text-sub transition-colors hover:text-text"
-            >
-              Stay
-              <kbd class="rounded bg-sub-alt px-1.5 py-0.5 text-xs text-text">
-                esc
-              </kbd>
-            </button>
+        {/* XP — or an "already earned" note when this is an un-credited retype */}
+        <Show when={s().alreadyCredited}>
+          <div class="flex items-center justify-center gap-2 rounded-lg bg-bg p-4 text-sm text-text/70">
+            <Fa icon="fa-check" class="text-success" />
+            already earned · retype for practice
           </div>
-        }
-      >
-        {(nb) => (
-          <div class="flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onClick={() => props.onStartNextBundle(nb().id)}
-              class="flex items-center gap-2 rounded-lg bg-main px-5 py-2.5 font-semibold text-bg transition-colors hover:opacity-90"
-            >
-              Start next bundle
-              <span class="max-w-40 truncate font-mono text-xs opacity-80">
-                {nb().name}
+        </Show>
+        <Show when={!s().alreadyCredited && s().xp}>
+          {(xp) => (
+            <div class="flex flex-col gap-3 rounded-lg bg-bg p-4">
+              <div class="flex items-baseline justify-between">
+                {/* NET XP: negative when the skip penalty (+ any prior-partial
+                  deduction) outweighs what the typed content earned. */}
+                <div
+                  class={cn(
+                    "flex items-center gap-2",
+                    xp().gained < 0 ? "text-error" : "text-success",
+                  )}
+                >
+                  <Fa icon="fa-bolt" />
+                  <span class="text-2xl font-bold">
+                    {xp().gained < 0 ? "−" : "+"}
+                    <PunchNumber value={Math.abs(v(xp().gained))} /> XP
+                  </span>
+                </div>
+                <Show
+                  when={xp().leveledUp}
+                  fallback={
+                    <span class="text-sm text-text/70">
+                      level {xp().levelAfter}
+                    </span>
+                  }
+                >
+                  <span class="flex items-center gap-1 rounded bg-success/15 px-2 py-0.5 text-sm font-semibold text-success">
+                    <Fa icon="fa-arrow-up" fixedWidth />
+                    level {xp().levelAfter}
+                  </span>
+                </Show>
+              </div>
+              {/* level progress bar */}
+              <div class="h-2 w-full overflow-hidden rounded-full bg-sub-alt">
+                <div
+                  class="h-full rounded-full bg-main transition-[width] duration-700 ease-out"
+                  style={{
+                    width: `${revealed() ? xp().progressPercent : 0}%`,
+                  }}
+                ></div>
+              </div>
+              {/* breakdown chips */}
+              <div class="flex flex-wrap gap-2 text-xs text-text/70">
+                <Chip label={`base ${xp().breakdown.base}`} />
+                <Chip
+                  label={`acc x${xp().breakdown.accuracyMult.toFixed(2)}`}
+                />
+                <Chip
+                  label={`streak x${xp().breakdown.fileStreakMult.toFixed(1)}`}
+                />
+                <Chip
+                  label={`daily x${xp().breakdown.dailyStreakMult.toFixed(1)}`}
+                />
+              </div>
+              {/* skip penalty + upgrade deduction — spelled out so the net
+                headline is never a mystery */}
+              <Show when={xp().penalty > 0}>
+                <div class="flex items-center gap-2 text-sm text-error">
+                  <Fa icon="fa-forward" fixedWidth />
+                  <span>
+                    skip penalty −
+                    <PunchNumber
+                      value={v(xp().penalty)}
+                      class="font-semibold"
+                    />{" "}
+                    XP
+                  </span>
+                </div>
+              </Show>
+              <Show when={xp().priorPartialXp !== 0}>
+                <div class="text-xs text-text/70">
+                  previously earned partial XP deducted: −{xp().priorPartialXp}
+                </div>
+              </Show>
+              <Show when={xp().upgradePending}>
+                <div class="text-xs text-text/70">
+                  upgrading a partially-typed file — the XP already earned for
+                  it will be deducted once the server confirms
+                </div>
+              </Show>
+              <Show when={!s().persisted}>
+                <div class="text-xs text-text/70">
+                  {s().signedIn
+                    ? "couldn't reach the server — XP not saved"
+                    : partial()
+                      ? // Reconcile only claims COMPLETED files — a partial run's
+                        // XP can never materialize on sign-in; don't promise it.
+                        "partial XP is only awarded while signed in — sign in, then fully retype this file to earn XP for it"
+                      : "sign in to save your XP to your profile"}
+                </div>
+              </Show>
+            </div>
+          )}
+        </Show>
+
+        {/* streaks */}
+        <div class="flex flex-wrap items-center justify-center gap-3">
+          <span class="flex items-center gap-2 rounded-full bg-bg px-3 py-1.5 text-sm text-text">
+            <Fa icon="fa-fire" class="text-main" />
+            {s().fileStreak} in a row
+            <span class="text-text/70">
+              x{fileStreakMultiplier(s().fileStreak).toFixed(1)}
+            </span>
+          </span>
+          <Show when={s().dailyStreak}>
+            {(d) => (
+              <span class="flex items-center gap-2 rounded-full bg-bg px-3 py-1.5 text-sm text-text">
+                <Fa icon="fa-calendar-check" class="text-success" />
+                {d()}-day streak
               </span>
-              <kbd class="rounded bg-bg/30 px-1.5 py-0.5 text-xs">enter</kbd>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                props.onSelectBundle(null);
-                props.onStay();
-              }}
-              class="flex items-center gap-2 rounded-lg bg-bg px-5 py-2.5 text-sub transition-colors hover:text-text"
-            >
-              Free play
-              <kbd class="rounded bg-sub-alt px-1.5 py-0.5 text-xs text-text">
-                esc
-              </kbd>
-            </button>
+            )}
+          </Show>
+        </div>
+      </div>
+
+      {/* RIGHT COLUMN — "what's next": where to go from here. */}
+      <div class="flex min-w-0 flex-col gap-3">
+        {celebrationSection()}
+
+        {/* next up — live: follows the popup's current bundle selection */}
+        <Show when={(props.liveNextFiles ?? s().nextFiles).length > 0}>
+          <div class="flex flex-col gap-1.5">
+            <div class="text-xs text-text/70 uppercase">next up</div>
+            <For each={props.liveNextFiles ?? s().nextFiles}>
+              {(f) => (
+                <div class="flex items-center gap-2 rounded bg-bg px-3 py-1.5 font-mono text-xs">
+                  <Fa icon="fa-file-code" class="text-text/70" fixedWidth />
+                  <span class="shrink-0 text-main">{s().codebase}</span>
+                  <span class="text-text/50">/</span>
+                  {/* dir yields (min-w-0) before the name truncates */}
+                  <span class="min-w-0 truncate text-text/60">{f.dir}</span>
+                  <span class="max-w-full shrink-0 truncate text-text">
+                    {f.name}
+                  </span>
+                </div>
+              )}
+            </For>
           </div>
-        )}
-      </Show>
-    </>
+        </Show>
+
+        {/* continue-typing strip + bundle boxes — always on screen when the
+            project curates any bundles */}
+        <Show when={props.bundles.length > 0}>{pickerSection()}</Show>
+      </div>
+
+      {/* actions — celebration offers the bundle flow, else next-file/stay.
+          Full width across the foot of both columns so the primary action sits
+          in one predictable place regardless of how tall either column ran. */}
+      <div class="md:col-span-2">
+        <Show
+          when={celebrating() && s().nextBundle}
+          fallback={
+            <div class="flex items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => props.onNext()}
+                class="flex items-center gap-2 rounded-lg bg-main px-5 py-2.5 font-semibold text-bg transition-colors hover:opacity-90"
+              >
+                Next file
+                <kbd class="rounded bg-bg/30 px-1.5 py-0.5 text-xs">enter</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => props.onStay()}
+                class="flex items-center gap-2 rounded-lg bg-bg px-5 py-2.5 text-text/70 transition-colors hover:text-text"
+              >
+                Stay
+                <kbd class="rounded bg-sub-alt px-1.5 py-0.5 text-xs text-text">
+                  esc
+                </kbd>
+              </button>
+            </div>
+          }
+        >
+          {(nb) => (
+            <div class="flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => props.onStartNextBundle(nb().id)}
+                class="flex items-center gap-2 rounded-lg bg-main px-5 py-2.5 font-semibold text-bg transition-colors hover:opacity-90"
+              >
+                Start next bundle
+                <span class="max-w-40 truncate font-mono text-xs opacity-80">
+                  {nb().name}
+                </span>
+                <kbd class="rounded bg-bg/30 px-1.5 py-0.5 text-xs">enter</kbd>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  props.onSelectBundle(null);
+                  props.onStay();
+                }}
+                class="flex items-center gap-2 rounded-lg bg-bg px-5 py-2.5 text-text/70 transition-colors hover:text-text"
+              >
+                Free play
+                <kbd class="rounded bg-sub-alt px-1.5 py-0.5 text-xs text-text">
+                  esc
+                </kbd>
+              </button>
+            </div>
+          )}
+        </Show>
+      </div>
+    </div>
   );
 
   return (
     // z-200: above the nav (z-100) so the takeover covers ALL chrome uniformly
     // (logo included), below the modal tier (z-1000+).
+    //
+    // The BACKDROP must not be the scroller. It centres with `items-center`, and
+    // a too-tall item in a centred scroll container overflows in BOTH directions
+    // — browsers create no scrollable overflow above the start edge, so the top
+    // of the card (status disc, headline, partial warning) becomes unreachable.
+    // Instead the CARD caps itself against the viewport and scrolls. With the
+    // two-column layout below it never actually overflows at supported sizes, so
+    // no scrollbar renders; this is the safety net that keeps content reachable
+    // when it does (very short window, every conditional block at once).
     <div
       data-code-complete
-      class="fixed inset-0 z-[200] flex items-center justify-center overflow-y-auto bg-bg/95 p-6 backdrop-blur-sm"
+      class="fixed inset-0 z-[200] flex items-center justify-center bg-bg/95 p-6 backdrop-blur-sm"
     >
       <Anime
-        class="w-full max-w-2xl"
+        // Landscape on wide screens (summary face only — the details face reads
+        // better narrow). Breakpoints are this project's own: md 849 / lg 1105 /
+        // xl 1361 (frontend/src/styles/tailwind.css), NOT Tailwind's defaults.
+        class={cn(
+          "w-full",
+          detailsBundle() !== undefined
+            ? "max-w-2xl"
+            : "max-w-2xl md:max-w-4xl lg:max-w-5xl xl:max-w-6xl",
+        )}
         initial={{ opacity: 0, scale: 0.97, translateY: 12 }}
         animate={{ opacity: 1, scale: 1, translateY: 0, duration: 280 }}
       >
-        <div class="flex flex-col gap-6 rounded-2xl bg-sub-alt p-8 shadow-2xl">
+        {/* max-h is viewport-relative, not `max-h-full`: the Anime wrapper has
+            auto height, so a percentage max-height would resolve to none. 3rem =
+            the backdrop's p-6 on both edges. */}
+        <div class="max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-2xl bg-sub-alt p-5 shadow-2xl">
           <Show when={detailsBundle()} fallback={summaryView()}>
             {(b) => (
               <BundleDetails
@@ -831,16 +927,16 @@ function LocRow(props: {
   const deltaPct = (): number =>
     props.total > 0 ? (props.delta / props.total) * 100 : 0;
   return (
-    <div class="flex items-center justify-between gap-3 rounded-lg bg-bg px-4 py-2.5">
-      <span class="flex items-center gap-2 text-sm text-sub">
+    <div class="flex items-center justify-between gap-3 rounded-lg bg-bg px-4 py-2">
+      <span class="flex items-center gap-2 text-sm text-text/70">
         {props.label}
-        <span class="font-mono text-xs text-sub/60">{props.name}</span>
+        <span class="font-mono text-xs text-text/60">{props.name}</span>
       </span>
       <div class="flex items-center gap-3 text-sm tabular-nums">
         <Show when={props.note}>
-          <span class="text-xs text-sub">{props.note}</span>
+          <span class="text-xs text-text/70">{props.note}</span>
         </Show>
-        <span class="text-sub">
+        <span class="text-text/70">
           <span class="font-semibold text-text">
             {props.typed.toLocaleString()}
           </span>{" "}

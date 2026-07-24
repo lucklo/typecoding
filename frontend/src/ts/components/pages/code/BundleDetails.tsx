@@ -60,7 +60,7 @@ export function BundleDetails(props: {
       <div class="flex items-center gap-2">
         <button
           type="button"
-          class="shrink-0 cursor-pointer bg-transparent text-sub hover:text-text"
+          class="shrink-0 cursor-pointer bg-transparent text-text/70 hover:text-text"
           title="back"
           onClick={() => props.onBack()}
         >
@@ -72,11 +72,11 @@ export function BundleDetails(props: {
         </span>
       </div>
 
-      <p class="text-xs leading-relaxed text-sub">
+      <p class="text-xs leading-relaxed text-text/70">
         {props.bundle.longDescription}
       </p>
 
-      <div class="font-mono text-[0.65rem] text-sub tabular-nums">
+      <div class="font-mono text-[0.65rem] text-text/70 tabular-nums">
         {props.bundle.members.length} files · {fmtNum(totalTokens())} tokens ·{" "}
         {fmtNum(totalLines())} lines
       </div>
@@ -115,11 +115,11 @@ export function BundleDetails(props: {
                     <Fa icon="fa-check" />
                   </span>
                 </Show>
-                <span class="truncate text-sub/60">{dir}</span>
+                <span class="truncate text-text/60">{dir}</span>
                 <span class="min-w-0 truncate text-text">{name}</span>
                 <Show when={isTest(member)}>
                   <span
-                    class="ml-auto shrink-0 rounded border border-sub/40 px-1 text-[0.6rem] leading-tight text-sub"
+                    class="ml-auto shrink-0 rounded border border-sub/40 px-1 text-[0.6rem] leading-tight text-text/70"
                     title={
                       props.includeTests
                         ? "test file — optional; never required for bundle completion"

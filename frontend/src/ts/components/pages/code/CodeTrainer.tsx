@@ -155,6 +155,21 @@ export function CodeTrainer(): JSXElement {
   const [bundles, setBundles] = createSignal<CodeBundle[]>([]);
   // The completion success screen: set on file `done`, gates auto-advance.
   const [completion, setCompletion] = createSignal<CodeCompletionSummary>();
+  // "Stay" hides the success screen WITHOUT discarding its summary. The file is
+  // finished, so there is nothing left to type behind it — dropping the summary
+  // outright left the user with no way back to it short of reloading the page or
+  // picking another file from the sidebar. Kept here, Enter re-opens the very
+  // same frozen snapshot (same numbers, nothing recomputed).
+  const [completionHidden, setCompletionHidden] = createSignal(false);
+  /** The screen the user can actually see (hidden => nothing). */
+  const visibleCompletion = (): CodeCompletionSummary | undefined =>
+    completionHidden() ? undefined : completion();
+  /** Retire the success screen for good: drop the summary AND clear the hidden
+   *  flag, so it can't suppress the next file's screen. */
+  const dismissCompletion = (): void => {
+    setCompletion(undefined);
+    setCompletionHidden(false);
+  };
   // Project catalog (cached): carries whole-codebase totals so the completion
   // screen can show real codebase/language-wide line totals (and a precise %)
   // without opening every codebase.
@@ -218,6 +233,13 @@ export function CodeTrainer(): JSXElement {
     // Land any deferred credit for the outgoing file before we read progress()
     // for the new file's resume point / score baselines.
     flushPendingCredit();
+    // Opening ANY file retires the previous file's success screen — including a
+    // "Stay"-hidden one, which outlives its own dismissal (see completionHidden).
+    // Without this a hidden summary would survive into the new file and the
+    // keydown handler, which treats a live `completion()` as "the screen owns the
+    // keyboard", would swallow every keystroke. Anchored here rather than in each
+    // caller so retype / bundle-jump / next-file all get it.
+    dismissCompletion();
     const resume = opts?.resume ?? true;
     const lang = language();
     const cb = codebase();
@@ -468,7 +490,7 @@ export function CodeTrainer(): JSXElement {
 
   /** Advance to the next file from the success screen, dismissing it. */
   const handleNext = (): void => {
-    setCompletion(undefined);
+    dismissCompletion();
     advanceToNext();
   };
 
@@ -1065,6 +1087,16 @@ export function CodeTrainer(): JSXElement {
     // here we only swallow whatever it left unhandled so keys never feed the
     // engine or move focus to the page behind the overlay.
     if (completion() !== undefined) {
+      // "Stay" hid the screen but kept its summary. The file behind it is
+      // finished, so every key here would be a no-op against a dead engine —
+      // Enter/Space bring the same screen back instead of stranding the user
+      // (the only ways out used to be a reload or the sidebar). Ignore
+      // auto-repeat so a held key doesn't flicker it.
+      if (completionHidden() && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        if (!e.repeat) setCompletionHidden(false);
+        return;
+      }
       e.preventDefault();
       return;
     }
@@ -1188,7 +1220,7 @@ export function CodeTrainer(): JSXElement {
     const b = bundles().find((x) => x.id === id);
     if (m === undefined || b === undefined) return;
     handleSelectBundle(id);
-    setCompletion(undefined);
+    dismissCompletion();
     const target =
       getNextBundleFile(b, m, progress(), includeTests()) ??
       firstBundleFile(b, m, includeTests(), selectedFileId());
@@ -1210,7 +1242,10 @@ export function CodeTrainer(): JSXElement {
   const browserBundle = (): CodeBundle | undefined =>
     bundles().find((b) => b.id === browserBundleId());
   const handleShowBundleDetails = (id: string): void => {
-    if (completion() !== undefined) return;
+    // Gate on what's VISIBLE, not on whether a summary exists: after "Stay" the
+    // summary is still held (Enter re-opens it) but nothing is on screen, so the
+    // sidebar's info affordance must keep working.
+    if (visibleCompletion() !== undefined) return;
     setBrowserBundleId(id);
   };
 
@@ -1251,7 +1286,7 @@ export function CodeTrainer(): JSXElement {
     lastCreditedChunkCount = 0;
     // A project switch ends the session run and dismisses any open screen.
     resetFileStreak();
-    setCompletion(undefined);
+    dismissCompletion();
     try {
       const lang = language();
       const cb = codebase();
@@ -1444,7 +1479,7 @@ export function CodeTrainer(): JSXElement {
           </CodePage>
         )}
       </Show>
-      <Show when={completion() === undefined && browserBundle()}>
+      <Show when={visibleCompletion() === undefined && browserBundle()}>
         {(b) => (
           <BundleBrowser
             bundle={b()}
@@ -1459,7 +1494,7 @@ export function CodeTrainer(): JSXElement {
           />
         )}
       </Show>
-      <Show when={completion()}>
+      <Show when={visibleCompletion()}>
         {(summary) => (
           <CodeCompletionScreen
             summary={summary()}
@@ -1471,7 +1506,7 @@ export function CodeTrainer(): JSXElement {
             activeBundleId={effectiveBundleId()}
             liveNextFiles={nextPreview()}
             onNext={handleNext}
-            onStay={() => setCompletion(undefined)}
+            onStay={() => setCompletionHidden(true)}
             onSelectBundle={handleSelectBundle}
             onTypeBundle={handleTypeBundle}
             onStartNextBundle={handleStartNextBundle}

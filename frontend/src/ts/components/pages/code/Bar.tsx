@@ -33,7 +33,7 @@ export function Bar(props: {
   return (
     <div class="grid gap-1">
       <Show when={hasHeader()}>
-        <div class="flex items-center justify-between text-xs text-sub">
+        <div class="flex items-center justify-between text-xs text-text/70">
           <span class="flex items-center gap-1">
             <Show when={props.icon !== undefined}>
               <Fa icon={props.icon as FaSolidIcon} fixedWidth />

@@ -52,7 +52,7 @@ export function BundleCard(props: {
             icon="fa-layer-group"
             class={cn(
               "shrink-0",
-              props.active === true ? "text-main" : "text-sub",
+              props.active === true ? "text-main" : "text-text/70",
             )}
             fixedWidth
           />
@@ -86,7 +86,7 @@ export function BundleCard(props: {
                   fill={completed() ? "success" : "main"}
                 />
               </span>
-              <span class="shrink-0 font-mono text-[0.65rem] text-sub tabular-nums">
+              <span class="shrink-0 font-mono text-[0.65rem] text-text/70 tabular-nums">
                 {bp().codeFilesCompleted}/{bp().codeFilesTotal}
               </span>
             </span>
@@ -96,7 +96,7 @@ export function BundleCard(props: {
       <Show when={props.onInfo}>
         <button
           type="button"
-          class="shrink-0 cursor-pointer bg-transparent px-1 text-xs text-sub hover:text-text"
+          class="shrink-0 cursor-pointer bg-transparent px-1 text-xs text-text/70 hover:text-text"
           title="bundle details"
           onClick={() => props.onInfo?.()}
         >
