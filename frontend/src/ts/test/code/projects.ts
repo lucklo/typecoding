@@ -47,6 +47,7 @@ export const CODE_PROJECTS: readonly CodeProject[] = [
   { language: "csharp", codebase: "benchmarkdotnet" },
   { language: "csharp", codebase: "serilog" },
   { language: "csharp", codebase: "opentelemetry-dotnet" },
+  { language: "go", codebase: "kubernetes" },
   { language: "go", codebase: "prometheus" },
   { language: "go", codebase: "hugo" },
   { language: "go", codebase: "etcd" },
@@ -137,6 +138,16 @@ export const CODE_PROJECTS: readonly CodeProject[] = [
   { language: "typescript", codebase: "astro" },
   { language: "typescript", codebase: "nest" },
   { language: "typescript", codebase: "tanstack-query" },
+  { language: "zig", codebase: "zig" },
+  { language: "zig", codebase: "tigerbeetle" },
+  { language: "zig", codebase: "ghostty" },
+  { language: "zig", codebase: "zls" },
+  { language: "zig", codebase: "libxev" },
+  { language: "zig", codebase: "http.zig" },
+  { language: "zig", codebase: "zig-clap" },
+  { language: "zig", codebase: "dvui" },
+  { language: "zig", codebase: "mach" },
+  { language: "zig", codebase: "libvaxis" },
 ];
 
 /**
@@ -157,6 +168,7 @@ export const LANGUAGE_LABELS: Readonly<Record<string, string>> = {
   rust: "Rust",
   swift: "Swift",
   typescript: "TypeScript",
+  zig: "Zig",
 };
 
 /** Pretty display name for a language id (e.g. "cpp" -> "C++"); id if unknown. */

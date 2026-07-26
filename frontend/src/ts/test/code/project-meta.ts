@@ -988,6 +988,86 @@ export const CODE_PROJECT_META: Readonly<Record<string, CodeProjectMeta>> = {
     about:
       "TanStack Query is an asynchronous state management library for fetching, caching, and synchronizing server data. It handles caching, background refetching, and request deduplication so applications avoid hand-written data-fetching boilerplate. It is framework-agnostic, with adapters for React, Vue, Svelte, Solid, and Angular built on a shared core.",
   },
+  "zig/zig": {
+    repoUrl: "https://github.com/ziglang/zig",
+    license: "MIT",
+    summary:
+      "Zig is a general-purpose programming language and toolchain for building robust, optimal, and reusable software, self-hosted in Zig.",
+    about:
+      "Zig is a general-purpose systems programming language and toolchain designed around explicit control: no hidden allocations, no hidden control flow, and compile-time code execution in place of a macro system. The compiler is self-hosted and also ships a C/C++ toolchain, making it a drop-in cross-compiler. This repository holds the compiler, the standard library, and the build system.",
+  },
+  "zig/tigerbeetle": {
+    repoUrl: "https://github.com/tigerbeetle/tigerbeetle",
+    license: "Apache-2.0",
+    summary:
+      "TigerBeetle is a distributed financial accounting database in Zig, built for double-entry bookkeeping at high throughput.",
+    about:
+      "TigerBeetle is a distributed database purpose-built for financial accounting, modelling double-entry bookkeeping over accounts and transfers rather than general-purpose SQL. It uses a deterministic state machine replicated by a consensus protocol, with static memory allocation and explicit fault tolerance for storage faults. It is written in Zig and tested under a deterministic simulator.",
+  },
+  "zig/ghostty": {
+    repoUrl: "https://github.com/ghostty-org/ghostty",
+    license: "MIT",
+    summary:
+      "Ghostty is a fast, feature-rich, cross-platform terminal emulator written in Zig with GPU-accelerated rendering and native UIs.",
+    about:
+      "Ghostty is a cross-platform terminal emulator that pairs GPU-accelerated rendering with platform-native user interfaces on macOS and Linux. Its core terminal implementation is a Zig library, with the surrounding application shells built per platform. It aims for broad terminal-emulation compatibility while keeping input latency and throughput competitive.",
+  },
+  "zig/zls": {
+    repoUrl: "https://github.com/zigtools/zls",
+    license: "MIT",
+    summary:
+      "ZLS is the Zig Language Server, providing completion, go-to-definition, diagnostics, and formatting to editors over LSP.",
+    about:
+      "ZLS is a language server for Zig that gives editors completion, go-to-definition, hover documentation, diagnostics, and formatting through the Language Server Protocol. It analyses Zig source directly, including comptime constructs, rather than relying on a separate index. It is community-maintained and works with any LSP-capable editor.",
+  },
+  "zig/libxev": {
+    repoUrl: "https://github.com/mitchellh/libxev",
+    license: "MIT",
+    summary:
+      "libxev is a cross-platform, high-performance event loop in Zig, exposing non-blocking I/O, timers, and signals with a C API too.",
+    about:
+      "libxev is an event loop library offering a unified, proactor-style interface over the fastest primitive on each platform: io_uring or epoll on Linux, kqueue on macOS and BSD, and WASI poll on WebAssembly. It covers non-blocking file and socket I/O, timers, signals, and process watching. Written in Zig, it is usable both as a Zig package and through a C API.",
+  },
+  "zig/http.zig": {
+    repoUrl: "https://github.com/karlseguin/http.zig",
+    license: "MIT",
+    summary:
+      "http.zig is an HTTP/1.1 server library for Zig with routing, middleware, and per-request arena allocation.",
+    about:
+      "http.zig is an HTTP/1.1 server implementation for Zig built around a blocking or non-blocking worker pool depending on the platform. It provides routing with path parameters, middleware, WebSocket upgrades, and a per-request arena allocator so handlers can allocate freely without manual cleanup. The API is designed to be small enough to read end to end.",
+  },
+  "zig/zig-clap": {
+    repoUrl: "https://github.com/Hejsil/zig-clap",
+    license: "MIT",
+    summary:
+      "zig-clap is a simple command-line argument parsing library for Zig, with parameters declared in a compact comptime string.",
+    about:
+      "zig-clap is a command-line argument parser for Zig that lets programs declare their flags and positional parameters as a comptime-parsed string, yielding a typed result struct. It supports short and long options, values, repeated flags, and generated help output. It is deliberately small, making it a readable example of comptime-driven API design.",
+  },
+  "zig/dvui": {
+    repoUrl: "https://github.com/david-vanderson/dvui",
+    license: "MIT",
+    summary:
+      "DVUI is an easy-to-integrate immediate-mode GUI library for Zig, with retained-mode conveniences and multiple rendering backends.",
+    about:
+      "DVUI is a graphical user interface library for Zig written in an immediate-mode style, where widgets are declared inside the frame loop rather than retained in a tree. It nonetheless keeps per-widget state across frames, so scrolling, text editing, and animations behave like a retained-mode toolkit. Backends include SDL, raylib, Dx11, and web via WebAssembly.",
+  },
+  "zig/mach": {
+    repoUrl: "https://github.com/hexops/mach",
+    license: "Apache-2.0 OR MIT",
+    summary:
+      "Mach is a game engine and graphics toolkit for Zig, providing cross-platform GPU, windowing, and audio building blocks.",
+    about:
+      "Mach is a game engine and graphics toolkit for Zig that exposes cross-platform GPU access, windowing, input, and audio as composable modules rather than a single monolithic runtime. It targets desktop platforms and the browser through WebAssembly, using WebGPU as the graphics abstraction. Its pieces are usable independently, so projects can adopt only the parts they need.",
+  },
+  "zig/libvaxis": {
+    repoUrl: "https://github.com/rockorager/libvaxis",
+    license: "MIT",
+    summary:
+      "libvaxis is a modern terminal UI library for Zig, using terminal feature detection instead of a terminfo database.",
+    about:
+      "libvaxis is a terminal user interface library for Zig that queries the terminal directly for its capabilities at startup rather than consulting a terminfo database. It supports modern terminal features such as truecolor, kitty keyboard protocol, images, and mouse reporting, and renders through a diffed internal screen buffer. It includes widgets for common TUI building blocks.",
+  },
 };
 
 /** Look up editorial metadata for a project, or undefined if not registered. */

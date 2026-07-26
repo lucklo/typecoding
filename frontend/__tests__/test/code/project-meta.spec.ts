@@ -34,11 +34,7 @@ describe("code project metadata", () => {
     const known = new Set(
       CODE_PROJECTS.map((p) => `${p.language}/${p.codebase}`),
     );
-    // `go/kubernetes` is the dev mock — catalogued in meta but not in the
-    // shipped project list; everything else must map to a real project.
-    const extras = Object.keys(CODE_PROJECT_META).filter(
-      (k) => !known.has(k) && k !== "go/kubernetes",
-    );
+    const extras = Object.keys(CODE_PROJECT_META).filter((k) => !known.has(k));
     expect(extras, `unexpected metadata keys: ${extras.join(", ")}`).toEqual(
       [],
     );
