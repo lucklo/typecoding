@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { CodebaseManifest } from "@monkeytype/schemas/codebases";
+import {
+  CodebaseFileProgress,
+  CodebaseManifest,
+  CodebaseProgress,
+} from "@monkeytype/schemas/codebases";
 
 type ProgressModule = typeof import("../../../src/ts/test/code/progress");
 
@@ -565,5 +569,351 @@ describe("code/progress.ts — line skipping", () => {
     const f = merged.files["0001_a"];
     expect(f?.completed).toBe(true);
     expect(f?.skipped).toBeUndefined();
+  });
+});
+
+describe("code/progress.ts — time on file", () => {
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (k: string) => (store.has(k) ? store.get(k) : null),
+      setItem: (k: string, v: string) => void store.set(k, String(v)),
+      removeItem: (k: string) => void store.delete(k),
+      clear: () => store.clear(),
+      key: (i: number) => [...store.keys()][i] ?? null,
+      get length() {
+        return store.size;
+      },
+    });
+    vi.resetModules();
+  });
+
+  it("creditFileTime lazily creates an entry and is monotonic", async () => {
+    const { getProgress, creditFileTime } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+
+    let p = creditFileTime("go", "kubernetes", "0001_a", 5_000, 1_700_000_000);
+    expect(p.files["0001_a"]?.timeMs).toBe(5_000);
+    expect(p.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+    // Time is not score, and the codebase-level cursor is not time's business.
+    expect(p.files["0001_a"]?.tokens).toBe(0);
+    expect(p.typedTokens).toBe(0);
+    expect(p.position).toBeUndefined();
+
+    // A stale caller must never lower the stored value.
+    p = creditFileTime("go", "kubernetes", "0001_a", 1_000, 1_600_000_000);
+    expect(p.files["0001_a"]?.timeMs).toBe(5_000);
+    expect(p.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+
+    p = creditFileTime("go", "kubernetes", "0001_a", 9_000, 1_700_000_500);
+    expect(p.files["0001_a"]?.timeMs).toBe(9_000);
+  });
+
+  it("creditFileTime rounds fractional ms (the schema is .int())", async () => {
+    const { getProgress, creditFileTime } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    const p = creditFileTime(
+      "go",
+      "kubernetes",
+      "0001_a",
+      1234.56,
+      1_700_000_000,
+    );
+    expect(p.files["0001_a"]?.timeMs).toBe(1235);
+  });
+
+  it("creditFileTime creates nothing for a file that accrued nothing", async () => {
+    const { getProgress, creditFileTime } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    const p = creditFileTime("go", "kubernetes", "0001_a", 0, 1_700_000_000);
+    expect(p.files["0001_a"]).toBeUndefined();
+  });
+
+  it("creditFile without timeMs preserves an existing one", async () => {
+    const { getProgress, creditFile, creditFileTime } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFileTime("go", "kubernetes", "0001_a", 5_000, 1_700_000_000);
+    // creditFile rebuilds the entry from scratch — the regression guard.
+    const p = creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+    });
+    expect(p.files["0001_a"]?.timeMs).toBe(5_000);
+    expect(p.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+  });
+
+  it("creditFile merges its own timeMs monotonically", async () => {
+    const { getProgress, creditFile } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      timeMs: 8_000,
+      lastTypedAt: 1_700_000_000,
+    });
+    const p = creditFile("go", "kubernetes", "0001_a", {
+      tokens: 3,
+      lines: 2,
+      totalTokens: 10,
+      totalLines: 4,
+      timeMs: 3_000,
+      lastTypedAt: 1_600_000_000,
+    });
+    expect(p.files["0001_a"]?.timeMs).toBe(8_000);
+    expect(p.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+  });
+
+  it("markFinished keeps timeMs and clears lastTypedAt", async () => {
+    const { getProgress, creditFile, markFinished } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 10,
+      lines: 4,
+      totalTokens: 10,
+      totalLines: 4,
+      timeMs: 42_000,
+      lastTypedAt: 1_700_000_000,
+    });
+    const { progress } = markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 4,
+      skippedLines: 0,
+      fileChunks: 1,
+    });
+    expect(progress.files["0001_a"]?.timeMs).toBe(42_000);
+    expect(progress.files["0001_a"]?.lastTypedAt).toBeUndefined();
+  });
+
+  it("a time-only entry survives a reload (not pruned as untouched)", async () => {
+    const first = await loadModule();
+    first.getProgress("go", "kubernetes", MANIFEST);
+    first.creditFileTime("go", "kubernetes", "0001_a", 7_000, 1_700_000_000);
+
+    vi.resetModules();
+    const fresh = await loadModule();
+    const reloaded = fresh.getProgress("go", "kubernetes", MANIFEST);
+    expect(reloaded.files["0001_a"]?.timeMs).toBe(7_000);
+    expect(reloaded.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+  });
+
+  it("mergeServerProgress takes the max of both time fields", async () => {
+    const { getProgress, creditFileTime, mergeServerProgress } =
+      await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFileTime("go", "kubernetes", "0001_a", 5_000, 1_700_000_000);
+    const local = getProgress("go", "kubernetes", MANIFEST);
+
+    const merged = mergeServerProgress("go", "kubernetes", {
+      ...local,
+      files: {
+        // server ahead on time, behind on recency
+        "0001_a": {
+          tokens: 0,
+          lines: 0,
+          completed: false,
+          chunksCompleted: 0,
+          resumeChunkIndex: 0,
+          totalTokens: 10,
+          totalLines: 4,
+          timeMs: 12_000,
+          lastTypedAt: 1_600_000_000,
+        },
+        // server-only entry is adopted whole
+        "0002_b": {
+          tokens: 0,
+          lines: 0,
+          completed: false,
+          chunksCompleted: 0,
+          resumeChunkIndex: 0,
+          totalTokens: 20,
+          totalLines: 8,
+          timeMs: 3_000,
+          lastTypedAt: 1_650_000_000,
+        },
+      },
+    });
+    expect(merged.files["0001_a"]?.timeMs).toBe(12_000);
+    expect(merged.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+    expect(merged.files["0002_b"]?.timeMs).toBe(3_000);
+  });
+
+  it("mergeServerProgress adopts the server position only to fill a hole", async () => {
+    const { getProgress, mergeServerProgress, creditFile } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    const base = getProgress("go", "kubernetes", MANIFEST);
+
+    // No local position yet -> adopt the server's.
+    let merged = mergeServerProgress("go", "kubernetes", {
+      ...base,
+      position: { fileId: "0002_b", chunkIndex: 3 },
+    });
+    expect(merged.position).toEqual({ fileId: "0002_b", chunkIndex: 3 });
+
+    // Local now has its own -> keep it.
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 1,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 0,
+    });
+    merged = mergeServerProgress("go", "kubernetes", {
+      ...base,
+      position: { fileId: "0002_b", chunkIndex: 9 },
+    });
+    expect(merged.position).toEqual({ fileId: "0001_a", chunkIndex: 0 });
+  });
+});
+
+describe("code/progress.ts — findResumeFileId", () => {
+  function entry(
+    over: Partial<CodebaseFileProgress> = {},
+  ): CodebaseFileProgress {
+    return {
+      tokens: 0,
+      lines: 0,
+      completed: false,
+      chunksCompleted: 0,
+      resumeChunkIndex: 0,
+      totalTokens: 10,
+      totalLines: 4,
+      ...over,
+    };
+  }
+
+  function progressWith(
+    files: Record<string, CodebaseFileProgress>,
+    position?: { fileId: string; chunkIndex: number },
+  ): CodebaseProgress {
+    return {
+      language: "go",
+      codebase: "kubernetes",
+      totalTokens: 30,
+      totalLines: 12,
+      typedTokens: 0,
+      typedLines: 0,
+      files,
+      completedBundles: [],
+      position,
+    };
+  }
+
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it("returns undefined with no progress and with no touched files", async () => {
+    const { findResumeFileId } = await loadModule();
+    expect(findResumeFileId(undefined)).toBeUndefined();
+    expect(findResumeFileId(progressWith({}))).toBeUndefined();
+  });
+
+  it("picks the most recently typed unfinished file, not manifest order", async () => {
+    const { findResumeFileId } = await loadModule();
+    const p = progressWith({
+      "0001_a": entry({ tokens: 3, lastTypedAt: 1_000 }),
+      "0009_z": entry({ tokens: 1, lastTypedAt: 9_000 }),
+    });
+    expect(findResumeFileId(p)).toBe("0009_z");
+  });
+
+  it("ignores completed and skip-finished files however recent", async () => {
+    const { findResumeFileId } = await loadModule();
+    const p = progressWith({
+      "0001_a": entry({ tokens: 3, lastTypedAt: 1_000 }),
+      "0002_b": entry({ tokens: 10, completed: true, lastTypedAt: 9_000 }),
+      "0003_c": entry({ skipped: true, lastTypedAt: 8_000 }),
+    });
+    expect(findResumeFileId(p)).toBe("0001_a");
+  });
+
+  it("counts time alone, a resume cursor alone, and a skipped line alone", async () => {
+    const { findResumeFileId } = await loadModule();
+    expect(findResumeFileId(progressWith({ x: entry({ timeMs: 500 }) }))).toBe(
+      "x",
+    );
+    expect(
+      findResumeFileId(progressWith({ x: entry({ resumeChunkIndex: 2 }) })),
+    ).toBe("x");
+    expect(
+      findResumeFileId(
+        progressWith({ x: entry({ skippedLineKeys: ["0:2"] }) }),
+      ),
+    ).toBe("x");
+  });
+
+  it("legacy data: position breaks the all-zero tie", async () => {
+    const { findResumeFileId } = await loadModule();
+    // No lastTypedAt anywhere — progress written before the field existed.
+    const p = progressWith(
+      {
+        "0001_a": entry({ tokens: 3, resumeChunkIndex: 1 }),
+        "0009_z": entry({ tokens: 1, resumeChunkIndex: 2 }),
+      },
+      { fileId: "0009_z", chunkIndex: 2 },
+    );
+    expect(findResumeFileId(p)).toBe("0009_z");
+  });
+
+  it("legacy data: a position naming a finished file does not win", async () => {
+    const { findResumeFileId } = await loadModule();
+    const p = progressWith(
+      {
+        "0001_a": entry({ tokens: 3, resumeChunkIndex: 1 }),
+        "0002_b": entry({ tokens: 10, completed: true }),
+      },
+      { fileId: "0002_b", chunkIndex: 1 },
+    );
+    expect(findResumeFileId(p)).toBe("0001_a");
+  });
+
+  it("a real lastTypedAt outranks the position cursor", async () => {
+    const { findResumeFileId } = await loadModule();
+    const p = progressWith(
+      {
+        "0001_a": entry({ tokens: 3, lastTypedAt: 5_000 }),
+        "0009_z": entry({ tokens: 1, resumeChunkIndex: 2 }),
+      },
+      { fileId: "0009_z", chunkIndex: 2 },
+    );
+    expect(findResumeFileId(p)).toBe("0001_a");
+  });
+
+  it("findResumeProject picks the codebase holding the newest unfinished file", async () => {
+    const { findResumeProject } = await loadModule();
+    const mk = (
+      language: string,
+      codebase: string,
+      files: Record<string, CodebaseFileProgress>,
+    ): CodebaseProgress => ({
+      ...progressWith(files),
+      language,
+      codebase,
+    });
+
+    expect(
+      findResumeProject([
+        mk("go", "kubernetes", { a: entry({ tokens: 1, lastTypedAt: 100 }) }),
+        mk("rust", "tokio", { b: entry({ tokens: 1, lastTypedAt: 900 }) }),
+      ]),
+    ).toEqual({ language: "rust", codebase: "tokio" });
+
+    // Finished files don't count...
+    expect(
+      findResumeProject([
+        mk("go", "kubernetes", { a: entry({ tokens: 1, lastTypedAt: 100 }) }),
+        mk("rust", "tokio", {
+          b: entry({ tokens: 1, completed: true, lastTypedAt: 900 }),
+        }),
+      ]),
+    ).toEqual({ language: "go", codebase: "kubernetes" });
+
+    // ...and legacy entries carry no cross-project recency: stay put.
+    expect(
+      findResumeProject([mk("go", "kubernetes", { a: entry({ tokens: 1 }) })]),
+    ).toBeUndefined();
   });
 });

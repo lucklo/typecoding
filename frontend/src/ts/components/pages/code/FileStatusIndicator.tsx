@@ -27,7 +27,10 @@ export function FileStatusIndicator(props: {
     !completed() &&
     !skipped() &&
     ((props.progress?.tokens ?? 0) > 0 ||
-      (props.progress?.chunksCompleted ?? 0) > 0);
+      (props.progress?.chunksCompleted ?? 0) > 0 ||
+      // Time on the clock but no chunk finished yet: still started, and it is
+      // the file that will be reopened, so it must not read as untouched.
+      (props.progress?.timeMs ?? 0) > 0);
   // The file's own total saved on progress (the served manifest omits per-file
   // counts for cacheability); fall back to the manifest entry. 0 => unknown.
   const total = (): number => {

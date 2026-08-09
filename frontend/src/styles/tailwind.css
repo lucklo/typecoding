@@ -57,6 +57,18 @@
     }
   }
 
+  /* header HUD clock: the whole readout pulses while the timer is PAUSED
+     (idle). Deliberately unlike clock-blink — a slow fade on the full readout,
+     not a hard step on the colon — so "halted" can never be mistaken for
+     "ticking" at a glance. */
+  --animate-clock-paused: clock-paused 1.4s ease-in-out infinite;
+
+  @keyframes clock-paused {
+    50% {
+      opacity: 0.3;
+    }
+  }
+
   @keyframes loader {
     0% {
       transform: translateX(-100%) scaleX(0);

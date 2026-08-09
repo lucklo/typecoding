@@ -7,7 +7,9 @@ import {
   CodebaseProgress,
   CodebaseProgressSchema,
   CodeProfileStats,
+  hasFileActivity,
   isCodeFinishPartial,
+  isFileFinished,
 } from "@monkeytype/schemas/codebases";
 import { z } from "zod";
 import { LocalStorageWithSchema } from "../../utils/local-storage-with-schema";
@@ -99,17 +101,12 @@ function pruneUntouched(
 ): CodebaseProgress["files"] {
   const kept: CodebaseProgress["files"] = {};
   for (const [fileId, f] of Object.entries(files)) {
-    if (
-      f.tokens > 0 ||
-      f.lines > 0 ||
-      f.completed ||
-      f.chunksCompleted > 0 ||
-      f.resumeChunkIndex > 0 ||
-      // A fully-skipped file can be all-zero (nothing credited) yet finished —
-      // dropping it would let the queue auto-serve it again.
-      f.skipped === true ||
-      (f.skippedLineKeys?.length ?? 0) > 0
-    ) {
+    // hasFileActivity covers every "the user did something here" signal —
+    // including a file with only time on the clock, whose entry must survive or
+    // its accumulated minutes silently restart on the next load. A fully-
+    // skipped file can be all-zero (nothing credited) yet finished; dropping it
+    // would let the queue auto-serve it again, hence the finish flags too.
+    if (hasFileActivity(f) || f.completed || f.skipped === true) {
       kept[fileId] = f;
     }
   }
@@ -155,6 +152,10 @@ export type FileCredit = {
   resumeChunkIndex?: number;
   /** currently-skipped line keys (cursor semantics like resumeChunkIndex) */
   skippedLineKeys?: string[];
+  /** cumulative ACTIVE typing time on the file, ms (monotonic) */
+  timeMs?: number;
+  /** epoch ms of the keystroke that produced this credit (monotonic) */
+  lastTypedAt?: number;
 };
 
 /**
@@ -204,6 +205,11 @@ export function creditFile(
     skippedLineKeys: normalizeKeys(
       credit.skippedLineKeys ?? existing.skippedLineKeys,
     ),
+    // This object is rebuilt from scratch (not spread from `existing`), so the
+    // time fields MUST be carried explicitly — otherwise every chunk credit
+    // would silently reset the file's clock.
+    timeMs: maxOptional(existing.timeMs, credit.timeMs),
+    lastTypedAt: maxOptional(existing.lastTypedAt, credit.lastTypedAt),
   };
   progress.position = { fileId, chunkIndex: resumeChunkIndex };
 
@@ -254,6 +260,10 @@ export function markFinished(
     skipped: completed ? undefined : true,
     skippedLineKeys: undefined,
     resumeChunkIndex: completed ? Math.max(0, finish.fileChunks) : 0,
+    // Resume state, like skippedLineKeys: a finished file is never resumed, so
+    // the pointer is cleared (which also keeps it off most stored entries).
+    // `timeMs` is a lifetime stat and survives.
+    lastTypedAt: undefined,
   };
   progress.position = {
     fileId,
@@ -339,8 +349,135 @@ export function setResume(
   return progress;
 }
 
+/**
+ * Accumulates a file's ACTIVE typing time. Separate from `creditFile` because
+ * it runs on a timer (and on idle / tab-hide / unload), not on chunk
+ * boundaries: it creates the entry lazily, touches nothing else, and
+ * deliberately does NOT recompute codebase totals or move `position` — time is
+ * not score, and chunk-granular crediting is load-bearing elsewhere. Both
+ * values are monotonic, so a stale caller can never lower the stored one.
+ * Returns the updated progress.
+ */
+export function creditFileTime(
+  language: string,
+  codebase: string,
+  fileId: string,
+  timeMs: number,
+  lastTypedAt: number,
+): CodebaseProgress {
+  const store = getStore(language, codebase);
+  const progress = store.get();
+  const existing = progress.files[fileId];
+  const nextTime = maxOptional(existing?.timeMs, timeMs);
+  const nextTyped = maxOptional(existing?.lastTypedAt, lastTypedAt);
+  // Never create an entry for a file that accrued nothing (a browse, or a
+  // sub-millisecond touch): untouched files stay absent from storage.
+  if (existing === undefined && nextTime === undefined) return progress;
+  // Nothing moved — skip the Zod parse + stringify entirely. This is what makes
+  // the periodic flush free while the user is idle.
+  if (
+    existing !== undefined &&
+    nextTime === existing.timeMs &&
+    nextTyped === existing.lastTypedAt
+  ) {
+    return progress;
+  }
+  progress.files[fileId] = {
+    ...(existing ?? emptyFile()),
+    timeMs: nextTime,
+    lastTypedAt: nextTyped,
+  };
+  store.set(progress);
+  return progress;
+}
+
+/**
+ * The fileId of the most recently typed UNFINISHED file — what the trainer
+ * reopens on reload/login so work in progress is never silently orphaned.
+ *
+ * Finished files (completed OR skip-finished) are excluded: both reopen fresh
+ * everywhere else, and the skip-upgrade retype is a deliberately manual act.
+ * Ranked by `lastTypedAt`; on a tie — which includes progress written before
+ * that field existed, where every candidate reads 0 — the codebase-level
+ * `position` cursor breaks it if it names a candidate, and otherwise the caller
+ * falls back to its usual ordering.
+ */
+export function findResumeFileId(
+  progress: CodebaseProgress | undefined,
+): string | undefined {
+  if (progress === undefined) return undefined;
+  let bestId: string | undefined;
+  let bestAt = -1;
+  let tied = false;
+  for (const [fileId, f] of Object.entries(progress.files)) {
+    if (isFileFinished(f) || !hasFileActivity(f)) continue;
+    const at = f.lastTypedAt ?? 0;
+    if (bestId === undefined || at > bestAt) {
+      bestId = fileId;
+      bestAt = at;
+      tied = false;
+    } else if (at === bestAt) {
+      tied = true;
+    }
+  }
+  if (bestId === undefined) return undefined;
+  if (tied) {
+    const pos = progress.position?.fileId;
+    const posEntry = pos !== undefined ? progress.files[pos] : undefined;
+    if (
+      pos !== undefined &&
+      posEntry !== undefined &&
+      !isFileFinished(posEntry) &&
+      hasFileActivity(posEntry) &&
+      (posEntry.lastTypedAt ?? 0) === bestAt
+    ) {
+      return pos;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * The project holding the most recently typed unfinished file across every
+ * stored codebase — used once, on a device that has never had a project picked
+ * in it, so a login lands on the work in progress instead of the default
+ * project. Legacy entries (no `lastTypedAt`) can't establish cross-project
+ * recency and are ignored: staying put is the honest answer.
+ */
+export function findResumeProject(
+  all: readonly CodebaseProgress[],
+): { language: string; codebase: string } | undefined {
+  let best: { language: string; codebase: string } | undefined;
+  let bestAt = 0;
+  for (const p of all) {
+    for (const f of Object.values(p.files)) {
+      if (isFileFinished(f)) continue;
+      const at = f.lastTypedAt ?? 0;
+      if (at > bestAt) {
+        bestAt = at;
+        best = { language: p.language, codebase: p.codebase };
+      }
+    }
+  }
+  return best;
+}
+
 function clamp(value: number, max: number): number {
   return Math.min(Math.max(0, value), max);
+}
+
+/**
+ * Monotonic merge of an optional counter. Absent == 0, and 0 stays absent
+ * (keeps entries — and the synced doc — compact). Rounds: `performance.now()`
+ * deltas are fractional and the schema is `.int()`, and a validation failure
+ * there blocks the write AND the sync.
+ */
+function maxOptional(
+  a: number | undefined,
+  b: number | undefined,
+): number | undefined {
+  const m = Math.round(Math.max(a ?? 0, b ?? 0, 0));
+  return m > 0 ? m : undefined;
 }
 
 /** Empty skip-key lists are stored as ABSENT (keeps entries/doc compact). */
@@ -449,9 +586,20 @@ export function mergeServerProgress(
           ? true
           : undefined,
       skippedLineKeys,
+      // Max, never sum: this merge re-runs on every login, so summing would
+      // inflate without bound. Max is the only idempotent rule and matches how
+      // tokens/lines already converge.
+      timeMs: maxOptional(lf.timeMs, sf.timeMs),
+      lastTypedAt: maxOptional(lf.lastTypedAt, sf.lastTypedAt),
     };
   }
   local.files = files;
+  // `position` is a single timestamp-less cursor, so there is no principled
+  // two-device merge and per-file `lastTypedAt` supersedes it for choosing what
+  // to resume. Keep ours; adopt the server's only to fill a HOLE (fresh
+  // browser), where for accounts whose progress predates `lastTypedAt` it is
+  // the only resume hint there is.
+  local.position ??= server.position;
   // Union-merge completed bundle ids (monotonic like per-file `completed`),
   // keeping local order and re-applying the schema cap.
   const mergedBundles = [...(local.completedBundles ?? [])];

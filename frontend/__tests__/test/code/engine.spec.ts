@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import { describe, it, expect, beforeEach } from "vitest";
 import { CodeFile } from "@monkeytype/schemas/codebases";
-import { CodeEngine } from "../../../src/ts/test/code/engine";
+import {
+  CODE_IDLE_TIMEOUT_MS,
+  CodeEngine,
+} from "../../../src/ts/test/code/engine";
 
 // Trimmed fixture derived from
 // frontend/static/code_sequential/go/kubernetes/files/0001_greeter.json.
@@ -258,6 +261,118 @@ describe("CodeEngine", () => {
 
     it("elapsedMs is 0 before first keystroke", () => {
       expect(engine.getState().stats.elapsedMs).toBe(0);
+    });
+  });
+
+  describe("idle timer", () => {
+    const elapsed = (e: CodeEngine): number => e.getState().stats.elapsedMs;
+
+    it("caps a long gap between keystrokes at the idle timeout", () => {
+      engine.handleChar("p", 1000);
+      engine.handleChar("a", 61_000); // a full minute away
+      expect(elapsed(engine)).toBe(CODE_IDLE_TIMEOUT_MS);
+    });
+
+    it("the displayed clock flows, then freezes at the timeout", () => {
+      engine.handleChar("p", 1000);
+      expect(engine.tick(6000).elapsedMs).toBe(5000);
+      expect(engine.tick(11_000).elapsedMs).toBe(CODE_IDLE_TIMEOUT_MS);
+      expect(engine.tick(31_000).elapsedMs).toBe(CODE_IDLE_TIMEOUT_MS);
+      expect(engine.tick(3_600_000).elapsedMs).toBe(CODE_IDLE_TIMEOUT_MS);
+    });
+
+    it("resumes from the frozen value — no jump, no reset", () => {
+      engine.handleChar("p", 1000);
+      engine.tick(3_600_000); // an hour away
+      engine.handleChar("a", 3_600_000);
+      expect(elapsed(engine)).toBe(CODE_IDLE_TIMEOUT_MS);
+      engine.handleChar("c", 3_600_500);
+      expect(elapsed(engine)).toBe(CODE_IDLE_TIMEOUT_MS + 500);
+    });
+
+    it("isRunning goes false at the boundary and true again on input", () => {
+      engine.handleChar("p", 1000);
+      engine.tick(10_999);
+      expect(engine.isRunning()).toBe(true);
+      engine.tick(11_000);
+      expect(engine.isRunning()).toBe(false);
+      expect(engine.isPaused()).toBe(true);
+      engine.handleChar("a", 25_000);
+      expect(engine.isRunning()).toBe(true);
+      expect(engine.isPaused()).toBe(false);
+    });
+
+    it("Enter/Backspace do not start a stopped clock", () => {
+      engine.handleEnter(1000);
+      engine.handleBackspace(2000);
+      expect(elapsed(engine)).toBe(0);
+      expect(engine.isRunning()).toBe(false);
+      expect(engine.isPaused()).toBe(false); // never started != paused
+    });
+
+    it("Enter/Backspace keep a running clock alive", () => {
+      // Without the anchor refresh the 18s span would cap to 10s; the
+      // backspace at 9s splits it into two sub-timeout gaps.
+      engine.handleChar("p", 0);
+      engine.handleBackspace(9000);
+      engine.handleChar("p", 18_000);
+      expect(elapsed(engine)).toBe(18_000);
+    });
+
+    it("pauseClock banks the partial gap and stops accruing", () => {
+      engine.handleChar("p", 1000);
+      engine.handleChar("a", 2000);
+      engine.pauseClock(5000);
+      expect(elapsed(engine)).toBe(4000);
+      expect(engine.tick(1_000_000).elapsedMs).toBe(4000); // no idle tail
+      expect(engine.isPaused()).toBe(true);
+      engine.handleChar("c", 1_000_000);
+      expect(elapsed(engine)).toBe(4000); // resuming costs nothing
+      engine.handleChar("k", 1_000_500);
+      expect(elapsed(engine)).toBe(4500);
+    });
+
+    it("a finished file's clock cannot be moved", () => {
+      type(engine, "package greeter", 1000);
+      type(engine, 'import "fmt"', 1000);
+      type(engine, "func Greet() {", 1000);
+      type(engine, "}", 1000);
+      const done = elapsed(engine);
+      expect(engine.tick(1_000_000).elapsedMs).toBe(done);
+      expect(engine.isRunning()).toBe(false);
+      expect(engine.isPaused()).toBe(false); // final, not waiting
+    });
+
+    it("an out-of-order now never rewinds the clock", () => {
+      engine.handleChar("p", 1000);
+      engine.tick(500);
+      engine.handleChar("a", 900);
+      expect(elapsed(engine)).toBeGreaterThanOrEqual(0);
+      expect(elapsed(engine)).toBe(0);
+    });
+  });
+
+  describe("baseElapsedMs (time carried in from earlier sessions)", () => {
+    it("seeds the displayed clock without inflating the session total", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        baseElapsedMs: 300_000,
+      });
+      expect(e.getState().stats.elapsedMs).toBe(300_000);
+      expect(e.getSessionActiveMs()).toBe(0);
+      expect(e.isRunning()).toBe(false);
+      // Banked time on screen with more to type: paused, not "not started".
+      expect(e.isPaused()).toBe(true);
+
+      e.handleChar("f", 1000);
+      e.handleChar("u", 1500);
+      expect(e.getState().stats.elapsedMs).toBe(300_500);
+      expect(e.getSessionActiveMs()).toBe(500);
+    });
+
+    it("a fresh file with no carried time is not paused", () => {
+      const e = new CodeEngine(clone(FIXTURE));
+      expect(e.isPaused()).toBe(false);
     });
   });
 

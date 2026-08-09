@@ -34,3 +34,17 @@ export function setProject(p: CodeProject): void {
   store.set(p);
   setProjectSignal(p);
 }
+
+/**
+ * Whether a project was ever CHOSEN in this browser (vs the default standing
+ * in). An absent key is the reliable signal: `LocalStorageWithSchema.get()`
+ * returns the fallback without writing, and the only `setProject` callers are
+ * the user's own gestures in the project selector. Same idiom as the
+ * active-bundle map, where an absent key means "never chosen".
+ *
+ * Used to decide whether a login may adopt the project holding the user's work
+ * in progress — it must never yank someone out of a project they picked here.
+ */
+export function hasStoredProject(): boolean {
+  return window.localStorage.getItem(CODE_LAST_PROJECT_KEY) !== null;
+}

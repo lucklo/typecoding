@@ -422,6 +422,26 @@ export const CodebaseFileProgressSchema = z.object({
    * Bounded by the per-file line cap (see MAX_REPORTED_LINES below).
    */
   skippedLineKeys: z.array(z.string().max(16)).max(6_000).optional(),
+  /**
+   * Lifetime ACTIVE typing time on this file, whole ms. Gaps longer than the
+   * engine's idle timeout are excluded, so a tab left open overnight adds
+   * nothing. Monotonic: max-merged across devices, never summed (the login
+   * merge re-runs on every login and has to stay idempotent).
+   *
+   * Optional rather than `.default(0)` so 0 is stored as ABSENT — the synced
+   * doc stays the same size for the files that were typed before this existed.
+   * Deliberately unbounded: a `.max()` here would fail the whole codebase's
+   * parse over one bad value, which wipes its localStorage (see
+   * LocalStorageWithSchema.get) and 422s every sync. Callers clamp instead.
+   */
+  timeMs: z.number().int().nonnegative().optional(),
+  /**
+   * Epoch ms of the last keystroke on this file — how "which file was I in the
+   * middle of" is answered on reload/login. Resume state, so it is cleared on
+   * finish like `skippedLineKeys`: a finished file is never resumed, and
+   * dropping it keeps the field off the overwhelming majority of entries.
+   */
+  lastTypedAt: z.number().int().nonnegative().optional(),
 });
 export type CodebaseFileProgress = z.infer<typeof CodebaseFileProgressSchema>;
 
@@ -433,6 +453,28 @@ export type CodebaseFileProgress = z.infer<typeof CodebaseFileProgressSchema>;
  */
 export function isFileFinished(f: CodebaseFileProgress | undefined): boolean {
   return f?.completed === true || f?.skipped === true;
+}
+
+/**
+ * The user has DONE something in this file — any evidence at all, including
+ * evidence that carries no score (a resume cursor, a skipped line, or just time
+ * on the clock before the first chunk landed). Says nothing about whether the
+ * file is finished; callers that care add their own `completed`/`skipped` test.
+ *
+ * Single definition on purpose: storage pruning, the sync gate and the resume
+ * selector must agree about what "touched" means, and they were drifting.
+ */
+export function hasFileActivity(f: CodebaseFileProgress | undefined): boolean {
+  if (f === undefined) return false;
+  return (
+    f.tokens > 0 ||
+    f.lines > 0 ||
+    f.chunksCompleted > 0 ||
+    f.resumeChunkIndex > 0 ||
+    (f.skippedLineKeys?.length ?? 0) > 0 ||
+    (f.timeMs ?? 0) > 0 ||
+    (f.lastTypedAt ?? 0) > 0
+  );
 }
 
 export const CodebaseProgressSchema = z.object({
@@ -562,7 +604,11 @@ export type CodeXpBreakdown = z.infer<typeof CodeXpBreakdownSchema>;
 // static asset). See backend/src/api/controllers/code-progress.ts.
 const MAX_REPORTED_TOKENS = 20_000;
 const MAX_REPORTED_LINES = 6_000;
-const MAX_REPORTED_SECONDS = 86_400; // 24h
+/** Exported: the client clamps the reported duration to exactly this bound.
+ *  `seconds` is now cumulative active time on the file (persisted, max-merged
+ *  across devices and never reset), so a single bad value would otherwise 422
+ *  every future completion of that file — silently costing the user the XP. */
+export const MAX_REPORTED_SECONDS = 86_400; // 24h
 const MAX_REPORTED_FILE_STREAK = 100;
 
 /* ------------------------------ line skipping ----------------------------- */

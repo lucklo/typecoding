@@ -10,6 +10,7 @@ import {
   codeBundleMemberBase,
   codeSkipPenalty,
   isFileFinished,
+  MAX_REPORTED_SECONDS,
 } from "@monkeytype/schemas/codebases";
 import {
   JSXElement,
@@ -41,6 +42,7 @@ import {
 } from "../../../states/code-bundle";
 import { project } from "../../../states/code-project";
 import { setCodeSession } from "../../../states/code-session";
+import { codeProgressRevision } from "../../../states/code-sync";
 import { getActivePage, isAuthenticated } from "../../../states/core";
 import { showSuccessNotification } from "../../../states/notifications";
 import { getSnapshot } from "../../../states/snapshot";
@@ -56,6 +58,8 @@ import * as keystrokeProfiler from "../../../test/code/profiler";
 import {
   backfillTotals,
   creditFile,
+  creditFileTime,
+  findResumeFileId,
   type FinishStatus,
   getProgress,
   languageLinePercent,
@@ -63,6 +67,7 @@ import {
   languageTokenPercent,
   linePercent,
   markFinished,
+  readProgress,
   recordCompletedBundle,
   recordHistory,
   resetFileForRetype,
@@ -211,17 +216,78 @@ export function CodeTrainer(): JSXElement {
   // Last elapsed the HUD saw — lets the interval tick below skip pushes while
   // the clock is frozen (before the first keystroke / after the file is done).
   let hudElapsedMs = -1;
+  // Last isRunning() the HUD saw. The clock freezing IS a state change the HUD
+  // must hear about even though elapsedMs stopped moving, or the colon would
+  // keep blinking on a halted timer.
+  let hudRunning = false;
+
+  // Everything a time flush needs, captured at file-open. It must NOT read
+  // language()/codebase(): on a project switch those signals already point at
+  // the NEW project by the time openFile runs, so a flush of the outgoing
+  // file's time would be written into the incoming codebase.
+  // `baseMs` is the STORAGE baseline (the file's stored lifetime total at open)
+  // and is captured even for a fresh retype, whose displayed clock starts at 0
+  // while the stored total keeps growing.
+  let timeCtx:
+    | { lang: string; cb: string; fileId: string; baseMs: number }
+    | undefined;
+  // Last total written for the active file — makes a no-op flush free.
+  let lastFlushedTimeMs = -1;
+  // Date.now() of the last backend push a TIME flush asked for (see flushTime).
+  let lastTimeSyncAt = 0;
+  // The user did something this session that a post-login re-pick must not
+  // stomp. Keystrokes alone are not enough: a file opened from the tree and
+  // being READ has none, and yanking it away would be worse than the bug.
+  let sessionTouched = false;
+  // The in-flight loadProject, so the post-login handler can follow it instead
+  // of racing it.
+  let currentLoad: Promise<void> = Promise.resolve();
+
+  /** Worst-case time lost to a crash / kill / discarded tab. */
+  const TIME_FLUSH_MS = 5_000;
+  /** Floor between backend pushes asked for by a TIME flush (see flushTime). */
+  const TIME_SYNC_MIN_MS = 60_000;
+
+  /**
+   * Persist the active file's accumulated typing time. `sync` requests a
+   * backend push, throttled: `codeProgressUpdate` allows 500/hour, and the
+   * pathological "type one char, pause 11s, repeat" pattern would otherwise
+   * fire an idle-transition push every 11 seconds. localStorage is the durable
+   * store; the server is a mirror that converges by max-merge, so under-syncing
+   * is safe and over-syncing is not.
+   *
+   * Deliberately does NOT setProgress(): nothing renders time, and republishing
+   * that signal every 5s would re-run the bundle-progress memo and the
+   * language-percent localStorage scan for no visible change.
+   */
+  const flushTime = (opts?: { sync?: boolean }): void => {
+    const ctx = timeCtx;
+    if (ctx === undefined || engine === undefined) return;
+    const session = Math.round(engine.getSessionActiveMs());
+    if (session <= 0) return;
+    const total = ctx.baseMs + session;
+    if (total === lastFlushedTimeMs) return;
+    lastFlushedTimeMs = total;
+    creditFileTime(ctx.lang, ctx.cb, ctx.fileId, total, Date.now());
+    if (opts?.sync !== true) return;
+    const at = Date.now();
+    if (at - lastTimeSyncAt < TIME_SYNC_MIN_MS) return;
+    lastTimeSyncAt = at;
+    queueCodeProgressSync();
+  };
 
   /** Publish the live session stats to the global header HUD. */
   const pushSession = (s: CodeEngineState["stats"]): void => {
     hudElapsedMs = s.elapsedMs;
+    hudRunning = engine?.isRunning() ?? false;
     setCodeSession({
+      paused: engine?.isPaused() ?? false,
       typedTokens: s.typedTokens,
       typedLines: s.typedLines,
       skippedLines: s.skippedLines,
       accuracy: s.accuracy,
       elapsedMs: s.elapsedMs,
-      running: engine?.isRunning() ?? false,
+      running: hudRunning,
     });
   };
 
@@ -231,8 +297,11 @@ export function CodeTrainer(): JSXElement {
     opts?: { resume?: boolean },
   ): Promise<void> => {
     // Land any deferred credit for the outgoing file before we read progress()
-    // for the new file's resume point / score baselines.
+    // for the new file's resume point / score baselines. Time is flushed here
+    // too — while timeCtx still names the OUTGOING file, and before the await,
+    // so that reopening the same file sees its own time.
     flushPendingCredit();
+    flushTime({ sync: true });
     // Opening ANY file retires the previous file's success screen — including a
     // "Stay"-hidden one, which outlives its own dismissal (see completionHidden).
     // Without this a hidden summary would survive into the new file and the
@@ -271,6 +340,13 @@ export function CodeTrainer(): JSXElement {
             (k) => Number(k.split(":")[0]) < startChunkIndex,
           )
         : [];
+      // Read the stored time from the STORE, not the progress() signal: the
+      // signal deliberately lags the periodic time flushes. Clamped so one bad
+      // stored value can't poison the clock (and then the completion request).
+      const storedTimeMs = Math.min(
+        readProgress(lang, cb).files[file.fileId]?.timeMs ?? 0,
+        MAX_REPORTED_SECONDS * 1000,
+      );
 
       // Reset the store BEFORE swapping the file so reconcile has no stale keys
       // and the renderer's <For> over chunks rebuilds against the new file.
@@ -278,8 +354,16 @@ export function CodeTrainer(): JSXElement {
       engine = new CodeEngine(data, {
         startChunkIndex,
         skippedLineKeys: restoredSkipKeys,
+        // A resumed file continues its clock; a retype / completed / skipped
+        // reopen starts at 0:00 (its credited prefix restarts too, so a carried
+        // clock would only make tok/min lie).
+        baseElapsedMs: resumeMidFile ? storedTimeMs : 0,
       });
       activeFile = file;
+      // Storage baseline is the stored total REGARDLESS of resumeMidFile: a
+      // retype's clock displays from 0 while the file's lifetime total grows.
+      timeCtx = { lang, cb, fileId: file.fileId, baseMs: storedTimeMs };
+      lastFlushedTimeMs = -1;
       // The resumed prefix is already credited; don't re-credit on first render.
       lastCreditedChunkCount = engine.getState().completedChunks.length;
       firedFileDone = false;
@@ -379,6 +463,23 @@ export function CodeTrainer(): JSXElement {
     bundles().map((b) => computeBundleProgress(b, progress(), isTestById())),
   );
 
+  /**
+   * The file the user was in the middle of, resolved against the manifest.
+   *
+   * Only `tokenized` is required — NOT the isTest filter: `codeIncludeTestFiles`
+   * gates auto-proposing untouched tests, not the memory of work already begun.
+   * An id that no longer resolves (a corpus re-ingest renumbers fileIds) simply
+   * yields undefined and the caller falls through to its usual ordering.
+   */
+  const resumeTargetFor = (
+    m: CodebaseManifest,
+    prog: CodebaseProgress | undefined,
+  ): CodebaseManifestFile | undefined => {
+    const id = findResumeFileId(prog);
+    if (id === undefined) return undefined;
+    return m.files.find((f) => f.fileId === id && f.tokenized);
+  };
+
   const openNextOrComplete = (m: CodebaseManifest): boolean => {
     const next = getNextFile(m, progress(), includeTests());
     if (next !== undefined) {
@@ -447,6 +548,11 @@ export function CodeTrainer(): JSXElement {
     const cb = codebase();
     const m = manifest();
     if (m === undefined) return;
+    // Moving forward is a deliberate act — a later login merge must not drag
+    // the user back to the file they just left. Note that "next" deliberately
+    // does NOT consult the resume selector: if it did, a half-typed file could
+    // never be left behind.
+    sessionTouched = true;
 
     if (activeFile !== undefined) removeFromQueue(lang, cb, activeFile.fileId);
 
@@ -897,7 +1003,11 @@ export function CodeTrainer(): JSXElement {
       tokens,
       lines,
       accuracy: acc,
-      seconds,
+      // `seconds` is now cumulative active time on the file — persisted,
+      // max-merged across devices and never reset — so clamp to the request's
+      // bound. Exceeding it 422s the whole award and the user silently earns
+      // nothing; the backend never reads the field, so clamping costs nothing.
+      seconds: Math.min(seconds, MAX_REPORTED_SECONDS),
       fileStreak: streak,
       skippedTokens,
       skippedLines,
@@ -954,6 +1064,9 @@ export function CodeTrainer(): JSXElement {
     cb: string;
     fileChunks: number;
     next: CodeEngineState;
+    /** cumulative active time on the file, captured at scheduling time */
+    timeMs: number;
+    lastTypedAt: number;
   };
   let pendingCreditArgs: CreditArgs | undefined;
   let pendingCreditRaf: number | undefined;
@@ -969,7 +1082,13 @@ export function CodeTrainer(): JSXElement {
       // Cursor semantics: an un-skip that reopened a chunk re-persists the
       // shrunken key list (and the moved-back resume cursor above).
       skippedLineKeys: Object.keys(a.next.skippedLineKeys),
+      // Ride along on the same write rather than costing a second Zod parse +
+      // stringify on the completing keystroke.
+      timeMs: a.timeMs,
+      lastTypedAt: a.lastTypedAt,
     });
+    // The timer must not immediately rewrite what this just persisted.
+    lastFlushedTimeMs = Math.max(lastFlushedTimeMs, a.timeMs);
     let finishStatus: FinishStatus | undefined;
     let finishedFileCompleted = true;
     if (a.next.done) {
@@ -1026,6 +1145,10 @@ export function CodeTrainer(): JSXElement {
       cb: codebase(),
       fileChunks: engine?.getFile().chunks.length ?? 0,
       next,
+      // Captured now, like lang/cb, so a deferred write stays self-contained.
+      timeMs:
+        (timeCtx?.baseMs ?? 0) + Math.round(engine?.getSessionActiveMs() ?? 0),
+      lastTypedAt: Date.now(),
     };
 
     if (next.done) {
@@ -1184,6 +1307,9 @@ export function CodeTrainer(): JSXElement {
   };
 
   const handleOpenFile = (file: CodebaseManifestFile): void => {
+    // A deliberate choice — a later login merge must not re-pick over it, even
+    // though the user hasn't typed a character yet.
+    sessionTouched = true;
     void openFile(file, { resume: true });
   };
   const handleEnqueue = (file: CodebaseManifestFile): void => {
@@ -1200,6 +1326,7 @@ export function CodeTrainer(): JSXElement {
    *  unchanged; only the live session (and the file top-bar) update. */
   const handleRetype = (fileId: string): void => {
     const f = manifest()?.files.find((x) => x.fileId === fileId);
+    sessionTouched = true;
     if (f !== undefined) void openFile(f, { resume: false });
   };
   /** Choose the active bundle (null = explicit free play) for this project.
@@ -1219,6 +1346,7 @@ export function CodeTrainer(): JSXElement {
     const m = manifest();
     const b = bundles().find((x) => x.id === id);
     if (m === undefined || b === undefined) return;
+    sessionTouched = true;
     handleSelectBundle(id);
     dismissCompletion();
     const target =
@@ -1284,6 +1412,7 @@ export function CodeTrainer(): JSXElement {
   const loadProject = async (): Promise<void> => {
     const seq = ++loadSeq;
     lastCreditedChunkCount = 0;
+    sessionTouched = false;
     // A project switch ends the session run and dismisses any open screen.
     resetFileStreak();
     dismissCompletion();
@@ -1331,22 +1460,34 @@ export function CodeTrainer(): JSXElement {
           ? getNextBundleFile(active, loadedManifest, loaded, includeTests())
           : undefined;
 
+      // A file the user started but never finished outranks everything: it is
+      // the only candidate backed by real, unfinished work. The queue head, by
+      // contrast, is frequently just ensureQueueHasNext's auto-fill, and the
+      // costs are asymmetric — opening the resume target when the user wanted
+      // the queue head is visible and one click to undo, while the reverse
+      // silently orphans half-typed work with nothing on screen to hint at it.
+      const resumeTarget = resumeTargetFor(loadedManifest, loaded);
+
       const q = ensureQueueHasNext(
         lang,
         cb,
         loadedManifest,
         loaded,
         includeTests(),
-        preferred,
+        // Only consulted for an EMPTY queue (see ensureQueueHasNext), where it
+        // keeps the auto-filled head agreeing with what we actually open. A
+        // non-empty queue is never reordered — it stays the user's list.
+        resumeTarget ?? preferred,
       );
       setQueue({ ...q });
 
       const headId = q.fileIds[0];
-      // Prefer the queue head, but fall back to the active bundle's next file,
-      // then the next openable file, if the head is missing/stale (e.g. a
-      // persisted queue from a previous ingest whose fileIds were re-numbered)
-      // so a stale queue can't dead-end load.
+      // Then the queue head, falling back to the active bundle's next file and
+      // the next openable file if the head is missing/stale (e.g. a persisted
+      // queue from a previous ingest whose fileIds were re-numbered) so a stale
+      // queue can't dead-end load.
       const first =
+        resumeTarget ??
         (headId !== undefined
           ? loadedManifest.files.find((f) => f.fileId === headId)
           : undefined) ??
@@ -1370,8 +1511,59 @@ export function CodeTrainer(): JSXElement {
     }
   };
 
+  /**
+   * A server progress document just merged into localStorage (login, or a later
+   * sync). The file pick ran once at boot, BEFORE auth resolved, so on a fresh
+   * browser or a second machine it chose from an empty local store — re-pick
+   * now that the real progress is here.
+   *
+   * Strictly a no-op unless the session is untouched: nothing here may interrupt
+   * a run, or steal a file the user opened and is reading.
+   */
+  const onServerProgressMerged = async (): Promise<void> => {
+    // Follow the in-flight load rather than competing with it.
+    await currentLoad;
+    if (sessionTouched) return;
+    if ((engine?.getState().stats.totalKeystrokes ?? 0) > 0) return;
+    // Gate on the summary EXISTING, not on it being visible: after "Stay" the
+    // screen is hidden but Enter brings the same one back.
+    if (completion() !== undefined) return;
+    const m = manifest();
+    if (m === undefined) return; // the initial load failed or never ran
+    const seq = loadSeq;
+    const lang = language();
+    const cb = codebase();
+    const merged = getProgress(lang, cb, m);
+    setProgress({ ...merged });
+    const b = activeBundle();
+    const bundleNext =
+      b !== undefined
+        ? getNextBundleFile(b, m, merged, includeTests())
+        : undefined;
+    const resumeTarget = resumeTargetFor(m, merged);
+    setQueue({
+      ...ensureQueueHasNext(
+        lang,
+        cb,
+        m,
+        merged,
+        includeTests(),
+        resumeTarget ?? bundleNext,
+      ),
+    });
+    // A project switch (or another load) started while we awaited.
+    if (seq !== loadSeq) return;
+    if (
+      resumeTarget !== undefined &&
+      resumeTarget.fileId !== selectedFileId()
+    ) {
+      await openFile(resumeTarget, { resume: true });
+    }
+  };
+
   onMount(() => {
-    void loadProject();
+    currentLoad = loadProject();
+    void currentLoad;
 
     // Per-keystroke profiling. Splits each keydown into handler stages (User
     // Timing) and folds in the Event Timing processing/presentation split and
@@ -1400,33 +1592,110 @@ export function CodeTrainer(): JSXElement {
     window.addEventListener("mousemove", revealUi, { passive: true });
     window.addEventListener("pointerdown", revealUi, { passive: true });
     // The engine clock only advances on keystrokes; tick it so the HUD's
-    // time/tpm flow continuously during a run. engine.tick is a no-op outside
-    // a live run, so the elapsed guard stops the pushes once the clock freezes.
+    // time/tpm flow continuously during a run. Elapsed stops moving on its own
+    // once the clock idles or the file is done, so the guards below stop the
+    // pushes without needing to know which of those happened.
     const hudTicker = window.setInterval(() => {
       if (engine === undefined) return;
+      // Sampled BEFORE pushSession, which updates hudRunning itself — reading
+      // it afterwards would always find the new value and the edge below could
+      // never fire.
+      const wasRunning = hudRunning;
       const s = engine.tick(performance.now());
-      if (s.elapsedMs !== hudElapsedMs) pushSession(s);
+      const running = engine.isRunning();
+      // The running flag must be pushed on its own: at the idle boundary
+      // elapsedMs stops changing, and without this the colon would keep
+      // blinking on a halted clock instead of handing over to the paused pulse.
+      if (s.elapsedMs !== hudElapsedMs || running !== wasRunning) {
+        pushSession(s);
+      }
+      // The running -> idle edge: the value is final until the user types
+      // again, which makes it the one moment where a backend push is both
+      // cheap and maximally useful (and it is ≥10s apart by construction).
+      if (!running && wasRunning) flushTime({ sync: true });
+      hudRunning = running;
     }, 100);
+    // Persist time periodically so a crash / kill / discarded tab loses at most
+    // TIME_FLUSH_MS. Local only — a 5s sync would be 720 requests/hour on its
+    // own, well past the 500/hour limit.
+    const timeFlusher = window.setInterval(() => flushTime(), TIME_FLUSH_MS);
+    // Attention demonstrably left: park the clock rather than letting it bank
+    // the 10s idle tail.
+    const onHide = (): void => {
+      if (document.visibilityState !== "hidden") return;
+      engine?.pauseClock(performance.now());
+      // requestAnimationFrame does NOT fire in a hidden tab, so a mid-file
+      // chunk credit deferred by maybeCreditProgress would otherwise sit
+      // unwritten until the user returns — or be lost if the tab is discarded.
+      flushPendingCredit();
+      flushTime({ sync: true });
+      if (engine !== undefined) pushSession(engine.getState().stats);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    // pagehide, not beforeunload: bfcache-friendly and it actually fires on
+    // mobile. No sync — a debounced fetch cannot complete during unload, while
+    // the localStorage write is synchronous and does.
+    const onPageHide = (): void => {
+      engine?.pauseClock(performance.now());
+      flushPendingCredit();
+      flushTime();
+    };
+    window.addEventListener("pagehide", onPageHide);
     onCleanup(() => {
       window.clearInterval(hudTicker);
+      window.clearInterval(timeFlusher);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousemove", revealUi);
       window.removeEventListener("pointerdown", revealUi);
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("pagehide", onPageHide);
       // Persist any chunk credit deferred to the next frame before unmount drops
       // the rAF (otherwise the last completed chunk wouldn't be saved).
       flushPendingCredit();
+      flushTime();
       // Don't leave the chrome hidden after navigating away from /code.
       setFocus(false);
       setCodeSession(undefined);
     });
   });
 
+  // Leaving /code parks the clock. This component is mounted once at boot and
+  // NEVER unmounts — navigating away only detaches the DOM node, and the header
+  // keeps rendering this session on every page — so without this, reading the
+  // settings page for an hour is the same bug as leaving the tab hidden.
+  createEffect(
+    on(
+      getActivePage,
+      (page) => {
+        if (page === "code" || engine === undefined) return;
+        engine.pauseClock(performance.now());
+        flushPendingCredit();
+        flushTime({ sync: true });
+        pushSession(engine.getState().stats);
+      },
+      { defer: true },
+    ),
+  );
+
+  // A server progress doc merged in (login / later sync) — re-pick the file if
+  // the session is still untouched. See onServerProgressMerged.
+  createEffect(
+    on(
+      codeProgressRevision,
+      () => {
+        void onServerProgressMerged();
+      },
+      { defer: true },
+    ),
+  );
+
   // Reload manifest/progress/queue/first-file when the shared project changes.
   createEffect(
     on(
       project,
       () => {
-        void loadProject();
+        currentLoad = loadProject();
+        void currentLoad;
       },
       { defer: true },
     ),

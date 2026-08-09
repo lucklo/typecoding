@@ -15,6 +15,9 @@ export type SessionStatsData = {
   elapsedMs: number;
   /** Clock is advancing (first keystroke landed, file not finished). */
   running: boolean;
+  /** Clock is HALTED mid-file — the run went idle. Mutually exclusive with
+   *  `running`; both false before the first keystroke and after the finish. */
+  paused?: boolean;
 };
 
 const DEFAULT_STATS: SessionStatsData = {
@@ -24,6 +27,7 @@ const DEFAULT_STATS: SessionStatsData = {
   accuracy: 100,
   elapsedMs: 0,
   running: false,
+  paused: false,
 };
 
 /** tokens-per-minute, one decimal ("12.3") so the flowing clock moves it too. */
@@ -43,11 +47,20 @@ const LABEL_CLASS =
 
 /**
  * Clock readout, "m:ss.t" — tenths included so the continuously ticked elapsed
- * visibly flows. The colon blinks through a pure-CSS animation (steps() on/off,
- * see --animate-clock-blink); JS only switches the class on while the clock is
- * actually advancing.
+ * visibly flows. Two pure-CSS animations, mutually exclusive, so the clock's
+ * state is readable without looking at the digits:
+ *  - running -> the colon blinks on/off each second (a ticking clock);
+ *  - paused  -> the WHOLE readout pulses (see --animate-clock-paused). The
+ *    timer halts after ten seconds without a keystroke, and the pulse is what
+ *    says the frozen number is deliberate rather than a stuck UI.
+ * JS only switches the classes; the animation itself never touches the main
+ * thread.
  */
-function ElapsedTime(props: { ms: number; running: boolean }): JSXElement {
+function ElapsedTime(props: {
+  ms: number;
+  running: boolean;
+  paused: boolean;
+}): JSXElement {
   const minutes = (): number => Math.floor(props.ms / 60000);
   const rest = (): string => {
     const seconds = Math.floor(props.ms / 1000) % 60;
@@ -58,7 +71,11 @@ function ElapsedTime(props: { ms: number; running: boolean }): JSXElement {
     // min-w-[6ch] = "9:59.9": no resize inside a sub-10-minute session; a
     // longer run widens the cell once at the 10-minute mark, which is rare
     // enough (and a one-off, not per-tick jitter).
-    <span class={cn("inline-block min-w-[6ch] tabular-nums", VALUE_CLASS)}>
+    <span
+      class={cn("inline-block min-w-[6ch] tabular-nums", VALUE_CLASS)}
+      classList={{ "animate-clock-paused": props.paused }}
+      title={props.paused ? "paused — the clock resumes when you type" : ""}
+    >
       {minutes()}
       <span classList={{ "animate-clock-blink": props.running }}>:</span>
       {rest()}
@@ -122,7 +139,11 @@ export function SessionStats(props: { stats?: SessionStatsData }): JSXElement {
   return (
     <div class="flex flex-wrap items-center gap-x-4 rounded-lg bg-sub-alt px-5 py-2">
       <span class={CELL_CLASS}>
-        <ElapsedTime ms={stats().elapsedMs} running={stats().running} />
+        <ElapsedTime
+          ms={stats().elapsedMs}
+          running={stats().running}
+          paused={stats().paused === true}
+        />
         <span class={LABEL_CLASS}>time</span>
       </span>
       <For each={items()}>

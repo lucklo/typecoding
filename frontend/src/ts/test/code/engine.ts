@@ -13,6 +13,14 @@ import { CharState, CodeEngineState, CodeEngineStats } from "./types";
  */
 export type CodeKeyOutcome = "correct" | "incorrect" | "ignored";
 
+/**
+ * No keystroke for this long and the session clock halts — it resumes on the
+ * next typed character. Doubles as the per-gap cap: any break costs at most
+ * this much, so the clock measures time spent TYPING the file rather than time
+ * the tab happened to be open (which used to read 25 hours after a long break).
+ */
+export const CODE_IDLE_TIMEOUT_MS = 10_000;
+
 /** A typeable char with provenance back to its segment (for token scoring). */
 type TypeableChar = {
   ch: string;
@@ -89,7 +97,18 @@ export class CodeEngine {
 
   private startedAt: number | undefined;
   private finishedAt: number | undefined;
+  /** Latest observed time (inputs and the HUD tick both advance it). */
   private lastNow = 0;
+  /** Active ms already folded in at input boundaries (this session only). */
+  private activeMs = 0;
+  /**
+   * Anchor for the not-yet-folded window. `undefined` means the clock is
+   * PARKED: never started, hard-paused, or finished. Parking rather than
+   * flagging is what makes every accrual path structurally a no-op.
+   */
+  private lastInputAt: number | undefined;
+  /** Time carried in from earlier sessions on this file. Display only. */
+  private readonly displayBaseMs: number;
 
   private done = false;
 
@@ -99,9 +118,17 @@ export class CodeEngine {
       startChunkIndex?: number;
       /** persisted skip state (lines in chunks before startChunkIndex) */
       skippedLineKeys?: readonly string[];
+      /**
+       * Active time already spent on this file in earlier sessions, so a
+       * resumed file continues its clock instead of restarting at 0:00.
+       * DISPLAY ONLY — it is never included in `getSessionActiveMs()`, so the
+       * caller adding that to its own stored total can't double-count it.
+       */
+      baseElapsedMs?: number;
     },
   ) {
     this.file = file;
+    this.displayBaseMs = Math.max(0, options?.baseElapsedMs ?? 0);
     this.restoredSkipKeys = new Set(options?.skippedLineKeys ?? []);
     this.lines = [];
     file.chunks.forEach((chunk, chunkIndex) => {
@@ -246,8 +273,73 @@ export class CodeEngine {
     }
   }
 
-  public handleChar(ch: string, now = this.lastNow): CodeKeyOutcome {
+  /**
+   * Fold the window since the last input into the active total, capped at the
+   * idle timeout — a 3-hour break contributes 10 seconds, not 3 hours. No-op
+   * while parked. `max(0, …)` guards an out-of-order `now`.
+   */
+  private accrue(now: number): void {
+    if (this.lastInputAt === undefined) return;
+    this.activeMs += Math.min(
+      Math.max(0, now - this.lastInputAt),
+      CODE_IDLE_TIMEOUT_MS,
+    );
+    this.lastInputAt = now;
+  }
+
+  /**
+   * Any input at all: advance the observed clock and bank what's owed. Does NOT
+   * start or un-park the clock — Enter/Backspace/skip keep a running clock
+   * alive (otherwise a long line ending in Enter after a pause would be
+   * truncated) but must never start one on their own.
+   */
+  private touch(now: number): void {
     this.lastNow = now;
+    this.accrue(now);
+  }
+
+  /** Real typing: start the clock, or un-park it after idle / a hard pause. */
+  private startOrResume(now: number): void {
+    this.startedAt ??= now;
+    this.lastInputAt = now;
+  }
+
+  /**
+   * The not-yet-folded window, capped. This is what makes the displayed clock
+   * flow between keystrokes and then FREEZE once the gap saturates, with no
+   * state change at the boundary.
+   */
+  private pendingMs(): number {
+    if (this.lastInputAt === undefined) return 0;
+    return Math.min(
+      Math.max(0, this.lastNow - this.lastInputAt),
+      CODE_IDLE_TIMEOUT_MS,
+    );
+  }
+
+  /**
+   * Active ms accrued in THIS session — excludes `displayBaseMs`, so the caller
+   * adds it to the file's stored lifetime total. Includes the pending window so
+   * a flush landing between keystrokes reports exactly what the HUD shows.
+   */
+  public getSessionActiveMs(): number {
+    return this.activeMs + this.pendingMs();
+  }
+
+  /**
+   * Hard pause: bank what's owed, then park. Used when attention demonstrably
+   * left (tab hidden, navigated off the code page) — without it an unattended
+   * tab would still bank the 10s idle tail, and the component never unmounts so
+   * nothing else would stop it.
+   */
+  public pauseClock(now = this.lastNow): void {
+    this.lastNow = Math.max(this.lastNow, now);
+    this.accrue(this.lastNow);
+    this.lastInputAt = undefined;
+  }
+
+  public handleChar(ch: string, now = this.lastNow): CodeKeyOutcome {
+    this.touch(now);
     if (this.done) return "ignored";
     const lv = this.active;
     if (lv === undefined) return "ignored";
@@ -256,7 +348,7 @@ export class CodeEngine {
     const target = lv.chars[idx];
     if (target === undefined) return "ignored"; // line already fully correct (shouldn't happen)
 
-    this.startedAt ??= now;
+    this.startOrResume(now);
 
     const key = this.charKey(lv, idx);
     const prev = this.status.get(key);
@@ -287,7 +379,7 @@ export class CodeEngine {
    * active line is correct; otherwise it's a no-op (you can't skip ahead).
    */
   public handleEnter(now = this.lastNow): CodeKeyOutcome {
-    this.lastNow = now;
+    this.touch(now);
     if (this.done) return "ignored";
     const lv = this.active;
     if (lv === undefined) return "ignored";
@@ -309,7 +401,7 @@ export class CodeEngine {
    * Reversible via backspace (see unskipPrevious) until the file is done.
    */
   public handleSkipLine(now = this.lastNow): void {
-    this.lastNow = now;
+    this.touch(now);
     if (this.done) return;
     const lv = this.active;
     if (lv === undefined) return;
@@ -394,7 +486,7 @@ export class CodeEngine {
    * The fill counts as exactly one keystroke; no-op paths count nothing.
    */
   public handleTab(now = this.lastNow): CodeKeyOutcome {
-    this.lastNow = now;
+    this.touch(now);
     if (this.done) return "ignored";
     const lv = this.active;
     if (lv === undefined) return "ignored";
@@ -424,7 +516,7 @@ export class CodeEngine {
     // or any multi-char gap, is filled.
     if (end - idx < 2 && target.ch !== "\t") return "ignored";
 
-    this.startedAt ??= now;
+    this.startOrResume(now);
     this.totalKeystrokes++;
     this.correctKeystrokes++;
     for (let i = idx; i < end; i++) {
@@ -435,7 +527,7 @@ export class CodeEngine {
   }
 
   public handleBackspace(now = this.lastNow): CodeKeyOutcome {
-    this.lastNow = now;
+    this.touch(now);
     if (this.done) return "ignored";
     const lv = this.active;
     if (lv === undefined) return "ignored";
@@ -522,6 +614,9 @@ export class CodeEngine {
     if (this.activeIndex >= this.lines.length - 1) {
       this.done = true;
       this.finishedAt = now;
+      // Park the clock: the pending window becomes structurally 0, so no later
+      // tick can move a finished file's time.
+      this.lastInputAt = undefined;
       return;
     }
     // Advance to next typeable line (inter-chunk jump is implicit: this.lines
@@ -560,10 +655,10 @@ export class CodeEngine {
   }
 
   private computeStats(): CodeEngineStats {
-    const elapsedMs =
-      this.startedAt === undefined
-        ? 0
-        : (this.finishedAt ?? this.lastNow) - this.startedAt;
+    // Cumulative ACTIVE time on the file: what earlier sessions banked plus
+    // what this one has typed. Never a wall-clock subtraction — that is what
+    // used to turn an abandoned tab into a 25-hour reading.
+    const elapsedMs = this.displayBaseMs + this.getSessionActiveMs();
     const accuracy =
       this.totalKeystrokes === 0
         ? 100
@@ -582,22 +677,47 @@ export class CodeEngine {
     };
   }
 
-  /** A run is live: the first keystroke landed and the file isn't finished. */
+  /**
+   * The clock is actually advancing: started, unfinished, and not idle. The
+   * HUD's blinking colon rides on this — the blink stopping IS the "timer
+   * halted" cue, so it must go false at the idle boundary, not just at finish.
+   */
   public isRunning(): boolean {
-    return this.startedAt !== undefined && this.finishedAt === undefined;
+    return (
+      this.startedAt !== undefined &&
+      this.finishedAt === undefined &&
+      this.lastInputAt !== undefined &&
+      this.lastNow - this.lastInputAt < CODE_IDLE_TIMEOUT_MS
+    );
   }
 
   /**
-   * Advance the session clock without input. The clock otherwise only moves on
-   * keystrokes (`lastNow` = last input time), which freezes elapsed/tpm between
-   * keys — the header HUD ticks this so time flows continuously. Only a live
-   * run advances (before the first keystroke and after finish it's a no-op),
-   * and `max` guards against an out-of-order tick rewinding an input time.
+   * The clock is HALTED with time on it and more to type — it stopped because
+   * the user went idle or attention left the page, or it hasn't restarted yet
+   * after a resume. Either way the reading is frozen and one keystroke away
+   * from moving, which is what the UI signals.
+   *
+   * Not simply `!isRunning()`: that is also true of a fresh file at 0:00 (there
+   * is nothing paused about a clock that never started) and of a finished one
+   * (whose time is final, not waiting).
+   */
+  public isPaused(): boolean {
+    if (this.done || this.finishedAt !== undefined) return false;
+    if (this.startedAt !== undefined) return !this.isRunning();
+    // Resumed mid-file: banked time on screen, clock not yet restarted.
+    return this.displayBaseMs > 0;
+  }
+
+  /**
+   * Advance the observed clock without input. The clock otherwise only moves on
+   * keystrokes, which freezes elapsed/tpm between keys — the header HUD ticks
+   * this so time flows continuously. Unconditional (and monotonic via `max`):
+   * `pendingMs()` already caps the window and a parked clock contributes 0, so
+   * gating this on `isRunning()` would only pin the frozen value to whichever
+   * 100ms tick first crossed the boundary (9.95s instead of 10s, permanently).
    */
   public tick(now: number): CodeEngineStats {
-    if (this.isRunning()) {
-      this.lastNow = Math.max(this.lastNow, now);
-    }
+    this.lastNow = Math.max(this.lastNow, now);
     return this.computeStats();
   }
 

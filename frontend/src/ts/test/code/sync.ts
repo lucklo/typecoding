@@ -17,11 +17,18 @@ import {
   CodeCompleteResponseData,
   CodeReconcileItem,
   CodeReconcileResponseData,
+  hasFileActivity,
   MAX_BUNDLE_MEMBER_FILES,
 } from "@monkeytype/schemas/codebases";
 import Ape from "../../ape";
 import { getBundles, getManifest } from "../../controllers/codebase-controller";
 import { adoptServerActiveBundles } from "../../states/code-bundle";
+import {
+  hasStoredProject,
+  project,
+  setProject,
+} from "../../states/code-project";
+import { notifyServerProgressMerged } from "../../states/code-sync";
 import { isAuthenticated } from "../../states/core";
 import { showErrorNotification } from "../../states/notifications";
 import { projectKey, readActiveBundles } from "./active-bundle";
@@ -29,6 +36,7 @@ import { buildIsTestById, computeBundleProgress } from "./bundle-progress";
 import { CODE_PROJECTS } from "./projects";
 import {
   readProgress,
+  findResumeProject,
   mergeServerProgress,
   mergeServerHistory,
   getAllProgress,
@@ -53,9 +61,11 @@ export function hasProgress(p: CodebaseProgress): boolean {
         // A skip-heavy file can be finished with zero credited work — it must
         // still sync (its skipped flag gates re-serving on other devices).
         f.skipped === true ||
-        f.tokens > 0 ||
-        f.lines > 0 ||
-        f.chunksCompleted > 0,
+        // hasFileActivity also covers a file whose only evidence is time on the
+        // clock or a resume cursor. Without it a codebase where the user only
+        // ever typed part of a chunk never reaches the server, and "log in
+        // elsewhere and resume" fails for exactly the sessions that need it.
+        hasFileActivity(f),
     )
   );
 }
@@ -75,7 +85,14 @@ function buildLocalDoc(): CodeProgressDoc {
     if (hasProgress(progress)) codebases[key] = progress;
     if (queue.length > 0) queues[key] = queue;
   }
-  const doc: CodeProgressDoc = { codebases, queues, updatedAt: Date.now() };
+  const doc: CodeProgressDoc = {
+    codebases,
+    queues,
+    // The project this device is in, so a fresh device has something to land on
+    // before it has any per-file recency of its own.
+    lastProject: { ...project() },
+    updatedAt: Date.now(),
+  };
   // Only carry the active-bundle map when non-empty (same bloat-avoidance as
   // queues: users who never touched bundles don't push an empty record).
   const activeBundles = readActiveBundles();
@@ -156,6 +173,9 @@ function mergeServerDoc(server: PartialCodeProgressDoc): void {
   if (server.activeBundles !== undefined) {
     adoptServerActiveBundles(server.activeBundles);
   }
+  // Captured BEFORE the merge writes any of it to localStorage: "did this
+  // device know anything on its own?" (see adoptResumeProject).
+  const hadLocalProgress = getAllProgress().some(hasProgress);
   for (const p of CODE_PROJECTS) {
     const key = projectKey(p.language, p.codebase);
 
@@ -181,6 +201,45 @@ function mergeServerDoc(server: PartialCodeProgressDoc): void {
       });
     }
   }
+
+  adoptResumeProject(hadLocalProgress, server.lastProject);
+  // Consumers (the trainer's file pick) re-read the merged localStorage.
+  notifyServerProgressMerged();
+}
+
+/**
+ * On a device that has never had a project picked in it AND knew no progress of
+ * its own — a fresh browser, a cleared cache, a second machine — switch to the
+ * project holding the work the user was actually in the middle of. Without this
+ * the login half of "always resume my in-progress file" is unfixable: the
+ * merged progress is right there in storage, but on a codebase nobody looks at.
+ *
+ * Prefers the most recently typed unfinished file over the pushed
+ * `lastProject`, which is only a fallback for accounts whose progress predates
+ * per-file recency. Both guards matter: a user who has been typing here must
+ * never be yanked to whatever their other device last opened.
+ */
+function adoptResumeProject(
+  hadLocalProgress: boolean,
+  serverLastProject: CodeProgressDoc["lastProject"],
+): void {
+  if (hadLocalProgress || hasStoredProject()) return;
+  const target = findResumeProject(getAllProgress()) ?? serverLastProject;
+  if (target === undefined) return;
+  // Guard against a decommissioned codebase in an old doc — selecting one would
+  // 404 the manifest fetch and dead-end the loader.
+  const known = CODE_PROJECTS.some(
+    (p) => p.language === target.language && p.codebase === target.codebase,
+  );
+  if (!known) return;
+  const current = project();
+  if (
+    target.language === current.language &&
+    target.codebase === current.codebase
+  ) {
+    return;
+  }
+  setProject({ language: target.language, codebase: target.codebase });
 }
 
 /**
