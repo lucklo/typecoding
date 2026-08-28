@@ -161,3 +161,6 @@ curation/**/bundles.candidates.json
 # the deploy secrets private. Also ignore any submodule wiring so it can't leak.
 deploy/
 .gitmodules
+
+# Corpus JSON pulled from a live origin by scripts/code-resume-check.mjs
+frontend/.cache/

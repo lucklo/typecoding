@@ -231,8 +231,10 @@ export function CodeTrainer(): JSXElement {
   let timeCtx:
     | { lang: string; cb: string; fileId: string; baseMs: number }
     | undefined;
-  // Last total written for the active file — makes a no-op flush free.
-  let lastFlushedTimeMs = -1;
+  // Last (time | cursor | skip keys) written for the active file — makes a
+  // no-op flush free. A plain time comparison is not enough any more: a skip
+  // moves the cursor without adding active time.
+  let lastFlushedStamp: string | undefined;
   // Date.now() of the last backend push a TIME flush asked for (see flushTime).
   let lastTimeSyncAt = 0;
   // The user did something this session that a post-login re-pick must not
@@ -249,26 +251,51 @@ export function CodeTrainer(): JSXElement {
   const TIME_SYNC_MIN_MS = 60_000;
 
   /**
-   * Persist the active file's accumulated typing time. `sync` requests a
-   * backend push, throttled: `codeProgressUpdate` allows 500/hour, and the
-   * pathological "type one char, pause 11s, repeat" pattern would otherwise
-   * fire an idle-transition push every 11 seconds. localStorage is the durable
-   * store; the server is a mirror that converges by max-merge, so under-syncing
-   * is safe and over-syncing is not.
+   * Persist the active file's accumulated typing time AND its live resume
+   * cursor (chunk, line and the skipped-line keys that must travel with them).
+   * The cursor rides this flush rather than `creditFile` because crediting only
+   * happens on chunk boundaries: a chunk is a whole function — up to 102 lines
+   * on the corpus files measured — so a cursor that only moved there rewound the
+   * user to the top of whatever function they were inside. Here the worst case
+   * is TIME_FLUSH_MS of typing.
    *
-   * Deliberately does NOT setProgress(): nothing renders time, and republishing
-   * that signal every 5s would re-run the bundle-progress memo and the
-   * language-percent localStorage scan for no visible change.
+   * `sync` requests a backend push, throttled: `codeProgressUpdate` allows
+   * 500/hour, and the pathological "type one char, pause 11s, repeat" pattern
+   * would otherwise fire an idle-transition push every 11 seconds. localStorage
+   * is the durable store; the server is a mirror that converges by max-merge, so
+   * under-syncing is safe and over-syncing is not.
+   *
+   * Deliberately does NOT setProgress(): nothing renders time or the cursor, and
+   * republishing that signal every 5s would re-run the bundle-progress memo and
+   * the language-percent localStorage scan for no visible change.
+   *
+   * Every caller runs flushPendingCredit() FIRST, and that order is now
+   * load-bearing: creditNow writes a SNAPSHOT cursor while this writes the LIVE
+   * one, so reversing them would let a stale snapshot win.
    */
   const flushTime = (opts?: { sync?: boolean }): void => {
     const ctx = timeCtx;
     if (ctx === undefined || engine === undefined) return;
     const session = Math.round(engine.getSessionActiveMs());
-    if (session <= 0) return;
+    // undefined once the file is done — a finished file never resumes, and
+    // markFinished has already cleared its cursor.
+    const cursor = engine.getResumeCursor();
+    // Nothing to record at all (a file opened and only READ): create nothing.
+    // Time alone is not the right gate any more — a skip moves the cursor
+    // without ever starting the clock.
+    const cursorMoved =
+      cursor !== undefined &&
+      (cursor.chunkIndex > 0 ||
+        cursor.lineIndex > 0 ||
+        cursor.skippedLineKeys.length > 0);
+    if (session <= 0 && !cursorMoved) return;
     const total = ctx.baseMs + session;
-    if (total === lastFlushedTimeMs) return;
-    lastFlushedTimeMs = total;
-    creditFileTime(ctx.lang, ctx.cb, ctx.fileId, total, Date.now());
+    const stamp = `${total}|${cursor?.chunkIndex ?? -1}:${
+      cursor?.lineIndex ?? -1
+    }|${cursor?.skippedLineKeys.join(",") ?? ""}`;
+    if (stamp === lastFlushedStamp) return;
+    lastFlushedStamp = stamp;
+    creditFileTime(ctx.lang, ctx.cb, ctx.fileId, total, Date.now(), cursor);
     if (opts?.sync !== true) return;
     const at = Date.now();
     if (at - lastTimeSyncAt < TIME_SYNC_MIN_MS) return;
@@ -332,13 +359,37 @@ export function CodeTrainer(): JSXElement {
       const startChunkIndex = resumeMidFile
         ? (entry?.resumeChunkIndex ?? 0)
         : 0;
-      // Restore mid-file skips so the resumed prefix re-applies them instead
-      // of crediting them. Keys at/after the resume chunk are stale (the
-      // active chunk restarts from its beginning) — drop them.
-      const restoredSkipKeys = resumeMidFile
-        ? (entry?.skippedLineKeys ?? []).filter(
-            (k) => Number(k.split(":")[0]) < startChunkIndex,
+      // Clamp the stored line INTO the named chunk. The schema deliberately
+      // carries no .max() (one bad value would fail the whole codebase's parse
+      // and wipe its localStorage), so the bound is enforced here, where the
+      // CodeFile is in hand. A re-ingest that shortened this chunk then degrades
+      // to "at most its last line" instead of overshooting into the next one.
+      const chunkLineCount = data.chunks[startChunkIndex]?.lines.length ?? 0;
+      const startLineIndex = resumeMidFile
+        ? Math.min(
+            Math.max(0, entry?.resumeLineIndex ?? 0),
+            Math.max(0, chunkLineCount - 1),
           )
+        : 0;
+      // Restore mid-file skips so the resumed prefix re-applies them instead of
+      // crediting them. A key is LIVE iff the seek will actually walk its line,
+      // i.e. its (chunk, line) pair is strictly BEFORE the cursor; keys at or
+      // after it are stale, because that line is about to be retyped. The
+      // lexicographic test is what makes a line-exact cursor safe: the old
+      // `chunkIndex < startChunkIndex` rule would drop a line skipped EARLIER IN
+      // THE RESUME CHUNK as stale, and the seek would then mark it correct and
+      // credit it — exactly the laundering the cursor/keys pairing prevents.
+      const restoredSkipKeys = resumeMidFile
+        ? (entry?.skippedLineKeys ?? []).filter((k) => {
+            const parts = k.split(":");
+            const ck = Number(parts[0]);
+            const lk = Number(parts[1]);
+            if (!Number.isInteger(ck) || !Number.isInteger(lk)) return false;
+            return (
+              ck < startChunkIndex ||
+              (ck === startChunkIndex && lk < startLineIndex)
+            );
+          })
         : [];
       // Read the stored time from the STORE, not the progress() signal: the
       // signal deliberately lags the periodic time flushes. Clamped so one bad
@@ -353,6 +404,7 @@ export function CodeTrainer(): JSXElement {
       setState(reconcile(emptyState()));
       engine = new CodeEngine(data, {
         startChunkIndex,
+        startLineIndex,
         skippedLineKeys: restoredSkipKeys,
         // A resumed file continues its clock; a retype / completed / skipped
         // reopen starts at 0:00 (its credited prefix restarts too, so a carried
@@ -363,7 +415,7 @@ export function CodeTrainer(): JSXElement {
       // Storage baseline is the stored total REGARDLESS of resumeMidFile: a
       // retype's clock displays from 0 while the file's lifetime total grows.
       timeCtx = { lang, cb, fileId: file.fileId, baseMs: storedTimeMs };
-      lastFlushedTimeMs = -1;
+      lastFlushedStamp = undefined;
       // The resumed prefix is already credited; don't re-credit on first render.
       lastCreditedChunkCount = engine.getState().completedChunks.length;
       firedFileDone = false;
@@ -1079,6 +1131,10 @@ export function CodeTrainer(): JSXElement {
       totalLines: a.next.stats.totalLines,
       chunksCompleted: a.next.completedChunks.length,
       resumeChunkIndex: a.next.done ? a.fileChunks : a.next.activeChunkIndex,
+      // The line half of the cursor MUST ride the same call as the chunk —
+      // creditFile resets the line whenever a chunk is supplied, so omitting it
+      // here would pin every resume back to the start of the chunk.
+      resumeLineIndex: a.next.done ? 0 : a.next.activeLineIndex,
       // Cursor semantics: an un-skip that reopened a chunk re-persists the
       // shrunken key list (and the moved-back resume cursor above).
       skippedLineKeys: Object.keys(a.next.skippedLineKeys),
@@ -1087,8 +1143,10 @@ export function CodeTrainer(): JSXElement {
       timeMs: a.timeMs,
       lastTypedAt: a.lastTypedAt,
     });
-    // The timer must not immediately rewrite what this just persisted.
-    lastFlushedTimeMs = Math.max(lastFlushedTimeMs, a.timeMs);
+    // creditNow just persisted the same triple; clear the stamp so the next
+    // flush re-derives it from the LIVE engine rather than trusting a snapshot
+    // (creditFileTime's own early-out still makes an unchanged write free).
+    lastFlushedStamp = undefined;
     let finishStatus: FinishStatus | undefined;
     let finishedFileCompleted = true;
     if (a.next.done) {

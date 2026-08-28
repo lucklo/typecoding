@@ -399,6 +399,31 @@ export const CodebaseFileProgressSchema = z.object({
   /** chunk to start at when this file is reopened (resume cursor, not monotonic) */
   resumeChunkIndex: z.number().int().nonnegative().default(0),
   /**
+   * CHUNK-LOCAL raw line index within `resumeChunkIndex` to resume at — the
+   * second half of the resume cursor, in the same coordinate system as
+   * `skippedLineKeys` (`"<chunkIndex>:<lineIndex>"`, an index into
+   * `chunk.lines` with non-typeable lines included). Without it a reload
+   * rewound to the top of the chunk, and a chunk is a whole function: up to 102
+   * lines on the corpus files measured.
+   *
+   * The pair is compared lexicographically and the engine lands on the first
+   * TYPEABLE line at or after it, so a value pointing at a blank/comment line —
+   * or one left over from a corpus re-ingest that reshaped the chunk — degrades
+   * to "the next line down" instead of anywhere wild. Callers clamp it into the
+   * chunk; there is deliberately no `.max()` here, because one bad value would
+   * fail the whole codebase's parse, which WIPES its localStorage (see
+   * LocalStorageWithSchema.get) and 422s every sync.
+   *
+   * Optional rather than `.default(0)` because absent and 0 mean the same thing
+   * (start of the chunk = the old behaviour), so 0 is stored as ABSENT and the
+   * field stays off the overwhelming majority of entries.
+   *
+   * MUST be written and merged together with `resumeChunkIndex` and
+   * `skippedLineKeys`: a cursor paired with the wrong key list lets the resume
+   * seek mark a SKIPPED line correct and credit it (score laundering).
+   */
+  resumeLineIndex: z.number().int().nonnegative().optional(),
+  /**
    * The file's own totals, captured from the opened file. Stored on progress so
    * the file tree / panels can show completion-% without the manifest carrying
    * per-file counts (the served spine omits them for cacheability). 0 until the
@@ -471,6 +496,11 @@ export function hasFileActivity(f: CodebaseFileProgress | undefined): boolean {
     f.lines > 0 ||
     f.chunksCompleted > 0 ||
     f.resumeChunkIndex > 0 ||
+    // Typing inside chunk 0 never moves resumeChunkIndex off 0, so without this
+    // the line cursor alone would not count as activity and pruneUntouched
+    // would drop the entry — losing the resume point for the first chunk of
+    // every file (a skip costs no active time, so timeMs can't cover it).
+    (f.resumeLineIndex ?? 0) > 0 ||
     (f.skippedLineKeys?.length ?? 0) > 0 ||
     (f.timeMs ?? 0) > 0 ||
     (f.lastTypedAt ?? 0) > 0

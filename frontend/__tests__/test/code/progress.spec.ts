@@ -240,6 +240,54 @@ describe("code/progress.ts", () => {
     expect(p.position).toEqual({ fileId: "0002_b", chunkIndex: 3 });
   });
 
+  it("resumeLineIndex rides with resumeChunkIndex as one cursor", async () => {
+    const { getProgress, creditFile } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    let p = creditFile("go", "kubernetes", "0002_b", {
+      tokens: 5,
+      lines: 3,
+      totalTokens: 20,
+      totalLines: 8,
+      resumeChunkIndex: 4,
+      resumeLineIndex: 11,
+    });
+    expect(p.files["0002_b"]?.resumeChunkIndex).toBe(4);
+    expect(p.files["0002_b"]?.resumeLineIndex).toBe(11);
+
+    // A chunk supplied WITHOUT a line means "start of that chunk": the line
+    // must reset, never survive from the previous chunk — a stale line under a
+    // moved-on chunk would make the next seek consume lines never typed.
+    p = creditFile("go", "kubernetes", "0002_b", {
+      tokens: 6,
+      lines: 4,
+      totalTokens: 20,
+      totalLines: 8,
+      resumeChunkIndex: 5,
+    });
+    expect(p.files["0002_b"]?.resumeChunkIndex).toBe(5);
+    expect(p.files["0002_b"]?.resumeLineIndex).toBeUndefined();
+
+    // Neither supplied: a plain credit leaves the whole cursor untouched.
+    p = creditFile("go", "kubernetes", "0002_b", {
+      tokens: 7,
+      lines: 5,
+      totalTokens: 20,
+      totalLines: 8,
+    });
+    expect(p.files["0002_b"]?.resumeChunkIndex).toBe(5);
+
+    // 0 is stored ABSENT (it means the same thing and keeps the doc small).
+    p = creditFile("go", "kubernetes", "0002_b", {
+      tokens: 7,
+      lines: 5,
+      totalTokens: 20,
+      totalLines: 8,
+      resumeChunkIndex: 6,
+      resumeLineIndex: 0,
+    });
+    expect(p.files["0002_b"]?.resumeLineIndex).toBeUndefined();
+  });
+
   it("records history entries", async () => {
     const { recordHistory, getHistory } = await loadModule();
     recordHistory({
@@ -430,6 +478,31 @@ describe("code/progress.ts — line skipping", () => {
     expect(progress.files["0001_a"]?.skipped).toBeUndefined();
   });
 
+  it("resetFileForRetype clears BOTH halves of the cursor", async () => {
+    const { getProgress, creditFile, markFinished, resetFileForRetype } =
+      await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 1,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 3,
+      resumeLineIndex: 12,
+    });
+    markFinished("go", "kubernetes", "0001_a", {
+      typedLines: 1,
+      skippedLines: 3,
+      fileChunks: 4,
+    });
+    // A skip-finish resets the chunk to 0. A surviving line index would then
+    // seek 12 lines INTO chunk 0 with no restored skips — marking them correct
+    // and crediting them on the very retype meant to earn the completion.
+    const p = resetFileForRetype("go", "kubernetes", "0001_a");
+    expect(p.files["0001_a"]?.resumeChunkIndex).toBe(0);
+    expect(p.files["0001_a"]?.resumeLineIndex).toBeUndefined();
+  });
+
   it("resetFileForRetype zeroes the cursor and keys but keeps the flag", async () => {
     const { getProgress, creditFile, markFinished, resetFileForRetype } =
       await loadModule();
@@ -506,7 +579,46 @@ describe("code/progress.ts — line skipping", () => {
     const f = merged.files["0001_a"];
     // The furthest cursor wins WITH its own keys (not the local shorter list).
     expect(f?.resumeChunkIndex).toBe(2);
+    expect(f?.resumeLineIndex).toBeUndefined();
     expect(f?.skippedLineKeys).toEqual(["0:2", "1:1"]);
+  });
+
+  it("a further LINE in the same chunk wins the merge with its own keys", async () => {
+    const { getProgress, creditFile, mergeServerProgress } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    // Same chunk on both sides — the cursor is a PAIR, so this is NOT a tie.
+    creditFile("go", "kubernetes", "0001_a", {
+      tokens: 2,
+      lines: 1,
+      totalTokens: 10,
+      totalLines: 4,
+      resumeChunkIndex: 2,
+      resumeLineIndex: 3,
+      skippedLineKeys: ["2:1"],
+    });
+    const server = getProgress("go", "kubernetes", MANIFEST);
+    const merged = mergeServerProgress("go", "kubernetes", {
+      ...server,
+      files: {
+        "0001_a": {
+          tokens: 2,
+          lines: 1,
+          completed: false,
+          chunksCompleted: 2,
+          resumeChunkIndex: 2,
+          resumeLineIndex: 9,
+          totalTokens: 10,
+          totalLines: 4,
+          skippedLineKeys: ["2:7"],
+        },
+      },
+    });
+    const f = merged.files["0001_a"];
+    expect(f?.resumeChunkIndex).toBe(2);
+    expect(f?.resumeLineIndex).toBe(9);
+    // The winner's OWN key list — unioning here would resurrect a skip the
+    // device that got further had already un-skipped.
+    expect(f?.skippedLineKeys).toEqual(["2:7"]);
   });
 
   it("mergeServerProgress unions keys on a cursor tie and ORs skipped", async () => {
@@ -697,6 +809,51 @@ describe("code/progress.ts — time on file", () => {
     const reloaded = fresh.getProgress("go", "kubernetes", MANIFEST);
     expect(reloaded.files["0001_a"]?.timeMs).toBe(7_000);
     expect(reloaded.files["0001_a"]?.lastTypedAt).toBe(1_700_000_000);
+  });
+
+  it("creditFileTime writes the resume cursor on the same storage write", async () => {
+    const { getProgress, creditFileTime } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    let p = creditFileTime("go", "kubernetes", "0001_a", 900, 1000, {
+      chunkIndex: 3,
+      lineIndex: 7,
+      skippedLineKeys: ["2:4"],
+    });
+    let f = p.files["0001_a"];
+    expect(f?.timeMs).toBe(900);
+    expect(f?.resumeChunkIndex).toBe(3);
+    expect(f?.resumeLineIndex).toBe(7);
+    expect(f?.skippedLineKeys).toEqual(["2:4"]);
+
+    // The cursor is NOT monotonic — an un-skip moves it back, and that must
+    // persist (its key list shrank with it).
+    p = creditFileTime("go", "kubernetes", "0001_a", 900, 1000, {
+      chunkIndex: 3,
+      lineIndex: 4,
+      skippedLineKeys: [],
+    });
+    f = p.files["0001_a"];
+    expect(f?.resumeLineIndex).toBe(4);
+    expect(f?.skippedLineKeys).toBeUndefined();
+
+    // No cursor passed → the stored one is untouched (a finished file has none).
+    p = creditFileTime("go", "kubernetes", "0001_a", 1500, 2000);
+    f = p.files["0001_a"];
+    expect(f?.timeMs).toBe(1500);
+    expect(f?.resumeChunkIndex).toBe(3);
+    expect(f?.resumeLineIndex).toBe(4);
+  });
+
+  it("creditFileTime is a no-op when neither the clock nor the cursor moved", async () => {
+    const { getProgress, creditFileTime, readProgress } = await loadModule();
+    getProgress("go", "kubernetes", MANIFEST);
+    const cursor = { chunkIndex: 2, lineIndex: 5, skippedLineKeys: ["1:1"] };
+    creditFileTime("go", "kubernetes", "0001_a", 500, 900, cursor);
+    const before = JSON.stringify(readProgress("go", "kubernetes"));
+    // Same values again: this is the idle-tick path, which must skip the Zod
+    // parse + stringify entirely.
+    creditFileTime("go", "kubernetes", "0001_a", 400, 800, cursor);
+    expect(JSON.stringify(readProgress("go", "kubernetes"))).toBe(before);
   });
 
   it("mergeServerProgress takes the max of both time fields", async () => {

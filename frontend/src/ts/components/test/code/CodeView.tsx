@@ -167,12 +167,15 @@ export function CodeView(props: {
   // Timer that flips back to the idle caret blink (`isTyping` → false) after a
   // pause in typing.
   let typingTimer: number | undefined;
-  // Active chunk at the last sync + a pending deferred-resync handle (plain locals,
-  // NOT tracked signals). A chunk-boundary advance toggles content-visibility on
-  // nearby chunks, whose relayout is async — so the caret is re-synced one frame
-  // later (see the caret effect). -1 = not yet synced.
+  // Active chunk at the last sync, plus the settle loop's handle and deadline
+  // (plain locals, NOT tracked signals). A chunk-boundary advance toggles
+  // content-visibility on nearby chunks, whose relayout is async — so the caret
+  // is re-synced until it stops moving (see settle()). -1 = not yet synced.
   let lastChunk = -1;
-  let chunkResyncRaf: number | undefined;
+  // The file this effect's cached locals describe (see the sync effect).
+  let lastFile: CodeFile | undefined;
+  let settleRaf: number | undefined;
+  let settleUntil = 0;
   // Active line ORDINAL at the last sync-effect run (plain local, NOT
   // tracked). lineOrdinal is the engine's flat typeable-line index — the only
   // monotonic axis where every typing advance (Enter/skip) is exactly +1 and
@@ -271,8 +274,17 @@ export function CodeView(props: {
     // horizontal padding are read directly from the DOM.
     const charPx =
       col.querySelector<HTMLElement>("[data-char-probe]")?.offsetWidth ?? 0;
+    // Read the gutter off the ACTIVE line — the one line guaranteed to be laid
+    // out. A bare `[data-gutter]` matches the FIRST line in DOM order, i.e.
+    // inside chunk 0, which on a RESUME is content-visibility-skipped: its
+    // descendants report offsetWidth 0, `nat` loses the gutter entirely, and the
+    // fitted font comes out too large — which makes lines wrap MORE than the
+    // reserved intrinsic-size estimates assume, feeding the drift below.
     const gutterW =
-      col.querySelector<HTMLElement>("[data-gutter]")?.offsetWidth ?? 0;
+      col.querySelector<HTMLElement>("[data-active-line] [data-gutter]")
+        ?.offsetWidth ??
+      col.querySelector<HTMLElement>("[data-gutter]")?.offsetWidth ??
+      0;
     const cs = getComputedStyle(col);
     const padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
     const cols = maxCodeLineCols();
@@ -331,7 +343,7 @@ export function CodeView(props: {
   // (forced reflow); runs on caret move / line advance / resize / rescale. A
   // wrapped line's continuation rows each become the anchored row in turn as the
   // caret descends through them (works for 2, 3, 4+ rows).
-  const sync = (): void => {
+  const sync = (opts?: { snap?: boolean }): void => {
     const vp = viewportEl();
     if (vp === undefined) return;
     const line = vp.querySelector<HTMLElement>("[data-active-line]");
@@ -390,14 +402,88 @@ export function CodeView(props: {
     // keystroke that didn't move the row: don't restart the (no-op) transition.
     const jump = Math.abs(nextOffset - lastOffset);
     lastOffset = nextOffset;
-    if (jump >= 1) {
+    // A seek/resume or a relayout correction is not a typing step, so the
+    // CONTENT must snap as well. snapCaret() only zeroes the CARET's transition;
+    // the layer keeps its own adaptive duration, so a resume — whose jump is the
+    // whole file — used to ease into place over the capped 160ms while the
+    // already-snapped caret sat at its final resting spot: ten frames of the
+    // caret hovering over the wrong line on every single resume.
+    const snap = opts?.snap === true;
+    if (snap) {
+      setGlideMs(0);
+    } else if (jump >= 1) {
       setGlideMs(Math.round(Math.min(90 + (jump / caretHeight) * 35, 160)));
     }
     // Row-move flag for the caret glide duration (see rowMoved). Solid's
     // default signal equality dedupes the common same-value writes, so this
     // adds no per-keystroke subscriber churn.
-    setRowMoved(jump >= 1);
+    setRowMoved(!snap && jump >= 1);
     setOffset(nextOffset);
+  };
+
+  /** Active char's offsetTop, or NaN when there is nothing to measure. */
+  const activeCharTop = (): number => {
+    const vp = viewportEl();
+    const line = vp?.querySelector<HTMLElement>("[data-active-line]");
+    const t =
+      line?.querySelector<HTMLElement>("[data-active-char]") ??
+      line?.querySelector<HTMLElement>("[data-active-char-end]") ??
+      null;
+    return t?.offsetTop ?? Number.NaN;
+  };
+
+  /**
+   * Chase an asynchronous relayout: re-sync every frame until the active char's
+   * offsetTop stops moving.
+   *
+   * Un-skipping a chunk replaces its reserved intrinsic-size ESTIMATE with its
+   * REAL laid-out height, and the browser does that one or more frames AFTER the
+   * synchronous sync() that already placed the caret — so the active char slides
+   * out from under it. The previous version stopped after TWO equal reads, which
+   * on a resume it hits on frame 2, before the browser's intersection step has
+   * un-skipped anything at all. Bounded by wall clock (frames vary with load)
+   * and requiring several consecutive stable reads instead.
+   *
+   * A chunk-boundary ADVANCE un-skips one chunk at the edge of the kept window,
+   * so a short window is enough. A SEEK can un-skip a viewport's worth of
+   * never-rendered chunks, and each one that lands moves the content, which
+   * brings MORE of them into view — so it needs a longer one. Re-arming EXTENDS
+   * the deadline rather than restarting the stability count, and the extension
+   * is hard-capped so a pathological relayout can't hold the loop open.
+   */
+  const SETTLE_MS_ADVANCE = 150;
+  const SETTLE_MS_SEEK = 600;
+  const SETTLE_MS_MAX = 2000;
+  const SETTLE_STABLE_FRAMES = 3;
+  const settle = (snap: boolean): void => {
+    const now = performance.now();
+    const budget = snap ? SETTLE_MS_SEEK : SETTLE_MS_ADVANCE;
+    settleUntil = Math.min(
+      Math.max(settleUntil, now + budget),
+      now + SETTLE_MS_MAX,
+    );
+    if (settleRaf !== undefined) return;
+    let prevTop = Number.NaN;
+    let stable = 0;
+    const step = (): void => {
+      // Reading offsetTop inside rAF forces the pending layout, so the caret
+      // rides the row down as it settles instead of being left behind.
+      sync({ snap });
+      if (snap) snapCaret();
+      const top = activeCharTop();
+      if (top === prevTop) {
+        stable++;
+      } else {
+        stable = 0;
+        prevTop = top;
+      }
+      if (stable >= SETTLE_STABLE_FRAMES || performance.now() >= settleUntil) {
+        settleRaf = undefined;
+        return;
+      }
+      settleRaf = requestAnimationFrame(step);
+    };
+    settleRaf = requestAnimationFrame(step);
   };
 
   // Re-place the caret + re-center whenever the active line changes, the caret
@@ -410,62 +496,47 @@ export function CodeView(props: {
   // geometry, so these offset reads hit clean layout and don't force a reflow —
   // and `visibleHeight` is cached (see above) so no getBoundingClientRect runs here.
   createEffect(() => {
+    // Track the file IDENTITY here, not only in the deferred fit() effect below.
+    // Every cached local under this effect — lastChunk, lastSyncedOrdinal,
+    // lastOffset — describes the OUTGOING document, and CodeView never remounts
+    // across a file switch (the <Show> in CodeTrainer is unkeyed and getFile is
+    // memoized), so they would otherwise leak into the new one: a resume landing
+    // on the same chunk index the previous file happened to be on got no
+    // relayout chase at all. Reading it here also makes the detection atomic
+    // with the placement. props.file changes only on a file switch, so this
+    // costs nothing per keystroke.
+    const file = props.file;
     void props.state.activeLineIndex;
     const ordinal = props.state.lineOrdinal;
     const chunk = props.state.activeChunkIndex;
     void props.state.caretCharIndex;
     void viewportEl();
     void fontSize();
-    // A >1-ordinal jump is a reset/seek/resume, never a typing step (see
-    // lastSyncedOrdinal) — snap the caret there. Δ ≤ 1 (Enter, skip,
-    // backspace-unskip, wrap descent, horizontal moves) glides.
-    if (lastSyncedOrdinal !== -1 && Math.abs(ordinal - lastSyncedOrdinal) > 1) {
-      snapCaret();
+
+    const fileChanged = file !== lastFile;
+    lastFile = file;
+    if (fileChanged) {
+      lastChunk = -1;
+      lastOffset = 0;
+      lastSyncedOrdinal = -1;
     }
+    // A >1-ordinal jump is a reset/seek/resume, never a typing step (see
+    // lastSyncedOrdinal) — snap there. Δ ≤ 1 (Enter, skip, backspace-unskip,
+    // wrap descent, horizontal moves) glides.
+    const seek =
+      fileChanged ||
+      (lastSyncedOrdinal !== -1 && Math.abs(ordinal - lastSyncedOrdinal) > 1);
+    if (seek) snapCaret();
     lastSyncedOrdinal = ordinal;
-    sync();
-    // A chunk-boundary advance toggles content-visibility on the chunks entering /
-    // leaving the kept-rendered window (see the virtualize() style on the chunk
-    // wrapper). The FIRST time a chunk renders, its reserved intrinsic-size ESTIMATE
-    // is replaced by its REAL laid-out height (thereafter `contain-intrinsic-size:
-    // auto` remembers the real size, so it only shifts once per chunk). The browser
-    // performs that relayout ASYNCHRONOUSLY — one or more frames AFTER this
-    // synchronous sync() has already placed the caret from the pre-relayout
-    // offsetTop — so the active char slides out from under the caret and it's
-    // stranded ~a row off until the next keystroke re-syncs (the "caret one line off
-    // after Enter" bug). CHASE the relayout: re-sync each frame until the active
-    // char's offsetTop stops moving (or a small cap). Reading offsetTop inside rAF
-    // forces the pending layout, so the caret rides the row down as it settles
-    // instead of being left behind. Only on a CHUNK change (in-chunk advances don't
-    // toggle content-visibility) and bounded to a few frames, so the per-keystroke
-    // hot path stays untouched.
-    if (chunk !== lastChunk) {
+    sync({ snap: seek });
+    // A chunk-boundary advance (and every seek) toggles content-visibility on the
+    // chunks entering / leaving the kept-rendered window, and the browser swaps
+    // their reserved estimate for a real height ASYNCHRONOUSLY — see settle().
+    // In-chunk advances toggle nothing, so the per-keystroke hot path is
+    // untouched.
+    if (seek || chunk !== lastChunk) {
       lastChunk = chunk;
-      if (chunkResyncRaf !== undefined) cancelAnimationFrame(chunkResyncRaf);
-      let prevTop = Number.NaN;
-      let frames = 0;
-      const activeCharTop = (): number => {
-        const vp = viewportEl();
-        const line = vp?.querySelector<HTMLElement>("[data-active-line]");
-        const t =
-          line?.querySelector<HTMLElement>("[data-active-char]") ??
-          line?.querySelector<HTMLElement>("[data-active-char-end]") ??
-          null;
-        return t?.offsetTop ?? Number.NaN;
-      };
-      const chase = (): void => {
-        sync();
-        const top = activeCharTop();
-        frames++;
-        // Stop once the row is stable (two equal reads) or after ~6 frames.
-        if (top !== prevTop && frames < 6) {
-          prevTop = top;
-          chunkResyncRaf = requestAnimationFrame(chase);
-        } else {
-          chunkResyncRaf = undefined;
-        }
-      };
-      chunkResyncRaf = requestAnimationFrame(chase);
+      settle(seek);
     }
   });
 
@@ -508,6 +579,30 @@ export function CodeView(props: {
       requestAnimationFrame(() => sync());
     });
     if (vp !== undefined) ro.observe(vp);
+    // Layout-change-driven re-sync. A chunk's reserved estimate is replaced by
+    // its real laid-out height ASYNCHRONOUSLY, after the sync() that placed the
+    // caret from the pre-relayout offsetTop — and everything below it shifts,
+    // sliding the active char out from under the (stationary) caret. That swap
+    // always changes the COLUMN's height and never the VIEWPORT's, so the column
+    // is the box to watch, and watching it catches every such relayout instead
+    // of guessing how many frames one takes.
+    //
+    // Cannot feed back: sync() writes only a `transform` on the layer and on the
+    // out-of-flow caret overlay, neither of which is part of the column's layout
+    // box (ResizeObserver reports layout boxes, not visual ones). It also
+    // deliberately does not call fit() — the font write belongs to the viewport
+    // observer above, and re-entering it here would couple two convergence
+    // loops. And it does not fire per keystroke: typing only swaps classes
+    // (color/opacity, paint-only) and inserts a zero-advance U+2060 marker.
+    const colRo = new ResizeObserver(() => {
+      // RO callbacks are delivered after layout and before paint, so this lands
+      // in the SAME frame as the height change. A correction is not a typing
+      // step, so it snaps.
+      snapCaret();
+      sync({ snap: true });
+    });
+    const col = columnEl();
+    if (col !== undefined) colRo.observe(col);
     // Arm the caret-glide enable through the same snap window every other
     // disruption uses (rather than a direct set in the double-rAF below): the
     // RO's initial callback and the mount-time placements each re-arm it, so
@@ -523,9 +618,10 @@ export function CodeView(props: {
     window.addEventListener("scroll", onScroll, { passive: true });
     onCleanup(() => {
       ro.disconnect();
+      colRo.disconnect();
       window.removeEventListener("scroll", onScroll);
       if (typingTimer !== undefined) clearTimeout(typingTimer);
-      if (chunkResyncRaf !== undefined) cancelAnimationFrame(chunkResyncRaf);
+      if (settleRaf !== undefined) cancelAnimationFrame(settleRaf);
       if (caretSnapRaf !== undefined) cancelAnimationFrame(caretSnapRaf);
     });
     // Fit + center instantly first, then enable the transition for later moves.

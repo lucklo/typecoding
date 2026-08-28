@@ -438,6 +438,91 @@ describe("CodeEngine", () => {
       expect(e.getState().stats.typedTokens).toBe(0);
     });
 
+    it("a mid-chunk line cursor lands exactly there", () => {
+      // chunk 0 is [ "package greeter", <blank>, 'import "fmt"' ]; resuming at
+      // its line 2 must consume ONLY line 0 — the whole point of the line-exact
+      // cursor, which used to rewind to the top of the chunk.
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 0,
+        startLineIndex: 2,
+      });
+      const s = e.getState();
+      expect(s.activeChunkIndex).toBe(0);
+      expect(s.activeLineIndex).toBe(2);
+      expect(s.lineOrdinal).toBe(1);
+      expect(s.done).toBe(false);
+      expect(e.getActiveLineText()).toBe('import "fmt"');
+      expect(s.stats.typedLines).toBe(1);
+      expect(s.stats.typedTokens).toBe(2);
+    });
+
+    it("does NOT mark a partially consumed chunk completed", () => {
+      // CodeChunkView ranks `completed` above `active`, so a partially typed
+      // chunk in completedChunks would render every line "done" and leave the
+      // caret with no data-active-line to measure. chunksCompleted is monotonic
+      // too, so the inflated count could never be walked back.
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 0,
+        startLineIndex: 2,
+      });
+      expect(e.getState().completedChunks).toEqual([]);
+    });
+
+    it("records only the chunks whose typeable lines were all consumed", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        startLineIndex: 1,
+      });
+      const s = e.getState();
+      expect(s.activeChunkIndex).toBe(1);
+      expect(s.activeLineIndex).toBe(1);
+      expect(s.completedChunks).toEqual([0]);
+      expect(s.stats.typedLines).toBe(3);
+      // chunk 0 (4) + "func Greet() {" (func, Greet, (), { = 4)
+      expect(s.stats.typedTokens).toBe(8);
+    });
+
+    it("a cursor on a non-typeable line lands on the next typeable one", () => {
+      // Line 1 of chunk 0 is blank. A cursor there (a re-ingest reshuffling the
+      // chunk, say) must degrade to the next line down, not to chunk start.
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 0,
+        startLineIndex: 1,
+      });
+      const s = e.getState();
+      expect(s.activeLineIndex).toBe(2);
+      expect(s.stats.typedLines).toBe(1);
+    });
+
+    it("startLineIndex 0 is exactly seekToChunk", () => {
+      const withLine = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+        startLineIndex: 0,
+      }).getState();
+      const withoutLine = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 1,
+      }).getState();
+      expect(withLine.activeChunkIndex).toBe(withoutLine.activeChunkIndex);
+      expect(withLine.activeLineIndex).toBe(withoutLine.activeLineIndex);
+      expect(withLine.completedChunks).toEqual(withoutLine.completedChunks);
+      expect(withLine.stats.typedTokens).toBe(withoutLine.stats.typedTokens);
+    });
+
+    it("completes the file from a mid-chunk resume with cumulative totals", () => {
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 0,
+        startLineIndex: 2,
+      });
+      type(e, 'import "fmt"');
+      type(e, "func Greet() {");
+      type(e, "}");
+      const s = e.getState();
+      expect(s.done).toBe(true);
+      expect(s.completedChunks).toEqual([0, 1]);
+      expect(s.stats.typedTokens).toBe(9);
+      expect(s.stats.typedLines).toBe(4);
+    });
+
     it("seekToChunk matches constructing with the option", () => {
       const e = new CodeEngine(clone(FIXTURE));
       e.seekToChunk(1);
@@ -845,6 +930,19 @@ describe("CodeEngine — auto-indent on new line", () => {
       expect(s.status["1:0:3"]).toBe("correct");
     });
 
+    it("auto-indents a MID-CHUNK landing line", () => {
+      // spaceIndentFixture is one chunk: line 1 is indented 4 spaces.
+      const e = new CodeEngine(spaceIndentFixture(), {
+        startChunkIndex: 0,
+        startLineIndex: 1,
+      });
+      const s = e.getState();
+      expect(s.activeLineIndex).toBe(1);
+      expect(s.caretCharIndex).toBe(4); // past the auto-applied indent
+      expect(s.status["0:1:3"]).toBe("correct");
+      expect(s.status["0:1:4"]).toBe("untyped");
+    });
+
     it("standalone seekToChunk matches the constructor option (indented landing)", () => {
       const viaCtor = new CodeEngine(indentedResumeFixture(), {
         startChunkIndex: 1,
@@ -1032,6 +1130,24 @@ describe("CodeEngine — line skipping", () => {
       expect(s.stats.typedTokens).toBe(7); // 9 total - 2 skipped
     });
 
+    it("re-applies a skip from EARLIER IN the resume chunk", () => {
+      // The line-exact cursor makes this reachable: with the old
+      // chunkIndex-only filter this key was dropped as "stale" and the seek then
+      // marked the line correct and credited it — laundering skipped content.
+      const e = new CodeEngine(clone(FIXTURE), {
+        startChunkIndex: 0,
+        startLineIndex: 2,
+        skippedLineKeys: ["0:0"],
+      });
+      const s = e.getState();
+      expect(s.activeLineIndex).toBe(2);
+      expect(s.stats.typedTokens).toBe(0);
+      expect(s.stats.typedLines).toBe(0);
+      expect(s.stats.skippedLines).toBe(1);
+      expect(s.stats.skippedTokens).toBe(2);
+      expect(s.completedChunks).toEqual([]);
+    });
+
     it("ignores stale keys at/after the resume chunk", () => {
       const e = new CodeEngine(clone(FIXTURE), {
         startChunkIndex: 1,
@@ -1041,6 +1157,49 @@ describe("CodeEngine — line skipping", () => {
       expect(s.stats.skippedLines).toBe(0);
       expect(s.skippedLineKeys["1:0"]).toBeUndefined();
     });
+  });
+});
+
+describe("CodeEngine — getResumeCursor", () => {
+  it("reports the live (chunk, line) pair and moves with the caret", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    expect(e.getResumeCursor()).toEqual({
+      chunkIndex: 0,
+      lineIndex: 0,
+      skippedLineKeys: [],
+    });
+    type(e, "package greeter");
+    expect(e.getResumeCursor()).toEqual({
+      chunkIndex: 0,
+      lineIndex: 2,
+      skippedLineKeys: [],
+    });
+  });
+
+  it("carries the skip keys that must travel with the cursor", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    e.handleSkipLine();
+    expect(e.getResumeCursor()).toEqual({
+      chunkIndex: 0,
+      lineIndex: 2,
+      skippedLineKeys: ["0:0"],
+    });
+    e.handleBackspace(); // un-skip
+    expect(e.getResumeCursor()).toEqual({
+      chunkIndex: 0,
+      lineIndex: 0,
+      skippedLineKeys: [],
+    });
+  });
+
+  it("is undefined once the file is done (a finished file never resumes)", () => {
+    const e = new CodeEngine(clone(FIXTURE));
+    type(e, "package greeter");
+    type(e, 'import "fmt"');
+    type(e, "func Greet() {");
+    type(e, "}");
+    expect(e.getState().done).toBe(true);
+    expect(e.getResumeCursor()).toBeUndefined();
   });
 });
 

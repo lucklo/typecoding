@@ -150,6 +150,11 @@ export type FileCredit = {
   chunksCompleted?: number;
   /** chunk to resume at next time this file is opened (cursor, not monotonic) */
   resumeChunkIndex?: number;
+  /**
+   * Chunk-local line within `resumeChunkIndex`. Only read when the chunk is
+   * also supplied — the two are one cursor, never carried independently.
+   */
+  resumeLineIndex?: number;
   /** currently-skipped line keys (cursor semantics like resumeChunkIndex) */
   skippedLineKeys?: string[];
   /** cumulative ACTIVE typing time on the file, ms (monotonic) */
@@ -189,7 +194,17 @@ export function creditFile(
     existing.chunksCompleted,
     credit.chunksCompleted ?? 0,
   );
+  // The cursor is a PAIR. A caller supplying only `resumeChunkIndex` means
+  // "start of that chunk" (the pre-line-resume contract), so the line resets to
+  // absent rather than surviving from the PREVIOUS chunk — a stale line under a
+  // moved-on chunk would make the next seek consume lines the user never typed,
+  // with no matching skip keys, i.e. permanent over-credit. A caller supplying
+  // neither leaves both untouched, so a plain credit can't clobber the cursor.
   const resumeChunkIndex = credit.resumeChunkIndex ?? existing.resumeChunkIndex;
+  const resumeLineIndex =
+    credit.resumeChunkIndex !== undefined
+      ? normalizeLine(credit.resumeLineIndex)
+      : existing.resumeLineIndex;
   const completed =
     existing.completed || (tokens >= totalTokens && lines >= totalLines);
 
@@ -199,6 +214,7 @@ export function creditFile(
     completed,
     chunksCompleted,
     resumeChunkIndex,
+    resumeLineIndex,
     totalTokens,
     totalLines,
     skipped: completed ? undefined : existing.skipped,
@@ -260,6 +276,9 @@ export function markFinished(
     skipped: completed ? undefined : true,
     skippedLineKeys: undefined,
     resumeChunkIndex: completed ? Math.max(0, finish.fileChunks) : 0,
+    // The line half of the cursor, cleared for the same reason — and a stale
+    // line paired with the reset chunk would seek into chunk 0.
+    resumeLineIndex: undefined,
     // Resume state, like skippedLineKeys: a finished file is never resumed, so
     // the pointer is cleared (which also keeps it off most stored entries).
     // `timeMs` is a lifetime stat and survives.
@@ -290,6 +309,11 @@ export function resetFileForRetype(
     progress.files[fileId] = {
       ...existing,
       resumeChunkIndex: 0,
+      // MUST be cleared with the chunk: the retype has no restored skips, so a
+      // surviving line index would seek that far into chunk 0 and mark every
+      // line on the way correct — crediting them on the very retype whose whole
+      // point is to earn the completion honestly.
+      resumeLineIndex: undefined,
       skippedLineKeys: undefined,
     };
     store.set(progress);
@@ -339,23 +363,35 @@ export function setResume(
   codebase: string,
   fileId: string,
   chunkIndex: number,
+  lineIndex = 0,
 ): CodebaseProgress {
   const store = getStore(language, codebase);
   const progress = store.get();
   const existing = progress.files[fileId] ?? emptyFile();
-  progress.files[fileId] = { ...existing, resumeChunkIndex: chunkIndex };
+  // Both halves always, never one: see the pair note in creditFile.
+  progress.files[fileId] = {
+    ...existing,
+    resumeChunkIndex: chunkIndex,
+    resumeLineIndex: normalizeLine(lineIndex),
+  };
   progress.position = { fileId, chunkIndex };
   store.set(progress);
   return progress;
 }
 
 /**
- * Accumulates a file's ACTIVE typing time. Separate from `creditFile` because
- * it runs on a timer (and on idle / tab-hide / unload), not on chunk
- * boundaries: it creates the entry lazily, touches nothing else, and
- * deliberately does NOT recompute codebase totals or move `position` — time is
- * not score, and chunk-granular crediting is load-bearing elsewhere. Both
- * values are monotonic, so a stale caller can never lower the stored one.
+ * Accumulates a file's ACTIVE typing time and, on the SAME storage write, the
+ * live resume cursor. Separate from `creditFile` because it runs on a timer (and
+ * on idle / tab-hide / unload), not on chunk boundaries: it creates the entry
+ * lazily and deliberately does NOT recompute codebase totals or move `position`
+ * — time and position are not score, and chunk-granular CREDITING is
+ * load-bearing elsewhere. Time is monotonic, so a stale caller can never lower
+ * the stored value; the cursor is not (an un-skip moves it back), which is why
+ * it rides here rather than through `creditFile`'s monotonic merge.
+ *
+ * The cursor's three parts travel together by construction: writing the chunk
+ * without its line, or either without the skipped-line keys, is what would let a
+ * later resume seek across a line the user skipped and credit it.
  * Returns the updated progress.
  */
 export function creditFileTime(
@@ -364,21 +400,43 @@ export function creditFileTime(
   fileId: string,
   timeMs: number,
   lastTypedAt: number,
+  resume?: {
+    chunkIndex: number;
+    lineIndex: number;
+    skippedLineKeys: readonly string[];
+  },
 ): CodebaseProgress {
   const store = getStore(language, codebase);
   const progress = store.get();
   const existing = progress.files[fileId];
   const nextTime = maxOptional(existing?.timeMs, timeMs);
   const nextTyped = maxOptional(existing?.lastTypedAt, lastTypedAt);
+  const nextLine =
+    resume !== undefined ? normalizeLine(resume.lineIndex) : undefined;
+  const nextKeys =
+    resume !== undefined
+      ? normalizeKeys([...resume.skippedLineKeys])
+      : undefined;
   // Never create an entry for a file that accrued nothing (a browse, or a
   // sub-millisecond touch): untouched files stay absent from storage.
-  if (existing === undefined && nextTime === undefined) return progress;
+  if (
+    existing === undefined &&
+    nextTime === undefined &&
+    resume === undefined
+  ) {
+    return progress;
+  }
   // Nothing moved — skip the Zod parse + stringify entirely. This is what makes
-  // the periodic flush free while the user is idle.
+  // the periodic flush free while the user is idle. Extended to the cursor,
+  // which can move while the clock does not: a skip never starts the clock.
   if (
     existing !== undefined &&
     nextTime === existing.timeMs &&
-    nextTyped === existing.lastTypedAt
+    nextTyped === existing.lastTypedAt &&
+    (resume === undefined ||
+      (resume.chunkIndex === existing.resumeChunkIndex &&
+        nextLine === existing.resumeLineIndex &&
+        sameKeys(nextKeys, existing.skippedLineKeys)))
   ) {
     return progress;
   }
@@ -386,6 +444,14 @@ export function creditFileTime(
     ...(existing ?? emptyFile()),
     timeMs: nextTime,
     lastTypedAt: nextTyped,
+    // The cursor triple, written atomically or not at all.
+    ...(resume !== undefined
+      ? {
+          resumeChunkIndex: resume.chunkIndex,
+          resumeLineIndex: nextLine,
+          skippedLineKeys: nextKeys,
+        }
+      : {}),
   };
   store.set(progress);
   return progress;
@@ -485,6 +551,22 @@ function normalizeKeys(keys: string[] | undefined): string[] | undefined {
   return keys !== undefined && keys.length > 0 ? keys : undefined;
 }
 
+/**
+ * 0 == "the start of the chunk" == absent, which is exactly what an entry
+ * written before line-exact resume existed means. Storing it as absent keeps
+ * every such entry — and the synced doc — the size it is today.
+ */
+function normalizeLine(n: number | undefined): number | undefined {
+  const v = Math.max(0, Math.round(n ?? 0));
+  return v > 0 ? v : undefined;
+}
+
+/** Order-sensitive equality for two optional key lists. */
+function sameKeys(a: string[] | undefined, b: string[] | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  return a.length === b.length && a.every((k, i) => k === b[i]);
+}
+
 /** Order-preserving union of two optional key lists (undefined when empty). */
 function unionKeys(
   a: string[] | undefined,
@@ -564,21 +646,31 @@ export function mergeServerProgress(
     // keys are unioned — resurrecting a skip UNDER-credits (safe direction),
     // dropping one would over-credit.
     const completed = lf.completed || sf.completed;
-    const [resumeChunkIndex, skippedLineKeys] =
-      lf.resumeChunkIndex >= sf.resumeChunkIndex
-        ? [
-            lf.resumeChunkIndex,
-            lf.resumeChunkIndex === sf.resumeChunkIndex
-              ? unionKeys(lf.skippedLineKeys, sf.skippedLineKeys)
-              : lf.skippedLineKeys,
-          ]
-        : [sf.resumeChunkIndex, sf.skippedLineKeys];
+    // The cursor is a PAIR, ordered lexicographically on (chunk, line). A tie on
+    // the chunk but not the line is NOT a tie: the further line wins whole, keys
+    // included — that device demonstrably got past those lines and its own key
+    // list is the honest record of how. Only an EXACT tie unions the keys.
+    const cursorCmp =
+      lf.resumeChunkIndex !== sf.resumeChunkIndex
+        ? lf.resumeChunkIndex - sf.resumeChunkIndex
+        : (lf.resumeLineIndex ?? 0) - (sf.resumeLineIndex ?? 0);
+    const [resumeChunkIndex, resumeLineIndex, skippedLineKeys] =
+      cursorCmp > 0
+        ? [lf.resumeChunkIndex, lf.resumeLineIndex, lf.skippedLineKeys]
+        : cursorCmp < 0
+          ? [sf.resumeChunkIndex, sf.resumeLineIndex, sf.skippedLineKeys]
+          : [
+              lf.resumeChunkIndex,
+              lf.resumeLineIndex,
+              unionKeys(lf.skippedLineKeys, sf.skippedLineKeys),
+            ];
     files[fileId] = {
       tokens: Math.max(lf.tokens, sf.tokens),
       lines: Math.max(lf.lines, sf.lines),
       completed,
       chunksCompleted: Math.max(lf.chunksCompleted, sf.chunksCompleted),
       resumeChunkIndex,
+      resumeLineIndex,
       totalTokens: Math.max(lf.totalTokens, sf.totalTokens),
       totalLines: Math.max(lf.totalLines, sf.totalLines),
       skipped:

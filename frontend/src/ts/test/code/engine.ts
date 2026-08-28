@@ -116,7 +116,14 @@ export class CodeEngine {
     file: CodeFile,
     options?: {
       startChunkIndex?: number;
-      /** persisted skip state (lines in chunks before startChunkIndex) */
+      /**
+       * CHUNK-LOCAL raw line index inside `startChunkIndex` to land on. The
+       * caret lands at the start of that line (leading indentation auto-applied)
+       * and every typeable line before it is consumed as already-done. 0 (the
+       * default) reproduces a plain chunk resume exactly.
+       */
+      startLineIndex?: number;
+      /** persisted skip state (lines before the resume cursor) */
       skippedLineKeys?: readonly string[];
       /**
        * Active time already spent on this file in earlier sessions, so a
@@ -145,10 +152,11 @@ export class CodeEngine {
     // No typeable lines => already done.
     this.done = this.lines.length === 0;
 
-    // Resume: start at the given chunk, marking earlier chunks complete.
-    if (options?.startChunkIndex !== undefined && options.startChunkIndex > 0) {
-      this.seekToChunk(options.startChunkIndex);
-    }
+    // Resume: consume everything before the (chunk, line) cursor.
+    this.seekToLine(
+      options?.startChunkIndex ?? 0,
+      options?.startLineIndex ?? 0,
+    );
 
     // Land the caret on the first code char of the starting line — leading
     // indentation is auto-applied, never typed (see autoIndentActiveLine). The
@@ -158,19 +166,38 @@ export class CodeEngine {
   }
 
   /**
-   * Jump the caret to the start of `targetChunkIndex`, marking every typeable
-   * line in earlier chunks as already-correct (so the renderer fades them) and
-   * crediting their lines/tokens into the session stats. The wall clock is NOT
-   * started here — it begins on the first live keystroke after resuming. If the
-   * target is past the last typeable line the file is treated as done.
+   * Jump the caret to the start of `targetChunkIndex`. Equivalent to seeking to
+   * that chunk's line 0 — the chunk-granular entry point, kept because chunk
+   * completion is still what credits score.
    */
   public seekToChunk(targetChunkIndex: number): void {
-    if (targetChunkIndex <= 0) return;
+    this.seekToLine(targetChunkIndex, 0);
+  }
+
+  /**
+   * Jump the caret to the start of the first typeable line at or after
+   * (`targetChunkIndex`, `targetLineIndex`), marking every typeable line before
+   * it as already-correct (so the renderer fades them) and crediting their
+   * lines/tokens into the session stats. The wall clock is NOT started here — it
+   * begins on the first live keystroke after resuming. If the target is past the
+   * last typeable line the file is treated as done.
+   *
+   * The stop test is a LEXICOGRAPHIC comparison of the (chunk, line) pair, so
+   * lineIndex 0 reproduces the old chunk-only seek exactly. `targetLineIndex` is
+   * the raw chunk-local index (non-typeable lines included), matching lineKey()
+   * and the persisted skippedLineKeys, so a target that lands on a blank or
+   * comment line resolves to the next typeable one.
+   */
+  private seekToLine(targetChunkIndex: number, targetLineIndex: number): void {
+    if (targetChunkIndex <= 0 && targetLineIndex <= 0) return;
     let firstIndex = -1;
     for (let i = 0; i < this.lines.length; i++) {
       const lv = this.lines[i];
       if (lv === undefined) continue;
-      if (lv.chunkIndex >= targetChunkIndex) {
+      if (
+        lv.chunkIndex > targetChunkIndex ||
+        (lv.chunkIndex === targetChunkIndex && lv.lineIndex >= targetLineIndex)
+      ) {
         firstIndex = i;
         break;
       }
@@ -182,9 +209,7 @@ export class CodeEngine {
       // discrepancy is in the penalty's favor.)
       if (this.restoredSkipKeys.has(this.lineKey(lv))) {
         this.markLineSkipped(lv, sumTokens(lv));
-        if (!this.completedChunks.includes(lv.chunkIndex)) {
-          this.completedChunks.push(lv.chunkIndex);
-        }
+        this.recordChunkIfFullyConsumed(i);
         continue;
       }
       // Prefix line belonging to an already-completed chunk.
@@ -199,9 +224,7 @@ export class CodeEngine {
           this.typedTokens += count;
         }
       }
-      if (!this.completedChunks.includes(lv.chunkIndex)) {
-        this.completedChunks.push(lv.chunkIndex);
-      }
+      this.recordChunkIfFullyConsumed(i);
     }
     if (firstIndex === -1) {
       // Target is beyond the last typeable line — nothing left to type.
@@ -213,6 +236,26 @@ export class CodeEngine {
       // behaves exactly like one reached by Enter (idempotent; keeps a
       // standalone seekToChunk() consistent with constructing via the option).
       this.autoIndentActiveLine();
+    }
+  }
+
+  /**
+   * Record a seeked line's chunk as completed, but ONLY when that line was the
+   * chunk's last typeable one. A mid-chunk cursor consumes part of a chunk, and
+   * marking that chunk complete would be wrong three ways: CodeChunkView ranks
+   * `completed` ABOVE `active`, so the resumed chunk would render every line
+   * "done" and no element would carry `data-active-line` (the caret has nothing
+   * to measure); `chunksCompleted` is monotonic, so the inflated count could
+   * never be walked back; and `lastCreditedChunkCount` would already include the
+   * chunk, so finishing it would credit nothing. For a chunk-aligned target this
+   * is identical to the old unconditional push.
+   */
+  private recordChunkIfFullyConsumed(lineIndexInStream: number): void {
+    const lv = this.lines[lineIndexInStream];
+    if (lv === undefined) return;
+    if (!this.isLastTypeableLineInChunk(lineIndexInStream)) return;
+    if (!this.completedChunks.includes(lv.chunkIndex)) {
+      this.completedChunks.push(lv.chunkIndex);
     }
   }
 
@@ -741,6 +784,27 @@ export class CodeEngine {
       completedChunks: [...this.completedChunks],
       done: this.done,
       stats: this.computeStats(),
+    };
+  }
+
+  /**
+   * The live resume cursor: where a reload must put the caret, PLUS the skip
+   * keys that have to travel with it (a cursor paired with the wrong key list
+   * lets the next seek credit a skipped line). Deliberately cheaper than
+   * getState() — no status snapshot, no completedChunks copy — because the
+   * periodic session flush calls it several times a minute. `undefined` once the
+   * file is done: a finished file never resumes, and getState() would report the
+   * LAST typeable line here rather than "past the end".
+   */
+  public getResumeCursor():
+    | { chunkIndex: number; lineIndex: number; skippedLineKeys: string[] }
+    | undefined {
+    const lv = this.active;
+    if (this.done || lv === undefined) return undefined;
+    return {
+      chunkIndex: lv.chunkIndex,
+      lineIndex: lv.lineIndex,
+      skippedLineKeys: [...this.skipped.keys()],
     };
   }
 

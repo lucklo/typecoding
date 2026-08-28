@@ -5,6 +5,7 @@ import {
   aggregateCodeProfileStats,
   CodebaseFileProgress,
   CodeProfileCodebaseSummary,
+  hasFileActivity,
   PartialCodeProgressDoc,
 } from "../src/codebases";
 
@@ -23,6 +24,26 @@ function file(
     ...partial,
   };
 }
+
+describe("hasFileActivity", () => {
+  it("is false for an untouched entry", () => {
+    expect(
+      hasFileActivity(file({ tokens: 0, lines: 0, completed: false })),
+    ).toBe(false);
+  });
+
+  it("counts a line cursor alone", () => {
+    // Typing inside chunk 0 never moves resumeChunkIndex off 0, so without this
+    // the entry would be pruned as untouched and the resume point for the first
+    // chunk of every file would be lost. A skip costs no active time, so timeMs
+    // cannot stand in for it.
+    expect(
+      hasFileActivity(
+        file({ tokens: 0, lines: 0, completed: false, resumeLineIndex: 4 }),
+      ),
+    ).toBe(true);
+  });
+});
 
 describe("aggregateCodeProfileStats", () => {
   it("returns zeroed stats for an empty doc", () => {
