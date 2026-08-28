@@ -140,12 +140,13 @@ async function loadTarget(t) {
   const typeable = [];
   file.chunks.forEach((c, ci) => {
     c.lines.forEach((l, li) => {
-      if (l.typeable)
+      if (l.typeable) {
         typeable.push({
           chunkIndex: ci,
           lineIndex: li,
           displayLine: chunkBase[ci] + li + 1,
         });
+      }
     });
   });
 
@@ -441,6 +442,20 @@ async function seedAndOpen(target, fileEntry, opts) {
   await page.waitForSelector('#pageCode [class*="bg-caret"]', {
     timeout: 20000,
   });
+  // Wait for the header to name THIS file before measuring anything. A caret
+  // alone is not proof the right document is on screen: across a long batch of
+  // navigations the selector can match while the previous case's file is still
+  // rendered, and every geometry read then belongs to the wrong file.
+  await page
+    .waitForFunction(
+      (basename) =>
+        (document.querySelector("#pageCode")?.textContent ?? "").includes(
+          basename,
+        ),
+      target.path.split("/").pop(),
+      { timeout: 20000 },
+    )
+    .catch(() => undefined);
   // Typed cases want a settled view before they start typing. Resume cases want
   // the OPPOSITE: sampling must begin on the first frame the caret exists, or a
   // placement that is wrong for a few hundred ms and then self-corrects would go
@@ -555,16 +570,32 @@ async function sampleResume(ms) {
     async ({ ms, helpersSrc }) => {
       const H = new Function(`return (${helpersSrc})`)()();
       const samples = [];
+      let preTransform = 0;
       const t0 = performance.now();
+      const layer = () =>
+        document.querySelector("#pageCode [data-scroll-layer]");
       while (performance.now() - t0 < ms) {
         const p = H.probe();
-        samples.push(
-          p === null
-            ? { missing: true }
-            : { ...p, t: Math.round(performance.now() - t0) },
-        );
+        // The caret element exists as soon as the first sync() sets its
+        // geometry, which can be one frame before the layer's translateY has
+        // been applied — at that instant the content is still showing the top of
+        // the file, so there is no placement to judge yet. Count those frames,
+        // but keep them out of the measurements: otherwise a resume deep into a
+        // file reports a five-figure anchor delta that corrects itself on the
+        // very next frame.
+        const placed = (layer()?.style.transform ?? "") !== "";
+        if (placed) {
+          samples.push(
+            p === null
+              ? { missing: true }
+              : { ...p, t: Math.round(performance.now() - t0) },
+          );
+        } else {
+          preTransform++;
+        }
         await H.raf();
       }
+      samples.preTransform = preTransform;
       return samples;
     },
     { ms, helpersSrc: PAGE_HELPERS.toString() },
@@ -634,9 +665,13 @@ function midChunkIndex(typeable, target) {
 
 function summarize(samples) {
   const ok = samples.filter((s) => !s.missing);
-  if (ok.length === 0) return { missing: samples.length, worstV: null };
+  const preTransform = samples.preTransform ?? 0;
+  if (ok.length === 0) {
+    return { preTransform, missing: samples.length, worstV: null };
+  }
   const tail = ok.slice(-10);
   return {
+    preTransform,
     missing: samples.length - ok.length,
     worstV: round(Math.max(...ok.map((s) => Math.abs(s.v)))),
     worstH: round(Math.max(...ok.map((s) => Math.abs(s.h)))),
@@ -846,8 +881,9 @@ async function runSkipSurvivalCase(target) {
 // --------------------------------------------------------------- run -------
 const targets = [];
 for (const t of TARGETS) {
-  if (only !== undefined && !`${t.fileId} ${t.lang}/${t.cb}`.includes(only))
+  if (only !== undefined && !`${t.fileId} ${t.lang}/${t.cb}`.includes(only)) {
     continue;
+  }
   targets.push(await loadTarget(t));
 }
 const shotsNote = shotsDir !== undefined ? ` — screenshots -> ${shotsDir}` : "";
@@ -909,28 +945,34 @@ for (const r of results) {
     fails.push(`${r.label}: no active char after resume`);
     continue;
   }
-  if (w.missing > 0)
+  if (w.missing > 0) {
     fails.push(`${r.label}: ${w.missing} samples had no caret/active char`);
-  if (Math.abs(w.worstV) > CARET_TOL)
+  }
+  if (Math.abs(w.worstV) > CARET_TOL) {
     fails.push(`${r.label}: caret off the active char by ${w.worstV}px`);
-  if (Math.abs(w.worstAnchor) > ANCHOR_TOL)
+  }
+  if (Math.abs(w.worstAnchor) > ANCHOR_TOL) {
     fails.push(`${r.label}: active row ${w.worstAnchor}px from its anchor`);
-  if (w.tailDrift > DRIFT_TOL)
+  }
+  if (w.tailDrift > DRIFT_TOL) {
     fails.push(`${r.label}: still drifting ${w.tailDrift}px while idle`);
+  }
   if (!w.caretVisible) fails.push(`${r.label}: caret not inside the viewport`);
-  if (w.minOffsetTop <= 1)
+  if (w.minOffsetTop <= 1) {
     fails.push(
       `${r.label}: active char offsetTop=${w.minOffsetTop} (its chunk is being skipped)`,
     );
+  }
   if (r.lineDrift !== null && Math.abs(r.lineDrift) > LINE_TOL) {
     fails.push(
       `${r.label}: resumed ${r.lineDrift} display lines away from where it stopped`,
     );
   }
-  if (r.sweep.worstV > CARET_TOL)
+  if (r.sweep.worstV > CARET_TOL) {
     fails.push(
       `${r.label}: caret drifts ${r.sweep.worstV}px while typing after the resume`,
     );
+  }
   if (r.kind === "skip") {
     if ((r.storedKeys?.length ?? 0) < 1) {
       fails.push(
