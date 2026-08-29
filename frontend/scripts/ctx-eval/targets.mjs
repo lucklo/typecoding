@@ -34,6 +34,16 @@ export const KEYWORDS = {
       " ",
     ),
   ),
+  c: new Set(
+    "auto break case char const continue default do double else enum extern float for goto if inline int long register restrict return short signed sizeof static struct switch typedef union unsigned void volatile while _Bool _Alignas _Alignof _Atomic _Generic _Noreturn _Static_assert _Thread_local bool true false NULL".split(
+      " ",
+    ),
+  ),
+  cpp: new Set(
+    "alignas alignof and and_eq asm auto bitand bitor bool break case catch char char8_t char16_t char32_t class compl concept const consteval constexpr constinit const_cast continue co_await co_return co_yield decltype default delete do double dynamic_cast else enum explicit export extern false float for friend goto if inline int long mutable namespace new noexcept not not_eq nullptr operator or or_eq private protected public register reinterpret_cast requires return short signed sizeof static static_assert static_cast struct switch template this thread_local throw true try typedef typeid typename union unsigned using virtual void volatile wchar_t while xor xor_eq override final".split(
+      " ",
+    ),
+  ),
   zig: new Set(
     "addrspace align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline linksection noalias noinline nosuspend opaque or orelse packed pub resume return linksection struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while true false null undefined void bool".split(
       " ",
@@ -80,8 +90,9 @@ export function resolveLine(
     "files",
     `${L.fileId}.json`,
   );
-  if (!fs.existsSync(filePath))
+  if (!fs.existsSync(filePath)) {
     return { ok: false, error: `no served file at ${filePath}` };
+  }
   const file = JSON.parse(fs.readFileSync(filePath, "utf8"));
   const chunk = file.chunks[L.chunkIndex];
   const line = chunk?.lines[L.lineIndex];
@@ -95,8 +106,9 @@ export function resolveLine(
   const text = line.segments.map((s) => s.text).join("");
   const clone = path.join(clones, L.codebase);
   const abs = path.join(clone, file.original.path);
-  if (!fs.existsSync(abs))
+  if (!fs.existsSync(abs)) {
     return { ok: false, error: `no clone file ${abs}`, text, srcLine0 };
+  }
   const real = fs.readFileSync(abs, "utf8").split("\n")[srcLine0];
   if (real !== text) {
     return {
@@ -162,8 +174,9 @@ export function coverage(truth) {
       }
     }
   }
-  for (const c of Object.values(out))
+  for (const c of Object.values(out)) {
     c.ratio =
       c.targets === 0 ? 0 : Number((c.withTruth / c.targets).toFixed(3));
+  }
   return out;
 }

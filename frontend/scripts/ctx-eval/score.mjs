@@ -70,6 +70,13 @@ const KIND_TABLE = {
   struct: ["struct", "type", "class"],
   interface: ["interface", "type"],
   enum: ["enum", "type"],
+  // truth kinds from truth-cc.mjs (clangd): macros are constants (object-like)
+  // or functions (function-like); enumerators are constants; unions are structs
+  macro: ["constant", "function"],
+  enumerator: ["constant"],
+  union: ["struct", "type"],
+  namespace: ["package", "module"],
+  typedef: ["type", "struct", "class", "enum"],
 };
 const base = (p) =>
   String(p ?? "")
@@ -113,8 +120,9 @@ for (const L of lines) {
         !correct &&
         tr.signature &&
         norm(candidate.signature) === norm(tr.signature)
-      )
+      ) {
         correct = true;
+      }
     }
     const kindMatch =
       covered && (KIND_TABLE[tg.truth.kind] ?? []).includes(candidate.kind);

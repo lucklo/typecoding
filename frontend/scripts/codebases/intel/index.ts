@@ -19,6 +19,7 @@
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
 import { scipPythonExtractor } from "./adapters/scip-python";
+import { ccIntelExtractor } from "./lang/cc";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -38,6 +39,12 @@ export function registerIntelTool(
 registerIntelTool("go", "precise", scipGoExtractor);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
+
+// v3 c + cpp: ONE source-set adapter for both languages (lang/cc — libclang
+// through the pinned clang python bindings, one TU per compile command +
+// synthesised commands; stdlib records from the committed stdlib table).
+registerIntelTool("c", "precise", ccIntelExtractor);
+registerIntelTool("cpp", "precise", ccIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
