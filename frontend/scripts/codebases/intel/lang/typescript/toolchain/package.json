@@ -1,0 +1,9 @@
+{
+  "name": "typecode-intel-typescript-toolchain",
+  "private": true,
+  "description": "pinned TypeScript JS API + @types/node for the intel extractor (tsintel)",
+  "dependencies": {
+    "@types/node": "24.3.0",
+    "typescript": "6.0.3"
+  }
+}

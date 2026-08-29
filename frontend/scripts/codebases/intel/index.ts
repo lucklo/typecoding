@@ -27,6 +27,7 @@ import { goIntelExtractor } from "./lang/go";
 import { zigIntelExtractor } from "./lang/zig";
 import { swiftIntelExtractor } from "./lang/swift";
 import { ccIntelExtractor } from "./lang/cc";
+import { tsApiExtractor } from "./lang/typescript/adapter";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -77,6 +78,10 @@ registerIntelTool("swift", "precise", swiftIntelExtractor);
 // synthesised commands; stdlib records from the committed stdlib table).
 registerIntelTool("c", "precise", ccIntelExtractor);
 registerIntelTool("cpp", "precise", ccIntelExtractor);
+// v3 ts+js: the pinned TypeScript compiler API (lang/typescript/tsintel.mjs)
+// for both language ids — "javascript" repos are JSDoc-typed JS or TS source.
+registerIntelTool("typescript", "precise", tsApiExtractor);
+registerIntelTool("javascript", "precise", tsApiExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
