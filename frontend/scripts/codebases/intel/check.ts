@@ -134,12 +134,31 @@ const emptyStats = emptyIntelStats;
 export const emptyIntelCheckStats = emptyIntelStats;
 
 const FUNCTION_KINDS = new Set(["function", "method"]);
-const TYPE_ONLY_KINDS = new Set(["type", "struct", "interface", "class", "enum"]);
+const TYPE_ONLY_KINDS = new Set([
+  "type",
+  "struct",
+  "interface",
+  "class",
+  "enum",
+]);
 const VAR_KINDS = new Set(["variable", "constant", "parameter", "field"]);
 
 const SIG_KINDS = new Set(["function", "method", "unknown"]);
-const TYPE_KINDS = new Set(["type", "struct", "interface", "class", "enum", "unknown"]);
-const DECL_KINDS = new Set(["variable", "constant", "parameter", "field", "unknown"]);
+const TYPE_KINDS = new Set([
+  "type",
+  "struct",
+  "interface",
+  "class",
+  "enum",
+  "unknown",
+]);
+const DECL_KINDS = new Set([
+  "variable",
+  "constant",
+  "parameter",
+  "field",
+  "unknown",
+]);
 
 /** Compare members the way the spec orders them: exported first, then name. */
 export function memberOrder(a: CodeIntelMember, b: CodeIntelMember): number {
@@ -177,7 +196,9 @@ export function checkSymbolV2(
     let resolved = false;
     if (r.symbol !== undefined) {
       if (ctx.inShared) {
-        problems.push(`${where}: ${at} uses a per-file symbol index inside the shared doc (use symbolId)`);
+        problems.push(
+          `${where}: ${at} uses a per-file symbol index inside the shared doc (use symbolId)`,
+        );
       } else if (r.symbol >= ctx.symbolsLength) {
         problems.push(`${where}: ${at} symbol #${r.symbol} out of range`);
       } else {
@@ -188,7 +209,9 @@ export function checkSymbolV2(
       if (ctx.resolve(r.symbolId)) {
         resolved = true;
       } else {
-        problems.push(`${where}: ${at} symbolId ${r.symbolId} resolves to nothing`);
+        problems.push(
+          `${where}: ${at} symbolId ${r.symbolId} resolves to nothing`,
+        );
       }
     }
     if (resolved) {
@@ -197,17 +220,26 @@ export function checkSymbolV2(
     let prevEnd = -1;
     for (const p of r.parts ?? []) {
       if (p.at[0] < prevEnd || p.at[1] < p.at[0] || p.at[1] > r.text.length) {
-        problems.push(`${where}: ${at} parts not sorted/inside text at ${JSON.stringify(p.text)}`);
+        problems.push(
+          `${where}: ${at} parts not sorted/inside text at ${JSON.stringify(p.text)}`,
+        );
       }
       prevEnd = p.at[1];
       if (r.text.slice(p.at[0], p.at[1]) !== p.text) {
-        problems.push(`${where}: ${at} part ${JSON.stringify(p.text)} != text slice`);
+        problems.push(
+          `${where}: ${at} part ${JSON.stringify(p.text)} != text slice`,
+        );
       }
-      if (p.symbol !== undefined && (ctx.inShared || p.symbol >= ctx.symbolsLength)) {
+      if (
+        p.symbol !== undefined &&
+        (ctx.inShared || p.symbol >= ctx.symbolsLength)
+      ) {
         problems.push(`${where}: ${at} part symbol #${p.symbol} invalid`);
       }
       if (p.symbolId !== undefined && !ctx.resolve(p.symbolId)) {
-        problems.push(`${where}: ${at} part symbolId ${p.symbolId} resolves to nothing`);
+        problems.push(
+          `${where}: ${at} part symbolId ${p.symbolId} resolves to nothing`,
+        );
       }
     }
   };
@@ -216,7 +248,9 @@ export function checkSymbolV2(
       return;
     }
     ref(s.receiver?.type, `${at} receiver`);
-    s.params.forEach((p, i) => ref(p.type, `${at} param #${i} ${p.name ?? ""}`));
+    s.params.forEach((p, i) =>
+      ref(p.type, `${at} param #${i} ${p.name ?? ""}`),
+    );
     s.returns.forEach((p, i) => ref(p.type, `${at} return #${i}`));
   };
   const type = (t: CodeIntelTypeInfo | undefined, at: string): void => {
@@ -227,10 +261,14 @@ export function checkSymbolV2(
     (t.extends ?? []).forEach((e, i) => ref(e, `${at} extends #${i}`));
     (t.implements ?? []).forEach((e, i) => ref(e, `${at} implements #${i}`));
     if (t.memberTotal !== undefined && t.memberTotal < t.members.length) {
-      problems.push(`${where}: ${at} memberTotal ${t.memberTotal} < ${t.members.length} members`);
+      problems.push(
+        `${where}: ${at} memberTotal ${t.memberTotal} < ${t.members.length} members`,
+      );
     }
     if (t.members.length > CODE_INTEL_MEMBER_CAP) {
-      problems.push(`${where}: ${at} ${t.members.length} members > cap ${CODE_INTEL_MEMBER_CAP}`);
+      problems.push(
+        `${where}: ${at} ${t.members.length} members > cap ${CODE_INTEL_MEMBER_CAP}`,
+      );
     }
     const names = new Set<string>();
     t.members.forEach((m, i) => {
@@ -244,20 +282,26 @@ export function checkSymbolV2(
       sig(m.sig, mat);
       if (m.symbol !== undefined) {
         if (ctx.inShared) {
-          problems.push(`${where}: ${mat} uses a per-file symbol index inside the shared doc (use symbolId)`);
+          problems.push(
+            `${where}: ${mat} uses a per-file symbol index inside the shared doc (use symbolId)`,
+          );
         } else if (m.symbol >= ctx.symbolsLength) {
           problems.push(`${where}: ${mat} symbol #${m.symbol} out of range`);
         }
       }
       if (m.symbolId !== undefined && !ctx.resolve(m.symbolId)) {
-        problems.push(`${where}: ${mat} symbolId ${m.symbolId} resolves to nothing`);
+        problems.push(
+          `${where}: ${mat} symbolId ${m.symbolId} resolves to nothing`,
+        );
       }
       if (m.sigText !== undefined && m.sigText.length > 200) {
         problems.push(`${where}: ${mat} sigText > 200`);
       }
       const prev = t.members[i - 1];
       if (prev !== undefined && memberOrder(prev, m) > 0) {
-        problems.push(`${where}: ${at} members not sorted (exported first, then name) at ${m.name}`);
+        problems.push(
+          `${where}: ${at} members not sorted (exported first, then name) at ${m.name}`,
+        );
       }
     });
   };
@@ -294,7 +338,9 @@ export function checkSymbolV2(
   if (sym.declaredType !== undefined) {
     stats.symbolsWithDeclaredType++;
     if (!DECL_KINDS.has(sym.kind)) {
-      warnings.push(`${where}: ${sym.name} has declaredType but kind ${sym.kind}`);
+      warnings.push(
+        `${where}: ${sym.name} has declaredType but kind ${sym.kind}`,
+      );
     }
     ref(sym.declaredType, "declaredType");
   }

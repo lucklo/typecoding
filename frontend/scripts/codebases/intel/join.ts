@@ -74,8 +74,7 @@ export const SHARE_POLICIES: Record<
    *  the file keeps locals, packages, occurrence-only symbols and stubs */
   typed: {
     id: "typed",
-    share: (sym) =>
-      !isLocal(sym) && (hasStructure(sym) || sym.shared === true),
+    share: (sym) => !isLocal(sym) && (hasStructure(sym) || sym.shared === true),
     addMembers: true,
   },
   /** the spec's rule of thumb: corpus inline, stdlib/external with sig/type

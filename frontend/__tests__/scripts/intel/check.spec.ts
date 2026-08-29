@@ -211,7 +211,11 @@ describe("intel/check", () => {
     // a symbolId that some sidecar carries inline is resolvable
     const stats3 = { ...emptyIntelStats(), sharedTargets: new Set(["nope"]) };
     const problems3: string[] = [];
-    checkSharedDoc(shared, { stats: stats3, problems: problems3, warnings: [] });
+    checkSharedDoc(shared, {
+      stats: stats3,
+      problems: problems3,
+      warnings: [],
+    });
     expect(problems3).toEqual([]);
   });
 

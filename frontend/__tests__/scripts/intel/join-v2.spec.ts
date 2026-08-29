@@ -338,7 +338,13 @@ describe("intel/join v2", () => {
     );
     // the materialised records equal the join's (the loader keeps the
     // `symbolId` it resolved next to the per-file `symbol` it assigned)
-    expect(JSON.parse(JSON.stringify(back.intel.symbols).replace(/"symbolId":"[^"]*",?/g, "").replace(/,}/g, "}"))).toEqual(intel.symbols);
+    expect(
+      JSON.parse(
+        JSON.stringify(back.intel.symbols)
+          .replace(/"symbolId":"[^"]*",?/g, "")
+          .replace(/,}/g, "}"),
+      ),
+    ).toEqual(intel.symbols);
     // no shared doc: every stub becomes an explicit unresolved placeholder
     const none = materialiseIntel(served, undefined);
     expect(none.unresolvedStubs.sort()).toEqual([...sharedIds].sort());

@@ -46,8 +46,16 @@ export const ORIGIN_SHORT: Record<OriginWhere, string> = {
 };
 
 export function originOf(def: CodeIntelDef, currentFileId?: string): Origin {
-  const thisFile = def.where === "corpus" && def.fileId !== undefined && def.fileId === currentFileId;
-  const o: Origin = { where: def.where, label: "", short: ORIGIN_SHORT[def.where], thisFile };
+  const thisFile =
+    def.where === "corpus" &&
+    def.fileId !== undefined &&
+    def.fileId === currentFileId;
+  const o: Origin = {
+    where: def.where,
+    label: "",
+    short: ORIGIN_SHORT[def.where],
+    thisFile,
+  };
   if (def.url !== undefined) o.url = def.url;
   if (def.version !== undefined) o.version = def.version;
   if (def.line !== undefined) o.line = def.line;
@@ -93,6 +101,8 @@ export type Drillable = { key: string; symbol: number; label: string };
 
 export type ParamRow = {
   name?: string;
+  /** Python's bare `*` / `/` separators: keyword-only from here / positional-only up to here (not a parameter) */
+  marker?: "*" | "/";
   type?: TypeChip;
   default?: string;
   variadic: boolean;
@@ -117,7 +127,11 @@ export type MemberRow = {
   drillKey?: string;
 };
 
-export type MemberGroup = { kind: CodeIntelMemberKind; label: string; members: MemberRow[] };
+export type MemberGroup = {
+  kind: CodeIntelMemberKind;
+  label: string;
+  members: MemberRow[];
+};
 
 const GROUP_LABEL: Record<CodeIntelMemberKind, string> = {
   field: "fields",
@@ -222,7 +236,12 @@ export type PackageCard = Base & {
 
 export type GenericCard = Base & { card: "symbol" };
 
-export type FocusCard = FunctionCard | TypeCard | VariableCard | PackageCard | GenericCard;
+export type FocusCard =
+  | FunctionCard
+  | TypeCard
+  | VariableCard
+  | PackageCard
+  | GenericCard;
 
 export function firstParagraph(doc: string | undefined): string | undefined {
   if (doc === undefined) return undefined;
@@ -253,6 +272,13 @@ export function sigLine(sig: CodeIntelSignature): string {
     .map((x) => {
       const name = x.name ?? "";
       const type = x.type?.text ?? "";
+      if (
+        type.length === 0 &&
+        x.default === undefined &&
+        (name === "*" || name === "/")
+      ) {
+        return name;
+      }
       const v = x.variadic === true ? "..." : "";
       const d = x.default === undefined ? "" : ` = ${x.default}`;
       const sep = name.length > 0 && type.length > 0 ? " " : "";
@@ -263,24 +289,49 @@ export function sigLine(sig: CodeIntelSignature): string {
     .map((x) => {
       const name = x.name ?? "";
       const type = x.type?.text ?? "";
-      return name.length > 0 && type.length > 0 ? `${name} ${type}` : `${name}${type}`;
+      return name.length > 0 && type.length > 0
+        ? `${name} ${type}`
+        : `${name}${type}`;
     })
     .join(", ");
-  const ret = sig.returns.length === 0 ? "" : ` → ${sig.returns.length > 1 ? `(${r})` : r}`;
+  const ret =
+    sig.returns.length === 0
+      ? ""
+      : ` → ${sig.returns.length > 1 ? `(${r})` : r}`;
   return `(${p})${ret}`;
 }
 
 type DrillSink = { drillables: Drillable[]; used: Set<number> };
 
-function addDrill(sink: DrillSink, key: string, symbol: number | undefined, label: string): string | undefined {
+function addDrill(
+  sink: DrillSink,
+  key: string,
+  symbol: number | undefined,
+  label: string,
+): string | undefined {
   if (symbol === undefined) return undefined;
   sink.drillables.push({ key, symbol, label });
   sink.used.add(symbol);
   return key;
 }
 
-function paramRow(p: CodeIntelSignature["params"][number], key: string, sink: DrillSink): ParamRow {
-  const row: ParamRow = { variadic: p.variadic === true, optional: p.optional === true };
+function paramRow(
+  p: CodeIntelSignature["params"][number],
+  key: string,
+  sink: DrillSink,
+): ParamRow {
+  const row: ParamRow = {
+    variadic: p.variadic === true,
+    optional: p.optional === true,
+  };
+  if (
+    p.type === undefined &&
+    p.default === undefined &&
+    (p.name === "*" || p.name === "/")
+  ) {
+    row.marker = p.name;
+    return row;
+  }
   if (p.name !== undefined) row.name = p.name;
   if (p.default !== undefined) row.default = p.default;
   if (p.doc !== undefined) row.doc = p.doc;
@@ -292,7 +343,11 @@ function paramRow(p: CodeIntelSignature["params"][number], key: string, sink: Dr
   return row;
 }
 
-function memberRow(m: CodeIntelMember, key: string, sink: DrillSink | undefined): MemberRow {
+function memberRow(
+  m: CodeIntelMember,
+  key: string,
+  sink: DrillSink | undefined,
+): MemberRow {
   const row: MemberRow = {
     name: m.name,
     kind: m.kind,
@@ -326,7 +381,9 @@ export function groupMembers(members: MemberRow[]): MemberGroup[] {
   const out: MemberGroup[] = [];
   for (const kind of GROUP_ORDER) {
     const list = by.get(kind);
-    if (list !== undefined) out.push({ kind, label: GROUP_LABEL[kind], members: list });
+    if (list !== undefined) {
+      out.push({ kind, label: GROUP_LABEL[kind], members: list });
+    }
   }
   return out;
 }
@@ -348,10 +405,15 @@ export type BuildOptions = {
   resolve: (index: number) => Candidate | undefined;
   /** exported function/type counts of a package path, when the (shared)
    *  symbol table knows any symbol of that package */
-  packageCounts?: (pkg: string) => { functions: number; types: number } | undefined;
+  packageCounts?: (
+    pkg: string,
+  ) => { functions: number; types: number } | undefined;
 };
 
-export function buildFunctionCard(cand: Candidate, opts: BuildOptions): FunctionCard {
+export function buildFunctionCard(
+  cand: Candidate,
+  opts: BuildOptions,
+): FunctionCard {
   const sink: DrillSink = { drillables: [], used: new Set() };
   const sig = cand.sig;
   const card: FunctionCard = {
@@ -365,7 +427,9 @@ export function buildFunctionCard(cand: Candidate, opts: BuildOptions): Function
   };
   if (sig === undefined) return card;
   if (sig.keyword !== undefined) card.keyword = sig.keyword;
-  if (sig.receiver !== undefined) card.receiver = paramRow(sig.receiver, "recv", sink);
+  if (sig.receiver !== undefined) {
+    card.receiver = paramRow(sig.receiver, "recv", sink);
+  }
   card.params = sig.params.map((p, i) => paramRow(p, `p${i}`, sink));
   card.returns = sig.returns.map((p, i) => paramRow(p, `r${i}`, sink));
   card.drillables = sink.drillables;
@@ -393,7 +457,12 @@ export function buildTypeCard(cand: Candidate, opts: BuildOptions): TypeCard {
   card.shape = t.shape;
   if (t.underlying !== undefined) {
     card.underlying = typeChipOf(t.underlying);
-    const k = addDrill(sink, "underlying", card.underlying.symbol, t.underlying.text);
+    const k = addDrill(
+      sink,
+      "underlying",
+      card.underlying.symbol,
+      t.underlying.text,
+    );
     if (k !== undefined) card.headerDrillKeys.push(k);
   }
   (t.extends ?? []).forEach((e, i) => {
@@ -410,10 +479,15 @@ export function buildTypeCard(cand: Candidate, opts: BuildOptions): TypeCard {
   });
   card.carried = t.members.length;
   card.total = t.memberTotal ?? t.members.length;
-  const limit = opts.expanded === true ? t.members.length : Math.min(MEMBER_PREVIEW, t.members.length);
+  const limit =
+    opts.expanded === true
+      ? t.members.length
+      : Math.min(MEMBER_PREVIEW, t.members.length);
   card.shown = limit;
   card.hasMoreMembers = card.total > limit;
-  const rows = t.members.slice(0, limit).map((m, i) => memberRow(m, `m${i}`, sink));
+  const rows = t.members
+    .slice(0, limit)
+    .map((m, i) => memberRow(m, `m${i}`, sink));
   card.groups = groupMembers(rows);
   card.drillables = sink.drillables;
   return card;
@@ -426,12 +500,22 @@ const KIND_LABEL: Record<string, string> = {
   field: "field",
 };
 
-export function buildVariableCard(cand: Candidate, opts: BuildOptions): VariableCard {
+export function buildVariableCard(
+  cand: Candidate,
+  opts: BuildOptions,
+): VariableCard {
   const sink: DrillSink = { drillables: [], used: new Set() };
   const def = cand.def;
   let declaredAt: string;
-  if (def.where === "corpus" && def.fileId !== undefined && def.fileId === opts.currentFileId) {
-    declaredAt = def.line === undefined ? "declared in this file" : `declared at line ${def.line}`;
+  if (
+    def.where === "corpus" &&
+    def.fileId !== undefined &&
+    def.fileId === opts.currentFileId
+  ) {
+    declaredAt =
+      def.line === undefined
+        ? "declared in this file"
+        : `declared at line ${def.line}`;
   } else if (def.where === "corpus") {
     declaredAt = `declared in ${def.path}${def.line === undefined ? "" : `:${def.line}`}`;
   } else {
@@ -448,12 +532,20 @@ export function buildVariableCard(cand: Candidate, opts: BuildOptions): Variable
   }
   if (cand.declaredType !== undefined) {
     card.declaredType = typeChipOf(cand.declaredType);
-    const k = addDrill(sink, "type", card.declaredType.symbol, cand.declaredType.text);
+    const k = addDrill(
+      sink,
+      "type",
+      card.declaredType.symbol,
+      cand.declaredType.text,
+    );
     if (k !== undefined) card.declaredTypeDrillKey = k;
     for (const [i, p] of card.declaredType.parts.entries()) {
       addDrill(sink, `part${i}`, p.symbol, p.text);
     }
-    const target = card.declaredType.symbol === undefined ? undefined : opts.resolve(card.declaredType.symbol);
+    const target =
+      card.declaredType.symbol === undefined
+        ? undefined
+        : opts.resolve(card.declaredType.symbol);
     if (target?.type !== undefined) {
       const members = target.type.members
         .slice(0, DECLARED_TYPE_PREVIEW)
@@ -470,16 +562,27 @@ export function buildVariableCard(cand: Candidate, opts: BuildOptions): Variable
   return card;
 }
 
-export function buildPackageCard(cand: Candidate, opts: BuildOptions): PackageCard {
+export function buildPackageCard(
+  cand: Candidate,
+  opts: BuildOptions,
+): PackageCard {
   const path = cand.qualifiedName ?? cand.def.pkg ?? cand.name;
   const card: PackageCard = {
     ...base(cand, opts.currentFileId),
     card: "package",
     path,
   };
-  if (opts.elementText !== undefined && opts.elementText !== path && opts.elementText !== cand.name) {
+  if (
+    opts.elementText !== undefined &&
+    opts.elementText !== path &&
+    opts.elementText !== cand.name
+  ) {
     card.alias = opts.elementText;
-  } else if (cand.name !== path && !path.endsWith(`/${cand.name}`) && !path.endsWith(`.${cand.name}`)) {
+  } else if (
+    cand.name !== path &&
+    !path.endsWith(`/${cand.name}`) &&
+    !path.endsWith(`.${cand.name}`)
+  ) {
     card.alias = cand.name;
   }
   if (cand.def.version !== undefined) card.version = cand.def.version;
@@ -511,7 +614,11 @@ export type AlsoChip = {
 
 /** The other resolved symbols of the line, deduped by symbol id, excluding the
  *  selected element's symbol. */
-export function alsoOnLine(ctx: LineContext, selected: number, currentFileId?: string): AlsoChip[] {
+export function alsoOnLine(
+  ctx: LineContext,
+  selected: number,
+  currentFileId?: string,
+): AlsoChip[] {
   const selectedId = ctx.elements[selected]?.candidates[0]?.id;
   const seen = new Set<string>();
   if (selectedId !== undefined) seen.add(selectedId);
@@ -555,15 +662,24 @@ export function lineFacts(ctx: LineContext): string {
     if (seen.has(key)) continue;
     seen.add(key);
     const label = c.qualifiedName ?? c.name;
-    if (role === "call") calls.push(`${label} (${ORIGIN_SHORT[c.def.where]})`);
-    else if (role === "field") fields.push(c.name);
-    else if (role === "definition") declares.push(c.name);
-    else if (role === "type") types.push(`${label} (${ORIGIN_SHORT[c.def.where]})`);
+    if (role === "call") {
+      calls.push(`${label} (${ORIGIN_SHORT[c.def.where]})`);
+    } else if (role === "field") {
+      fields.push(c.name);
+    } else if (role === "definition") {
+      declares.push(c.name);
+    } else if (role === "type") {
+      types.push(`${label} (${ORIGIN_SHORT[c.def.where]})`);
+    }
   }
   const parts: string[] = [];
   if (calls.length > 0) parts.push(`calls ${listNames(calls, 2)}`);
   if (fields.length > 0) {
-    parts.push(fields.length === 1 ? `reads field ${fields[0] ?? ""}` : `reads ${fields.length} fields`);
+    parts.push(
+      fields.length === 1
+        ? `reads field ${fields[0] ?? ""}`
+        : `reads ${fields.length} fields`,
+    );
   }
   if (types.length > 0) parts.push(`uses type ${listNames(types, 2)}`);
   if (declares.length > 0) parts.push(`declares ${listNames(declares, 3)}`);

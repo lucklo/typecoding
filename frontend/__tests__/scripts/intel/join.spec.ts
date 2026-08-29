@@ -426,7 +426,11 @@ describe("intel/join v2", () => {
     // the spec's rule of thumb (corpus inline, stdlib/external structure or
     // `shared: true` records stubbed); the `typed` default is covered by
     // join-v2.spec
-    const { intel: full, stats, sharedIds } = joinIntel(v2, {
+    const {
+      intel: full,
+      stats,
+      sharedIds,
+    } = joinIntel(v2, {
       ...input,
       policy: SHARE_POLICIES.external,
     });

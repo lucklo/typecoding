@@ -26,20 +26,33 @@ type Handlers = {
   isDefinition: boolean;
 };
 
-function Header(props: { card: FocusCard; badge: string; badgeClass?: string }): JSXElement {
+function Header(props: {
+  card: FocusCard;
+  badge: string;
+  badgeClass?: string;
+}): JSXElement {
   return (
     <div class="flex min-w-0 items-center gap-2">
       <span
-        class={cn("rounded bg-sub-alt px-1.5 py-0.5 font-mono text-[0.7rem] text-text/80", props.badgeClass)}
+        class={cn(
+          "rounded bg-sub-alt px-1.5 py-0.5 font-mono text-[0.7rem] text-text/80",
+          props.badgeClass,
+        )}
         data-card-badge
       >
         {props.badge}
       </span>
-      <span class="truncate font-mono text-sm font-medium text-main" data-card-name>
+      <span
+        class="truncate font-mono text-sm font-medium text-main"
+        data-card-name
+      >
         {props.card.qualifiedName ?? props.card.name}
       </span>
       <Show when={props.card.candidate.exported === true}>
-        <span class="shrink-0 text-[0.6rem] text-text/50" title="exported / public">
+        <span
+          class="shrink-0 text-[0.6rem] text-text/50"
+          title="exported / public"
+        >
           exported
         </span>
       </Show>
@@ -63,12 +76,18 @@ function Doc(props: { card: FocusCard; expanded: boolean }): JSXElement {
   );
 }
 
-function Chip(props: { chip: NonNullable<ParamRow["type"]>; drillKey?: string; h: Handlers }): JSXElement {
+function Chip(props: {
+  chip: NonNullable<ParamRow["type"]>;
+  drillKey?: string;
+  h: Handlers;
+}): JSXElement {
   return (
     <TypeChipView
       chip={props.chip}
       drillKey={props.drillKey}
-      selected={props.drillKey !== undefined && props.drillKey === props.h.selectedKey}
+      selected={
+        props.drillKey !== undefined && props.drillKey === props.h.selectedKey
+      }
       onOpen={props.h.onOpen}
       onOpenSymbol={props.h.onOpenSymbol}
     />
@@ -76,7 +95,53 @@ function Chip(props: { chip: NonNullable<ParamRow["type"]>; drillKey?: string; h
 }
 
 /** One parameter / return row of the signature table. */
-function ParamRowView(props: { row: ParamRow; index: number; h: Handlers; kind: "param" | "return" }): JSXElement {
+function ParamRowView(props: {
+  row: ParamRow;
+  index: number;
+  h: Handlers;
+  kind: "param" | "return";
+}): JSXElement {
+  return (
+    <Show
+      when={props.row.marker === undefined}
+      fallback={<MarkerRow marker={props.row.marker ?? "*"} />}
+    >
+      <ParamRowBody
+        row={props.row}
+        index={props.index}
+        h={props.h}
+        kind={props.kind}
+      />
+    </Show>
+  );
+}
+
+/** Python's bare `*` / `/` separator (not a parameter). */
+function MarkerRow(props: { marker: "*" | "/" }): JSXElement {
+  return (
+    <div
+      class="grid min-w-0 grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] items-baseline gap-x-2 py-0.5"
+      data-param-row={props.marker}
+      data-row-kind="marker"
+    >
+      <span class="font-mono text-[0.8rem] text-code-operator">
+        {props.marker}
+      </span>
+      <span class="text-[0.7rem] text-text/50">
+        {props.marker === "*"
+          ? "keyword-only from here"
+          : "positional-only up to here"}
+      </span>
+    </div>
+  );
+}
+
+function ParamRowBody(props: {
+  row: ParamRow;
+  index: number;
+  h: Handlers;
+  kind: "param" | "return";
+}): JSXElement {
   return (
     <div
       class="grid min-w-0 grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 py-0.5"
@@ -84,11 +149,16 @@ function ParamRowView(props: { row: ParamRow; index: number; h: Handlers; kind: 
       data-row-kind={props.kind}
     >
       <span class="truncate font-mono text-[0.8rem] text-code-variable">
-        <Show when={props.row.name} fallback={<span class="text-text/40">#{props.index}</span>}>
+        <Show
+          when={props.row.name}
+          fallback={<span class="text-text/40">#{props.index}</span>}
+        >
           {(n) => (
             <>
               {n()}
-              <Show when={props.row.optional && props.row.default === undefined}>
+              <Show
+                when={props.row.optional && props.row.default === undefined}
+              >
                 <span class="text-text/50">?</span>
               </Show>
             </>
@@ -97,11 +167,17 @@ function ParamRowView(props: { row: ParamRow; index: number; h: Handlers; kind: 
       </span>
       <span class="flex min-w-0 flex-wrap items-center gap-1.5">
         <Show when={props.row.variadic}>
-          <span class="font-mono text-[0.75rem] text-code-operator" title="variadic">
+          <span
+            class="font-mono text-[0.75rem] text-code-operator"
+            title="variadic"
+          >
             …
           </span>
         </Show>
-        <Show when={props.row.type} fallback={<span class="text-[0.7rem] text-text/50">no type</span>}>
+        <Show
+          when={props.row.type}
+          fallback={<span class="text-[0.7rem] text-text/50">no type</span>}
+        >
           {(t) => <Chip chip={t()} drillKey={props.row.drillKey} h={props.h} />}
         </Show>
         <Show when={props.row.default}>
@@ -113,40 +189,72 @@ function ParamRowView(props: { row: ParamRow; index: number; h: Handlers; kind: 
         </Show>
       </span>
       <Show when={props.row.doc}>
-        {(d) => <span class="col-span-2 pl-2 text-[0.72rem] leading-snug text-text/70">{d()}</span>}
+        {(d) => (
+          <span class="col-span-2 pl-2 text-[0.72rem] leading-snug text-text/70">
+            {d()}
+          </span>
+        )}
       </Show>
     </div>
   );
 }
 
-function FunctionCardView(props: { card: FunctionCard; h: Handlers }): JSXElement {
+function FunctionCardView(props: {
+  card: FunctionCard;
+  h: Handlers;
+}): JSXElement {
   return (
     <>
       <Header card={props.card} badge={props.card.candidate.kind} />
-      <OriginBand origin={props.card.origin} tier={props.card.candidate.tier} confidence={props.card.candidate.confidence} />
+      <OriginBand
+        origin={props.card.origin}
+        tier={props.card.candidate.tier}
+        confidence={props.card.candidate.confidence}
+      />
       <Show when={props.h.isDefinition}>
         <div class="text-xs text-text/70">
-          you are typing the definition of <code class="font-mono text-code-plain">{props.card.name}</code>
+          you are typing the definition of{" "}
+          <code class="font-mono text-code-plain">{props.card.name}</code>
         </div>
       </Show>
-      <Show when={props.card.structured} fallback={<SignatureCode text={props.card.signature} />}>
+      <Show
+        when={props.card.structured}
+        fallback={<SignatureCode text={props.card.signature} />}
+      >
         <div class="grid min-w-0 gap-1" data-signature-table>
           <div class="flex flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70">
             <Show when={props.card.modifiers.length > 0}>
-              <span class="font-mono text-code-keyword">{props.card.modifiers.join(" ")}</span>
+              <span class="font-mono text-code-keyword">
+                {props.card.modifiers.join(" ")}
+              </span>
             </Show>
-            <Show when={props.card.keyword}>{(k) => <span class="font-mono text-code-keyword">{k()}</span>}</Show>
+            <Show when={props.card.keyword}>
+              {(k) => <span class="font-mono text-code-keyword">{k()}</span>}
+            </Show>
             <span class="font-mono text-code-function">{props.card.name}</span>
             <Show when={props.card.typeParams.length > 0}>
-              <span class="font-mono text-code-type">[{props.card.typeParams.join(", ")}]</span>
+              <span class="font-mono text-code-type">
+                [{props.card.typeParams.join(", ")}]
+              </span>
             </Show>
           </div>
           <Show when={props.card.receiver}>
             {(r) => (
-              <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70" data-receiver-row>
+              <div
+                class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70"
+                data-receiver-row
+              >
                 <span>method of</span>
-                <Show when={r().type}>{(t) => <Chip chip={t()} drillKey={r().drillKey} h={props.h} />}</Show>
-                <Show when={r().name}>{(n) => <span class="font-mono text-code-variable">{n()}</span>}</Show>
+                <Show when={r().type}>
+                  {(t) => (
+                    <Chip chip={t()} drillKey={r().drillKey} h={props.h} />
+                  )}
+                </Show>
+                <Show when={r().name}>
+                  {(n) => (
+                    <span class="font-mono text-code-variable">{n()}</span>
+                  )}
+                </Show>
               </div>
             )}
           </Show>
@@ -157,7 +265,11 @@ function FunctionCardView(props: { card: FunctionCard; h: Handlers }): JSXElemen
                 <span class="normal-case"> — none</span>
               </Show>
             </div>
-            <For each={props.card.params}>{(row, i) => <ParamRowView row={row} index={i()} h={props.h} kind="param" />}</For>
+            <For each={props.card.params}>
+              {(row, i) => (
+                <ParamRowView row={row} index={i()} h={props.h} kind="param" />
+              )}
+            </For>
           </div>
           <div class="rounded bg-sub-alt/40 px-2 py-1">
             <div class="text-[0.65rem] tracking-wide text-text/50 uppercase">
@@ -166,12 +278,19 @@ function FunctionCardView(props: { card: FunctionCard; h: Handlers }): JSXElemen
                 <span class="normal-case"> — nothing</span>
               </Show>
             </div>
-            <For each={props.card.returns}>{(row, i) => <ParamRowView row={row} index={i()} h={props.h} kind="return" />}</For>
+            <For each={props.card.returns}>
+              {(row, i) => (
+                <ParamRowView row={row} index={i()} h={props.h} kind="return" />
+              )}
+            </For>
           </div>
         </div>
       </Show>
       <Show when={!props.card.structured}>
-        <div class="text-[0.7rem] text-text/50">no structured signature in the sidecar — showing the indexer&apos;s one-liner</div>
+        <div class="text-[0.7rem] text-text/50">
+          no structured signature in the sidecar — showing the indexer&apos;s
+          one-liner
+        </div>
       </Show>
       <Doc card={props.card} expanded={props.h.docExpanded} />
     </>
@@ -179,7 +298,9 @@ function FunctionCardView(props: { card: FunctionCard; h: Handlers }): JSXElemen
 }
 
 function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
-  const selected = (): boolean => props.row.drillKey !== undefined && props.row.drillKey === props.h.selectedKey;
+  const selected = (): boolean =>
+    props.row.drillKey !== undefined &&
+    props.row.drillKey === props.h.selectedKey;
   const drillable = (): boolean => props.row.drillKey !== undefined;
   return (
     <div
@@ -194,11 +315,20 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
       data-selected={selected() ? "true" : "false"}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => {
-        if (props.row.drillKey !== undefined) props.h.onOpen(props.row.drillKey);
+        if (props.row.drillKey !== undefined) {
+          props.h.onOpen(props.row.drillKey);
+        }
       }}
     >
       <span class="flex min-w-0 items-center gap-1 font-mono text-[0.8rem]">
-        <span class={cn(props.row.kind === "method" || props.row.kind === "constructor" ? "text-code-function" : "text-code-variable", "truncate")}>
+        <span
+          class={cn(
+            props.row.kind === "method" || props.row.kind === "constructor"
+              ? "text-code-function"
+              : "text-code-variable",
+            "truncate",
+          )}
+        >
           {props.row.name}
         </span>
         <Show when={props.row.static}>
@@ -215,7 +345,9 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
           {(t) => (
             <TypeChipView
               chip={t()}
-              drillKey={props.row.symbol === undefined ? props.row.drillKey : undefined}
+              drillKey={
+                props.row.symbol === undefined ? props.row.drillKey : undefined
+              }
               selected={false}
               onOpen={props.h.onOpen}
               onOpenSymbol={props.h.onOpenSymbol}
@@ -223,11 +355,19 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
           )}
         </Show>
         <Show when={props.row.sigText}>
-          {(s) => <span class="font-mono text-[0.75rem] break-all text-code-plain">{s()}</span>}
+          {(s) => (
+            <span class="font-mono text-[0.75rem] break-all text-code-plain">
+              {s()}
+            </span>
+          )}
         </Show>
       </span>
       <Show when={props.row.doc}>
-        {(d) => <span class="col-span-2 truncate pl-1 text-[0.7rem] text-text/60">{d()}</span>}
+        {(d) => (
+          <span class="col-span-2 truncate pl-1 text-[0.7rem] text-text/60">
+            {d()}
+          </span>
+        )}
       </Show>
     </div>
   );
@@ -236,83 +376,161 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
 function TypeCardView(props: { card: TypeCard; h: Handlers }): JSXElement {
   return (
     <>
-      <Header card={props.card} badge={props.card.shape ?? props.card.candidate.kind} />
-      <OriginBand origin={props.card.origin} tier={props.card.candidate.tier} confidence={props.card.candidate.confidence} />
+      <Header
+        card={props.card}
+        badge={props.card.shape ?? props.card.candidate.kind}
+      />
+      <OriginBand
+        origin={props.card.origin}
+        tier={props.card.candidate.tier}
+        confidence={props.card.candidate.confidence}
+      />
       <Show when={props.card.typeParams.length > 0}>
         <div class="text-[0.72rem] text-text/70">
-          type params <span class="font-mono text-code-type">[{props.card.typeParams.join(", ")}]</span>
+          type params{" "}
+          <span class="font-mono text-code-type">
+            [{props.card.typeParams.join(", ")}]
+          </span>
         </div>
       </Show>
       <Show when={props.card.underlying}>
         {(u) => (
-          <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70" data-type-row="underlying">
+          <div
+            class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70"
+            data-type-row="underlying"
+          >
             <span>underlying</span>
-            <Chip chip={u()} drillKey={props.card.headerDrillKeys.find((k) => k === "underlying")} h={props.h} />
+            <Chip
+              chip={u()}
+              drillKey={props.card.headerDrillKeys.find(
+                (k) => k === "underlying",
+              )}
+              h={props.h}
+            />
           </div>
         )}
       </Show>
       <Show when={props.card.extends.length > 0}>
-        <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70" data-type-row="extends">
-          <span>{props.card.shape === "interface" || props.card.shape === "struct" ? "embeds" : "extends"}</span>
+        <div
+          class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70"
+          data-type-row="extends"
+        >
+          <span>
+            {props.card.shape === "interface" || props.card.shape === "struct"
+              ? "embeds"
+              : "extends"}
+          </span>
           <For each={props.card.extends}>
-            {(chip, i) => <Chip chip={chip} drillKey={chip.symbol === undefined ? undefined : `ext${i()}`} h={props.h} />}
+            {(chip, i) => (
+              <Chip
+                chip={chip}
+                drillKey={chip.symbol === undefined ? undefined : `ext${i()}`}
+                h={props.h}
+              />
+            )}
           </For>
         </div>
       </Show>
       <Show when={props.card.implements.length > 0}>
-        <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70" data-type-row="implements">
+        <div
+          class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70"
+          data-type-row="implements"
+        >
           <span>implements</span>
           <For each={props.card.implements}>
-            {(chip, i) => <Chip chip={chip} drillKey={chip.symbol === undefined ? undefined : `impl${i()}`} h={props.h} />}
+            {(chip, i) => (
+              <Chip
+                chip={chip}
+                drillKey={chip.symbol === undefined ? undefined : `impl${i()}`}
+                h={props.h}
+              />
+            )}
           </For>
         </div>
       </Show>
       <Doc card={props.card} expanded={props.h.docExpanded} />
-      <Show when={props.card.structured} fallback={<SignatureCode text={props.card.signature} />}>
+      <Show
+        when={props.card.structured}
+        fallback={<SignatureCode text={props.card.signature} />}
+      >
         <div class="grid min-w-0 gap-1.5" data-members>
           <Show when={props.card.groups.length === 0}>
             <div class="text-[0.7rem] text-text/50">no members</div>
           </Show>
           <For each={props.card.groups}>
             {(g) => (
-              <div class="rounded bg-sub-alt/40 px-1 py-1" data-member-group={g.kind}>
+              <div
+                class="rounded bg-sub-alt/40 px-1 py-1"
+                data-member-group={g.kind}
+              >
                 <div class="px-1 text-[0.65rem] tracking-wide text-text/50 uppercase">
-                  {g.label} <span class="normal-case">({g.members.length})</span>
+                  {g.label}{" "}
+                  <span class="normal-case">({g.members.length})</span>
                 </div>
-                <For each={g.members}>{(m) => <MemberRowView row={m} h={props.h} />}</For>
+                <For each={g.members}>
+                  {(m) => <MemberRowView row={m} h={props.h} />}
+                </For>
               </div>
             )}
           </For>
           <Show when={props.card.hasMoreMembers}>
             <div class="text-[0.7rem] text-text/60" data-members-more>
               {props.card.total - props.card.shown} more
-              <Show when={props.card.shown < props.card.carried}> (alt + d)</Show>
-              <Show when={props.card.shown >= props.card.carried}> in the source (the sidecar carries {props.card.carried})</Show>
+              <Show when={props.card.shown < props.card.carried}>
+                {" "}
+                (alt + d)
+              </Show>
+              <Show when={props.card.shown >= props.card.carried}>
+                {" "}
+                in the source (the sidecar carries {props.card.carried})
+              </Show>
             </div>
           </Show>
         </div>
       </Show>
       <Show when={!props.card.structured}>
-        <div class="text-[0.7rem] text-text/50">no shape data in the sidecar — showing the indexer&apos;s one-liner</div>
+        <div class="text-[0.7rem] text-text/50">
+          no shape data in the sidecar — showing the indexer&apos;s one-liner
+        </div>
       </Show>
     </>
   );
 }
 
-function VariableCardView(props: { card: VariableCard; h: Handlers }): JSXElement {
+function VariableCardView(props: {
+  card: VariableCard;
+  h: Handlers;
+}): JSXElement {
   return (
     <>
       <Header card={props.card} badge={props.card.kindLabel} />
-      <OriginBand origin={props.card.origin} tier={props.card.candidate.tier} confidence={props.card.candidate.confidence} />
+      <OriginBand
+        origin={props.card.origin}
+        tier={props.card.candidate.tier}
+        confidence={props.card.candidate.confidence}
+      />
       <Show when={props.h.isDefinition}>
         <div class="text-xs text-text/70">
-          you are typing the declaration of <code class="font-mono text-code-plain">{props.card.name}</code>
+          you are typing the declaration of{" "}
+          <code class="font-mono text-code-plain">{props.card.name}</code>
         </div>
       </Show>
-      <div class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70" data-declared-type-row>
+      <div
+        class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.72rem] text-text/70"
+        data-declared-type-row
+      >
         <span>type</span>
-        <Show when={props.card.declaredType} fallback={<span class="text-text/50">not in the sidecar</span>}>
-          {(t) => <Chip chip={t()} drillKey={props.card.declaredTypeDrillKey} h={props.h} />}
+        <Show
+          when={props.card.declaredType}
+          fallback={<span class="text-text/50">not in the sidecar</span>}
+        >
+          {(t) => (
+            <Chip
+              chip={t()}
+              drillKey={props.card.declaredTypeDrillKey}
+              h={props.h}
+            />
+          )}
         </Show>
       </div>
       <div class="text-[0.72rem] text-text/70" data-declared-at>
@@ -330,14 +548,25 @@ function VariableCardView(props: { card: VariableCard; h: Handlers }): JSXElemen
       <Doc card={props.card} expanded={props.h.docExpanded} />
       <Show when={props.card.preview}>
         {(p) => (
-          <div class="rounded bg-sub-alt/40 px-1 py-1" data-type-preview={p().typeName}>
+          <div
+            class="rounded bg-sub-alt/40 px-1 py-1"
+            data-type-preview={p().typeName}
+          >
             <div class="flex items-center gap-1 px-1 text-[0.65rem] tracking-wide text-text/50 uppercase">
               <span>{p().shape ?? "type"}</span>
-              <span class="font-mono normal-case text-code-type">{p().typeName}</span>
-              <span class="normal-case">— first {p().members.length} of {p().total} members</span>
+              <span class="font-mono text-code-type normal-case">
+                {p().typeName}
+              </span>
+              <span class="normal-case">
+                — first {p().members.length} of {p().total} members
+              </span>
             </div>
-            <For each={p().members}>{(m) => <MemberRowView row={m} h={props.h} />}</For>
-            <div class="px-1 text-[0.65rem] text-text/50">open the type chip (alt + enter) for all members</div>
+            <For each={p().members}>
+              {(m) => <MemberRowView row={m} h={props.h} />}
+            </For>
+            <div class="px-1 text-[0.65rem] text-text/50">
+              open the type chip (alt + enter) for all members
+            </div>
           </div>
         )}
       </Show>
@@ -345,14 +574,26 @@ function VariableCardView(props: { card: VariableCard; h: Handlers }): JSXElemen
   );
 }
 
-function PackageCardView(props: { card: PackageCard; h: Handlers }): JSXElement {
+function PackageCardView(props: {
+  card: PackageCard;
+  h: Handlers;
+}): JSXElement {
   return (
     <>
       <Header card={props.card} badge={props.card.candidate.kind} />
-      <OriginBand origin={props.card.origin} tier={props.card.candidate.tier} confidence={props.card.candidate.confidence} />
-      <div class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[0.72rem] text-text/70" data-package-rows>
+      <OriginBand
+        origin={props.card.origin}
+        tier={props.card.candidate.tier}
+        confidence={props.card.candidate.confidence}
+      />
+      <div
+        class="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[0.72rem] text-text/70"
+        data-package-rows
+      >
         <span>path</span>
-        <span class="font-mono break-all text-code-string">{props.card.path}</span>
+        <span class="font-mono break-all text-code-string">
+          {props.card.path}
+        </span>
         <Show when={props.card.version}>
           {(v) => (
             <>
@@ -374,7 +615,9 @@ function PackageCardView(props: { card: PackageCard; h: Handlers }): JSXElement 
             <>
               <span>known here</span>
               <span>
-                {c().functions} exported function{c().functions === 1 ? "" : "s"}, {c().types} type{c().types === 1 ? "" : "s"}
+                {c().functions} exported function
+                {c().functions === 1 ? "" : "s"}, {c().types} type
+                {c().types === 1 ? "" : "s"}
               </span>
             </>
           )}
@@ -386,9 +629,15 @@ function PackageCardView(props: { card: PackageCard; h: Handlers }): JSXElement 
 }
 
 /** The large kind-specific card (intel-spec-v2 §4). */
-export function FocusCardView(props: { card: FocusCard } & Handlers): JSXElement {
+export function FocusCardView(
+  props: { card: FocusCard } & Handlers,
+): JSXElement {
   return (
-    <div class="grid min-w-0 gap-1.5 rounded-lg bg-bg p-3" data-symbol-card data-card={props.card.card}>
+    <div
+      class="grid min-w-0 gap-1.5 rounded-lg bg-bg p-3"
+      data-symbol-card
+      data-card={props.card.card}
+    >
       <Switch>
         <Match when={props.card.card === "function"}>
           <FunctionCardView card={props.card as FunctionCard} h={props} />
@@ -404,7 +653,11 @@ export function FocusCardView(props: { card: FocusCard } & Handlers): JSXElement
         </Match>
         <Match when={props.card.card === "symbol"}>
           <Header card={props.card} badge={props.card.candidate.kind} />
-          <OriginBand origin={props.card.origin} tier={props.card.candidate.tier} confidence={props.card.candidate.confidence} />
+          <OriginBand
+            origin={props.card.origin}
+            tier={props.card.candidate.tier}
+            confidence={props.card.candidate.confidence}
+          />
           <SignatureCode text={props.card.signature} />
           <Doc card={props.card} expanded={props.docExpanded} />
           <div class="flex items-center gap-1 text-[0.7rem] text-text/50">
