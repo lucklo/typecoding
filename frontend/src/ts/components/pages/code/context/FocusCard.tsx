@@ -74,7 +74,7 @@ function Doc(props: { card: FocusCard; expanded: boolean }): JSXElement {
   return (
     <Show when={props.card.doc}>
       <p
-        class="text-xs leading-relaxed whitespace-pre-line text-text/80"
+        class="min-w-0 text-xs leading-relaxed break-words whitespace-pre-line text-text/80 [overflow-wrap:anywhere]"
         data-doc-expanded={props.expanded ? "true" : "false"}
       >
         {props.expanded ? props.card.doc : props.card.docFirst}
@@ -326,7 +326,7 @@ function MemberDetail(props: { row: MemberRow; h: Handlers }): JSXElement {
     >
       <Show when={props.row.doc}>
         {(d) => (
-          <p class="text-[0.72rem] leading-snug whitespace-pre-line text-text/75">
+          <p class="min-w-0 text-[0.72rem] leading-snug break-words whitespace-pre-line text-text/75 [overflow-wrap:anywhere]">
             {d()}
           </p>
         )}

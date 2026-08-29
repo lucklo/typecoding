@@ -45,7 +45,7 @@ export function ChunkCard(props: {
         {(d) => (
           <p
             class={cn(
-              "text-xs leading-relaxed whitespace-pre-line text-text/80",
+              "min-w-0 text-xs leading-relaxed break-words whitespace-pre-line text-text/80 [overflow-wrap:anywhere]",
               !props.docExpanded && "line-clamp-3",
             )}
           >
