@@ -21,13 +21,29 @@ import type {
   CodeFileIntel,
   CodeIntelDef,
   CodeIntelLine,
+  CodeIntelMember,
+  CodeIntelParam,
   CodeIntelRole,
+  CodeIntelShared,
+  CodeIntelSignature,
   CodeIntelSymbol,
+  CodeIntelSymbolEntry,
   CodeIntelTier,
+  CodeIntelTypeInfo,
+  CodeIntelTypeRef,
   CodeLine,
 } from "@monkeytype/schemas/codebases";
+import { CODE_INTEL_MEMBER_CAP } from "@monkeytype/schemas/codebases";
 import type { CurationChunk } from "../chunk";
-import type { IntelFileRecords, IntelSymbol } from "./types";
+import type {
+  IntelFileRecords,
+  IntelMember,
+  IntelParam,
+  IntelSignature,
+  IntelSymbol,
+  IntelTypeInfo,
+  IntelTypeRef,
+} from "./types";
 
 /** Hard caps from the schema (`signature.max(200)`, `doc.max(12)`). */
 export const MAX_SIGNATURE_CHARS = 200;
@@ -75,7 +91,30 @@ export type JoinStats = {
   droppedDuplicate: number;
   droppedUnknownSymbol: number;
   droppedMultiline: number;
+  /** v2: symbols with a structured signature / type shape; shared stubs */
+  symbolsWithSig: number;
+  symbolsWithType: number;
+  sharedStubs: number;
 };
+
+export function emptyJoinStats(): JoinStats {
+  return {
+    occurrences: 0,
+    refs: 0,
+    lines: 0,
+    symbols: 0,
+    symbolsWithDoc: 0,
+    droppedOutsideChunks: 0,
+    droppedNonTypeable: 0,
+    droppedNoSegment: 0,
+    droppedDuplicate: 0,
+    droppedUnknownSymbol: 0,
+    droppedMultiline: 0,
+    symbolsWithSig: 0,
+    symbolsWithType: 0,
+    sharedStubs: 0,
+  };
+}
 
 /** 1-based source line → served (chunkIndex, lineIndex), or undefined when the
  *  line falls in a curated gap. Build-side twin of the frontend's
@@ -206,19 +245,7 @@ export function joinIntel(
   records: IntelFileRecords | undefined,
   input: JoinInput,
 ): { intel: CodeFileIntel; stats: JoinStats } {
-  const stats: JoinStats = {
-    occurrences: 0,
-    refs: 0,
-    lines: 0,
-    symbols: 0,
-    symbolsWithDoc: 0,
-    droppedOutsideChunks: 0,
-    droppedNonTypeable: 0,
-    droppedNoSegment: 0,
-    droppedDuplicate: 0,
-    droppedUnknownSymbol: 0,
-    droppedMultiline: 0,
-  };
+  const stats: JoinStats = emptyJoinStats();
   const sourceLines = input.source.split("\n");
   const symbols = records?.symbols ?? new Map<string, IntelSymbol>();
   const pending = new Map<string, Pending>();
@@ -327,7 +354,14 @@ export function joinIntel(
     .filter((p) => p.enclosing !== undefined || p.refs.size > 0)
     .sort((a, b) => a.c - b.c || a.l - b.l);
   const symbolIndex = new Map<string, number>();
-  const outSymbols: CodeIntelSymbol[] = [];
+  const outSymbols: CodeIntelSymbolEntry[] = [];
+  const pendingSymbols: IntelSymbol[] = [];
+  // Numbering: first use in (c, l, segment) order for everything the lines
+  // reference; v2 structure is finalised AFTERWARDS in index order, and a
+  // symbol referenced only from a sig/type/declaredType (by id, when it is in
+  // this file's symbol map) is appended in that walk order — an unknown id
+  // simply yields no `symbol`. Reference cycles terminate because an index
+  // is assigned before the record is finalised.
   const indexOf = (id: string): number => {
     const known = symbolIndex.get(id);
     if (known !== undefined) {
@@ -339,9 +373,12 @@ export function joinIntel(
     }
     const idx = outSymbols.length;
     symbolIndex.set(id, idx);
-    outSymbols.push(finalizeSymbol(sym, input.corpus));
+    outSymbols.push({ id: sym.id, shared: true }); // placeholder until finalised
+    pendingSymbols.push(sym);
     return idx;
   };
+  const resolve = (ref: string): number | undefined =>
+    symbols.has(ref) ? indexOf(ref) : undefined;
   const outLines: CodeIntelLine[] = [];
   for (const p of ordered) {
     const rec: CodeIntelLine = { c: p.c, l: p.l, refs: [] };
@@ -355,9 +392,34 @@ export function joinIntel(
     stats.refs += rec.refs.length;
     outLines.push(rec);
   }
+  // finalise in index order (the walk may append referenced symbols)
+  for (let i = 0; i < pendingSymbols.length; i++) {
+    const sym = pendingSymbols[i];
+    if (sym === undefined) {
+      continue;
+    }
+    if (sym.shared === true) {
+      stats.sharedStubs++;
+      continue; // the placeholder IS the stub
+    }
+    outSymbols[i] = finalizeSymbol(sym, input.corpus, resolve);
+  }
   stats.lines = outLines.length;
   stats.symbols = outSymbols.length;
-  stats.symbolsWithDoc = outSymbols.filter((s) => s.doc !== undefined).length;
+  for (const s of outSymbols) {
+    if ("shared" in s) {
+      continue;
+    }
+    if (s.doc !== undefined) {
+      stats.symbolsWithDoc++;
+    }
+    if (s.sig !== undefined) {
+      stats.symbolsWithSig++;
+    }
+    if (s.type !== undefined) {
+      stats.symbolsWithType++;
+    }
+  }
 
   const intel: CodeFileIntel = {
     version: 1,
@@ -373,10 +435,160 @@ export function joinIntel(
   return { intel, stats };
 }
 
+type Resolve = (id: string) => number | undefined;
+
+function finalizeTypeRef(
+  ref: IntelTypeRef,
+  resolve: Resolve,
+): CodeIntelTypeRef {
+  const out: CodeIntelTypeRef = { text: ref.text };
+  const head = ref.symbol === undefined ? undefined : resolve(ref.symbol);
+  if (head !== undefined) {
+    out.symbol = head;
+  }
+  if (ref.parts !== undefined) {
+    const parts: NonNullable<CodeIntelTypeRef["parts"]> = [];
+    for (const p of ref.parts) {
+      const idx = resolve(p.symbol);
+      if (idx !== undefined) {
+        parts.push({ text: p.text, symbol: idx, at: [p.at[0], p.at[1]] });
+      }
+    }
+    parts.sort((a, b) => a.at[0] - b.at[0] || a.at[1] - b.at[1]);
+    if (parts.length > 0) {
+      out.parts = parts;
+    }
+  }
+  return out;
+}
+
+function finalizeParam(p: IntelParam, resolve: Resolve): CodeIntelParam {
+  return {
+    ...(p.name === undefined ? {} : { name: p.name }),
+    ...(p.type === undefined ? {} : { type: finalizeTypeRef(p.type, resolve) }),
+    ...(p.default === undefined ? {} : { default: p.default }),
+    ...(p.variadic === undefined ? {} : { variadic: p.variadic }),
+    ...(p.optional === undefined ? {} : { optional: p.optional }),
+    ...(p.doc === undefined ? {} : { doc: p.doc }),
+  };
+}
+
+export function finalizeSignature(
+  sig: IntelSignature,
+  resolve: Resolve,
+): CodeIntelSignature {
+  return {
+    ...(sig.keyword === undefined ? {} : { keyword: sig.keyword }),
+    ...(sig.modifiers === undefined || sig.modifiers.length === 0
+      ? {}
+      : { modifiers: [...sig.modifiers] }),
+    ...(sig.receiver === undefined
+      ? {}
+      : { receiver: finalizeParam(sig.receiver, resolve) }),
+    ...(sig.typeParams === undefined || sig.typeParams.length === 0
+      ? {}
+      : { typeParams: [...sig.typeParams] }),
+    params: sig.params.map((p) => finalizeParam(p, resolve)),
+    returns: sig.returns.map((p) => finalizeParam(p, resolve)),
+  };
+}
+
+/** Members: exported first, then by name (spec v2 §1), capped. */
+export function sortMembers<T extends { name: string; exported?: boolean }>(
+  members: T[],
+): T[] {
+  return [...members].sort(
+    (a, b) =>
+      Number(b.exported === true) - Number(a.exported === true) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+}
+
+function finalizeMember(m: IntelMember, resolve: Resolve): CodeIntelMember {
+  const symbol = m.symbol === undefined ? undefined : resolve(m.symbol);
+  return {
+    name: m.name,
+    kind: m.kind,
+    ...(m.type === undefined ? {} : { type: finalizeTypeRef(m.type, resolve) }),
+    ...(m.sig === undefined ? {} : { sig: finalizeSignature(m.sig, resolve) }),
+    ...(m.sigText === undefined
+      ? {}
+      : { sigText: normalizeSignature(m.sigText) }),
+    ...(m.doc === undefined ? {} : { doc: m.doc }),
+    ...(symbol === undefined ? {} : { symbol }),
+    ...(m.exported === undefined ? {} : { exported: m.exported }),
+    ...(m.static === undefined ? {} : { static: m.static }),
+  };
+}
+
+export function finalizeTypeInfo(
+  t: IntelTypeInfo,
+  resolve: Resolve,
+): CodeIntelTypeInfo {
+  const sorted = sortMembers(t.members);
+  const total = t.memberTotal ?? sorted.length;
+  const members = sorted
+    .slice(0, CODE_INTEL_MEMBER_CAP)
+    .map((m) => finalizeMember(m, resolve));
+  return {
+    shape: t.shape,
+    ...(t.underlying === undefined
+      ? {}
+      : { underlying: finalizeTypeRef(t.underlying, resolve) }),
+    ...(t.extends === undefined || t.extends.length === 0
+      ? {}
+      : { extends: t.extends.map((r) => finalizeTypeRef(r, resolve)) }),
+    ...(t.implements === undefined || t.implements.length === 0
+      ? {}
+      : { implements: t.implements.map((r) => finalizeTypeRef(r, resolve)) }),
+    ...(t.typeParams === undefined || t.typeParams.length === 0
+      ? {}
+      : { typeParams: [...t.typeParams] }),
+    members,
+    ...(total > members.length || t.memberTotal !== undefined
+      ? { memberTotal: total }
+      : {}),
+  };
+}
+
+/**
+ * v2 §2: the codebase-level shared document. Indices inside its records refer
+ * to the sorted key order of `symbols` (the loader remaps them per file).
+ */
+export function finalizeSharedDoc(
+  shared: Map<string, IntelSymbol>,
+  meta: JoinMeta,
+): CodeIntelShared {
+  const ids = [...shared.keys()].sort();
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const resolve: Resolve = (id) => index.get(id);
+  const corpus: CorpusIndex = {
+    fileIdByPath: new Map(),
+    chunkDefsByPath: new Map(),
+  };
+  const symbols: Record<string, CodeIntelSymbol> = {};
+  for (const id of ids) {
+    const sym = shared.get(id);
+    if (sym === undefined) {
+      continue;
+    }
+    symbols[id] = finalizeSymbol(sym, corpus, resolve);
+  }
+  return {
+    version: 1,
+    language: meta.language,
+    codebase: meta.codebase,
+    commit: meta.commit,
+    tool: meta.tool,
+    symbols,
+  };
+}
+
 /** Fixed key order + schema caps + served coordinates for corpus defs. */
 function finalizeSymbol(
   sym: IntelSymbol,
   corpus: CorpusIndex,
+  resolve: Resolve = () => undefined,
 ): CodeIntelSymbol {
   const def: CodeIntelDef = { where: sym.def.where, path: sym.def.path };
   if (sym.def.line !== undefined) {
@@ -404,6 +616,9 @@ function finalizeSymbol(
   }
   if (sym.def.url !== undefined) {
     def.url = sym.def.url;
+  }
+  if (sym.def.module !== undefined) {
+    def.module = sym.def.module;
   }
   const out: CodeIntelSymbol = {
     id: sym.id,
@@ -436,5 +651,15 @@ function finalizeSymbol(
     def: out.def,
     tier: out.tier,
     ...(out.confidence === undefined ? {} : { confidence: out.confidence }),
+    ...(sym.sig === undefined
+      ? {}
+      : { sig: finalizeSignature(sym.sig, resolve) }),
+    ...(sym.type === undefined
+      ? {}
+      : { type: finalizeTypeInfo(sym.type, resolve) }),
+    ...(sym.declaredType === undefined
+      ? {}
+      : { declaredType: finalizeTypeRef(sym.declaredType, resolve) }),
+    ...(sym.exported === undefined ? {} : { exported: sym.exported }),
   };
 }

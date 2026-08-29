@@ -11,7 +11,7 @@
  */
 import type {
   CodeFile,
-  CodeFileIntel,
+  CodeFileIntelResolved,
   CodeIntelLine,
   CodeIntelRole,
   CodeIntelSymbol,
@@ -115,7 +115,7 @@ export function emptyLineContext(
 export class IntelProvider implements ContextProvider {
   readonly id = "intel" as const;
   readonly label = "intel";
-  private intel: CodeFileIntel | undefined;
+  private intel: CodeFileIntelResolved | undefined;
   private readonly byKey = new Map<string, CodeIntelLine>();
   private prepareMs = 0;
   private prepareBytes: number | undefined;
@@ -131,7 +131,9 @@ export class IntelProvider implements ContextProvider {
     this.intel = intel;
     this.byKey.clear();
     if (intel !== undefined) {
-      for (const line of intel.lines) this.byKey.set(`${line.c}:${line.l}`, line);
+      for (const line of intel.lines) {
+        this.byKey.set(`${line.c}:${line.l}`, line);
+      }
       this.prepareBytes = JSON.stringify(intel).length;
     }
     this.prepareMs = performance.now() - t0;
@@ -149,7 +151,9 @@ export class IntelProvider implements ContextProvider {
     // refs are sorted by segmentIndex and elements by segmentIndex too — a
     // single merge pass, O(line).
     const bySegment = new Map<number, [number, CodeIntelRole]>();
-    for (const [seg, symIdx, role] of rec.refs) bySegment.set(seg, [symIdx, role]);
+    for (const [seg, symIdx, role] of rec.refs) {
+      bySegment.set(seg, [symIdx, role]);
+    }
     const elements: ElementContext[] = [];
     for (const element of req.elements) {
       const hit = bySegment.get(element.segmentIndex);
@@ -158,8 +162,15 @@ export class IntelProvider implements ContextProvider {
         elements.push({ element, candidates: [], state: "ready" });
         continue;
       }
-      const refined: LineElement = { ...element, role: roleOf(hit[1], sym, element) };
-      elements.push({ element: refined, candidates: [candidateOf(sym)], state: "ready" });
+      const refined: LineElement = {
+        ...element,
+        role: roleOf(hit[1], sym, element),
+      };
+      elements.push({
+        element: refined,
+        candidates: [candidateOf(sym)],
+        state: "ready",
+      });
     }
     ctx.elements = elements;
     if (rec.enclosing !== undefined) {

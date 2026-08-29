@@ -8,9 +8,11 @@ import {
   CodebaseSpineSchema,
   CodeBundle,
   CodeFile,
-  CodeFileIntel,
+  CodeFileIntelResolved,
   CodeFileIntelSchema,
   CodeFileSchema,
+  CodeIntelShared,
+  CodeIntelSharedSchema,
   CodebaseProgress,
   CodeCatalog,
   CodeCatalogSchema,
@@ -20,6 +22,7 @@ import {
 import { envConfig } from "virtual:env-config";
 
 import { memoizeAsync } from "../utils/json-data";
+import { resolveIntelShared } from "../utils/intel-shared";
 
 //pin implementation
 const fetch = window.fetch;
@@ -193,21 +196,51 @@ const getFile = memoizeAsync<
  * the index gate is skipped so a hand-authored sidecar can be served without
  * an index pointer (the sample corpus has none). Memoized like getFile.
  */
+/** v2 §2: the codebase's shared symbol document, fetched once per
+ *  (codebase, name) and memoised; undefined on any failure. */
+const getIntelShared = memoizeAsync<
+  string,
+  [language: string, codebase: string, name: string],
+  CodeIntelShared | undefined
+>(
+  async (language, codebase, name) => {
+    try {
+      const { data } = await fetchJsonRaw(
+        `${BASE}/${language}/${codebase}/${name}`,
+      );
+      return CodeIntelSharedSchema.parse(data);
+    } catch {
+      return undefined;
+    }
+  },
+  (language, codebase, name) => `${language}/${codebase}/${name}`,
+);
+
 const getFileIntel = memoizeAsync<
   string,
   [language: string, codebase: string, fileId: string],
-  CodeFileIntel | undefined
+  CodeFileIntelResolved | undefined
 >(
   async (language, codebase, fileId) => {
     try {
-      if (!import.meta.env.DEV) {
+      let sharedName: string | undefined;
+      try {
         const index = await getIndex(language, codebase);
-        if (index.intel === undefined) return undefined;
+        if (!import.meta.env.DEV && index.intel === undefined) return undefined;
+        sharedName = index.intelShared;
+      } catch (e) {
+        // DEV: a hand-authored sidecar may be served without an index pointer
+        if (!import.meta.env.DEV) throw e;
       }
       const { data } = await fetchJsonRaw(
         fileIntelUrl(language, codebase, fileId),
       );
-      return CodeFileIntelSchema.parse(data);
+      const intel = CodeFileIntelSchema.parse(data);
+      const shared =
+        sharedName === undefined
+          ? undefined
+          : await getIntelShared(language, codebase, sharedName);
+      return resolveIntelShared(intel, shared);
     } catch {
       return undefined;
     }

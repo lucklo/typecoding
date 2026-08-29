@@ -14,16 +14,61 @@
  */
 import type {
   CodeIntelDef,
+  CodeIntelMember,
+  CodeIntelParam,
   CodeIntelRole,
+  CodeIntelSignature,
   CodeIntelSymbol,
   CodeIntelTier,
+  CodeIntelTypeInfo,
 } from "@monkeytype/schemas/codebases";
 import type { LanguageId } from "../languages";
 
+/* v2 (spec v2 §1): the build-side twins of the structured records. Extractors
+ * reference other symbols by their canonical id (string); the join turns ids
+ * into `symbols[]` indices (per file, or per shared doc) and drops a
+ * reference whose id is unknown there — `symbol` is simply absent. */
+export type IntelTypeRef = {
+  text: string;
+  /** id of the HEAD type when resolvable */
+  symbol?: string;
+  parts?: { text: string; symbol: string; at: [number, number] }[];
+};
+export type IntelParam = Omit<CodeIntelParam, "type"> & { type?: IntelTypeRef };
+export type IntelSignature = Omit<
+  CodeIntelSignature,
+  "receiver" | "params" | "returns"
+> & { receiver?: IntelParam; params: IntelParam[]; returns: IntelParam[] };
+export type IntelMember = Omit<CodeIntelMember, "type" | "sig" | "symbol"> & {
+  type?: IntelTypeRef;
+  sig?: IntelSignature;
+  /** id of the member's own symbol when it is one */
+  symbol?: string;
+};
+export type IntelTypeInfo = Omit<
+  CodeIntelTypeInfo,
+  "underlying" | "extends" | "implements" | "members"
+> & {
+  underlying?: IntelTypeRef;
+  extends?: IntelTypeRef[];
+  implements?: IntelTypeRef[];
+  members: IntelMember[];
+};
+
 /** A symbol as the extractor knows it: served coordinates of a corpus
  *  definition (fileId/chunkIndex/lineIndex) are filled in by the join. */
-export type IntelSymbol = Omit<CodeIntelSymbol, "def"> & {
+export type IntelSymbol = Omit<
+  CodeIntelSymbol,
+  "def" | "sig" | "type" | "declaredType"
+> & {
   def: Omit<CodeIntelDef, "fileId" | "chunkIndex" | "lineIndex">;
+  sig?: IntelSignature;
+  type?: IntelTypeInfo;
+  declaredType?: IntelTypeRef;
+  /** v2 §2: the full record lives in the codebase's shared doc; every file
+   *  that references it gets a `{ id, shared: true }` stub. The extractor
+   *  returns the shared records via `IntelExtractResult.shared`. */
+  shared?: boolean;
 };
 
 export type IntelOccurrence = {
@@ -73,9 +118,28 @@ export type IntelExtractor = {
    *  throw with a clear message if missing */
   probe(): Promise<string>;
   /** run once per codebase over the whole clone (deps already installed);
-   *  returns records keyed by repo-relative path; must be deterministic */
-  extract(input: IntelExtractInput): Promise<Map<string, IntelFileRecords>>;
+   *  returns records keyed by repo-relative path (v1 form) or
+   *  `{ records, shared }` (v2 §2: plus the codebase-level shared symbol
+   *  table); must be deterministic */
+  extract(input: IntelExtractInput): Promise<IntelExtractResult>;
 };
+
+/** v2 §2: per-file records plus the shared (stdlib/external) symbol table. */
+export type IntelExtractOutput = {
+  records: Map<string, IntelFileRecords>;
+  /** id → full record of every symbol marked `shared` (must contain every id
+   *  a file stubs) */
+  shared: Map<string, IntelSymbol>;
+};
+export type IntelExtractResult =
+  | Map<string, IntelFileRecords>
+  | IntelExtractOutput;
+
+export function normalizeExtractResult(
+  r: IntelExtractResult,
+): IntelExtractOutput {
+  return r instanceof Map ? { records: r, shared: new Map() } : r;
+}
 
 export type IntelMode = "precise" | "fallback" | "auto" | "off";
 

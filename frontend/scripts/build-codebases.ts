@@ -38,6 +38,7 @@ import { fileURLToPath } from "node:url";
 import {
   CodeFileSchema,
   CodeFileIntelSchema,
+  CodeIntelSharedSchema,
   CodebaseBundlesSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
@@ -65,11 +66,18 @@ import {
 } from "./codebases/chunk";
 import { selectExtractor } from "./codebases/intel";
 import { checkIntelDir, formatIntelReport } from "./codebases/intel/check";
-import { joinIntel, type JoinStats } from "./codebases/intel/join";
 import {
+  emptyJoinStats,
+  finalizeSharedDoc,
+  joinIntel,
+  type JoinStats,
+} from "./codebases/intel/join";
+import {
+  normalizeExtractResult,
   parseIntelMode,
   type IntelFileRecords,
   type IntelMode,
+  type IntelSymbol,
 } from "./codebases/intel/types";
 import {
   loadCategories,
@@ -924,6 +932,8 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         tool: string;
         tier: "precise" | "fallback";
         records: Map<string, IntelFileRecords>;
+        /** v2 §2: shared (stdlib/external) symbol table, written once */
+        shared: Map<string, IntelSymbol>;
         fileIdByPath: Map<string, string>;
         chunkDefsByPath: Map<string, CurationChunk[]>;
         stats: JoinStats;
@@ -935,15 +945,17 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       const { extractor, tool } = selectedIntel;
       console.log(`intel: ${extractor.id} (${extractor.tier}) — ${tool}`);
       const t0 = Date.now();
-      const records = await extractor.extract({
-        inputDir,
-        language: langId,
-        slug,
-        files: tokenizedFiles.map((t) => t.rel),
-        log: (m) => console.log(`  ${m}`),
-      });
+      const { records, shared } = normalizeExtractResult(
+        await extractor.extract({
+          inputDir,
+          language: langId,
+          slug,
+          files: tokenizedFiles.map((t) => t.rel),
+          log: (m) => console.log(`  ${m}`),
+        }),
+      );
       console.log(
-        `intel: extracted ${records.size} file record(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+        `intel: extracted ${records.size} file record(s) (${shared.size} shared symbol(s)) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
       const fileIdByPath = new Map<string, string>();
       const chunkDefsByPath = new Map<string, CurationChunk[]>();
@@ -959,21 +971,10 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         tool,
         tier: extractor.tier,
         records,
+        shared,
         fileIdByPath,
         chunkDefsByPath,
-        stats: {
-          occurrences: 0,
-          refs: 0,
-          lines: 0,
-          symbols: 0,
-          symbolsWithDoc: 0,
-          droppedOutsideChunks: 0,
-          droppedNonTypeable: 0,
-          droppedNoSegment: 0,
-          droppedDuplicate: 0,
-          droppedUnknownSymbol: 0,
-          droppedMultiline: 0,
-        },
+        stats: emptyJoinStats(),
         files: 0,
       };
     }
@@ -1108,6 +1109,28 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     }
   }
 
+  // v2 §2: the shared symbol document (content-hashed, immutable), only when
+  // the extractor shared anything and at least one sidecar was written.
+  let intelSharedName: string | undefined;
+  if (intel !== undefined && intel.files > 0 && intel.shared.size > 0) {
+    const sharedDoc = CodeIntelSharedSchema.parse(
+      finalizeSharedDoc(intel.shared, {
+        language: langId,
+        codebase: slug,
+        commit,
+        tool: intel.tool,
+        tier: intel.tier,
+      }),
+    );
+    const sharedJson = jsonDoc(sharedDoc);
+    intelSharedName = `${sha256(sharedJson).slice(0, 16)}.intel-shared.json`;
+    hashes[intelSharedName] = sha256(sharedJson);
+    await writeFile(join(outputDir, intelSharedName), sharedJson);
+    console.log(
+      `Wrote shared intel doc ${intelSharedName}: ${intel.shared.size} symbol(s), ${sharedJson.length} bytes`,
+    );
+  }
+
   const index: CodebaseIndex = CodebaseIndexSchema.parse({
     version: 1,
     language: langId,
@@ -1125,6 +1148,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     ...(intel === undefined || intel.files === 0
       ? {}
       : { intel: { tool: intel.tool, tier: intel.tier, files: intel.files } }),
+    ...(intelSharedName === undefined ? {} : { intelShared: intelSharedName }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
@@ -1142,7 +1166,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       s.droppedMultiline;
     console.log(
       `Wrote ${intel.files} intel sidecar(s) [${intel.tier}]: ${s.lines} line record(s), ${s.refs} ref(s), ` +
-        `${s.symbols} symbol(s) (${s.symbolsWithDoc} with doc); ${dropped} of ${s.occurrences} occurrence(s) dropped ` +
+        `${s.symbols} symbol(s) (${s.symbolsWithDoc} with doc, ${s.symbolsWithSig} with sig, ${s.symbolsWithType} with type, ${s.sharedStubs} shared stubs); ${dropped} of ${s.occurrences} occurrence(s) dropped ` +
         `(outside chunks ${s.droppedOutsideChunks}, non-typeable ${s.droppedNonTypeable}, no segment ${s.droppedNoSegment}, ` +
         `duplicate ${s.droppedDuplicate}, unknown symbol ${s.droppedUnknownSymbol}, multi-line ${s.droppedMultiline})`,
     );
@@ -1463,7 +1487,11 @@ async function checkIntel(
 async function removeStaleSpines(dir: string): Promise<void> {
   if (!existsSync(dir)) return;
   for (const name of await readdir(dir)) {
-    if (name.endsWith(".spine.json") || name.endsWith(".bundles.json")) {
+    if (
+      name.endsWith(".spine.json") ||
+      name.endsWith(".bundles.json") ||
+      name.endsWith(".intel-shared.json")
+    ) {
       await rm(join(dir, name), { force: true });
     }
   }

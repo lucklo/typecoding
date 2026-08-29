@@ -9,6 +9,7 @@ import {
 } from "../../../scripts/codebases/tokenize";
 import { createTreesitterExtractor } from "../../../scripts/codebases/intel/treesitter";
 import { INTEL_TOOLS } from "../../../scripts/codebases/intel";
+import { normalizeExtractResult } from "../../../scripts/codebases/intel/types";
 import type {
   IntelFileRecords,
   IntelSymbol,
@@ -170,13 +171,15 @@ async function extract(
 ): Promise<Map<string, IntelFileRecords>> {
   const ex = createTreesitterExtractor(lang);
   await ex.probe();
-  return ex.extract({
-    inputDir: join(root, dir),
-    language: lang,
-    slug: "demo",
-    files,
-    log: () => undefined,
-  });
+  return normalizeExtractResult(
+    await ex.extract({
+      inputDir: join(root, dir),
+      language: lang,
+      slug: "demo",
+      files,
+      log: () => undefined,
+    }),
+  ).records;
 }
 
 /** The symbol at identifier `ident` (nth occurrence in the line) on the first
