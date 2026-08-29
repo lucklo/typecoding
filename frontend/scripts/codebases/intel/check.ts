@@ -274,10 +274,27 @@ export function checkSymbolV2(
     t.members.forEach((m, i) => {
       stats.members++;
       const mat = `${at} member ${m.name}`;
-      if (names.has(`${m.kind}:${m.name}`)) {
+      // Overloading languages (java, kotlin, csharp, cpp) legally declare
+      // several members sharing one name and kind; what must stay unique is
+      // the member's identity, so the key adds the disambiguating signature —
+      // each parameter by BOTH its rendered text and its resolved symbol (two
+      // overloads can render the same "Optional<?>" for different types, and
+      // "ByteBuffer" vs "ByteBuffer[]" resolve to the same head symbol) —
+      // else sigText, and finally the symbol the row drills into.
+      const key = `${m.kind}:${m.name}:${
+        m.sig === undefined
+          ? (m.sigText ?? "")
+          : m.sig.params
+              .map(
+                (p) =>
+                  `${p.type?.text ?? "?"}#${p.type?.symbolId ?? p.type?.symbol ?? ""}${p.variadic === true ? "..." : ""}`,
+              )
+              .join(",")
+      }:${m.symbolId ?? m.symbol ?? ""}`;
+      if (names.has(key)) {
         problems.push(`${where}: ${mat} duplicated`);
       }
-      names.add(`${m.kind}:${m.name}`);
+      names.add(key);
       ref(m.type, mat);
       sig(m.sig, mat);
       if (m.symbol !== undefined) {
@@ -507,7 +524,10 @@ export function checkFileIntel(
             );
           }
         }
-      } else {
+      } else if (s.kind !== "package" && s.kind !== "module") {
+        // A package/module is a directory or a build unit, not a file, so it
+        // legitimately has a def.path without a fileId; everything else in the
+        // corpus should have resolved to a served file.
         ctx.warnings.push(
           `${tag}: corpus symbol ${s.name} has no fileId (${s.def.path})`,
         );

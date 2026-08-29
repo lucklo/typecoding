@@ -955,5 +955,137 @@
     "text": "            return typing.cast(",
     "tags": ["stdlib", "call"],
     "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0075_Gson/42:1",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0075_Gson",
+    "chunkIndex": 42,
+    "lineIndex": 1,
+    "text": "    Objects.requireNonNull(type, \"type must not be null\");",
+    "tags": ["call", "stdlib", "xfile"],
+    "canonicalShot": true
+  },
+  {
+    "id": "java/gson/0075_Gson/36:7",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0075_Gson",
+    "chunkIndex": 36,
+    "lineIndex": 7,
+    "text": "    this.instanceCreators = new HashMap<>(builder.instanceCreators);",
+    "tags": ["call", "stdlib", "field", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0075_Gson/35:6",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0075_Gson",
+    "chunkIndex": 35,
+    "lineIndex": 6,
+    "text": "  final Map<Type, InstanceCreator<?>> instanceCreators;",
+    "tags": ["def", "type", "stdlib", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0075_Gson/42:2",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0075_Gson",
+    "chunkIndex": 42,
+    "lineIndex": 2,
+    "text": "    TypeAdapter<?> cached = typeTokenCache.get(type);",
+    "tags": ["def", "call", "stdlib", "field", "type", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0075_Gson/36:4",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0075_Gson",
+    "chunkIndex": 36,
+    "lineIndex": 4,
+    "text": "  Gson(GsonBuilder builder) {",
+    "tags": ["def", "type", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0020_JsonElement/31:3",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0020_JsonElement",
+    "chunkIndex": 31,
+    "lineIndex": 3,
+    "text": "      JsonWriter jsonWriter = new JsonWriter(Streams.writerForAppendable(stringBuilder));",
+    "tags": ["call", "type", "xfile", "def"],
+    "canonicalShot": true
+  },
+  {
+    "id": "java/gson/0020_JsonElement/31:6",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0020_JsonElement",
+    "chunkIndex": 31,
+    "lineIndex": 6,
+    "text": "      jsonWriter.setStrictness(Strictness.LENIENT);",
+    "tags": ["call", "method", "field", "type", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0021_TypeAdapter/15:2",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0021_TypeAdapter",
+    "chunkIndex": 15,
+    "lineIndex": 2,
+    "text": "    write(writer, value);",
+    "tags": ["call", "method", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0022_JsonObject/2:0",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0022_JsonObject",
+    "chunkIndex": 2,
+    "lineIndex": 0,
+    "text": "import com.google.errorprone.annotations.CanIgnoreReturnValue;",
+    "tags": ["import", "ext", "type"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0022_JsonObject/9:3",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0022_JsonObject",
+    "chunkIndex": 9,
+    "lineIndex": 3,
+    "text": "      result.add(entry.getKey(), entry.getValue().deepCopy());",
+    "tags": ["call", "method", "stdlib", "local", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0170_LinkedTreeMapTest/18:5",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0170_LinkedTreeMapTest",
+    "chunkIndex": 18,
+    "lineIndex": 5,
+    "text": "    assertThat(map.keySet()).containsExactly(\"a\", \"c\", \"b\").inOrder();",
+    "tags": ["call", "ext", "method", "local"],
+    "canonicalShot": true
+  },
+  {
+    "id": "java/gson/0170_LinkedTreeMapTest/20:2",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0170_LinkedTreeMapTest",
+    "chunkIndex": 20,
+    "lineIndex": 2,
+    "text": "    var e = assertThrows(NullPointerException.class, () -> map.put(null, \"android\"));",
+    "tags": ["def", "call", "ext", "stdlib", "local"],
+    "canonicalShot": false
   }
 ]
