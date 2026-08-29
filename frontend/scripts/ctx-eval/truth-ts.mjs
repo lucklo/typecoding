@@ -144,8 +144,9 @@ function classify(defFile, clone) {
   const rel = defFile.startsWith(`${clone}/`)
     ? path.relative(clone, defFile)
     : undefined;
-  if (rel !== undefined && !rel.startsWith("node_modules/"))
+  if (rel !== undefined && !rel.startsWith("node_modules/")) {
     return { where: "corpus", defPath: rel };
+  }
   const nm = defFile.indexOf("/node_modules/");
   const inNm = nm >= 0 ? defFile.slice(nm + "/node_modules/".length) : defFile;
   if (inNm.startsWith("typescript/lib/")) {
@@ -156,8 +157,9 @@ function classify(defFile, clone) {
       pkg: "",
     };
   }
-  if (inNm.startsWith("@types/node/"))
+  if (inNm.startsWith("@types/node/")) {
     return { where: "stdlib", defPath: `$NODE_MODULES/${inNm}`, pkg: "node" };
+  }
   if (nm >= 0) {
     const pkg = inNm.startsWith("@")
       ? inNm.split("/").slice(0, 2).join("/")
@@ -209,10 +211,11 @@ const langs = arg("lang", "typescript,javascript").split(",");
 const lines = langs.flatMap((lg) => loadLines(linesPath, lg));
 const out = loadTruth(outPath);
 const byClone = new Map();
-for (const L of lines)
+for (const L of lines) {
   (byClone.get(L.codebase) ?? byClone.set(L.codebase, []).get(L.codebase)).push(
     L,
   );
+}
 let done = 0;
 for (const [slug, Ls] of byClone) {
   const clone = path.join(clones, slug);
@@ -221,11 +224,12 @@ for (const [slug, Ls] of byClone) {
     path.join(clone, "node_modules", "typescript", "lib", "tsserver.js"),
   );
   if (!fs.existsSync(tsserverJs)) {
-    for (const L of Ls)
+    for (const L of Ls) {
       out[L.id] = {
         ...L,
         error: `no tsserver at ${tsserverJs} (install the clone's dependencies)`,
       };
+    }
     continue;
   }
   const ts = new TsServer(tsserverJs, clone);

@@ -35,9 +35,26 @@ PNPM11_VERSION=11.5.0
 YARN_VERSION=1.22.22
 
 os="$(uname -s)"; arch="$(uname -m)"
+# bun's plain x64 builds are compiled for Haswell+ (AVX2) and die with SIGILL on
+# older CPUs and on VMs that mask AVX2 — those need the `-baseline` asset.
+# musl hosts (Alpine) need the `-musl` asset. Both are release assets of the
+# same pinned bun version; the chosen name is checksum-verified below.
+has_avx2_linux() { grep -qw avx2 /proc/cpuinfo 2>/dev/null; }
+has_avx2_darwin() { sysctl -n machdep.cpu.leaf7_features 2>/dev/null | tr ' ' '\n' | grep -qix avx2; }
 case "$os" in
-  Linux)  case "$arch" in x86_64) bun_target=bun-linux-x64;; aarch64|arm64) bun_target=bun-linux-aarch64;; *) echo "unsupported Linux arch $arch" >&2; exit 2;; esac;;
-  Darwin) case "$arch" in arm64) bun_target=bun-darwin-aarch64;; x86_64) bun_target=bun-darwin-x64;; *) echo "unsupported macOS arch $arch" >&2; exit 2;; esac;;
+  Linux)
+    bun_libc=""; ls /lib/ld-musl-* >/dev/null 2>&1 && bun_libc="-musl"
+    case "$arch" in
+      x86_64) if has_avx2_linux; then bun_target="bun-linux-x64${bun_libc}"; else bun_target="bun-linux-x64${bun_libc}-baseline"; fi;;
+      aarch64|arm64) bun_target="bun-linux-aarch64${bun_libc}";;
+      *) echo "unsupported Linux arch $arch" >&2; exit 2;;
+    esac;;
+  Darwin)
+    case "$arch" in
+      arm64) bun_target=bun-darwin-aarch64;;
+      x86_64) if has_avx2_darwin; then bun_target=bun-darwin-x64; else bun_target=bun-darwin-x64-baseline; fi;;
+      *) echo "unsupported macOS arch $arch" >&2; exit 2;;
+    esac;;
   *) echo "unsupported OS $os" >&2; exit 2;;
 esac
 
@@ -51,10 +68,22 @@ Requirements (host-level, outside this script):
 Everything else (typescript 6.0.3 + @types/node 24.3.0, bun $BUN_VERSION, pnpm $PNPM_VERSION/$PNPM11_VERSION,
 yarn $YARN_VERSION) is installed by 'deps.sh toolchain' under \$INTEL_TOOLS/typescript ($TS_TOOLS).
 Clone installs run with --ignore-scripts and a frozen lock; no native builds, no postinstall.
+This host resolves to bun asset '$bun_target.zip' (sha256-verified against tools.lock.json):
+  x86_64 without AVX2 (older CPU / masked in a VM) -> the -baseline asset, musl libc -> the -musl asset.
 EOF
 }
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "deps.sh: missing $1 (see --requirements)" >&2; exit 2; }; }
+
+sha256_of() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+
+# the pinned sha256 of one release asset, read from tools.lock.json (single source)
+lock_sha256() { node -e "const r=require('$HERE/tools.lock.json').find(x=>x.tool===process.argv[1]);const s=(r&&r.sha256)||{};process.stdout.write(typeof s==='object'&&s[process.argv[2]]?s[process.argv[2]]:'')" "$1" "$2"; }
+
+# a local package manager's own version, probed from ITS OWN directory: pnpm >= 10
+# self-delegates to the `packageManager` field of the INVOCATION cwd, so probing
+# from the worktree (which pins pnpm@10.28.1) reports 10.28.1 for every pnpm.
+pm_version() { (cd "$1" && "$1/node_modules/.bin/$2" --version 2>/dev/null) || true; }
 
 toolchain() {
   need node; need npm; need curl; need unzip
@@ -69,11 +98,11 @@ toolchain() {
   node -e "const ts=require('$TS_TOOLS/node_modules/typescript'); if (typeof ts.createProgram!=='function') { console.error('typescript has no JS API'); process.exit(1) }; console.log('typescript', ts.version)"
   # 2. package managers, pinned, local
   mkdir -p "$PM_DIR" "$PM11_DIR"
-  if [ ! -x "$PM_DIR/node_modules/.bin/pnpm" ] || [ "$("$PM_DIR/node_modules/.bin/pnpm" --version)" != "$PNPM_VERSION" ] \
+  if [ ! -x "$PM_DIR/node_modules/.bin/pnpm" ] || [ "$(pm_version "$PM_DIR" pnpm)" != "$PNPM_VERSION" ] \
      || [ ! -x "$PM_DIR/node_modules/.bin/yarn" ]; then
     (cd "$PM_DIR" && printf '{"name":"pm","private":true}' > package.json && npm install --no-audit --no-fund --ignore-scripts "pnpm@$PNPM_VERSION" "yarn@$YARN_VERSION")
   fi
-  if [ ! -x "$PM11_DIR/node_modules/.bin/pnpm" ] || [ "$("$PM11_DIR/node_modules/.bin/pnpm" --version)" != "$PNPM11_VERSION" ]; then
+  if [ ! -x "$PM11_DIR/node_modules/.bin/pnpm" ] || [ "$(pm_version "$PM11_DIR" pnpm)" != "$PNPM11_VERSION" ]; then
     (cd "$PM11_DIR" && printf '{"name":"pm11","private":true}' > package.json && npm install --no-audit --no-fund --ignore-scripts "pnpm@$PNPM11_VERSION")
   fi
   # 3. bun (hono, and any bun.lock repo) — official release zip, pinned
@@ -81,12 +110,22 @@ toolchain() {
     mkdir -p "$BUN_DIR/bin"
     tmp="$(mktemp -d)"
     curl -fsSL -o "$tmp/bun.zip" "https://github.com/oven-sh/bun/releases/download/bun-v$BUN_VERSION/$bun_target.zip"
+    want_sha="$(lock_sha256 bun "$bun_target.zip")"
+    got_sha="$(sha256_of "$tmp/bun.zip")"
+    if [ -z "$want_sha" ]; then
+      echo "deps.sh: no pinned sha256 for $bun_target.zip in tools.lock.json (got $got_sha) — add it before ingesting" >&2
+      rm -rf "$tmp"; exit 2
+    elif [ "$want_sha" != "$got_sha" ]; then
+      echo "deps.sh: sha256 mismatch for $bun_target.zip: want $want_sha, got $got_sha" >&2
+      rm -rf "$tmp"; exit 1
+    fi
     unzip -q -o "$tmp/bun.zip" -d "$tmp"
     mv "$tmp/$bun_target/bun" "$BUN_DIR/bin/bun"
     chmod +x "$BUN_DIR/bin/bun"
     rm -rf "$tmp"
+    echo "deps.sh: bun $bun_target.zip sha256 ok ($got_sha)"
   fi
-  echo "toolchain ok: typescript $(node -p "require('$TS_TOOLS/node_modules/typescript/package.json').version"), @types/node $(node -p "require('$TS_TOOLS/node_modules/@types/node/package.json').version"), bun $("$BUN_DIR/bin/bun" --version), pnpm $("$PM_DIR/node_modules/.bin/pnpm" --version), pnpm11 $("$PM11_DIR/node_modules/.bin/pnpm" --version), yarn $("$PM_DIR/node_modules/.bin/yarn" --version)"
+  echo "toolchain ok: typescript $(node -p "require('$TS_TOOLS/node_modules/typescript/package.json').version"), @types/node $(node -p "require('$TS_TOOLS/node_modules/@types/node/package.json').version"), bun $("$BUN_DIR/bin/bun" --version) ($bun_target), pnpm $(pm_version "$PM_DIR" pnpm), pnpm11 $(pm_version "$PM11_DIR" pnpm), yarn $(pm_version "$PM_DIR" yarn)"
 }
 
 lock_hash() { # sha of the lock that drove the install (marker for idempotence)
@@ -122,8 +161,12 @@ clone() {
   if [ -f "$marker" ] && [ "$(cat "$marker")" = "$want" ]; then echo "deps ok (cached): $dir [$pm]"; return 0; fi
   case "$pm" in
     bun)  (cd "$dir" && bun install --frozen-lockfile --ignore-scripts --no-progress);;
-    pnpm) local pnpmBin="$PM_DIR/node_modules/.bin/pnpm"
-          case "$pmField" in pnpm@11*) pnpmBin="$PM11_DIR/node_modules/.bin/pnpm";; esac
+    pnpm) local pnpmBin="$PM_DIR/node_modules/.bin/pnpm"; local wantPnpm="$PNPM_VERSION"
+          case "$pmField" in pnpm@11*) pnpmBin="$PM11_DIR/node_modules/.bin/pnpm"; wantPnpm="$PNPM11_VERSION";; esac
+          case "$pmField" in
+            ""|"pnpm@$PNPM_VERSION"|"pnpm@$PNPM11_VERSION") ;;
+            pnpm@*) echo "deps.sh: $dir pins '$pmField' — pnpm >= 10 self-delegates to that exact version (one network fetch, cached in pnpm's own home, NOT in \$INTEL_TOOLS); the pinned $wantPnpm only bootstraps it. The version is fixed by the repo at its pinned SHA, so the install stays reproducible." >&2;;
+          esac
           (cd "$dir" && "$pnpmBin" install --frozen-lockfile --ignore-scripts --config.confirmModulesPurge=false);;
     yarn) (cd "$dir" && yarn install --frozen-lockfile --ignore-scripts --non-interactive --no-progress);;
     npm)  (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund);;

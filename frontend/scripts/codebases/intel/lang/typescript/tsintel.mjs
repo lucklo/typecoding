@@ -40,7 +40,12 @@ import path from "node:path";
 import os from "node:os";
 import { performance } from "node:perf_hooks";
 
-const TSINTEL_VERSION = "2";
+// ONE source for the version that lands in every sidecar's `tool` string: the
+// lock next to this file (the adapter reads the same row and refuses records
+// whose tool string differs, so a hardcoded copy here would drift).
+const TSINTEL_VERSION = String(
+  JSON.parse(fs.readFileSync(new URL("./tools.lock.json", import.meta.url), "utf8")).find((r) => r.tool === "tsintel")?.version ?? "0",
+);
 const MEMBER_CAP = 60;
 const DOC_LINE_CAP = 12;
 const OVERLOAD_CAP = 8;
@@ -114,6 +119,10 @@ const stats = {
   lightTypes: 0,
   idCollisions: 0,
   leaks: 0,
+  // occurrences of a ONE-component host root (`/tmp`, `/wt`, `/build`) that is
+  // deliberately NOT rewritten (see hostRoots): host-descriptive, never emitted
+  // into a sidecar — an ingest host with such a root must read this number.
+  softLeaks: 0,
   wallMs: { programs: 0, walk: 0, structure: 0, total: 0 },
 };
 
@@ -128,14 +137,34 @@ const TF =
 const TF_SIG =
   ts.TypeFormatFlags.UseAliasDefinedOutsideCurrentScope |
   ts.TypeFormatFlags.UseSingleQuotesForStringLiteralType;
+/** printing the RIGHT-HAND SIDE of a type alias: without this flag the checker
+ *  prints the alias by its own name (`type HonoOptions<E> = HonoOptions<E>`) */
+const TF_ALIAS_RHS = ts.TypeFormatFlags.InTypeAlias;
 
 const posix = (p) => p.split(path.sep).join("/");
 const relClone = (abs) => posix(path.relative(clone, abs));
 
+/** well-known ES / node symbols: the checker's internal member name for a
+ *  computed symbol key is `__@iterator@80836` — the trailing number is a
+ *  COMPILER-INTERNAL symbol id (it moves when anything else in the program
+ *  moves), so it must never reach a sidecar. `[Symbol.iterator]` is what the
+ *  source says; a unique symbol declared in code becomes `[<name>]`. */
+const WELL_KNOWN_SYMBOLS = new Set([
+  "iterator", "asyncIterator", "hasInstance", "isConcatSpreadable", "match", "matchAll",
+  "replace", "search", "species", "split", "toPrimitive", "toStringTag", "unscopables",
+  "dispose", "asyncDispose", "metadata",
+]);
+const INTERNAL_SYMBOL_NAME = /__@([A-Za-z_$][\w$]*)@\d+/g;
+function unmangle(text) {
+  if (typeof text !== "string" || !text.includes("__@")) return text;
+  return text.replace(INTERNAL_SYMBOL_NAME, (_m, n) => (WELL_KNOWN_SYMBOLS.has(n) ? `[Symbol.${n}]` : `[${n}]`));
+}
+
 /** Rewrites `import("<abs>")` prints and any absolute prefix to placeholders. */
 function scrub(text) {
-  if (typeof text !== "string" || !text.includes("/")) return text;
-  let s = text;
+  if (typeof text !== "string") return text;
+  let s = unmangle(text);
+  if (!s.includes("/")) return s;
   if (s.includes('import("')) {
     s = s.replace(/import\("([^"]+)"\)/g, (m, p) => {
       if (p.startsWith(`${clone}/`)) return `import("${p.slice(clone.length + 1)}")`;
@@ -154,24 +183,52 @@ function scrub(text) {
       s = s.split(root).join("$ABS");
     }
   }
+  for (const root of softRoots) {
+    if (s.includes(`${root}/`)) {
+      stats.softLeaks++;
+      if (softLeakSamples.length < 10) softLeakSamples.push(s.slice(0, 200));
+    }
+  }
   return s;
 }
 
 /** host-specific prefixes that must never reach a record (the clone and
  *  tools dirs are rewritten first; these catch anything else) */
-const hostRoots = [...new Set([os.homedir(), os.tmpdir(), process.cwd(), path.dirname(clone), path.dirname(toolsDir)].map((d) => {
+const tmpRoot = (() => {
+  try {
+    return fs.realpathSync(os.tmpdir());
+  } catch {
+    return os.tmpdir();
+  }
+})();
+const candidateRoots = [...new Set([os.homedir(), os.tmpdir(), process.cwd(), path.dirname(clone), path.dirname(toolsDir)].map((d) => {
   try {
     return fs.realpathSync(d);
   } catch {
     return d;
   }
-}))]
+}))];
+const hostRoots = candidateRoots
   // a one-component root (`/tmp`, `/root`, `/wt` inside a container) is not a
   // host fingerprint and DOES occur in library docs (`chdir('/tmp')` in the
   // @types/node doc of process.chdir): rewriting it made the Linux records
   // differ from macOS. Only ≥2-component roots (`/Users/x`, `/home/x`,
   // `/private/var/folders/…`) are fingerprints.
   .filter((d) => d !== "/" && d.split("/").filter(Boolean).length >= 2)
+  .sort((a, b) => b.length - a.length);
+/** the one-component WORKING roots we deliberately do NOT rewrite: counted
+ *  (never rewritten) so an ingest host that clones into `/build` or `/w` sees a
+ *  non-zero `stats.softLeaks` instead of a silent host string in a type.
+ *  `os.tmpdir()` is excluded on purpose: `/tmp` occurs in library docs
+ *  (`chdir('/tmp')` in @types/node) and would be pure noise. */
+const softRoots = [...new Set([process.cwd(), path.dirname(clone), path.dirname(toolsDir)].map((d) => {
+  try {
+    return fs.realpathSync(d);
+  } catch {
+    return d;
+  }
+}))]
+  .filter((d) => d !== "/" && d.split("/").filter(Boolean).length === 1 && d !== tmpRoot)
   .sort((a, b) => b.length - a.length);
 
 const collapse = (s) => s.replace(/\s+/g, " ").trim();
@@ -307,6 +364,19 @@ function urlFor(cls, name, line) {
     return undefined;
   }
   if (cls.pkg) return `https://www.npmjs.com/package/${cls.pkg}/v/${cls.version}`;
+  return undefined;
+}
+
+/** lib.dom / lib.es* doc comments carry the exact per-SYMBOL MDN link
+ *  (`[MDN Reference](https://developer.mozilla.org/docs/Web/API/console/error_static)`);
+ *  prefer it over the per-PAGE url `urlFor` constructs from the name. */
+const MDN_LINK = /https:\/\/developer\.mozilla\.org\/[^\s)\]<>"'`]+/;
+function mdnUrlInDoc(doc) {
+  if (doc === undefined) return undefined;
+  for (const line of doc) {
+    const m = MDN_LINK.exec(line);
+    if (m) return m[0].replace(/[.,;]+$/, "");
+  }
   return undefined;
 }
 
@@ -463,6 +533,7 @@ const queue = [];
 const files = {};
 const unresolvedTop = new Map();
 const leakSamples = [];
+const softLeakSamples = [];
 
 let checker; // current program's checker
 let program;
@@ -647,7 +718,7 @@ function firstDocLine(sym) {
   return d === undefined ? undefined : d[0];
 }
 
-const typeText = (type, node) => scrub(collapse(checker.typeToString(type, node, TF)));
+const typeText = (type, node, extraFlags = 0) => scrub(collapse(checker.typeToString(type, node, TF | extraFlags)));
 
 /** the head symbol of a type when it names a declaration a learner can drill into */
 function headSymbolOf(type) {
@@ -850,13 +921,14 @@ function memberOf(m, node, level, isStatic) {
     (m.flags & F.Method) !== 0 ||
     (calls.length > 0 && d !== undefined && anyOf([ts.isMethodSignature, ts.isMethodDeclaration])(d));
   const mods = modifiersOf(d);
+  const mname = unmangle(m.name);
   const out = {
-    name: m.name,
+    name: mname,
     kind: m.flags & F.EnumMember ? "variant" : isMethod ? "method" : m.flags & F.Accessor ? "property" : "field",
   };
   if (isMethod && calls.length > 0) {
     out.sig = sigOf(calls[0].sig, node, level);
-    out.sigText = `${m.name}${calls[0].text}${calls.length > 1 ? ` (+${calls.length - 1} overloads)` : ""}`;
+    out.sigText = `${mname}${calls[0].text}${calls.length > 1 ? ` (+${calls.length - 1} overloads)` : ""}`;
   } else if (mt) {
     out.type = typeRefOf(mt, node, level);
   }
@@ -943,8 +1015,12 @@ function typeInfoOf(sym, decl, node, level, full) {
     if (ext.length > 0) out.extends = ext;
     if (impl.length > 0) out.implements = impl;
   }
+  let aliasUnderlying;
   if (sym.flags & F.TypeAlias) {
-    out.underlying = { text: typeText(declared, node) };
+    // `.text` is filled in at the END of this function on purpose: see the note
+    // there — printing a long alias RHS first poisons the member prints.
+    aliasUnderlying = { text: "" };
+    out.underlying = aliasUnderlying;
     const head = headSymbolOf(declared);
     if (head !== undefined && head !== sym) out.underlying.symbol = ensure(head, level);
   }
@@ -1005,6 +1081,12 @@ function typeInfoOf(sym, decl, node, level, full) {
   }
   out.members = members.slice(0, MEMBER_CAP);
   out.memberTotal = total;
+  // LAST print of this record: a long alias RHS exceeds the checker's 160-char
+  // truncation budget and prints nested tuples/objects as `[...]` — and the
+  // checker CACHES that truncated form, so every later print of the same nested
+  // type is truncated too (verified: hono `src/jsx/dom/render.ts#Context` lost 2
+  // of 6 union constituents to `[...]` collapsing when this ran first).
+  if (aliasUnderlying !== undefined) aliasUnderlying.text = typeText(declared, node, TF_ALIAS_RHS);
   return out;
 }
 
@@ -1038,9 +1120,15 @@ function buildRecord(sym, level) {
   const node = decl;
   const isModule = anyOf([ts.isSourceFile, ts.isModuleDeclaration])(decl);
   const chain = chainOf(decl);
-  const name = ts.isSourceFile(decl)
-    ? path.basename(sf.fileName).replace(/\.(d\.ts|tsx?|mts|cts|jsx?|mjs|cjs|json)$/, "")
-    : (declName(decl) ?? sym.name);
+  const name = unmangle(
+    ts.isSourceFile(decl)
+      ? path.basename(sf.fileName).replace(/\.(d\.ts|tsx?|mts|cts|jsx?|mjs|cjs|json)$/, "")
+      : // the checker's internal name for a constructor is `__constructor`; the
+        // source (and the typed segment) says `constructor`
+        sym.flags & F.Constructor
+        ? "constructor"
+        : (declName(decl) ?? sym.name),
+  );
   rec.name = name;
   if (chain.length > 0) rec.qualifiedName = [...chain, name].join(".");
   // def
@@ -1054,11 +1142,17 @@ function buildRecord(sym, level) {
   // doc
   const doc = docLines(sym);
   if (doc !== undefined) rec.doc = doc;
+  // per-symbol MDN link out of the doc beats the constructed per-page url
+  if (cls.where === "stdlib" && cls.lib !== undefined) {
+    const exact = mdnUrlInDoc(doc);
+    if (exact !== undefined) rec.def.url = exact;
+  }
   const exported = id.startsWith("local:") ? false : isExportedDecl(decl, sym);
   if (exported !== undefined) rec.exported = exported;
 
   const full = level <= 1;
   let signature;
+  let aliasDeclared;
   if (isModule) {
     const modName = ts.isSourceFile(decl) ? cls.path : sym.name.replace(/^"|"$/g, "");
     let exportsCount = 0;
@@ -1073,15 +1167,14 @@ function buildRecord(sym, level) {
     const tpText = decl.typeParameters ? `<${decl.typeParameters.map((tp) => collapse(tp.getText())).join(", ")}>` : "";
     const kw = sym.flags & F.Class ? "class" : sym.flags & F.Interface ? "interface" : sym.flags & F.Enum ? "enum" : sym.flags & F.TypeAlias ? "type" : "type parameter";
     if (sym.flags & F.TypeAlias) {
-      let declared;
       try {
-        declared = checker.getDeclaredTypeOfSymbol(sym);
+        aliasDeclared = checker.getDeclaredTypeOfSymbol(sym);
       } catch {
-        declared = undefined;
+        aliasDeclared = undefined;
       }
-      signature = `type ${name}${tpText} = ${declared ? typeText(declared, node) : "…"}`;
-      if (declared && declared.getCallSignatures().length > 0) {
-        const calls = callSignatures(declared, node);
+      signature = `type ${name}${tpText} = …`; // real RHS printed after typeInfoOf below
+      if (aliasDeclared && aliasDeclared.getCallSignatures().length > 0) {
+        const calls = callSignatures(aliasDeclared, node);
         if (calls.length > 0) rec.sig = sigOf(calls[0].sig, node, level + 1);
       }
     } else if (sym.flags & F.TypeParameter) {
@@ -1102,6 +1195,11 @@ function buildRecord(sym, level) {
         if (wantFull) stats.fullTypes++;
         else stats.lightTypes++;
       }
+    }
+    // printed after the members for the truncation-cache reason documented in
+    // typeInfoOf (the members are the more valuable of the two)
+    if (aliasDeclared !== undefined) {
+      signature = `type ${name}${tpText} = ${typeText(aliasDeclared, node, TF_ALIAS_RHS)}`;
     }
     // a class is also a value: its statics/ctor live in the type card; a
     // merged function+interface keeps its call signature below
@@ -1140,6 +1238,29 @@ function buildRecord(sym, level) {
         signature = `${kw} ${name}: ${vt ? typeText(vt, node) : "…"}`;
         if (calls.length > 1) signature += more;
       }
+    } else if (
+      sym.flags & F.Constructor &&
+      decl !== undefined &&
+      (ts.isConstructorDeclaration(decl) || ts.isConstructSignatureDeclaration(decl))
+    ) {
+      // `getTypeOfSymbol` of a constructor symbol is `any`: the real shape is
+      // the signature of its own declaration (`(method) __constructor: any` was
+      // all the panel had for every `new X(…)` target)
+      let csig;
+      try {
+        csig = checker.getSignatureFromDeclaration(decl);
+      } catch {
+        csig = undefined;
+      }
+      if (csig !== undefined) {
+        rec.sig = sigOf(csig, node, level + 1);
+        signature = `constructor ${chain.length > 0 ? chain[chain.length - 1] : ""}${sigText(csig, node)}`;
+      } else {
+        signature = `constructor ${chain.length > 0 ? chain[chain.length - 1] : ""}`;
+      }
+      // `any` is not a declared type worth showing (and it is all a constructor
+      // symbol's own type ever is)
+      if (vt && !(vt.flags & ts.TypeFlags.Any)) rec.declaredType = typeRefOf(vt, node, level + 1);
     } else {
       const kw = kind === "constant" ? "const" : kind === "parameter" ? "(parameter)" : kind === "field" ? "(property)" : kind === "method" ? "(method)" : "let";
       signature = `${kw} ${chain.length > 0 && kind === "field" ? `${chain[chain.length - 1]}.` : ""}${name}: ${vt ? typeText(vt, node) : "…"}`;
@@ -1514,6 +1635,8 @@ stats.symbols = Object.keys(symbolsOut).length;
 const top = [...unresolvedTop.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 25);
 stats.unresolvedTop = Object.fromEntries(top);
 stats.leakSamples = leakSamples.slice(0, 10);
+stats.softRoots = softRoots;
+if (softLeakSamples.length > 0) stats.softLeakSamples = softLeakSamples.slice(0, 10);
 stats.wallMs.total = Math.round(performance.now() - t0);
 for (const k of Object.keys(stats.wallMs)) stats.wallMs[k] = Math.round(stats.wallMs[k]);
 stats.maxRssMb = Math.round(process.resourceUsage().maxRSS / 1024);
