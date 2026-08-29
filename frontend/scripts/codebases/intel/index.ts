@@ -17,9 +17,17 @@
  * chosen tier in index.intel.tier and the probe string in every sidecar.
  */
 import type { LanguageId } from "../languages";
+import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
 export const INTEL_TOOLS: IntelTools = {};
+
+// P-fb: the tree-sitter fallback tier for the three languages it was built
+// and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
+// whenever no precise extractor is registered for the language.
+registerIntelTool("go", "fallback", createTreesitterExtractor("go"));
+registerIntelTool("python", "fallback", createTreesitterExtractor("python"));
+registerIntelTool("zig", "fallback", createTreesitterExtractor("zig"));
 
 export function registerIntelTool(
   language: LanguageId,
@@ -54,7 +62,9 @@ export async function selectExtractor(
   ): Promise<SelectedExtractor | Error> => {
     const extractor = row[tier];
     if (extractor === undefined) {
-      return new Error(`no ${tier} intel extractor registered for '${language}'`);
+      return new Error(
+        `no ${tier} intel extractor registered for '${language}'`,
+      );
     }
     try {
       const tool = await extractor.probe();
@@ -70,7 +80,9 @@ export async function selectExtractor(
   }
   const precise = await tryTier("precise");
   if (!(precise instanceof Error)) return precise;
-  log(`intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`);
+  log(
+    `intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`,
+  );
   const fallback = await tryTier("fallback");
   if (fallback instanceof Error) {
     throw new Error(
