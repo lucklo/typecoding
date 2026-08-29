@@ -11,8 +11,15 @@ const TAGS = ["call","method","field","type","stdlib","ext","local","def","impor
 const out = [];
 for (const [lang, slug] of PILOTS) {
   const dir = path.join(CORPUS, lang, slug);
-  const sf = fs.readdirSync(dir).find((f) => f.endsWith(".intel-shared.json"));
-  const shared = sf === undefined ? {} : JSON.parse(fs.readFileSync(path.join(dir, sf), "utf8")).symbols ?? {};
+  // v3 §2: the table may be served as several prefix shards
+  const shared = Object.assign(
+    {},
+    ...fs
+      .readdirSync(dir)
+      .filter((f) => f.endsWith(".intel-shared.json"))
+      .sort()
+      .map((f) => JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")).symbols ?? {}),
+  );
   const cands = [];
   for (const f of fs.readdirSync(path.join(dir, "files")).filter((x) => x.endsWith(".intel.json")).sort()) {
     const intel = JSON.parse(fs.readFileSync(path.join(dir, "files", f), "utf8"));

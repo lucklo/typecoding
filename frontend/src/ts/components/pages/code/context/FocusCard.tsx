@@ -861,6 +861,20 @@ export function FocusCardView(
           </div>
         </Match>
       </Switch>
+      {/* v3 §1.1: the file writes this symbol under a name of its own
+          (`import okio.Socket as OkioSocket`). The package card has its own
+          row for it; every other kind gets this one. */}
+      <Show when={props.card.card !== "package" && props.card.alias}>
+        {(a) => (
+          <div
+            class="flex items-center gap-1 text-[0.7rem] text-text/70"
+            data-symbol-alias
+          >
+            <span>imported as</span>
+            <span class="font-mono text-code-variable">{a()}</span>
+          </div>
+        )}
+      </Show>
     </div>
   );
 }

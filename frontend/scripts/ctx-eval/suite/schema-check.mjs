@@ -122,13 +122,22 @@ function tally(sym, t) {
 try {
   const idx = CodebaseIndexSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8")));
   out.index = { parsed: true, intel: idx.intel, intelShared: idx.intelShared };
-  if (idx.intelShared !== undefined) {
+  const sharedNames =
+    idx.intelShared === undefined
+      ? []
+      : typeof idx.intelShared === "string"
+        ? [idx.intelShared]
+        : idx.intelShared.shards.map((s) => s.file);
+  if (sharedNames.length > 0) {
     out.shared.present = true;
+    out.shared.shards = sharedNames.length;
     try {
-      const shared = CodeIntelSharedSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, idx.intelShared), "utf8")));
-      out.shared.parsed = true;
-      out.shared.symbols = Object.keys(shared.symbols).length;
-      for (const sym of Object.values(shared.symbols)) tally(sym, out.sharedAfterParse);
+      for (const name of sharedNames) {
+        const shared = CodeIntelSharedSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, name), "utf8")));
+        out.shared.parsed = true;
+        out.shared.symbols += Object.keys(shared.symbols).length;
+        for (const sym of Object.values(shared.symbols)) tally(sym, out.sharedAfterParse);
+      }
     } catch (e) {
       out.shared.error = String(e.message ?? e).slice(0, 300);
     }

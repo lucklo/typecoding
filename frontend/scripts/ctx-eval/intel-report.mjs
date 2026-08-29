@@ -14,6 +14,7 @@ import {
   CodeFileIntelSchema,
   CodeIntelSharedSchema,
   CodebaseIndexSchema,
+  intelSharedFiles,
   isCodeIntelSymbolStub,
 } from "@monkeytype/schemas/codebases";
 
@@ -31,9 +32,12 @@ fs.mkdirSync(out, { recursive: true });
 const index = CodebaseIndexSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8")));
 const filesDir = path.join(dir, "files");
 const sidecarNames = fs.readdirSync(filesDir).filter((n) => n.endsWith(".intel.json")).sort();
-const shared = index.intelShared
-  ? CodeIntelSharedSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, index.intelShared), "utf8")))
-  : undefined;
+// v3 §2: one document, or a manifest of prefix shards — merge for reporting
+const sharedFiles = intelSharedFiles(index.intelShared);
+const shared = sharedFiles.length === 0 ? undefined : sharedFiles.reduce((acc, n) => {
+  const doc = CodeIntelSharedSchema.parse(JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")));
+  return acc === undefined ? doc : { ...acc, symbols: { ...acc.symbols, ...doc.symbols } };
+}, undefined);
 
 /* ------------------------------ 1. schema -------------------------------- */
 const schema = { files: 0, parsed: 0, failed: [], v2Fields: { sig: 0, type: 0, declaredType: 0, defModule: 0, defUrl: 0, exported: 0, memberSymbol: 0, paramDoc: 0 }, sharedParsed: shared !== undefined, sharedRecords: shared ? Object.keys(shared.symbols).length : 0 };
@@ -129,7 +133,7 @@ for (const n of sidecarNames) {
   }
 }
 if (shared) for (const s of Object.values(shared.symbols)) { if (!seen.has(s.id)) { countV2(s); tally(s, (id) => shared.symbols[id] !== undefined); } }
-const sharedRaw = index.intelShared ? fs.readFileSync(path.join(dir, index.intelShared)) : Buffer.alloc(0);
+const sharedRaw = Buffer.concat(sharedFiles.map((n) => fs.readFileSync(path.join(dir, n))));
 const pct = (n, d) => (d === 0 ? null : Math.round((1000 * n) / d) / 10);
 const coverage = {
   codebase: `${index.language}/${index.codebase}`, commit: index.commit, tool: index.intel?.tool, tier: index.intel?.tier,

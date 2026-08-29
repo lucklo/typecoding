@@ -31,10 +31,19 @@ sizes.sort((a, b) => a - b);
 const q = (f) => sizes[Math.min(sizes.length - 1, Math.floor(f * sizes.length))];
 let sharedBytes = 0;
 let sharedGzip = 0;
-if (idx.intelShared) {
-  const buf = fs.readFileSync(path.join(dir, idx.intelShared));
-  sharedBytes = buf.length;
-  sharedGzip = zlib.gzipSync(buf, { level: 6 }).length;
+let sharedMaxBytes = 0;
+// v3 §2: one document, or a manifest of prefix shards
+const sharedNames =
+  idx.intelShared === undefined
+    ? []
+    : typeof idx.intelShared === "string"
+      ? [idx.intelShared]
+      : idx.intelShared.shards.map((s) => s.file);
+for (const name of sharedNames) {
+  const buf = fs.readFileSync(path.join(dir, name));
+  sharedBytes += buf.length;
+  sharedMaxBytes = Math.max(sharedMaxBytes, buf.length);
+  sharedGzip += zlib.gzipSync(buf, { level: 6 }).length;
 }
 console.log(
   JSON.stringify(
@@ -46,6 +55,9 @@ console.log(
       gzipRatio: Number((sidecarGzip / sidecarBytes).toFixed(3)),
       perFile: { min: sizes[0], p50: q(0.5), p90: q(0.9), max: sizes[sizes.length - 1], mean: Math.round(sidecarBytes / sizes.length) },
       sharedDoc: idx.intelShared,
+      sharedShards: sharedNames.length,
+      /** the biggest SINGLE request a panel makes for the shared table */
+      sharedMaxBytes,
       sharedBytes,
       sharedGzipBytes: sharedGzip,
       sharedGzipRatio: sharedBytes ? Number((sharedGzip / sharedBytes).toFixed(3)) : null,

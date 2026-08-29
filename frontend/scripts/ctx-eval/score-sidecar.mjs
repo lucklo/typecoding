@@ -27,22 +27,24 @@ const lines = JSON.parse(
 const only = arg("only", undefined);
 const showMisses = argv.includes("--misses");
 
-/** `<hash>.intel-shared.json` of a codebase, cached; {} when absent. */
+/** Every `<hash>.intel-shared.json` of a codebase merged, cached; {} when
+ *  absent. v3 §2: a large codebase serves the table as several shards. */
 const sharedCache = new Map();
 function sharedDocOf(cbDir) {
   if (sharedCache.has(cbDir)) {
     return sharedCache.get(cbDir);
   }
-  let out = {};
+  const out = {};
   try {
-    const f = fs
-      .readdirSync(cbDir)
-      .find((n) => n.endsWith(".intel-shared.json"));
-    if (f !== undefined) {
-      out = JSON.parse(fs.readFileSync(path.join(cbDir, f), "utf8")).symbols ?? {};
+    for (const f of fs.readdirSync(cbDir)) {
+      if (!f.endsWith(".intel-shared.json")) continue;
+      Object.assign(
+        out,
+        JSON.parse(fs.readFileSync(path.join(cbDir, f), "utf8")).symbols ?? {},
+      );
     }
   } catch {
-    out = {};
+    /* no shared doc */
   }
   sharedCache.set(cbDir, out);
   return out;
@@ -114,10 +116,13 @@ for (const L of lines) {
     const entry = ref === undefined ? undefined : intel.symbols[ref[1]];
     // v2 §2: a sidecar may carry `{ id, shared: true }` stubs whose full
     // record lives in the codebase's shared doc
-    const sym =
+    const resolved =
       entry !== undefined && entry.shared === true
         ? shared[entry.id]
         : entry;
+    // a stub with no record in any shard, or a record without a def, is "no
+    // metadata" — never a crash on `sym.def.url`
+    const sym = resolved?.def === undefined ? undefined : resolved;
     const candidate =
       sym === undefined
         ? undefined

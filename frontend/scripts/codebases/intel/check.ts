@@ -25,12 +25,16 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   CODE_INTEL_MEMBER_CAP,
+  CODE_INTEL_SHARED_MAX_BYTES,
   CodeFileIntelSchema,
   CodeFileSchema,
   CodeIntelSharedSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
+  intelSharedFileFor,
+  intelSharedFiles,
   isCodeIntelSymbolStub,
+  type CodeIntelSharedRef,
   type CodeFile,
   type CodeFileIntel,
   type CodeIntelMember,
@@ -66,8 +70,28 @@ export type IntelCheckStats = {
   symbolsWithType: number;
   symbolsWithDeclaredType: number;
   typeRefs: number;
+  /** the HEAD symbol of the ref resolved */
   typeRefsResolved: number;
+  /** the head OR at least one `parts[]` symbol resolved — what the panel
+   *  actually renders as a drillable chip (php request) */
+  typeRefsAnyResolved: number;
   members: number;
+  /** v3 §1.1 */
+  aliases: number;
+  aliasedRefs: number;
+  /** v3 S2: corpus definitions by what the built corpus can say about them */
+  corpusDefs: number;
+  corpusDefsServed: number;
+  corpusDefsUnserved: number;
+  corpusDefsUnknown: number;
+  corpusDefsMissing: number;
+  /** served files with no sidecar, split by cause (go request) */
+  filesNoIdentifiers: number;
+  filesNotCovered: number;
+  /** the first few of those, so "N not covered" is actionable */
+  filesNotCoveredExamples: string[];
+  /** v3 §2: shards of the shared document */
+  sharedShards: number;
   /** v2 coverage by kind (per-file records + shared records once) */
   functionSymbols: number;
   functionSymbolsWithSig: number;
@@ -121,7 +145,19 @@ export function emptyIntelStats(): IntelCheckStats {
     symbolsWithDeclaredType: 0,
     typeRefs: 0,
     typeRefsResolved: 0,
+    typeRefsAnyResolved: 0,
     members: 0,
+    aliases: 0,
+    aliasedRefs: 0,
+    corpusDefs: 0,
+    corpusDefsServed: 0,
+    corpusDefsUnserved: 0,
+    corpusDefsUnknown: 0,
+    corpusDefsMissing: 0,
+    filesNoIdentifiers: 0,
+    filesNotCovered: 0,
+    filesNotCoveredExamples: [],
+    sharedShards: 0,
     functionSymbols: 0,
     functionSymbolsWithSig: 0,
     typeSymbols: 0,
@@ -152,6 +188,10 @@ const TYPE_KINDS = new Set([
   "class",
   "enum",
   "unknown",
+  // a namespace carries members without being a type: TS/JSX `namespace JSX`,
+  // C++/C# `namespace`, a Go package's exported set
+  "module",
+  "package",
 ]);
 const DECL_KINDS = new Set([
   "variable",
@@ -218,6 +258,7 @@ export function checkSymbolV2(
     if (resolved) {
       stats.typeRefsResolved++;
     }
+    let anyResolved = resolved;
     let prevEnd = -1;
     for (const p of r.parts ?? []) {
       if (p.at[0] < prevEnd || p.at[1] < p.at[0] || p.at[1] > r.text.length) {
@@ -231,17 +272,25 @@ export function checkSymbolV2(
           `${where}: ${at} part ${JSON.stringify(p.text)} != text slice`,
         );
       }
-      if (
-        p.symbol !== undefined &&
-        (ctx.inShared || p.symbol >= ctx.symbolsLength)
-      ) {
-        problems.push(`${where}: ${at} part symbol #${p.symbol} invalid`);
+      if (p.symbol !== undefined) {
+        if (ctx.inShared || p.symbol >= ctx.symbolsLength) {
+          problems.push(`${where}: ${at} part symbol #${p.symbol} invalid`);
+        } else {
+          anyResolved = true;
+        }
       }
-      if (p.symbolId !== undefined && !ctx.resolve(p.symbolId)) {
-        problems.push(
-          `${where}: ${at} part symbolId ${p.symbolId} resolves to nothing`,
-        );
+      if (p.symbolId !== undefined) {
+        if (ctx.resolve(p.symbolId)) {
+          anyResolved = true;
+        } else {
+          problems.push(
+            `${where}: ${at} part symbolId ${p.symbolId} resolves to nothing`,
+          );
+        }
       }
+    }
+    if (anyResolved) {
+      stats.typeRefsAnyResolved++;
     }
   };
   const sig = (s: CodeIntelSignature | undefined, at: string): void => {
@@ -343,7 +392,17 @@ export function checkSymbolV2(
   }
   if (sym.sig !== undefined) {
     stats.symbolsWithSig++;
-    if (!SIG_KINDS.has(sym.kind)) {
+    // A function-VALUED constant/field/parameter/variable is the ordinary
+    // shape in every language with first-class functions (ts/js `const f = ()
+    // => …`, go func values, rust closures, python callables) and the kind
+    // vocabulary has no "function-valued constant" — so a `sig` alone says
+    // nothing. Only a record that carries a signature and NO type at all is
+    // odd enough to report.
+    if (
+      !SIG_KINDS.has(sym.kind) &&
+      sym.declaredType === undefined &&
+      sym.type === undefined
+    ) {
       warnings.push(`${where}: ${sym.name} has sig but kind ${sym.kind}`);
     }
     sig(sym.sig, "sig");
@@ -424,6 +483,9 @@ export type SegmentDialect = {
    *  `min(count:sortedBy:)`; Objective-C `initWithFrame:`), and the tokenizer
    *  puts the base name and each label on its own segment */
   selectorNames?: boolean;
+  /** the language lets a declaration site drop a suffix of the symbol's name:
+   *  C# writes `[Obsolete]` for the type `ObsoleteAttribute` */
+  nameSuffixes?: string[];
 };
 
 export const SEGMENT_DIALECTS: Partial<Record<LanguageId, SegmentDialect>> = {
@@ -431,6 +493,7 @@ export const SEGMENT_DIALECTS: Partial<Record<LanguageId, SegmentDialect>> = {
   typescript: { identExtra: "#" },
   php: { sigils: ["$"] },
   swift: { selectorNames: true },
+  csharp: { nameSuffixes: ["Attribute"] },
 };
 
 /** the union of every row — used when the language is unknown */
@@ -438,6 +501,7 @@ const ANY_DIALECT: SegmentDialect = {
   identExtra: "#",
   sigils: ["$"],
   selectorNames: true,
+  nameSuffixes: ["Attribute"],
 };
 
 function dialectOf(language: string | undefined): SegmentDialect {
@@ -472,7 +536,12 @@ function gluedRe(identExtra: string): RegExp {
  *  4. SELECTOR-STYLE names — the base name and each argument label of
  *     `index(after:)` each name the symbol (dialect: `selectorNames`);
  *  5. a SIGIL the language writes but the symbol name does not (dialect:
- *     `sigils`, PHP `$request`).
+ *     `sigils`, PHP `$request`);
+ *  6. a NAME SUFFIX the declaration site may drop (dialect: `nameSuffixes`,
+ *     C# `[Obsolete]` for the type `ObsoleteAttribute`).
+ * An IMPORT ALIAS is NOT a rule here — it is a property of one file, not of
+ * the language, and it is checked against the sidecar's own `aliases` table
+ * (intel-spec-v2 §1.1) in `checkFileIntel`.
  * `language` selects the dialect; omit it and every rule is enabled.
  */
 export function segmentNamesSymbol(
@@ -523,6 +592,15 @@ export function segmentNamesSymbol(
       return true;
     }
   }
+  for (const suffix of d.nameSuffixes ?? []) {
+    if (
+      name.length > suffix.length &&
+      name.endsWith(suffix) &&
+      segmentNamesSymbol(text, name.slice(0, -suffix.length), language)
+    ) {
+      return true;
+    }
+  }
   return false;
 }
 
@@ -537,6 +615,16 @@ export function checkFileIntel(
     /** fileId → CodeFile (lazy) for corpus def coordinate checks */
     loadFile?: (fileId: string) => CodeFile | undefined;
     spineIds?: Set<string>;
+    /** v3 S2: repo-relative path of every SERVED file (the spine), so a
+     *  corpus `def.path` that names a served file but carries no `fileId` is
+     *  a join miss rather than an unserved definition */
+    spinePaths?: Set<string>;
+    /** v3 S2: does this repo-relative path exist in the CLONE? Supplied by
+     *  the build (it has the clone); absent for a check over an already-served
+     *  corpus, and then an unserved `def.path` is only counted, never warned
+     *  about — the check must not invent 1,660 warnings for data it cannot
+     *  see. */
+    inClone?: (path: string) => boolean;
     /** v2: the codebase's shared doc (stubs + symbolId refs resolve here) */
     shared?: CodeIntelShared;
     /** index.json's `language` — picks the SEGMENT_DIALECTS row. Absent =
@@ -607,7 +695,9 @@ export function checkFileIntel(
       );
     }
     if (s.def.where === "corpus") {
+      stats.corpusDefs++;
       if (s.def.fileId !== undefined) {
+        stats.corpusDefsServed++;
         if (ctx.spineIds !== undefined && !ctx.spineIds.has(s.def.fileId)) {
           problems.push(
             `${tag}: symbol ${s.name} def.fileId ${s.def.fileId} not in spine`,
@@ -629,16 +719,74 @@ export function checkFileIntel(
             );
           }
         }
-      } else if (s.kind !== "package" && s.kind !== "module") {
-        // A package/module is a directory or a build unit, not a file, so it
-        // legitimately has a def.path without a fileId; everything else in the
-        // corpus should have resolved to a served file.
-        ctx.warnings.push(
-          `${tag}: corpus symbol ${s.name} has no fileId (${s.def.path})`,
-        );
+      } else {
+        // S2 — a corpus symbol WITHOUT a served fileId. v2 warned about every
+        // one of them (1,660 on gson alone) and v3 stopped warning about
+        // package/module symbols, which silenced the only rule that caught a
+        // fabricated path (12 of java's 36 corpus package symbols pointed at
+        // a path that is nowhere in the clone). So: decide by what the built
+        // corpus and the clone can actually prove, and say which case it is.
+        if (s.def.path === "") {
+          // nothing to validate: a namespace with no single defining file
+          stats.corpusDefsUnknown++;
+        } else if (ctx.spinePaths?.has(s.def.path) === true) {
+          // the defining file IS served, so the join should have found its id
+          stats.corpusDefsMissing++;
+          ctx.warnings.push(
+            `${tag}: corpus symbol ${s.name} has no fileId although ${s.def.path} is served (join miss)`,
+          );
+        } else if (ctx.inClone === undefined) {
+          // no clone to check against — count it, do not guess
+          stats.corpusDefsUnknown++;
+        } else if (ctx.inClone(s.def.path)) {
+          // exists in the repo, not in the served subset (size cap, curation,
+          // headers, .d.ts, a directory for a package symbol): expected
+          stats.corpusDefsUnserved++;
+        } else {
+          stats.corpusDefsMissing++;
+          ctx.warnings.push(
+            `${tag}: corpus symbol ${s.name} def.path ${s.def.path} does not exist in the clone`,
+          );
+        }
       }
     }
   });
+
+  // v3 §1.1: the names THIS FILE binds a symbol to. Validated here so a
+  // sidecar cannot smuggle an arbitrary name past the ref check below.
+  const aliasesOf = new Map<number, Set<string>>();
+  let prevAlias: [number, string] | undefined;
+  for (const entry of intel.aliases ?? []) {
+    const [index, alias] = entry;
+    stats.aliases++;
+    if (
+      prevAlias !== undefined &&
+      (prevAlias[0] > index ||
+        (prevAlias[0] === index && prevAlias[1] >= alias))
+    ) {
+      problems.push(
+        `${tag}: aliases not sorted/unique at #${index} ${JSON.stringify(alias)}`,
+      );
+    }
+    prevAlias = entry;
+    if (intel.symbols[index] === undefined) {
+      problems.push(`${tag}: alias ${JSON.stringify(alias)} symbol #${index} out of range`);
+      continue;
+    }
+    if (!IDENT_RE.test(alias)) {
+      problems.push(
+        `${tag}: alias ${JSON.stringify(alias)} is not an identifier`,
+      );
+      continue;
+    }
+    let set = aliasesOf.get(index);
+    if (set === undefined) {
+      set = new Set();
+      aliasesOf.set(index, set);
+    }
+    set.add(alias);
+  }
+  const aliasUsed = new Set<string>();
 
   let prevKey = -1;
   const referenced = new Set<string>();
@@ -706,15 +854,41 @@ export function checkFileIntel(
       const quotedQualified =
         sym.qualifiedName !== undefined &&
         seg.text.replace(/^["'`]+|["'`]+$/g, "") === sym.qualifiedName;
+      // v3 §1.1: `import okio.Socket as OkioSocket` — the file writes the
+      // symbol `Socket` as `OkioSocket`, and the sidecar says so. The alias
+      // must be DECLARED for this exact symbol, so a ref that landed on the
+      // wrong identifier is still a problem.
+      const aliased = [...(aliasesOf.get(symbolIndex) ?? [])].some((a) =>
+        segmentNamesSymbol(seg.text, a, ctx.language),
+      );
+      if (aliased) {
+        stats.aliasedRefs++;
+        for (const a of aliasesOf.get(symbolIndex) ?? []) {
+          if (segmentNamesSymbol(seg.text, a, ctx.language)) {
+            aliasUsed.add(`${symbolIndex}:${a}`);
+          }
+        }
+      }
       if (
         !segmentNamesSymbol(seg.text, sym.name, ctx.language) &&
-        !quotedQualified
+        !quotedQualified &&
+        !aliased
       ) {
         problems.push(
           `${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} ${JSON.stringify(seg.text)} != symbol ${JSON.stringify(sym.name)}`,
         );
       }
       referenced.add(`${rec.c}:${rec.l}:${segmentIndex}`);
+    }
+  }
+
+  for (const [index, names] of aliasesOf) {
+    for (const alias of names) {
+      if (!aliasUsed.has(`${index}:${alias}`)) {
+        ctx.warnings.push(
+          `${tag}: alias ${JSON.stringify(alias)} declared for symbol #${index} but no ref is written that way`,
+        );
+      }
     }
   }
 
@@ -741,8 +915,51 @@ export function checkFileIntel(
   });
 }
 
+/**
+ * v3 §2: one shard of a sharded shared document — it must declare itself, fit
+ * the cap, and hold exactly the ids the manifest routes to it (otherwise the
+ * loader would fetch the wrong file and see a stub as unresolved).
+ */
+function checkShard(
+  doc: CodeIntelShared,
+  name: string,
+  size: number,
+  shardCount: number,
+  ref: CodeIntelSharedRef | undefined,
+  report: IntelCheckReport,
+): void {
+  if (doc.shard === undefined) {
+    report.problems.push(`${report.dir}: shard ${name} has no shard record`);
+  } else if (doc.shard.of !== shardCount) {
+    report.problems.push(
+      `${report.dir}: shard ${name} says ${doc.shard.of} shard(s), manifest has ${shardCount}`,
+    );
+  }
+  if (size > CODE_INTEL_SHARED_MAX_BYTES) {
+    report.warnings.push(
+      `${report.dir}: shard ${name} is ${size} B, over the ${CODE_INTEL_SHARED_MAX_BYTES} B cap`,
+    );
+  }
+  for (const id of Object.keys(doc.symbols)) {
+    const routed = intelSharedFileFor(ref, id);
+    if (routed !== name) {
+      report.problems.push(
+        `${report.dir}: shared record ${id} is in ${name} but the manifest routes it to ${String(routed)}`,
+      );
+      return;
+    }
+  }
+}
+
 /** Check every sidecar under one codebase output dir. */
-export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
+export async function checkIntelDir(
+  dir: string,
+  opts: {
+    /** v3 S2: the clone the corpus was built from, so a corpus `def.path`
+     *  outside the served subset can be told apart from a fabricated one */
+    cloneDir?: string;
+  } = {},
+): Promise<IntelCheckReport> {
   const report: IntelCheckReport = {
     dir,
     problems: [],
@@ -755,6 +972,7 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     return report;
   }
   let spineIds: Set<string> | undefined;
+  let spinePaths: Set<string> | undefined;
   let language: string | undefined;
   let expectedFiles: number | undefined;
   let shared: CodeIntelShared | undefined;
@@ -767,24 +985,49 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       JSON.parse(await readFile(join(dir, index.spine), "utf8")),
     );
     spineIds = new Set(spine.map((e) => e.fileId));
+    spinePaths = new Set(spine.map((e) => e.path));
     language = index.language;
     expectedFiles = index.intel?.files;
     if (index.intelShared !== undefined) {
-      const sharedPath = join(dir, index.intelShared);
-      try {
-        shared = CodeIntelSharedSchema.parse(
-          JSON.parse(await readFile(sharedPath, "utf8")),
-        );
-        report.stats.sharedBytes = (await stat(sharedPath)).size;
-      } catch (e) {
-        report.problems.push(
-          `${dir}: index.intelShared=${index.intelShared} unreadable (${String(e).slice(0, 300)})`,
-        );
+      // v3 §2: one document, or a prefix-sharded set. The check merges every
+      // shard (it validates the whole codebase); the LOADER fetches only the
+      // shard a stub falls in, which is what the manifest is for.
+      const files = intelSharedFiles(index.intelShared);
+      report.stats.sharedShards = files.length;
+      const merged: Record<string, CodeIntelSymbol> = {};
+      let meta: CodeIntelShared | undefined;
+      for (const name of files) {
+        const sharedPath = join(dir, name);
+        try {
+          const doc = CodeIntelSharedSchema.parse(
+            JSON.parse(await readFile(sharedPath, "utf8")),
+          );
+          const size = (await stat(sharedPath)).size;
+          report.stats.sharedBytes += size;
+          if (files.length > 1) {
+            checkShard(doc, name, size, files.length, index.intelShared, report);
+          }
+          Object.assign(merged, doc.symbols);
+          meta ??= doc;
+        } catch (e) {
+          report.problems.push(
+            `${dir}: index.intelShared=${name} unreadable (${String(e).slice(0, 300)})`,
+          );
+        }
+      }
+      if (meta !== undefined) {
+        shared = { ...meta, symbols: merged };
+        delete shared.shard;
       }
     }
   } catch (e) {
     report.warnings.push(`${dir}: index/spine unreadable (${String(e)})`);
   }
+  const cloneDir = opts.cloneDir;
+  const inClone =
+    cloneDir === undefined
+      ? undefined
+      : (path: string): boolean => existsSync(join(cloneDir, path));
   const fileCache = new Map<string, CodeFile | undefined>();
   const loadFileSync = (fileId: string): CodeFile | undefined =>
     fileCache.get(fileId);
@@ -839,9 +1082,42 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       warnings: report.warnings,
       loadFile: loadFileSync,
       spineIds,
+      spinePaths,
+      ...(inClone === undefined ? {} : { inClone }),
       shared,
       language,
     });
+  }
+  // A served file with no sidecar is not automatically a coverage defect: a
+  // file with no typeable identifier at all (a fixture, a licence header, a
+  // data blob) can never carry one. Report the two separately (go request).
+  const withSidecar = new Set(
+    intelNames.map((n) => n.slice(0, -".intel.json".length)),
+  );
+  for (const [fileId, f] of fileCache) {
+    if (f === undefined || withSidecar.has(fileId)) {
+      continue;
+    }
+    const hasIdent = f.chunks.some((chunk) =>
+      chunk.lines.some(
+        (line) =>
+          line.typeable &&
+          line.segments.some(
+            (seg) =>
+              seg.typeable &&
+              IDENT_TYPES.has(seg.tokenType) &&
+              IDENT_RE.test(seg.text),
+          ),
+      ),
+    );
+    if (hasIdent) {
+      report.stats.filesNotCovered++;
+      if (report.stats.filesNotCoveredExamples.length < 5) {
+        report.stats.filesNotCoveredExamples.push(fileId);
+      }
+    } else {
+      report.stats.filesNoIdentifiers++;
+    }
   }
   if (shared !== undefined) {
     checkSharedDoc(shared, report);
@@ -866,8 +1142,41 @@ function pct(n: number, d: number): string {
   return d === 0 ? "n/a" : `${((100 * n) / d).toFixed(1)}%`;
 }
 
+/**
+ * The CLASS of a warning/problem: the message with every value that varies
+ * per occurrence removed (file tag, symbol name, path, coordinates, quoted
+ * text, numbers). Only 20 messages are ever printed, so without this no
+ * reported breakdown of a 24,909-warning run is reproducible from the tool's
+ * own output — every language round had to write its own re-derivation script.
+ */
+export function messageClass(msg: string): string {
+  return msg
+    .replace(/^[^:]*: /, "")
+    .replace(/"(?:[^"\\]|\\.)*"/g, "…")
+    .replace(/\b\d+\b/g, "N")
+    .replace(/#N/g, "#N")
+    .replace(/\s+\S*\/\S*/g, " …")
+    .trim();
+}
+
+export function messageHistogram(msgs: readonly string[]): [string, number][] {
+  const by = new Map<string, number>();
+  for (const m of msgs) {
+    const k = messageClass(m);
+    by.set(k, (by.get(k) ?? 0) + 1);
+  }
+  return [...by.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+}
+
 export function formatIntelReport(r: IntelCheckReport): string {
   const s = r.stats;
+  /** every class with its count, so a capped list is still reproducible */
+  const classes = (msgs: readonly string[]): string =>
+    msgs.length === 0
+      ? ""
+      : `\n    by class:${messageHistogram(msgs)
+          .map(([k, n]) => `\n      ${n} × ${k}`)
+          .join("")}`;
   const mix = (m: Record<string, number>): string =>
     Object.entries(m)
       .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
@@ -875,17 +1184,19 @@ export function formatIntelReport(r: IntelCheckReport): string {
       .join(" ") || "-";
   return [
     `intel check: ${r.dir}`,
-    `  files: ${s.filesWithIntel}/${s.files} with sidecar, ${s.bytes} bytes total (${s.filesWithIntel === 0 ? 0 : Math.round(s.bytes / s.filesWithIntel)} B/file)`,
+    `  files: ${s.filesWithIntel}/${s.files} with sidecar (${s.filesNoIdentifiers} file(s) have no identifier tokens, ${s.filesNotCovered} not covered${s.filesNotCoveredExamples.length > 0 ? `: ${s.filesNotCoveredExamples.join(" ")}${s.filesNotCovered > s.filesNotCoveredExamples.length ? " …" : ""}` : ""}), ${s.bytes} bytes total (${s.filesWithIntel === 0 ? 0 : Math.round(s.bytes / s.filesWithIntel)} B/file)`,
     `  lines: ${pct(s.linesWithRef, s.typeableLines)} of ${s.typeableLines} typeable lines have ≥1 ref; ${pct(s.linesWithEnclosing, s.typeableLines)} have an enclosing symbol`,
     `  identifiers: ${pct(s.identifierSegmentsReferenced, s.identifierSegments)} of ${s.identifierSegments} identifier segments referenced (${s.refs} refs)`,
-    `  symbols: ${s.symbols} (${pct(s.symbolsWithDoc, s.symbols)} with doc; v2: ${s.symbolsWithSig} with sig, ${s.symbolsWithType} with type (${s.members} members), ${s.symbolsWithDeclaredType} with declaredType; ${pct(s.typeRefsResolved, s.typeRefs)} of ${s.typeRefs} type refs resolved)`,
+    `  symbols: ${s.symbols} (${pct(s.symbolsWithDoc, s.symbols)} with doc; v2: ${s.symbolsWithSig} with sig, ${s.symbolsWithType} with type (${s.members} members), ${s.symbolsWithDeclaredType} with declaredType; ${pct(s.typeRefsResolved, s.typeRefs)} of ${s.typeRefs} type refs resolved by head symbol, ${pct(s.typeRefsAnyResolved, s.typeRefs)} with any resolved symbol (head or parts[]))`,
     `  v2 coverage: functions with sig ${pct(s.functionSymbolsWithSig, s.functionSymbols)} of ${s.functionSymbols}; types with members ${pct(s.typeSymbolsWithMembers, s.typeSymbols)} of ${s.typeSymbols}; variables/fields/params with declared type ${pct(s.varSymbolsWithDeclaredType, s.varSymbols)} of ${s.varSymbols}`,
-    `  shared: ${s.sharedStubs} stubs in files; shared doc ${s.sharedSymbols} symbols, ${s.sharedBytes} bytes`,
+    `  shared: ${s.sharedStubs} stubs in files; shared doc ${s.sharedSymbols} symbols, ${s.sharedBytes} bytes${s.sharedShards > 1 ? ` in ${s.sharedShards} shard(s), ${Math.round(s.sharedBytes / s.sharedShards)} B/shard` : ""}`,
+    `  aliases: ${s.aliases} import alias binding(s), ${s.aliasedRefs} ref(s) written with one`,
+    `  corpus defs: ${s.corpusDefs} (${s.corpusDefsServed} resolved to a served file, ${s.corpusDefsUnserved} in a file the corpus does not serve, ${s.corpusDefsUnknown} unverifiable, ${s.corpusDefsMissing} BAD)`,
     `  tier mix: ${mix(s.tierMix)}`,
     `  def.where mix: ${mix(s.whereMix)}`,
     `  role mix: ${mix(s.roleMix)}`,
     `  kind mix: ${mix(s.kindMix)}`,
-    `  warnings: ${r.warnings.length}${r.warnings.length > 0 ? `\n    ${r.warnings.slice(0, 20).join("\n    ")}` : ""}`,
-    `  problems: ${r.problems.length}${r.problems.length > 0 ? `\n    ${r.problems.slice(0, 50).join("\n    ")}` : ""}`,
+    `  warnings: ${r.warnings.length}${classes(r.warnings)}${r.warnings.length > 0 ? `\n    ${r.warnings.slice(0, 20).join("\n    ")}` : ""}`,
+    `  problems: ${r.problems.length}${classes(r.problems)}${r.problems.length > 0 ? `\n    ${r.problems.slice(0, 50).join("\n    ")}` : ""}`,
   ].join("\n");
 }

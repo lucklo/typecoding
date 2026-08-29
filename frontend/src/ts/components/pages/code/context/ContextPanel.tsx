@@ -320,6 +320,17 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
     if (c?.chunk.name !== undefined) opts.enclosingName = c.chunk.name;
     const el = selectedElement()?.element.text;
     if (stack().length === 0 && el !== undefined) opts.elementText = el;
+    // v3 §1.1: the name this FILE binds the focused symbol to, from the
+    // sidecar's own alias table (never inferred from the typed text)
+    const s = stack();
+    const top = s[s.length - 1];
+    const symbolIndex =
+      top === undefined ? selectedElement()?.symbol : top.symbol;
+    const alias =
+      symbolIndex === undefined
+        ? undefined
+        : prepared()?.aliasOf?.(symbolIndex);
+    if (alias !== undefined) opts.alias = alias;
     return buildFocusCard(cand, opts);
   });
   const drillables = (): FocusCard["drillables"] => focusCard()?.drillables ?? [];

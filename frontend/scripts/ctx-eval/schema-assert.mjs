@@ -3,7 +3,7 @@
 // unknown keys, so a bare parse is not a pass).
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CodeFileIntelSchema, CodeIntelSharedSchema } from "@monkeytype/schemas/codebases";
+import { CodeFileIntelSchema, CodeIntelSharedSchema, intelSharedFiles } from "@monkeytype/schemas/codebases";
 
 const roots = process.argv.slice(2);
 const out = { files: 0, sharedDocs: 0, parseFailures: [], present: {}, missing: [] };
@@ -66,7 +66,7 @@ function readShared(root, name) {
 for (const root of roots) {
   const idx = JSON.parse(readFileSync(join(root, "index.json"), "utf8"));
   readSidecars(root);
-  if (typeof idx.intelShared === "string") readShared(root, idx.intelShared);
+  for (const name of intelSharedFiles(idx.intelShared)) readShared(root, name);
 }
 
 out.missing = Object.entries(out.present).filter(([, n]) => n === 0).map(([k]) => k);

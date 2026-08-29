@@ -625,6 +625,34 @@ describe("variable / package cards", () => {
       "external · github.com/charmbracelet/ultraviolet@v0.0.0-20260525132238-948f4557a654",
     );
   });
+
+  it("v3 §1.1: the sidecar's own alias binding reaches EVERY card kind", () => {
+    // `import okio.Socket as OkioSocket`: the record keeps the real name, the
+    // card carries the name this file writes it under.
+    const program = buildFocusCard(goCand(byName(GO, "Program", "struct")), {
+      resolve: GO.resolve,
+      alias: "Prg",
+    });
+    expect(program.card).toBe("type");
+    expect(program.name).toBe("Program");
+    expect(program.alias).toBe("Prg");
+
+    // an alias equal to the symbol's own name is not an alias
+    expect(
+      buildFocusCard(goCand(byName(GO, "Program", "struct")), {
+        resolve: GO.resolve,
+        alias: "Program",
+      }).alias,
+    ).toBeUndefined();
+
+    // and it WINS over the "text as typed" heuristic on a package card
+    const pkg = buildFocusCard(goCand(4), {
+      elementText: "uv",
+      alias: "ultraviolet",
+      resolve: GO.resolve,
+    }) as PackageCard;
+    expect(pkg.alias).toBe("ultraviolet");
+  });
 });
 
 describe("line facts", () => {

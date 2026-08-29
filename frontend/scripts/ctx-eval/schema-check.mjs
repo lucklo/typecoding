@@ -13,6 +13,7 @@ import path from "node:path";
 import {
   CodeFileIntelSchema,
   CodeIntelSharedSchema,
+  intelSharedFiles,
 } from "@monkeytype/schemas/codebases";
 
 const argv = process.argv.slice(2);
@@ -126,27 +127,33 @@ for (const f of fs.readdirSync(filesDir).sort()) {
     if (s.shared === true) stubIds.add(s.id);
   }
 }
-if (index.intelShared !== undefined) {
-  const raw = fs.readFileSync(path.join(dir, index.intelShared), "utf8");
-  out.shared.bytes = Buffer.byteLength(raw);
-  const r = CodeIntelSharedSchema.safeParse(JSON.parse(raw));
-  if (!r.success) {
-    out.shared.failed = 1;
-    out.shared.errors.push(`${r.error.issues[0]?.path.join(".")} ${r.error.issues[0]?.message}`);
-  } else {
+const sharedNames = intelSharedFiles(index.intelShared);
+if (sharedNames.length > 0) {
+  // v3 §2: merge every shard, then check the stubs against the union
+  const syms = {};
+  for (const name of sharedNames) {
+    const raw = fs.readFileSync(path.join(dir, name), "utf8");
+    out.shared.bytes += Buffer.byteLength(raw);
+    const r = CodeIntelSharedSchema.safeParse(JSON.parse(raw));
+    if (!r.success) {
+      out.shared.failed++;
+      out.shared.errors.push(`${name}: ${r.error.issues[0]?.path.join(".")} ${r.error.issues[0]?.message}`);
+      continue;
+    }
     out.shared.parsed = true;
-    const syms = r.data.symbols;
-    out.shared.symbols = Object.keys(syms).length;
-    for (const s of Object.values(syms)) count(out.sharedSymbols, s);
-    for (const id of stubIds) if (syms[id] === undefined) out.shared.unresolvedStubs++;
+    Object.assign(syms, r.data.symbols);
   }
+  out.shared.shards = sharedNames.length;
+  out.shared.symbols = Object.keys(syms).length;
+  for (const s of Object.values(syms)) count(out.sharedSymbols, s);
+  for (const id of stubIds) if (syms[id] === undefined) out.shared.unresolvedStubs++;
 }
 const pct = (a, b) => (b === 0 ? 0 : Math.round((1000 * a) / b) / 10);
 const fn = (c) => Object.entries(c.kinds).filter(([k]) => k === "function" || k === "method").reduce((n, [, v]) => n + v, 0);
 const ty = (c) => Object.entries(c.kinds).filter(([k]) => ["type", "struct", "interface", "class", "enum"].includes(k)).reduce((n, [, v]) => n + v, 0);
 out.summary = {
   filesOk: out.files.failed === 0,
-  sharedOk: index.intelShared === undefined || (out.shared.parsed && out.shared.unresolvedStubs === 0),
+  sharedOk: sharedNames.length === 0 || (out.shared.parsed && out.shared.failed === 0 && out.shared.unresolvedStubs === 0),
   inlineSigPctOfFunctions: pct(out.inline.sig, fn(out.inline)),
   sharedSigPctOfFunctions: pct(out.sharedSymbols.sig, fn(out.sharedSymbols)),
   sharedMembersPctOfTypes: pct(out.sharedSymbols.members, ty(out.sharedSymbols)),

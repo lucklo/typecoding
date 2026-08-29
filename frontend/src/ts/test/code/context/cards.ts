@@ -184,6 +184,14 @@ type Base = {
   hasMoreDoc: boolean;
   /** the v1 one-line signature (always present; the fallback when no `sig`) */
   signature: string;
+  /**
+   * v3 (intel-spec-v2 §1.1): the name THIS FILE writes the symbol under when
+   * it is not `name` — `import okio.Socket as OkioSocket` shows "Socket" with
+   * "imported as OkioSocket". Taken from the sidecar's `aliases` table
+   * (authoritative) and, for a package with no binding recorded, from the
+   * element text as typed.
+   */
+  alias?: string;
   drillables: Drillable[];
 };
 
@@ -241,7 +249,6 @@ export type VariableCard = Base & {
 export type PackageCard = Base & {
   card: "package";
   path: string;
-  alias?: string;
   version?: string;
   /** counts from the shared table when it knows them */
   counts?: { functions: number; types: number };
@@ -262,7 +269,11 @@ export function firstParagraph(doc: string | undefined): string | undefined {
   return idx < 0 ? doc : doc.slice(0, idx);
 }
 
-function base(cand: Candidate, currentFileId: string | undefined): Base {
+function base(
+  cand: Candidate,
+  currentFileId: string | undefined,
+  alias?: string,
+): Base {
   const docFirst = firstParagraph(cand.doc);
   const b: Base = {
     candidate: cand,
@@ -275,6 +286,7 @@ function base(cand: Candidate, currentFileId: string | undefined): Base {
   if (cand.qualifiedName !== undefined) b.qualifiedName = cand.qualifiedName;
   if (cand.doc !== undefined) b.doc = cand.doc;
   if (docFirst !== undefined) b.docFirst = docFirst;
+  if (alias !== undefined && alias !== cand.name) b.alias = alias;
   return b;
 }
 
@@ -459,6 +471,9 @@ export type BuildOptions = {
   enclosingName?: string;
   /** the element text as typed (package alias) */
   elementText?: string;
+  /** v3 §1.1: the name this file binds the symbol to, from the sidecar's
+   *  `aliases` table (`provider.aliasOf`) — authoritative, unlike the text */
+  alias?: string;
   /** Alt+D state: expands the member list */
   expanded?: boolean;
   /** symbol table lookup (provider.symbol) for the declared-type preview */
@@ -477,7 +492,7 @@ export function buildFunctionCard(
   const sink: DrillSink = { drillables: [], used: new Set(), resolve: opts.resolve };
   const sig = cand.sig;
   const card: FunctionCard = {
-    ...base(cand, opts.currentFileId),
+    ...base(cand, opts.currentFileId, opts.alias),
     card: "function",
     modifiers: sig?.modifiers ?? [],
     typeParams: sig?.typeParams ?? [],
@@ -500,7 +515,7 @@ export function buildTypeCard(cand: Candidate, opts: BuildOptions): TypeCard {
   const sink: DrillSink = { drillables: [], used: new Set(), resolve: opts.resolve };
   const t = cand.type;
   const card: TypeCard = {
-    ...base(cand, opts.currentFileId),
+    ...base(cand, opts.currentFileId, opts.alias),
     card: "type",
     extends: [],
     implements: [],
@@ -582,7 +597,7 @@ export function buildVariableCard(
     declaredAt = originOf(def, opts.currentFileId).label;
   }
   const card: VariableCard = {
-    ...base(cand, opts.currentFileId),
+    ...base(cand, opts.currentFileId, opts.alias),
     card: "variable",
     kindLabel: KIND_LABEL[cand.kind] ?? cand.kind,
     declaredAt,
@@ -628,11 +643,13 @@ export function buildPackageCard(
 ): PackageCard {
   const path = cand.qualifiedName ?? cand.def.pkg ?? cand.name;
   const card: PackageCard = {
-    ...base(cand, opts.currentFileId),
+    ...base(cand, opts.currentFileId, opts.alias),
     card: "package",
     path,
   };
-  if (
+  if (card.alias !== undefined) {
+    // the sidecar declared the binding — nothing to infer
+  } else if (
     opts.elementText !== undefined &&
     opts.elementText !== path &&
     opts.elementText !== cand.name
@@ -660,7 +677,10 @@ export function buildFocusCard(cand: Candidate, opts: BuildOptions): FocusCard {
   // unknown kind: whichever structure it carries decides
   if (cand.sig !== undefined) return buildFunctionCard(cand, opts);
   if (cand.type !== undefined) return buildTypeCard(cand, opts);
-  return { ...base(cand, opts.currentFileId), card: "symbol" };
+  return {
+    ...base(cand, opts.currentFileId, opts.alias),
+    card: "symbol",
+  };
 }
 
 /** Chip in the "also on this line" strip. */

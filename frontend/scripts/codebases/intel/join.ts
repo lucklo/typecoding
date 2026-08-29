@@ -34,6 +34,7 @@ import type {
 } from "@monkeytype/schemas/codebases";
 import { CODE_INTEL_MEMBER_CAP } from "@monkeytype/schemas/codebases";
 import type { CurationChunk } from "../chunk";
+import { segmentNamesSymbol } from "./check";
 import type {
   IntelFileRecords,
   IntelMember,
@@ -382,6 +383,13 @@ export type JoinStats = {
   addedSymbols: number;
   /** v2: symbols written as stubs into the shared table */
   sharedSymbols: number;
+  /** v3: (symbol, alias) bindings written into the sidecar's `aliases` */
+  aliases: number;
+  /** v3: refs whose segment is spelled with an alias the file declares */
+  aliasedRefs: number;
+  /** v3: refs whose segment names neither the symbol nor a declared alias —
+   *  exactly what `--check-intel` reports as a problem */
+  unnamedRefs: number;
 };
 
 /** 1-based source line → served (chunkIndex, lineIndex), or undefined when the
@@ -507,14 +515,144 @@ export function normalizeDoc(doc: string[] | undefined): string[] | undefined {
   return lines.slice(0, MAX_DOC_LINES);
 }
 
+/** The same identity rules `--check-intel` applies to a ref's segment text:
+ *  the name (with the language's dialect), or a quoted import path that IS
+ *  the symbol's qualified name (`"charm.land/bubbletea/v2"` → `bubbletea`). */
+function writtenNamesSymbol(
+  written: string,
+  sym: IntelSymbol | undefined,
+  language?: string,
+): boolean {
+  if (sym === undefined) {
+    return true; // unknown symbol: not this rule's business
+  }
+  if (segmentNamesSymbol(written, sym.name, language)) {
+    return true;
+  }
+  return (
+    sym.qualifiedName !== undefined &&
+    written.replace(/^["'`]+|["'`]+$/g, "") === sym.qualifiedName
+  );
+}
+
+/** One placed ref, as `collectAliases` needs to see it. */
+export type AliasSite = {
+  /** 0-based source line */
+  sourceLine: number;
+  segmentIndex: number;
+  symbolId: string;
+  role: CodeIntelRole;
+  /** the identifier as WRITTEN at the occurrence (not the served segment,
+   *  which may be glued: `OkioSocket.`) */
+  ident: string;
+};
+
+/**
+ * v3 (intel-spec-v2 §1.1) — which (symbol, written name) pairs this FILE
+ * binds. A file may write a symbol under a name of its own (`import
+ * okio.Socket as OkioSocket`, `import numpy as np`, `using Json =
+ * System.Text.Json`), and the symbol record must keep its real name: the
+ * record is shared across every file that references it.
+ *
+ * A pair is emitted only when it is both USED and AUTHORISED:
+ *  - used: some ref of the symbol is written that way and the written name
+ *    does not already name the symbol (`segmentNamesSymbol`);
+ *  - authorised: the extractor reported the binding (`IntelOccurrence.alias`
+ *    / `IntelFileRecords.aliases`), OR the name appears as a bare identifier
+ *    segment on a line where a symbol OF THE SAME NAME has an `import`-role
+ *    ref and that segment carries no ref of its own — i.e. the file's own
+ *    import statement spells it. The second rule needs nothing from the
+ *    adapter, so every language whose extractor marks its import occurrences
+ *    gets aliases for free; it cannot invent one, because the written name
+ *    has to appear on the import line of a symbol with that exact name.
+ *
+ * Authorisation is keyed by the symbol NAME, not by the id, because one
+ * `import java.net.Socket as JavaNetSocket` binds the class, its constructor
+ * (`…Socket#<init>()`) and its companion — all named `Socket`, all separate
+ * symbols. Keying by name keeps the identity check meaningful: a ref that
+ * landed on `JavaNetSocket` by mistake still has to resolve to a symbol
+ * actually named `Socket`.
+ *
+ * Deterministic: derived from the placed refs and the served segments only.
+ */
+export function collectAliases(
+  sites: readonly AliasSite[],
+  lines: readonly CodeLine[],
+  symbolOf: (symbolId: string) => IntelSymbol | undefined,
+  declared: ReadonlyMap<string, ReadonlySet<string>>,
+  language?: string,
+): Map<string, Set<string>> {
+  const used = new Map<string, Set<string>>();
+  /** symbol NAME → the source lines a symbol of that name is imported on */
+  const importLines = new Map<string, Set<number>>();
+  const refSegments = new Map<number, Set<number>>();
+  for (const site of sites) {
+    let segs = refSegments.get(site.sourceLine);
+    if (segs === undefined) {
+      segs = new Set();
+      refSegments.set(site.sourceLine, segs);
+    }
+    segs.add(site.segmentIndex);
+    const symName = symbolOf(site.symbolId)?.name;
+    if (site.role === "import" && symName !== undefined) {
+      let ls = importLines.get(symName);
+      if (ls === undefined) {
+        ls = new Set();
+        importLines.set(symName, ls);
+      }
+      ls.add(site.sourceLine);
+    }
+    if (
+      !ALIAS_IDENT_RE.test(site.ident) ||
+      writtenNamesSymbol(site.ident, symbolOf(site.symbolId), language)
+    ) {
+      continue;
+    }
+    let u = used.get(site.symbolId);
+    if (u === undefined) {
+      u = new Set();
+      used.set(site.symbolId, u);
+    }
+    u.add(site.ident);
+  }
+  const out = new Map<string, Set<string>>();
+  for (const [symbolId, names] of used) {
+    const authorised = new Set(declared.get(symbolId) ?? []);
+    const symName = symbolOf(symbolId)?.name ?? "";
+    for (const sourceLine of importLines.get(symName) ?? []) {
+      const line = lines[sourceLine];
+      if (line === undefined) {
+        continue;
+      }
+      const taken = refSegments.get(sourceLine) ?? new Set<number>();
+      line.segments.forEach((seg, i) => {
+        if (!taken.has(i) && ALIAS_IDENT_RE.test(seg.text)) {
+          authorised.add(seg.text);
+        }
+      });
+    }
+    const hit = [...names].filter((n) => authorised.has(n)).sort();
+    if (hit.length > 0) {
+      out.set(symbolId, new Set(hit));
+    }
+  }
+  return out;
+}
+
 type Pending = {
   c: number;
   l: number;
   /** 0-based source line */
   sourceLine: number;
   enclosing?: string;
-  refs: Map<number, { symbolId: string; role: CodeIntelRole }>;
+  refs: Map<
+    number,
+    { symbolId: string; role: CodeIntelRole; /** as written */ ident: string }
+  >;
 };
+
+/** v3 intel-spec-v2 §1.1 — see `collectAliases`. */
+const ALIAS_IDENT_RE = /^[A-Za-z_$#][\w$]*$/;
 
 /**
  * Join one file's extractor records with its served coordinates.
@@ -546,10 +684,18 @@ export function joinIntel(
     droppedMultiline: 0,
     addedSymbols: 0,
     sharedSymbols: 0,
+    aliases: 0,
+    aliasedRefs: 0,
+    unnamedRefs: 0,
   };
   const policy = input.policy ?? SHARE_POLICIES.typed;
   const sourceLines = input.source.split("\n");
   const symbols = records?.symbols ?? new Map<string, IntelSymbol>();
+  /** v3: bindings the EXTRACTOR reported (per file or per occurrence) */
+  const declared = new Map<string, Set<string>>();
+  for (const [id, names] of records?.aliases ?? []) {
+    declared.set(id, new Set(names));
+  }
   const pending = new Map<string, Pending>();
   const pendingFor = (sourceLine0: number): Pending | undefined => {
     const loc = locateSourceLine(input.chunkDefs, sourceLine0 + 1);
@@ -648,7 +794,19 @@ export function joinIntel(
       stats.droppedDuplicate++;
       continue;
     }
-    p.refs.set(seg.segmentIndex, { symbolId: occ.symbolId, role: occ.role });
+    p.refs.set(seg.segmentIndex, {
+      symbolId: occ.symbolId,
+      role: occ.role,
+      ident,
+    });
+    if (occ.alias !== undefined && occ.alias === ident) {
+      const known = declared.get(occ.symbolId);
+      if (known === undefined) {
+        declared.set(occ.symbolId, new Set([ident]));
+      } else {
+        known.add(ident);
+      }
+    }
   }
 
   // Emit in (c, l) order; number symbols by first use.
@@ -675,6 +833,7 @@ export function joinIntel(
     return idx;
   };
   const outLines: CodeIntelLine[] = [];
+  const sites: AliasSite[] = [];
   for (const p of ordered) {
     const rec: CodeIntelLine = { c: p.c, l: p.l, refs: [] };
     if (p.enclosing !== undefined) {
@@ -683,9 +842,52 @@ export function joinIntel(
     const refs = [...p.refs.entries()].sort((a, b) => a[0] - b[0]);
     for (const [segmentIndex, r] of refs) {
       rec.refs.push([segmentIndex, indexOf(r.symbolId), r.role]);
+      sites.push({
+        sourceLine: p.sourceLine,
+        segmentIndex,
+        symbolId: r.symbolId,
+        role: r.role,
+        ident: r.ident,
+      });
     }
     stats.refs += rec.refs.length;
     outLines.push(rec);
+  }
+  // v3 (intel-spec-v2 §1.1): the names this file binds a symbol to.
+  const aliasesById = collectAliases(
+    sites,
+    input.lines,
+    (id) => symbols.get(id),
+    declared,
+    input.meta.language,
+  );
+  const outAliases: [number, string][] = [];
+  for (const [symbolId, names] of aliasesById) {
+    const idx = symbolIndex.get(symbolId);
+    if (idx === undefined) {
+      continue;
+    }
+    for (const name of names) {
+      outAliases.push([idx, name]);
+    }
+  }
+  outAliases.sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? -1 : 1));
+  stats.aliases = outAliases.length;
+  for (const site of sites) {
+    if (
+      writtenNamesSymbol(
+        site.ident,
+        symbols.get(site.symbolId),
+        input.meta.language,
+      )
+    ) {
+      continue;
+    }
+    if (aliasesById.get(site.symbolId)?.has(site.ident) === true) {
+      stats.aliasedRefs++;
+    } else {
+      stats.unnamedRefs++;
+    }
   }
   // v2: resolve the structure's symbol ids to file indices. A DIRECTLY
   // referenced symbol (level 0) may add the types its signature / members
@@ -746,6 +948,7 @@ export function joinIntel(
     tier: input.meta.tier,
     symbols: outSymbols,
     lines: outLines,
+    ...(outAliases.length === 0 ? {} : { aliases: outAliases }),
   };
   return { intel, stats, sharedIds, sharedSymbols };
 }

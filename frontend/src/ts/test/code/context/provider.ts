@@ -57,6 +57,13 @@ export type ContextProvider = {
   symbol?(index: number): Candidate | undefined;
   /** v2 package card: exported function/type counts for a package path */
   packageCounts?(pkg: string): { functions: number; types: number } | undefined;
+  /**
+   * v3 (intel-spec-v2 §1.1): the name THIS FILE binds a symbol-table index to
+   * when it is not the symbol's own name (`import okio.Socket as OkioSocket`).
+   * The card shows both, so the learner sees the identifier they typed AND
+   * the symbol it really is.
+   */
+  aliasOf?(index: number): string | undefined;
   stats(): ProviderStats;
   dispose?(): void;
 };

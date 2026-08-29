@@ -6,6 +6,8 @@ import {
   CodeFileIntelSchema,
   CodeIntelSharedSchema,
   CodebaseIndexSchema,
+  intelSharedFiles,
+  type CodeIntelShared,
   type CodeIntelSymbol,
 } from "@monkeytype/schemas/codebases";
 import { materialiseIntel } from "../../src/ts/test/code/context/shared";
@@ -16,12 +18,19 @@ function load() {
   const index = CodebaseIndexSchema.parse(
     JSON.parse(readFileSync(join(DIR, "index.json"), "utf8")),
   );
-  const shared =
-    index.intelShared === undefined
-      ? undefined
-      : CodeIntelSharedSchema.parse(
-          JSON.parse(readFileSync(join(DIR, index.intelShared), "utf8")),
-        );
+  // v3 §2: one document, or a manifest of prefix shards — the loader fetches
+  // only what a sidecar needs; this whole-corpus check merges them.
+  const names = intelSharedFiles(index.intelShared);
+  let shared: CodeIntelShared | undefined;
+  for (const name of names) {
+    const doc = CodeIntelSharedSchema.parse(
+      JSON.parse(readFileSync(join(DIR, name), "utf8")),
+    );
+    shared =
+      shared === undefined
+        ? doc
+        : { ...shared, symbols: { ...shared.symbols, ...doc.symbols } };
+  }
   return { index, shared };
 }
 

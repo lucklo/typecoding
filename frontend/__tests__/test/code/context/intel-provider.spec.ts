@@ -39,6 +39,19 @@ describe("IntelProvider", () => {
     getFileIntel.mockReset();
   });
 
+  it("v3 §1.1: exposes the sidecar's per-file alias bindings", async () => {
+    getFileIntel.mockResolvedValue({ ...INTEL, aliases: [[1, "alias1"]] });
+    const p = new IntelProvider();
+    await p.prepare(FILE, META, new AbortController().signal);
+    expect(p.aliasOf(1)).toBe("alias1");
+    expect(p.aliasOf(0)).toBeUndefined();
+    // and a sidecar without the table answers undefined, never throws
+    getFileIntel.mockResolvedValue(INTEL);
+    const q = new IntelProvider();
+    await q.prepare(FILE, META, new AbortController().signal);
+    expect(q.aliasOf(1)).toBeUndefined();
+  });
+
   it("answers synchronously from the sidecar after prepare()", async () => {
     getFileIntel.mockResolvedValue(INTEL);
     const p = new IntelProvider();

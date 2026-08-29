@@ -107,13 +107,30 @@ describe("intel/check v2 (sig / type / members / shared table)", () => {
     ) as CodeFileIntel["symbols"];
     const program = symbols[9] as CodeIntelSymbol;
     program.type!.members.reverse();
-    (symbols[27] as CodeIntelSymbol).sig = { params: [], returns: [] }; // a parameter with a sig
+    // a parameter with a sig and NO type at all: nothing describes it
+    const param = symbols[27] as CodeIntelSymbol;
+    param.sig = { params: [], returns: [] };
+    delete param.declaredType;
+    delete param.type;
     const { warnings, problems } = run({ ...INTEL, symbols });
     expect(problems.every((p) => p.includes("members not sorted"))).toBe(true);
     expect(problems.some((p) => p.includes("members not sorted"))).toBe(true);
     expect(warnings.some((w) => w.includes("has sig but kind parameter"))).toBe(
       true,
     );
+    // ...but a function-VALUED parameter/constant/field (a `sig` next to the
+    // declared type) is the ordinary shape wherever functions are values
+    const ok = INTEL.symbols.map((x) =>
+      structuredClone(x),
+    ) as CodeFileIntel["symbols"];
+    const valued = ok[27] as CodeIntelSymbol;
+    valued.sig = { params: [], returns: [] };
+    valued.declaredType = { text: "func()" };
+    expect(
+      run({ ...INTEL, symbols: ok }).warnings.some((w) =>
+        w.includes("has sig but kind"),
+      ),
+    ).toBe(false);
     const shared = structuredClone(SHARED);
     const first = Object.values(shared.symbols)[0]!;
     first.declaredType = { text: "x", symbol: 1 };

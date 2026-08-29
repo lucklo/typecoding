@@ -13,6 +13,9 @@ import {
   CodeFileSchema,
   CodeIntelShared,
   CodeIntelSharedSchema,
+  CodeFileIntel,
+  intelSharedFileFor,
+  isCodeIntelSymbolStub,
   CodebaseProgress,
   CodeCatalog,
   CodeCatalogSchema,
@@ -204,29 +207,91 @@ const getFile = memoizeAsync<
  * an index pointer (the sample corpus has none). Memoized like getFile.
  */
 /**
- * v2 shared per-codebase symbol table (`index.intelShared` →
- * `<hash>.intel-shared.json`). Memoized per codebase; `undefined` silently
- * when the index has no pointer, or on 404/parse failure.
+ * ONE shared-doc file (`<hash>.intel-shared.json`), memoized per file so a
+ * shard is fetched at most once per session. `undefined` silently on
+ * 404/parse failure — the panel renders "no metadata" rather than a guess.
  */
-const getIntelShared = memoizeAsync<
+const getIntelSharedFile = memoizeAsync<
   string,
-  [language: string, codebase: string],
+  [language: string, codebase: string, name: string],
   CodeIntelShared | undefined
 >(
-  async (language, codebase) => {
+  async (language, codebase, name) => {
     try {
-      const index = await getIndex(language, codebase);
-      if (index.intelShared === undefined) return undefined;
       const { data } = await fetchJsonRaw(
-        intelSharedUrl(language, codebase, index.intelShared),
+        intelSharedUrl(language, codebase, name),
       );
       return CodeIntelSharedSchema.parse(data);
     } catch {
       return undefined;
     }
   },
-  (language, codebase) => `${language}/${codebase}`,
+  (language, codebase, name) => `${language}/${codebase}/${name}`,
 );
+
+/**
+ * v2/v3 shared per-codebase symbol table for ONE sidecar (`index.intelShared`
+ * → a filename, or a shard manifest once the table passed
+ * CODE_INTEL_SHARED_MAX_BYTES; intel-spec-v2 §2).
+ *
+ * Unsharded: one fetch, exactly as before. Sharded: only the shards this
+ * sidecar's stubs fall in, then — because a shared record may reference a
+ * symbol in another shard — whatever `materialiseIntel` could not resolve,
+ * until the set stops growing. A shard is fetched at most once per session
+ * (they are content-hashed and immutable), so a second file in the same
+ * package costs nothing.
+ */
+async function materialiseWithShards(
+  language: string,
+  codebase: string,
+  index: CodebaseIndex,
+  intel: CodeFileIntel,
+): Promise<CodeFileIntelResolved> {
+  const ref = index.intelShared;
+  if (ref === undefined) return materialiseIntel(intel, undefined).intel;
+  const loaded = new Map<string, CodeIntelShared>();
+  const wanted = (ids: Iterable<string>): string[] => {
+    const out: string[] = [];
+    for (const id of ids) {
+      const file = intelSharedFileFor(ref, id);
+      if (file !== undefined && !loaded.has(file) && !out.includes(file)) {
+        out.push(file);
+      }
+    }
+    return out;
+  };
+  let next = wanted(
+    intel.symbols.filter(isCodeIntelSymbolStub).map((e) => e.id),
+  );
+  // an unsharded codebase names one file for every id, so this is one pass
+  let result = materialiseIntel(intel, undefined);
+  for (let round = 0; next.length > 0; round++) {
+    for (const name of next) {
+      const doc = await getIntelSharedFile(language, codebase, name);
+      // remember the miss too, so a 404 cannot loop
+      loaded.set(name, doc ?? { ...EMPTY_SHARED, language, codebase });
+    }
+    const symbols: CodeIntelShared["symbols"] = {};
+    let meta: CodeIntelShared | undefined;
+    for (const doc of loaded.values()) {
+      Object.assign(symbols, doc.symbols);
+      meta ??= doc;
+    }
+    result = materialiseIntel(intel, { ...(meta ?? EMPTY_SHARED), symbols });
+    next = wanted([...result.unresolvedStubs, ...result.unresolvedRefs]);
+    if (round > 64) break; // a manifest is never that deep; never spin
+  }
+  return result.intel;
+}
+
+const EMPTY_SHARED: CodeIntelShared = {
+  version: 1,
+  language: "",
+  codebase: "",
+  commit: "",
+  tool: "",
+  symbols: {},
+};
 
 /**
  * Per-file intel sidecar, with every shared stub materialised (see
@@ -241,16 +306,20 @@ const getFileIntel = memoizeAsync<
 >(
   async (language, codebase, fileId) => {
     try {
-      if (!import.meta.env.DEV) {
-        const index = await getIndex(language, codebase);
-        if (index.intel === undefined) return undefined;
+      let index: CodebaseIndex | undefined;
+      try {
+        index = await getIndex(language, codebase);
+      } catch {
+        // DEV serves hand-authored sidecars with no index at all
+        if (!import.meta.env.DEV) throw new Error("no index");
       }
+      if (!import.meta.env.DEV && index?.intel === undefined) return undefined;
       const { data } = await fetchJsonRaw(
         fileIntelUrl(language, codebase, fileId),
       );
       const intel = CodeFileIntelSchema.parse(data);
-      const shared = await getIntelShared(language, codebase);
-      return materialiseIntel(intel, shared).intel;
+      if (index === undefined) return materialiseIntel(intel, undefined).intel;
+      return await materialiseWithShards(language, codebase, index, intel);
     } catch {
       return undefined;
     }
@@ -287,6 +356,6 @@ export {
   getBundles,
   getFile,
   getFileIntel,
-  getIntelShared,
+  getIntelSharedFile,
   getNextFile,
 };

@@ -104,6 +104,17 @@ export type IntelOccurrence = {
   /** key into `symbols` */
   symbolId: string;
   role: CodeIntelRole;
+  /**
+   * v3 (intel-spec-v2 §1.1): the name WRITTEN at this position when the file
+   * binds the symbol to a name of its own — `import okio.Socket as
+   * OkioSocket`, `import numpy as np`, `using Json = System.Text.Json`. The
+   * extractor supplies the binding it resolved, never a guess from the source
+   * text; the join turns the set of bindings into the sidecar's per-file
+   * `aliases` and `--check-intel` then accepts a segment spelled that way.
+   * Adapters that do not report bindings may leave it undefined: the join
+   * derives what it can from the file's own `import`-role occurrences.
+   */
+  alias?: string;
 };
 
 /** A definition's full extent, used to resolve `enclosing` per line. */
@@ -121,6 +132,13 @@ export type IntelFileRecords = {
   symbols: Map<string, IntelSymbol>;
   occurrences: IntelOccurrence[];
   enclosing?: IntelEnclosing[];
+  /**
+   * v3: names this FILE binds to a symbol (symbol id → the alias names), when
+   * the extractor knows the import table directly rather than per occurrence.
+   * Equivalent to setting `alias` on every occurrence written that way; the
+   * join unions both sources.
+   */
+  aliases?: Map<string, string[]>;
   /**
    * v2: the extractor's WHOLE symbol table (shared by every file's records),
    * so the join can add the type symbols a shown signature / member list

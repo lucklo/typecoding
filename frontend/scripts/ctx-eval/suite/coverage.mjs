@@ -18,7 +18,19 @@ const dir = path.resolve(arg("dir"));
 const statsPath = arg("stats", undefined);
 
 const idx = JSON.parse(fs.readFileSync(path.join(dir, "index.json"), "utf8"));
-const shared = idx.intelShared ? JSON.parse(fs.readFileSync(path.join(dir, idx.intelShared), "utf8")).symbols : {};
+// v3 §2: one document, or a manifest of prefix shards — merged for reporting
+const sharedNames =
+  idx.intelShared === undefined
+    ? []
+    : typeof idx.intelShared === "string"
+      ? [idx.intelShared]
+      : idx.intelShared.shards.map((s) => s.file);
+const shared = Object.assign(
+  {},
+  ...sharedNames.map(
+    (n) => JSON.parse(fs.readFileSync(path.join(dir, n), "utf8")).symbols ?? {},
+  ),
+);
 
 const FUNC_KINDS = new Set(["function", "method"]);
 const TYPE_KINDS = new Set(["type", "struct", "interface", "class", "enum"]);

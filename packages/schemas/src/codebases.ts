@@ -529,6 +529,20 @@ export const CodeFileIntelSchema = z.object({
   /** one record per TYPEABLE line that has ≥1 ref or an enclosing symbol;
    *  sorted by (c, l) */
   lines: z.array(CodeIntelLineSchema),
+  /**
+   * v3 (intel-spec-v2 §1.1): the names THIS FILE binds a symbol to when they
+   * are not the symbol's own name — `import numpy as np`, `import okio.Socket
+   * as OkioSocket`, `using Json = System.Text.Json`, `use foo::Bar as Baz`.
+   * `[symbolIndex, aliasName]`, sorted by (symbolIndex, aliasName); a symbol
+   * may be bound more than once. The symbol record keeps its REAL name — an
+   * alias is a property of the FILE, never of the symbol (the record is
+   * shared across files) — so the panel can show both ("Socket, imported as
+   * OkioSocket") and `--check-intel` accepts a ref whose segment text is a
+   * declared alias instead of the symbol's name.
+   */
+  aliases: z
+    .array(z.tuple([z.number().int().nonnegative(), z.string()]))
+    .optional(),
 });
 export type CodeFileIntel = z.infer<typeof CodeFileIntelSchema>;
 
@@ -544,7 +558,14 @@ export type CodeFileIntelResolved = Omit<CodeFileIntel, "symbols"> & {
  * `sig`, keyed by symbol id, so they are not duplicated in every file that
  * references them. Type refs / members inside these records reference other
  * symbols by `symbolId` (per-file indices are meaningless here). Content-
- * hashed, immutable, may be sharded later exactly like the v1 symbols design.
+ * hashed and immutable.
+ *
+ * v3: SHARDED once the single document would exceed
+ * {@link CODE_INTEL_SHARED_MAX_BYTES} (intel-spec-v2 §2). A shard is a
+ * complete document of this shape holding a contiguous RANGE of the sorted
+ * symbol ids; `shard` says which one it is, and `index.intelShared` carries
+ * the {@link CodeIntelSharedManifestSchema} that maps a symbol id to its
+ * shard. Unsharded codebases are unchanged (one file, no `shard`).
  */
 export const CodeIntelSharedSchema = z.object({
   version: z.literal(1),
@@ -553,8 +574,96 @@ export const CodeIntelSharedSchema = z.object({
   commit: z.string(),
   tool: z.string(),
   symbols: z.record(z.string(), CodeIntelSymbolSchema),
+  /** v3: present only in a sharded document; `from`/`to` are the first and
+   *  last symbol id this shard holds (inclusive), `index` is 0-based. */
+  shard: z
+    .object({
+      index: z.number().int().nonnegative(),
+      of: z.number().int().positive(),
+      from: z.string(),
+      to: z.string(),
+    })
+    .optional(),
 });
 export type CodeIntelShared = z.infer<typeof CodeIntelSharedSchema>;
+
+/**
+ * intel-spec-v2 §2: a shared document is split once it would exceed this many
+ * bytes, so no single request carries a codebase's whole dependency graph
+ * (python/sqlalchemy was 73 MB, kotlin/okhttp 30 MB, go/caddy 15 MB in one
+ * file). The cap is on the RAW json bytes of one shard.
+ */
+export const CODE_INTEL_SHARED_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * v3 shard directory (intel-spec-v2 §2). Shards partition the sorted symbol
+ * ids into contiguous ranges: shard `i` holds every id in `[from_i, from_i+1)`
+ * — a PREFIX partition of the sorted id space, so ids that share a package
+ * prefix stay in one shard and a file's stubs usually need one or two
+ * requests. Sorted by `from`, which is unique across shards.
+ */
+export const CodeIntelSharedShardRefSchema = z.object({
+  /** smallest symbol id in the shard (its lower bound) */
+  from: z.string(),
+  /** content-hashed filename, e.g. "a1b2….intel-shared.json" */
+  file: z.string(),
+  /** number of records in the shard (informational; loaders ignore it) */
+  symbols: z.number().int().nonnegative(),
+});
+export type CodeIntelSharedShardRef = z.infer<
+  typeof CodeIntelSharedShardRefSchema
+>;
+
+export const CodeIntelSharedManifestSchema = z.object({
+  version: z.literal(1),
+  shards: z.array(CodeIntelSharedShardRefSchema).min(1),
+});
+export type CodeIntelSharedManifest = z.infer<
+  typeof CodeIntelSharedManifestSchema
+>;
+
+/** `index.intelShared`: one filename (unsharded) or a shard manifest. */
+export const CodeIntelSharedRefSchema = z.union([
+  z.string(),
+  CodeIntelSharedManifestSchema,
+]);
+export type CodeIntelSharedRef = z.infer<typeof CodeIntelSharedRefSchema>;
+
+/** Every shared-doc file a codebase serves, in manifest order. */
+export function intelSharedFiles(ref: CodeIntelSharedRef | undefined): string[] {
+  if (ref === undefined) return [];
+  if (typeof ref === "string") return [ref];
+  return ref.shards.map((s) => s.file);
+}
+
+/**
+ * The shared-doc file that WOULD hold `id` — the last shard whose `from` is
+ * `<= id` (binary search over the sorted manifest). The shard may not actually
+ * carry the id (nothing does), which is exactly what makes one fetch enough to
+ * decide. `undefined` when the codebase has no shared doc at all.
+ */
+export function intelSharedFileFor(
+  ref: CodeIntelSharedRef | undefined,
+  id: string,
+): string | undefined {
+  if (ref === undefined) return undefined;
+  if (typeof ref === "string") return ref;
+  let lo = 0;
+  let hi = ref.shards.length - 1;
+  let hit = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const s = ref.shards[mid];
+    if (s === undefined) break;
+    if (s.from <= id) {
+      hit = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ref.shards[hit]?.file;
+}
 
 /**
  * The bootstrap document (`index.json`): tiny + revalidated. Carries codebase
@@ -598,8 +707,13 @@ export const CodebaseIndexSchema = z.object({
    * v2: content-hashed filename of the shared symbol table,
    * e.g. "a1b2….intel-shared.json" (see {@link CodeIntelSharedSchema}).
    * Absent when no symbol was moved to the shared doc.
+   *
+   * v3: a {@link CodeIntelSharedManifestSchema} instead of a bare filename
+   * once the table is larger than {@link CODE_INTEL_SHARED_MAX_BYTES} and had
+   * to be sharded. Use {@link intelSharedFiles} / {@link intelSharedFileFor}
+   * rather than branching on the type at each call site.
    */
-  intelShared: z.string().optional(),
+  intelShared: CodeIntelSharedRefSchema.optional(),
 });
 export type CodebaseIndex = z.infer<typeof CodebaseIndexSchema>;
 

@@ -127,6 +127,8 @@ export class IntelProvider implements ContextProvider {
   private readonly byKey = new Map<string, CodeIntelLine>();
   private readonly candidates = new Map<number, Candidate | undefined>();
   private readonly pkgCounts = new Map<string, { functions: number; types: number } | null>();
+  /** symbol index → the name this file writes it under (v3 §1.1) */
+  private readonly aliases = new Map<number, string>();
   private prepareMs = 0;
   private prepareBytes: number | undefined;
 
@@ -142,7 +144,11 @@ export class IntelProvider implements ContextProvider {
     this.byKey.clear();
     this.candidates.clear();
     this.pkgCounts.clear();
+    this.aliases.clear();
     if (intel !== undefined) {
+      for (const [index, alias] of intel.aliases ?? []) {
+        if (!this.aliases.has(index)) this.aliases.set(index, alias);
+      }
       for (const line of intel.lines) this.byKey.set(`${line.c}:${line.l}`, line);
       this.prepareBytes = JSON.stringify(intel).length;
     }
@@ -202,6 +208,12 @@ export class IntelProvider implements ContextProvider {
       sym === undefined || isUnresolvedSymbol(sym) ? undefined : candidateOf(sym);
     this.candidates.set(index, c);
     return c;
+  }
+
+  /** v3 §1.1: the name this file binds the symbol at `index` to, when it is
+   *  not the symbol's own name. */
+  aliasOf(index: number): string | undefined {
+    return this.aliases.get(index);
   }
 
   /** Exported functions/types the symbol table (file + materialised shared

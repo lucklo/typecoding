@@ -36,9 +36,12 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  CODE_INTEL_SHARED_MAX_BYTES,
   CodeFileSchema,
   CodeFileIntelSchema,
   CodeIntelSharedSchema,
+  type CodeIntelSharedRef,
+  type CodeIntelSharedShardRef,
   type CodeFileIntel,
   CodebaseBundlesSchema,
   CodebaseIndexSchema,
@@ -74,7 +77,7 @@ import {
   type JoinStats,
   type SharePolicy,
 } from "./codebases/intel/join";
-import { buildSharedDoc } from "./codebases/intel/shared";
+import { buildSharedDoc, shardSharedDoc } from "./codebases/intel/shared";
 import {
   normalizeExtractResult,
   parseIntelMode,
@@ -113,11 +116,20 @@ const repoRoot = resolve(frontendDir, "..");
 // `--intel[=mode]` may appear anywhere; every other argument keeps its
 // position (so `<lang> <slug> [<inputDir>]` parsing is unchanged).
 let intelMode: IntelMode = "off";
-const cliArgs: string[] = process.argv.slice(2).filter((a) => {
+/** `--check-intel-json <file>`: every warning + problem + the stats, as JSON */
+let checkIntelJson: string | undefined;
+const rawArgs = process.argv.slice(2);
+const cliArgs: string[] = rawArgs.filter((a, i) => {
   const m = /^--intel(?:=(.*))?$/.exec(a);
-  if (m === null) return true;
-  intelMode = parseIntelMode(m[1] ?? "auto");
-  return false;
+  if (m !== null) {
+    intelMode = parseIntelMode(m[1] ?? "auto");
+    return false;
+  }
+  if (a === "--check-intel-json") {
+    checkIntelJson = rawArgs[i + 1];
+    return false;
+  }
+  return rawArgs[i - 1] !== "--check-intel-json";
 });
 
 const SOURCES_PATH = join(repoRoot, "curation", "sources.json");
@@ -993,6 +1005,9 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
           droppedMultiline: 0,
           addedSymbols: 0,
           sharedSymbols: 0,
+          aliases: 0,
+          aliasedRefs: 0,
+          unnamedRefs: 0,
         },
         files: 0,
         policy: sharePolicyOf(process.env["INTEL_SHARED_POLICY"]),
@@ -1142,8 +1157,9 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
 
   // v2: the shared symbol table every stub points at (content-hashed,
   // immutable like the spine), only when some sidecar wrote a stub.
-  let intelSharedName: string | undefined;
+  let intelSharedRef: CodeIntelSharedRef | undefined;
   let intelSharedBytes = 0;
+  let intelSharedShards = 0;
   if (intel !== undefined && intel.shared.size > 0) {
     const sharedDoc = buildSharedDoc(
       {
@@ -1160,11 +1176,29 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       },
       intel.fileSymbolIds,
     );
-    const sharedJson = jsonDoc(CodeIntelSharedSchema.parse(sharedDoc));
-    intelSharedName = `${sha256(sharedJson).slice(0, 16)}.intel-shared.json`;
-    hashes[intelSharedName] = sha256(sharedJson);
-    await writeFile(join(outputDir, intelSharedName), sharedJson);
-    intelSharedBytes = Buffer.byteLength(sharedJson);
+    // v3 (intel-spec-v2 §2): one document while it fits under the cap, a
+    // prefix partition of the sorted ids above it. `index.intelShared` is the
+    // filename in the first case and the shard manifest in the second.
+    const docs = shardSharedDoc(sharedDoc);
+    intelSharedShards = docs.length;
+    const refs: CodeIntelSharedShardRef[] = [];
+    for (const doc of docs) {
+      const sharedJson = jsonDoc(CodeIntelSharedSchema.parse(doc));
+      const name = `${sha256(sharedJson).slice(0, 16)}.intel-shared.json`;
+      hashes[name] = sha256(sharedJson);
+      await writeFile(join(outputDir, name), sharedJson);
+      intelSharedBytes += Buffer.byteLength(sharedJson);
+      refs.push({
+        from: doc.shard?.from ?? "",
+        file: name,
+        symbols: Object.keys(doc.symbols).length,
+      });
+    }
+    const first = refs[0];
+    intelSharedRef =
+      docs.length === 1 && first !== undefined
+        ? first.file
+        : { version: 1, shards: refs };
   }
 
   const index: CodebaseIndex = CodebaseIndexSchema.parse({
@@ -1184,7 +1218,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     ...(intel === undefined || intel.files === 0
       ? {}
       : { intel: { tool: intel.tool, tier: intel.tier, files: intel.files } }),
-    ...(intelSharedName === undefined ? {} : { intelShared: intelSharedName }),
+    ...(intelSharedRef === undefined ? {} : { intelShared: intelSharedRef }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
@@ -1207,11 +1241,18 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         `duplicate ${s.droppedDuplicate}, unknown symbol ${s.droppedUnknownSymbol}, multi-line ${s.droppedMultiline})`,
     );
     const sharedNote =
-      intelSharedName === undefined
+      intelSharedRef === undefined
         ? ""
-        : ` in ${intelSharedName} (${intelSharedBytes} bytes)`;
+        : typeof intelSharedRef === "string"
+          ? ` in ${intelSharedRef} (${intelSharedBytes} bytes)`
+          : ` in ${intelSharedShards} shard(s) (${intelSharedBytes} bytes total, ` +
+            `cap ${CODE_INTEL_SHARED_MAX_BYTES} B/shard)`;
     console.log(
       `intel v2 [${intel.policy.id}]: ${s.addedSymbols} symbol(s) added for drillable type chips, ${s.sharedSymbols} stub(s); shared table ${intel.shared.size} record(s)${sharedNote}`,
+    );
+    console.log(
+      `intel v3: ${s.aliases} import alias binding(s) written, ${s.aliasedRefs} ref(s) spelled with one` +
+        `${s.unnamedRefs > 0 ? `; ${s.unnamedRefs} ref(s) name neither the symbol nor a declared alias` : ""}`,
     );
   }
 
@@ -1250,7 +1291,11 @@ async function main(): Promise<void> {
     return;
   }
   if (a === "--check-intel") {
-    await checkIntel(cliArgs[1] as LanguageId | undefined, cliArgs[2]);
+    await checkIntel(
+      cliArgs[1] as LanguageId | undefined,
+      cliArgs[2],
+      cliArgs[3],
+    );
     return;
   }
   if (a === "--all-samples") {
@@ -1484,12 +1529,16 @@ async function checkBundles(): Promise<void> {
 }
 
 /**
- * `--check-intel [<lang> <slug>]`: validate the intel sidecars of one codebase
- * (or of every built codebase that has any). Exit 1 on hard problems.
+ * `--check-intel [<lang> <slug> [<cloneDir>]]`: validate the intel sidecars of
+ * one codebase (or of every built codebase that has any). Exit 1 on hard
+ * problems. `<cloneDir>` enables the S2 rule that a corpus `def.path` must
+ * exist in the clone; `--check-intel-json <file>` dumps every warning and
+ * problem so a reported breakdown is reproducible.
  */
 async function checkIntel(
   langId: LanguageId | undefined,
   slug: string | undefined,
+  cloneDir?: string,
 ): Promise<void> {
   const root = join(frontendDir, "static", "code_sequential");
   const dirs: string[] = [];
@@ -1515,10 +1564,24 @@ async function checkIntel(
     return;
   }
   let problems = 0;
+  const dump: unknown[] = [];
   for (const dir of dirs) {
-    const report = await checkIntelDir(dir);
+    const report = await checkIntelDir(
+      dir,
+      cloneDir === undefined ? {} : { cloneDir },
+    );
     console.log(formatIntelReport(report));
     problems += report.problems.length;
+    dump.push({
+      dir: report.dir,
+      problems: report.problems,
+      warnings: report.warnings,
+      stats: report.stats,
+    });
+  }
+  if (checkIntelJson !== undefined) {
+    await writeFile(checkIntelJson, `${JSON.stringify(dump, null, 2)}\n`);
+    console.log(`--check-intel-json: wrote ${checkIntelJson}`);
   }
   if (problems > 0) {
     throw new Error(`--check-intel: ${problems} problem(s)`);
