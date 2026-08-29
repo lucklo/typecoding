@@ -157,14 +157,16 @@ async function headCommit(clone: string): Promise<string | undefined> {
   }
 }
 
-export const ccIntelExtractor: IntelExtractor & {
-  /** compile database for one clone (`deps.sh clone <dir>`) */
-  deps(clone: string, log?: (s: string) => void): Promise<void>;
+export const ccIntelExtractor: IntelExtractor & {  /** the language's `deps.sh clone` phase, run in-process (types.ts
+   *  `prepareClone`); the descriptive form lives in `deps` above */
+  prepareClone(clone: string, log?: (s: string) => void): Promise<void>;
   /** the clangd oracle over the C/C++ eval lines (ctx-eval/truth-cc.mjs --only=c|cpp) */
-  truth(opts: { only: "c" | "cpp"; out: string; corpus?: string; clones?: string }): Promise<void>;
+  runTruth(opts: { only: "c" | "cpp"; out: string; corpus?: string; clones?: string }): Promise<void>;
 } = {
   id: "ccintel",
   tier: "precise",
+  deps: { script: DEPS_SH },
+  truth: { script: "ctx-eval/truth-cc.mjs", languages: ["c", "cpp"] },
   async probe() {
     return (await probeCcToolchain()).tool;
   },
@@ -176,7 +178,7 @@ export const ccIntelExtractor: IntelExtractor & {
     const compdb = join(work, "build", "compile_commands.json");
     if (!existsSync(compdb)) {
       log(`ccintel: no compile database for ${slug} — running deps.sh clone`);
-      await ccIntelExtractor.deps(root, log);
+      await ccIntelExtractor.prepareClone(root, log);
     }
     const filesPath = join(work, "files.json");
     writeFileSync(filesPath, `${JSON.stringify(files)}\n`);
@@ -280,13 +282,13 @@ export const ccIntelExtractor: IntelExtractor & {
     }
     return { records, shared };
   },
-  async deps(clone, log = (s) => console.log(s)) {
+  async prepareClone(clone, log = (s) => console.log(s)) {
     const { stdout, stderr } = await execFile("bash", [DEPS_SH, "clone", clone], { encoding: "utf8", timeout: ONE_HOUR_MS });
     for (const line of `${stdout}\n${stderr}`.split("\n").filter((l) => l.trim() !== "")) {
       log(line);
     }
   },
-  async truth({ only, out, corpus, clones }) {
+  async runTruth({ only, out, corpus, clones }) {
     const script = join(REPO_ROOT, "frontend", "scripts", "ctx-eval", "truth-cc.mjs");
     const args = ["--import", "tsx", script, `--only=${only}`, `--out=${out}`];
     if (corpus !== undefined) {

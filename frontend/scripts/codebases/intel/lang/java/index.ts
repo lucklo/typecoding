@@ -463,14 +463,16 @@ async function runModule(
 
 /* ------------------------------- extractor ------------------------------- */
 
-export const javaIntelExtractor: IntelExtractor & {
-  /** dependency setup for one clone (`deps.sh clone <dir>`) */
-  deps(clone: string, log?: (s: string) => void): Promise<void>;
+export const javaIntelExtractor: IntelExtractor & {  /** the language's `deps.sh clone` phase, run in-process (types.ts
+   *  `prepareClone`); the descriptive form lives in `deps` above */
+  prepareClone(clone: string, log?: (s: string) => void): Promise<void>;
   /** the jdtls oracle over the Java eval lines (ctx-eval/truth-java.mjs) */
-  truth(opts: { out: string; corpus?: string; clones?: string }): Promise<void>;
+  runTruth(opts: { out: string; corpus?: string; clones?: string }): Promise<void>;
 } = {
   id: "javaintel",
   tier: "precise",
+  deps: { script: DEPS_SH },
+  truth: { script: "ctx-eval/truth-java.mjs", languages: ["java"] },
   async probe() {
     return (await probeJavaToolchain()).tool;
   },
@@ -484,7 +486,7 @@ export const javaIntelExtractor: IntelExtractor & {
         throw new Error(`${depsJson} missing — the replay leg needs the deps.json of the recording host`);
       }
       if (process.env["INTEL_JAVA_RAW"] === undefined) {
-        await javaIntelExtractor.deps(root, log);
+        await javaIntelExtractor.prepareClone(root, log);
       }
     }
     const deps = JSON.parse(await readFile(depsJson, "utf8")) as DepsJson;
@@ -588,12 +590,12 @@ export const javaIntelExtractor: IntelExtractor & {
     assertCorpusPathsExist(records, root, log);
     return { records, shared: new Map<string, IntelSymbol>() };
   },
-  async deps(clone, log = (s) => console.log(s)) {
+  async prepareClone(clone, log = (s) => console.log(s)) {
     const env = { ...process.env, INTEL_TOOLS: intelToolsDir() };
     const { stdout, stderr } = await execFile("bash", [DEPS_SH, "clone", resolve(clone)], { env, timeout: THIRTY_MINUTES, maxBuffer: 64 * 1024 * 1024 });
     log(`${stdout}${stderr}`.trim());
   },
-  async truth({ out, corpus, clones }) {
+  async runTruth({ out, corpus, clones }) {
     const script = join(REPO_ROOT, "frontend", "scripts", "ctx-eval", "truth-java.mjs");
     const args = ["--import", "tsx", script, `--out=${out}`];
     if (corpus !== undefined) {

@@ -703,14 +703,16 @@ export type GoExtractStats = {
 /** The last extraction's pass log (for cost reports). */
 export let lastGoExtractStats: GoExtractStats | undefined;
 
-export const goIntelExtractor: IntelExtractor & {
-  /** dependency setup for one clone (`deps.sh clone <dir>`) */
-  deps(clone: string, log?: (s: string) => void): Promise<void>;
+export const goIntelExtractor: IntelExtractor & {  /** the language's `deps.sh clone` phase, run in-process (types.ts
+   *  `prepareClone`); the descriptive form lives in `deps` above */
+  prepareClone(clone: string, log?: (s: string) => void): Promise<void>;
   /** the gopls oracle over the Go eval lines (ctx-eval/truth.mjs --only=go) */
-  truth(opts: { out: string; corpus?: string; clones?: string; gopls?: string }): Promise<void>;
+  runTruth(opts: { out: string; corpus?: string; clones?: string; gopls?: string }): Promise<void>;
 } = {
   id: "gointel",
   tier: "precise",
+  deps: { script: DEPS_SH },
+  truth: { script: "ctx-eval/truth.mjs --only=go", languages: ["go"] },
   async probe() {
     return (await probeGoToolchain()).tool;
   },
@@ -846,7 +848,7 @@ export const goIntelExtractor: IntelExtractor & {
     }
     return { records, shared: new Map<string, IntelSymbol>() };
   },
-  async deps(clone, log = (s) => console.log(s)) {
+  async prepareClone(clone, log = (s) => console.log(s)) {
     const env = { ...process.env, INTEL_TOOLS: intelToolsDir() };
     const { stdout, stderr } = await execFile("bash", [DEPS_SH, "clone", resolve(clone)], {
       env,
@@ -855,7 +857,7 @@ export const goIntelExtractor: IntelExtractor & {
     });
     log(`${stdout}${stderr}`.trim());
   },
-  async truth({ out, corpus, clones, gopls }) {
+  async runTruth({ out, corpus, clones, gopls }) {
     const script = join(REPO_ROOT, "frontend", "scripts", "ctx-eval", "truth.mjs");
     const args = [script, "--only=go", `--out=${out}`];
     if (corpus !== undefined) {

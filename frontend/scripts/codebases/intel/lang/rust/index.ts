@@ -36,11 +36,16 @@ const here = dirname(fileURLToPath(import.meta.url));
 export { lastRustIntelStats, RUST_INTEL_ID, RUST_TOOLCHAIN, TOOLS_LOCK };
 
 export const rustIntelExtractor: IntelExtractor & {
-  deps(clone: string): { ok: boolean; output: string };
-  truth(args: string[]): { ok: boolean; output: string };
+  /** rust runs its two scripts synchronously and hands the caller the
+   *  captured output, so these stay language-private (they do not fit
+   *  types.ts `prepareClone`, which is async and returns nothing) */
+  runDeps(clone: string): { ok: boolean; output: string };
+  runTruth(args: string[]): { ok: boolean; output: string };
 } = {
   id: RUST_INTEL_ID,
   tier: "precise",
+  deps: { script: join(here, "deps.sh") },
+  truth: { script: "ctx-eval/truth-rust.mjs", languages: ["rust"] },
   async probe() {
     return (await rustToolVersions()).tool;
   },
@@ -67,11 +72,11 @@ export const rustIntelExtractor: IntelExtractor & {
     }
     return { records: out.records, shared: new Map() };
   },
-  deps(clone) {
+  runDeps(clone) {
     const r = spawnSync("bash", [join(here, "deps.sh"), "clone", resolve(clone)], { encoding: "utf8", env: process.env });
     return { ok: r.status === 0, output: `${r.stdout}${r.stderr}` };
   },
-  truth(args) {
+  runTruth(args) {
     const script = resolve(here, "../../../../ctx-eval/truth-rust.mjs");
     const r = spawnSync(process.execPath, ["--import", "tsx", script, ...args], { encoding: "utf8", env: process.env });
     return { ok: r.status === 0, output: `${r.stdout}${r.stderr}` };

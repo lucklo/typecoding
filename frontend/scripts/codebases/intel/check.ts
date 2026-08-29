@@ -40,6 +40,7 @@ import {
   type CodeIntelTypeInfo,
   type CodeIntelTypeRef,
 } from "@monkeytype/schemas/codebases";
+import type { LanguageId } from "../languages";
 
 export type IntelCheckStats = {
   files: number;
@@ -402,30 +403,95 @@ function bump(rec: Record<string, number>, key: string): void {
   rec[key] = (rec[key] ?? 0) + 1;
 }
 
-/** Does the served segment text name this symbol? Exact match, or a
- *  qualified/quoted form that ends with the name (`"errors"`, `pkg.Name`), or
- *  a piece of a SELECTOR-STYLE name — languages whose symbol names embed the
- *  parameter labels (Swift `index(after:)`, `min(count:sortedBy:)`;
- *  Objective-C `initWithFrame:`) put the base name and each label on their own
- *  segment, so both name the symbol. */
-export function segmentNamesSymbol(text: string, name: string): boolean {
+/**
+ * Per-language spellings the shared segment matcher has to know about.
+ *
+ * This is a TABLE, not a code path per language: every rule below is written
+ * once in `segmentNamesSymbol`, and a row only says which languages spell
+ * that shape. A caller that does not know the language (the unit tests, an
+ * old sidecar with no index.json) gets `ANY_DIALECT`, the union of every row,
+ * so nothing regresses when the language is unknown.
+ */
+export type SegmentDialect = {
+  /** characters that belong INSIDE an identifier beyond `[\w$]` — ES private
+   *  names are spelled with the `#`, so the symbol IS `#routes` and the
+   *  tokenizer's segment is `.#routes.` */
+  identExtra?: string;
+  /** leading markers a segment carries that the symbol name does not — PHP
+   *  writes `$request` for the symbol `request` */
+  sigils?: string[];
+  /** symbol names embed their argument labels (Swift `index(after:)`,
+   *  `min(count:sortedBy:)`; Objective-C `initWithFrame:`), and the tokenizer
+   *  puts the base name and each label on its own segment */
+  selectorNames?: boolean;
+};
+
+export const SEGMENT_DIALECTS: Partial<Record<LanguageId, SegmentDialect>> = {
+  javascript: { identExtra: "#" },
+  typescript: { identExtra: "#" },
+  php: { sigils: ["$"] },
+  swift: { selectorNames: true },
+};
+
+/** the union of every row — used when the language is unknown */
+const ANY_DIALECT: SegmentDialect = {
+  identExtra: "#",
+  sigils: ["$"],
+  selectorNames: true,
+};
+
+function dialectOf(language: string | undefined): SegmentDialect {
+  if (language === undefined) {
+    return ANY_DIALECT;
+  }
+  return SEGMENT_DIALECTS[language as LanguageId] ?? {};
+}
+
+/** `^[^\w$X]*([\w$X]+)[^\w$]*$` for the dialect's extra identifier chars */
+const gluedRes = new Map<string, RegExp>();
+function gluedRe(identExtra: string): RegExp {
+  let re = gluedRes.get(identExtra);
+  if (re === undefined) {
+    // identExtra is a literal from the table above; keep it regex-safe
+    const x = identExtra.replace(/[\\\]^-]/g, "\\$&");
+    re = new RegExp(`^[^\\w$${x}]*([\\w$${x}]+)[^\\w$]*$`);
+    gluedRes.set(identExtra, re);
+  }
+  return re;
+}
+
+/**
+ * Does the served segment text name this symbol? The rules, in order:
+ *  1. exact, or exact once the quotes are stripped (`"errors"`);
+ *  2. GLUED segment — the tokenizer fuses an identifier with the punctuation
+ *     around it into one segment: a qualifier in front of a qualified type
+ *     (`tea.`, `(tea.`, `[]key.`, `std::`, `Slim\`) or a name the highlight
+ *     query never captured (`RouteRunner(`, `HttpException)`, `static::`).
+ *     `join.ts qualifierSegment` produces exactly this shape;
+ *  3. a qualified tail (`pkg.Name`, `github.com/x/ansi`);
+ *  4. SELECTOR-STYLE names — the base name and each argument label of
+ *     `index(after:)` each name the symbol (dialect: `selectorNames`);
+ *  5. a SIGIL the language writes but the symbol name does not (dialect:
+ *     `sigils`, PHP `$request`).
+ * `language` selects the dialect; omit it and every rule is enabled.
+ */
+export function segmentNamesSymbol(
+  text: string,
+  name: string,
+  language?: string,
+): boolean {
   if (name.length === 0) {
     return false;
   }
   if (text === name) {
     return true;
   }
+  const d = dialectOf(language);
   const unquoted = text.replace(/^["'`]+|["'`]+$/g, "");
   if (unquoted === name) {
     return true;
   }
-  // glued segment (join.ts qualifierSegment): a qualifier in front of a
-  // qualified type (`tea.`, `(tea.`, `[]key.`, `std::`, `Slim\\`) or a name
-  // the highlight query never captured, fused with the punctuation around
-  // it (`RouteRunner(`, `HttpException)`, `static::`). `#` counts as part
-  // of the identifier: a JS private name IS `#routes`, and `this.#routes.`
-  // tokenizes as one segment `.#routes.`.
-  if (/^[^\w$#]*([\w$#]+)[^\w$]*$/.exec(text)?.[1] === name) {
+  if (gluedRe(d.identExtra ?? "").exec(text)?.[1] === name) {
     return true;
   }
   if (unquoted.endsWith(name)) {
@@ -434,20 +500,27 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
       return true;
     }
   }
-  // sigil: a PHP variable/property segment `$name` names the symbol `name`
-  if (text.startsWith("$") && text.length > 1) {
-    return segmentNamesSymbol(text.slice(1), name);
-  }
-  const compound = /^([^(]*)\((.*)\)$/.exec(name);
-  if (compound !== null) {
-    const base = compound[1] ?? "";
-    if (base !== "" && segmentNamesSymbol(text, base)) {
-      return true;
-    }
-    for (const label of (compound[2] ?? "").split(":")) {
-      if (label !== "" && label !== "_" && unquoted === label) {
+  if (d.selectorNames === true) {
+    const compound = /^([^(]*)\((.*)\)$/.exec(name);
+    if (compound !== null) {
+      const base = compound[1] ?? "";
+      if (base !== "" && segmentNamesSymbol(text, base, language)) {
         return true;
       }
+      for (const label of (compound[2] ?? "").split(":")) {
+        if (label !== "" && label !== "_" && unquoted === label) {
+          return true;
+        }
+      }
+    }
+  }
+  for (const sigil of d.sigils ?? []) {
+    if (
+      text.startsWith(sigil) &&
+      text.length > sigil.length &&
+      segmentNamesSymbol(text.slice(sigil.length), name, language)
+    ) {
+      return true;
     }
   }
   return false;
@@ -466,6 +539,9 @@ export function checkFileIntel(
     spineIds?: Set<string>;
     /** v2: the codebase's shared doc (stubs + symbolId refs resolve here) */
     shared?: CodeIntelShared;
+    /** index.json's `language` — picks the SEGMENT_DIALECTS row. Absent =
+     *  every dialect rule is enabled (see segmentNamesSymbol). */
+    language?: string;
   },
 ): void {
   const { stats, problems } = ctx;
@@ -630,7 +706,10 @@ export function checkFileIntel(
       const quotedQualified =
         sym.qualifiedName !== undefined &&
         seg.text.replace(/^["'`]+|["'`]+$/g, "") === sym.qualifiedName;
-      if (!segmentNamesSymbol(seg.text, sym.name) && !quotedQualified) {
+      if (
+        !segmentNamesSymbol(seg.text, sym.name, ctx.language) &&
+        !quotedQualified
+      ) {
         problems.push(
           `${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} ${JSON.stringify(seg.text)} != symbol ${JSON.stringify(sym.name)}`,
         );
@@ -676,6 +755,7 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     return report;
   }
   let spineIds: Set<string> | undefined;
+  let language: string | undefined;
   let expectedFiles: number | undefined;
   let shared: CodeIntelShared | undefined;
   report.stats.sharedTargets = new Set();
@@ -687,6 +767,7 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       JSON.parse(await readFile(join(dir, index.spine), "utf8")),
     );
     spineIds = new Set(spine.map((e) => e.fileId));
+    language = index.language;
     expectedFiles = index.intel?.files;
     if (index.intelShared !== undefined) {
       const sharedPath = join(dir, index.intelShared);
@@ -759,6 +840,7 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       loadFile: loadFileSync,
       spineIds,
       shared,
+      language,
     });
   }
   if (shared !== undefined) {

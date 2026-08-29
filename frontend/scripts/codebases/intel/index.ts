@@ -2,7 +2,9 @@
 /**
  * Extractor registry (spec §3): `INTEL_TOOLS[lang] = { precise?, fallback? }`.
  *
- * The BASE registers nothing — each prototype adds its row here, e.g.
+ * v3: every catalog language has a PRECISE row (its `lang/<language>/`
+ * source-set adapter) and a FALLBACK row (the tree-sitter tier). A row is
+ * added here and nowhere else, e.g.
  *
  *   import { createScipExtractor } from "./scip";
  *   import { scipGoAdapter } from "./adapters/scip-go";
@@ -18,17 +20,17 @@
  */
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
-import { rustIntelExtractor } from "./lang/rust";
+import { ccIntelExtractor } from "./lang/cc";
 import { csharpRoslynExtractor } from "./lang/csharp";
+import { goIntelExtractor } from "./lang/go";
 import { javaIntelExtractor } from "./lang/java";
 import { kotlinIntelExtractor } from "./lang/kotlin";
-import { goIntelExtractor } from "./lang/go";
-import { zigIntelExtractor } from "./lang/zig";
-import { swiftIntelExtractor } from "./lang/swift";
-import { ccIntelExtractor } from "./lang/cc";
-import { tsApiExtractor } from "./lang/typescript/adapter";
-import { pythonExtractor } from "./lang/python/index";
 import { phpIntelExtractor } from "./lang/php/phpintel";
+import { pythonExtractor } from "./lang/python/index";
+import { rustIntelExtractor } from "./lang/rust";
+import { swiftIntelExtractor } from "./lang/swift";
+import { tsApiExtractor } from "./lang/typescript/adapter";
+import { zigIntelExtractor } from "./lang/zig";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -44,6 +46,18 @@ export function registerIntelTool(
   INTEL_TOOLS[language] = row;
 }
 
+/* ---------------------- precise tier, by language id --------------------- */
+/* One v3 source-set adapter per language, under `lang/<language>/`. Two of
+ * them serve two ids each: lang/cc covers c + cpp, lang/typescript covers
+ * typescript + javascript. */
+
+// v3 c + cpp: ONE source-set adapter for both languages (lang/cc — libclang
+// through the pinned clang python bindings, one TU per compile command +
+// synthesised commands; stdlib records from the committed stdlib table).
+registerIntelTool("c", "precise", ccIntelExtractor);
+registerIntelTool("cpp", "precise", ccIntelExtractor);
+// v3 csharp: Roslyn through the csintel program — see lang/csharp/index.ts.
+registerIntelTool("csharp", "precise", csharpRoslynExtractor);
 // v3 go: the gointel source set (lang/go — go/packages + go/types over the
 // clone with deps; fixed GOOS passes; pinned by lang/go/tools.lock.json).
 // The round-1 scip-go pipeline stays as the documented repo-level fallback:
@@ -51,43 +65,39 @@ export function registerIntelTool(
 registerIntelTool(
   "go",
   "precise",
-  process.env["INTEL_GO_ENGINE"] === "scip-go" ? scipGoExtractor : goIntelExtractor,
+  process.env["INTEL_GO_ENGINE"] === "scip-go"
+    ? scipGoExtractor
+    : goIntelExtractor,
 );
-// v3 python: the python source set (scip-python occurrences + griffe
-// structure + pyright hover for locals + a pinned interpreter) —
-// lang/python/index.ts. adapters/scip-python.ts is gone with it.
-registerIntelTool("python", "precise", pythonExtractor);
-// v3 rust: rust-analyzer scip + rustdoc JSON + cargo metadata (lang/rust/)
-registerIntelTool("rust", "precise", rustIntelExtractor);
-// P-cs (plan v3): Roslyn through the csintel program — see lang/csharp/index.ts.
-registerIntelTool("csharp", "precise", csharpRoslynExtractor);
-// P-java (plan v3): javaintel — a JavacTask on the pinned Temurin JDK over each
-// Maven module with its printed classpath; stdlib/external docs from src.zip
-// and -sources.jar (lang/java/index.ts).
+// v3 java: javaintel — a JavacTask on the pinned Temurin JDK over each Maven
+// module with its printed classpath; stdlib/external docs from src.zip and
+// -sources.jar (lang/java/index.ts).
 registerIntelTool("java", "precise", javaIntelExtractor);
-// P-kotlin (v3): kintel — Kotlin Analysis API (K2) standalone over the locked
-// JVM compilations of the clone + dependency -sources.jar KDoc (lang/kotlin/).
+// v3 kotlin: kintel — Kotlin Analysis API (K2) standalone over the locked JVM
+// compilations of the clone + dependency -sources.jar KDoc (lang/kotlin/).
 registerIntelTool("kotlin", "precise", kotlinIntelExtractor);
+// v3 php: PHPStan 2.2.9 + IntelRule.php (lang/php/) — phpstorm-stubs for the
+// stdlib, Composer vendor/ for externals, phpdoc-parser for per-param docs.
+registerIntelTool("php", "precise", phpIntelExtractor);
+// v3 python: the python source set (scip-python occurrences + griffe structure
+// + pyright hover for locals + a pinned interpreter) — lang/python/index.ts.
+// The round-1 adapters/scip-python.ts is gone with it.
+registerIntelTool("python", "precise", pythonExtractor);
+// v3 rust: rust-analyzer scip + rustdoc JSON + cargo metadata (lang/rust/).
+registerIntelTool("rust", "precise", rustIntelExtractor);
+// v3 swift: the Swift toolchain source set (symbol graphs + sourcekit-lsp +
+// SwiftPM metadata) — lang/swift/{swiftintel.ts,deps.sh,tools.lock.json}.
+registerIntelTool("swift", "precise", swiftIntelExtractor);
+// v3 typescript + javascript: the pinned TypeScript compiler API
+// (lang/typescript/tsintel.mjs) for both ids — a "javascript" repo is
+// JSDoc-typed JS the same compiler reads.
+registerIntelTool("typescript", "precise", tsApiExtractor);
+registerIntelTool("javascript", "precise", tsApiExtractor);
 // v3 zig: the zigintel source set (lang/zig — zls headless per pinned zig +
 // tree-sitter-zig at definition sites + build.zig.zon; lang/zig/tools.lock.json).
 registerIntelTool("zig", "precise", zigIntelExtractor);
 
-// P-swift: the Swift toolchain source set (symbol graphs + sourcekit-lsp +
-// SwiftPM metadata) — see lang/swift/{swiftintel.ts,deps.sh,tools.lock.json}
-registerIntelTool("swift", "precise", swiftIntelExtractor);
-
-// v3 c + cpp: ONE source-set adapter for both languages (lang/cc — libclang
-// through the pinned clang python bindings, one TU per compile command +
-// synthesised commands; stdlib records from the committed stdlib table).
-registerIntelTool("c", "precise", ccIntelExtractor);
-registerIntelTool("cpp", "precise", ccIntelExtractor);
-// v3 ts+js: the pinned TypeScript compiler API (lang/typescript/tsintel.mjs)
-// for both language ids — "javascript" repos are JSDoc-typed JS or TS source.
-registerIntelTool("typescript", "precise", tsApiExtractor);
-registerIntelTool("javascript", "precise", tsApiExtractor);
-// v3 php: PHPStan 2.2.9 + IntelRule.php (lang/php/) — phpstorm-stubs for the
-// stdlib, Composer vendor/ for externals, phpdoc-parser for per-param docs.
-registerIntelTool("php", "precise", phpIntelExtractor);
+/* ------------------------------ fallback tier ---------------------------- */
 
 // P-fb (v3): the tree-sitter fallback tier for EVERY catalog language, so a
 // failed or unbuilt precise tier can never ship an empty sidecar. Go, Python

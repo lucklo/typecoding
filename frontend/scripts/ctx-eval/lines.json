@@ -7,11 +7,7 @@
     "chunkIndex": 2,
     "lineIndex": 1,
     "text": "if err := p.releaseTerminal(true); err != nil {",
-    "tags": [
-      "method",
-      "xfile",
-      "local"
-    ],
+    "tags": ["method", "xfile", "local"],
     "canonicalShot": false
   },
   {
@@ -22,10 +18,7 @@
     "chunkIndex": 2,
     "lineIndex": 6,
     "text": "suspendProcess()",
-    "tags": [
-      "call",
-      "xfile"
-    ],
+    "tags": ["call", "xfile"],
     "canonicalShot": false
   },
   {
@@ -36,9 +29,7 @@
     "chunkIndex": 5,
     "lineIndex": 1,
     "text": "if p.ttyInput != nil && p.previousTtyInputState != nil {",
-    "tags": [
-      "field"
-    ],
+    "tags": ["field"],
     "canonicalShot": false
   },
   {
@@ -49,12 +40,7 @@
     "chunkIndex": 5,
     "lineIndex": 2,
     "text": "if err := term.Restore(p.ttyInput.Fd(), p.previousTtyInputState); err != nil {",
-    "tags": [
-      "ext",
-      "method",
-      "stdlib",
-      "field"
-    ],
+    "tags": ["ext", "method", "stdlib", "field"],
     "canonicalShot": true
   },
   {
@@ -65,10 +51,7 @@
     "chunkIndex": 5,
     "lineIndex": 3,
     "text": "return fmt.Errorf(\"bubbletea: error restoring console: %w\", err)",
-    "tags": [
-      "stdlib",
-      "local"
-    ],
+    "tags": ["stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -79,10 +62,7 @@
     "chunkIndex": 6,
     "lineIndex": 13,
     "text": "p.cancelReader, err = uv.NewCancelReader(p.input)",
-    "tags": [
-      "ext",
-      "field"
-    ],
+    "tags": ["ext", "field"],
     "canonicalShot": false
   },
   {
@@ -93,10 +73,7 @@
     "chunkIndex": 6,
     "lineIndex": 21,
     "text": "p.readLoopDone = make(chan struct{})",
-    "tags": [
-      "builtin",
-      "field"
-    ],
+    "tags": ["builtin", "field"],
     "canonicalShot": false
   },
   {
@@ -107,9 +84,7 @@
     "chunkIndex": 8,
     "lineIndex": 3,
     "text": "case <-time.After(500 * time.Millisecond): //nolint:mnd",
-    "tags": [
-      "stdlib"
-    ],
+    "tags": ["stdlib"],
     "canonicalShot": false
   },
   {
@@ -120,11 +95,7 @@
     "chunkIndex": 9,
     "lineIndex": 6,
     "text": "w, h, err := term.GetSize(p.ttyOutput.Fd())",
-    "tags": [
-      "local",
-      "ext",
-      "stdlib"
-    ],
+    "tags": ["local", "ext", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -135,11 +106,7 @@
     "chunkIndex": 10,
     "lineIndex": 0,
     "text": "func OpenTTY() (*os.File, *os.File, error) {",
-    "tags": [
-      "def",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["def", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -150,10 +117,7 @@
     "chunkIndex": 3,
     "lineIndex": 0,
     "text": "var ErrProgramPanic = errors.New(\"program experienced a panic\")",
-    "tags": [
-      "def",
-      "stdlib"
-    ],
+    "tags": ["def", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -164,10 +128,7 @@
     "chunkIndex": 8,
     "lineIndex": 0,
     "text": "func NewView(s string) View {",
-    "tags": [
-      "def",
-      "type"
-    ],
+    "tags": ["def", "type"],
     "canonicalShot": false
   },
   {
@@ -178,11 +139,7 @@
     "chunkIndex": 22,
     "lineIndex": 2,
     "text": "mu       sync.RWMutex",
-    "tags": [
-      "field",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["field", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -193,10 +150,7 @@
     "chunkIndex": 33,
     "lineIndex": 0,
     "text": "func NewProgram(model Model, opts ...ProgramOption) *Program {",
-    "tags": [
-      "def",
-      "type"
-    ],
+    "tags": ["def", "type"],
     "canonicalShot": false
   },
   {
@@ -207,10 +161,7 @@
     "chunkIndex": 33,
     "lineIndex": 19,
     "text": "p.ctx, p.cancel = context.WithCancel(p.externalCtx)",
-    "tags": [
-      "stdlib",
-      "field"
-    ],
+    "tags": ["stdlib", "field"],
     "canonicalShot": false
   },
   {
@@ -221,10 +172,7 @@
     "chunkIndex": 33,
     "lineIndex": 37,
     "text": "tracePath, traceOk := os.LookupEnv(\"TEA_TRACE\")",
-    "tags": [
-      "local",
-      "stdlib"
-    ],
+    "tags": ["local", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -235,11 +183,7 @@
     "chunkIndex": 38,
     "lineIndex": 60,
     "text": "p.execute(fmt.Sprint(msg.Msg))",
-    "tags": [
-      "method",
-      "stdlib",
-      "field"
-    ],
+    "tags": ["method", "stdlib", "field"],
     "canonicalShot": false
   },
   {
@@ -250,11 +194,7 @@
     "chunkIndex": 44,
     "lineIndex": 20,
     "text": "if !term.IsTerminal(os.Stdin.Fd()) {",
-    "tags": [
-      "ext",
-      "stdlib",
-      "method"
-    ],
+    "tags": ["ext", "stdlib", "method"],
     "canonicalShot": false
   },
   {
@@ -265,10 +205,7 @@
     "chunkIndex": 44,
     "lineIndex": 46,
     "text": "if err := p.initTerminal(); err != nil {",
-    "tags": [
-      "method",
-      "xfile"
-    ],
+    "tags": ["method", "xfile"],
     "canonicalShot": false
   },
   {
@@ -279,12 +216,7 @@
     "chunkIndex": 45,
     "lineIndex": 5,
     "text": "resizeMsg := WindowSizeMsg{Width: p.width, Height: p.height}",
-    "tags": [
-      "type",
-      "xfile",
-      "field",
-      "local"
-    ],
+    "tags": ["type", "xfile", "field", "local"],
     "canonicalShot": true
   },
   {
@@ -295,11 +227,7 @@
     "chunkIndex": 2,
     "lineIndex": 0,
     "text": "func Batch(cmds ...Cmd) Cmd {",
-    "tags": [
-      "def",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -310,10 +238,7 @@
     "chunkIndex": 2,
     "lineIndex": 1,
     "text": "return compactCmds[BatchMsg](cmds)",
-    "tags": [
-      "call",
-      "type"
-    ],
+    "tags": ["call", "type"],
     "canonicalShot": false
   },
   {
@@ -324,9 +249,7 @@
     "chunkIndex": 6,
     "lineIndex": 0,
     "text": "func compactCmds[T ~[]Cmd](cmds []Cmd) Cmd {",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -337,10 +260,7 @@
     "chunkIndex": 6,
     "lineIndex": 6,
     "text": "validCmds = append(validCmds, c)",
-    "tags": [
-      "builtin",
-      "local"
-    ],
+    "tags": ["builtin", "local"],
     "canonicalShot": false
   },
   {
@@ -351,10 +271,7 @@
     "chunkIndex": 6,
     "lineIndex": 8,
     "text": "switch len(validCmds) {",
-    "tags": [
-      "builtin",
-      "local"
-    ],
+    "tags": ["builtin", "local"],
     "canonicalShot": false
   },
   {
@@ -365,11 +282,7 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "func Every(duration time.Duration, fn func(time.Time) Msg) Cmd {",
-    "tags": [
-      "def",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["def", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -380,11 +293,7 @@
     "chunkIndex": 7,
     "lineIndex": 2,
     "text": "d := n.Truncate(duration).Add(duration).Sub(n)",
-    "tags": [
-      "method",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["method", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -395,10 +304,7 @@
     "chunkIndex": 7,
     "lineIndex": 3,
     "text": "t := time.NewTimer(d)",
-    "tags": [
-      "stdlib",
-      "local"
-    ],
+    "tags": ["stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -409,11 +315,7 @@
     "chunkIndex": 7,
     "lineIndex": 5,
     "text": "ts := <-t.C",
-    "tags": [
-      "field",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["field", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -424,9 +326,7 @@
     "chunkIndex": 10,
     "lineIndex": 1,
     "text": "return windowSizeMsg{}",
-    "tags": [
-      "type"
-    ],
+    "tags": ["type"],
     "canonicalShot": false
   },
   {
@@ -437,9 +337,7 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "import \"github.com/charmbracelet/x/ansi\"",
-    "tags": [
-      "import"
-    ],
+    "tags": ["import"],
     "canonicalShot": false
   },
   {
@@ -450,9 +348,7 @@
     "chunkIndex": 2,
     "lineIndex": 0,
     "text": "type WindowSizeMsg struct {",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -463,10 +359,7 @@
     "chunkIndex": 2,
     "lineIndex": 1,
     "text": "Width  int",
-    "tags": [
-      "field",
-      "builtin"
-    ],
+    "tags": ["field", "builtin"],
     "canonicalShot": false
   },
   {
@@ -477,11 +370,7 @@
     "chunkIndex": 3,
     "lineIndex": 0,
     "text": "func ClearScreen() Msg {",
-    "tags": [
-      "def",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -492,9 +381,7 @@
     "chunkIndex": 3,
     "lineIndex": 1,
     "text": "return clearScreenMsg{}",
-    "tags": [
-      "type"
-    ],
+    "tags": ["type"],
     "canonicalShot": false
   },
   {
@@ -505,9 +392,7 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "type clearScreenMsg struct{}",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -518,11 +403,7 @@
     "chunkIndex": 5,
     "lineIndex": 2,
     "text": "Mode ansi.Mode",
-    "tags": [
-      "field",
-      "type",
-      "ext"
-    ],
+    "tags": ["field", "type", "ext"],
     "canonicalShot": false
   },
   {
@@ -533,11 +414,7 @@
     "chunkIndex": 5,
     "lineIndex": 5,
     "text": "Value ansi.ModeSetting",
-    "tags": [
-      "field",
-      "type",
-      "ext"
-    ],
+    "tags": ["field", "type", "ext"],
     "canonicalShot": false
   },
   {
@@ -548,9 +425,7 @@
     "chunkIndex": 3,
     "lineIndex": 0,
     "text": "from ._client import Client",
-    "tags": [
-      "import"
-    ],
+    "tags": ["import"],
     "canonicalShot": false
   },
   {
@@ -561,10 +436,7 @@
     "chunkIndex": 7,
     "lineIndex": 2,
     "text": "if typing.TYPE_CHECKING:",
-    "tags": [
-      "stdlib",
-      "field"
-    ],
+    "tags": ["stdlib", "field"],
     "canonicalShot": false
   },
   {
@@ -575,9 +447,7 @@
     "chunkIndex": 8,
     "lineIndex": 0,
     "text": "def request(",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -588,11 +458,7 @@
     "chunkIndex": 8,
     "lineIndex": 13,
     "text": "    timeout: TimeoutTypes = DEFAULT_TIMEOUT_CONFIG,",
-    "tags": [
-      "type",
-      "import",
-      "local"
-    ],
+    "tags": ["type", "import", "local"],
     "canonicalShot": false
   },
   {
@@ -603,10 +469,7 @@
     "chunkIndex": 8,
     "lineIndex": 17,
     "text": ") -> Response:",
-    "tags": [
-      "type",
-      "import"
-    ],
+    "tags": ["type", "import"],
     "canonicalShot": false
   },
   {
@@ -617,10 +480,7 @@
     "chunkIndex": 8,
     "lineIndex": 63,
     "text": "    with Client(",
-    "tags": [
-      "call",
-      "import"
-    ],
+    "tags": ["call", "import"],
     "canonicalShot": false
   },
   {
@@ -631,10 +491,7 @@
     "chunkIndex": 8,
     "lineIndex": 70,
     "text": "        return client.request(",
-    "tags": [
-      "method",
-      "local"
-    ],
+    "tags": ["method", "local"],
     "canonicalShot": true
   },
   {
@@ -645,10 +502,7 @@
     "chunkIndex": 8,
     "lineIndex": 84,
     "text": "@contextmanager",
-    "tags": [
-      "import",
-      "stdlib"
-    ],
+    "tags": ["import", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -659,10 +513,7 @@
     "chunkIndex": 9,
     "lineIndex": 35,
     "text": "        with client.stream(",
-    "tags": [
-      "method",
-      "local"
-    ],
+    "tags": ["method", "local"],
     "canonicalShot": false
   },
   {
@@ -673,9 +524,7 @@
     "chunkIndex": 9,
     "lineIndex": 47,
     "text": "            yield response",
-    "tags": [
-      "local"
-    ],
+    "tags": ["local"],
     "canonicalShot": false
   },
   {
@@ -686,10 +535,7 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "import { compose } from './compose'",
-    "tags": [
-      "import",
-      "xfile"
-    ],
+    "tags": ["import", "xfile"],
     "canonicalShot": false
   },
   {
@@ -700,11 +546,7 @@
     "chunkIndex": 9,
     "lineIndex": 0,
     "text": "const notFoundHandler: NotFoundHandler = (c) => {",
-    "tags": [
-      "def",
-      "type",
-      "import"
-    ],
+    "tags": ["def", "type", "import"],
     "canonicalShot": false
   },
   {
@@ -715,11 +557,7 @@
     "chunkIndex": 9,
     "lineIndex": 1,
     "text": "  return c.text('404 Not Found', 404)",
-    "tags": [
-      "method",
-      "local",
-      "xfile"
-    ],
+    "tags": ["method", "local", "xfile"],
     "canonicalShot": true
   },
   {
@@ -730,11 +568,7 @@
     "chunkIndex": 10,
     "lineIndex": 2,
     "text": "    const res = err.getResponse()",
-    "tags": [
-      "method",
-      "local",
-      "xfile"
-    ],
+    "tags": ["method", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -745,11 +579,7 @@
     "chunkIndex": 10,
     "lineIndex": 5,
     "text": "  console.error(err)",
-    "tags": [
-      "stdlib",
-      "method",
-      "local"
-    ],
+    "tags": ["stdlib", "method", "local"],
     "canonicalShot": false
   },
   {
@@ -760,12 +590,7 @@
     "chunkIndex": 11,
     "lineIndex": 0,
     "text": "type GetPath<E extends Env> = (request: Request, options?: { env?: E['Bindings'] }) => string",
-    "tags": [
-      "def",
-      "type",
-      "stdlib",
-      "import"
-    ],
+    "tags": ["def", "type", "stdlib", "import"],
     "canonicalShot": false
   },
   {
@@ -776,11 +601,7 @@
     "chunkIndex": 12,
     "lineIndex": 19,
     "text": "  router?: Router<[H, RouterRoute]>",
-    "tags": [
-      "field",
-      "type",
-      "import"
-    ],
+    "tags": ["field", "type", "import"],
     "canonicalShot": false
   },
   {
@@ -791,9 +612,7 @@
     "chunkIndex": 16,
     "lineIndex": 0,
     "text": "class Hono<",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -804,10 +623,7 @@
     "chunkIndex": 16,
     "lineIndex": 21,
     "text": "  readonly getPath: GetPath<E>",
-    "tags": [
-      "field",
-      "type"
-    ],
+    "tags": ["field", "type"],
     "canonicalShot": false
   },
   {
@@ -818,11 +634,7 @@
     "chunkIndex": 16,
     "lineIndex": 28,
     "text": "  constructor(options: HonoOptions<E> = {}) {",
-    "tags": [
-      "def",
-      "type",
-      "local"
-    ],
+    "tags": ["def", "type", "local"],
     "canonicalShot": false
   },
   {
@@ -833,11 +645,7 @@
     "chunkIndex": 3,
     "lineIndex": 1,
     "text": "    preprocessor: Option<std::path::PathBuf>,",
-    "tags": [
-      "field",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["field", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -848,11 +656,7 @@
     "chunkIndex": 3,
     "lineIndex": 4,
     "text": "    binary_implicit: grep::searcher::BinaryDetection,",
-    "tags": [
-      "field",
-      "type",
-      "xfile"
-    ],
+    "tags": ["field", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -863,10 +667,7 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "    fn default() -> Config {",
-    "tags": [
-      "def",
-      "type"
-    ],
+    "tags": ["def", "type"],
     "canonicalShot": false
   },
   {
@@ -877,12 +678,7 @@
     "chunkIndex": 5,
     "lineIndex": 3,
     "text": "            preprocessor_globs: ignore::overrides::Override::empty(),",
-    "tags": [
-      "field",
-      "call",
-      "type",
-      "xfile"
-    ],
+    "tags": ["field", "call", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -893,10 +689,7 @@
     "chunkIndex": 8,
     "lineIndex": 1,
     "text": "        SearchWorkerBuilder::new()",
-    "tags": [
-      "call",
-      "type"
-    ],
+    "tags": ["call", "type"],
     "canonicalShot": false
   },
   {
@@ -907,11 +700,7 @@
     "chunkIndex": 10,
     "lineIndex": 2,
     "text": "        command_builder.async_stderr(true);",
-    "tags": [
-      "method",
-      "local",
-      "xfile"
-    ],
+    "tags": ["method", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -922,12 +711,7 @@
     "chunkIndex": 11,
     "lineIndex": 6,
     "text": "        let config = self.config.clone();",
-    "tags": [
-      "local",
-      "field",
-      "method",
-      "stdlib"
-    ],
+    "tags": ["local", "field", "method", "stdlib"],
     "canonicalShot": true
   },
   {
@@ -938,10 +722,7 @@
     "chunkIndex": 12,
     "lineIndex": 3,
     "text": "    ) -> anyhow::Result<&mut SearchWorkerBuilder> {",
-    "tags": [
-      "type",
-      "ext"
-    ],
+    "tags": ["type", "ext"],
     "canonicalShot": false
   },
   {
@@ -952,11 +733,7 @@
     "chunkIndex": 12,
     "lineIndex": 5,
     "text": "            let bin = grep::cli::resolve_binary(prog)?;",
-    "tags": [
-      "call",
-      "local",
-      "xfile"
-    ],
+    "tags": ["call", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -967,11 +744,7 @@
     "chunkIndex": 12,
     "lineIndex": 6,
     "text": "            self.config.preprocessor = Some(bin);",
-    "tags": [
-      "field",
-      "builtin",
-      "local"
-    ],
+    "tags": ["field", "builtin", "local"],
     "canonicalShot": false
   },
   {
@@ -982,11 +755,7 @@
     "chunkIndex": 0,
     "lineIndex": 0,
     "text": "const std = @import(\"std\");",
-    "tags": [
-      "import",
-      "builtin",
-      "stdlib"
-    ],
+    "tags": ["import", "builtin", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -997,11 +766,7 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "const HTTPConn = @import(\"worker.zig\").HTTPConn;",
-    "tags": [
-      "import",
-      "xfile",
-      "type"
-    ],
+    "tags": ["import", "xfile", "type"],
     "canonicalShot": false
   },
   {
@@ -1012,11 +777,7 @@
     "chunkIndex": 12,
     "lineIndex": 0,
     "text": "const ArenaAllocator = std.heap.ArenaAllocator;",
-    "tags": [
-      "def",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["def", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -1027,11 +788,7 @@
     "chunkIndex": 14,
     "lineIndex": 2,
     "text": "    conn: *HTTPConn,",
-    "tags": [
-      "field",
-      "type",
-      "xfile"
-    ],
+    "tags": ["field", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1042,12 +799,7 @@
     "chunkIndex": 15,
     "lineIndex": 0,
     "text": "    pub fn init(arena: Allocator, conn: *HTTPConn) Response {",
-    "tags": [
-      "def",
-      "type",
-      "stdlib",
-      "xfile"
-    ],
+    "tags": ["def", "type", "stdlib", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1058,10 +810,7 @@
     "chunkIndex": 15,
     "lineIndex": 12,
     "text": "            .headers = conn.res_state.headers,",
-    "tags": [
-      "field",
-      "local"
-    ],
+    "tags": ["field", "local"],
     "canonicalShot": false
   },
   {
@@ -1072,11 +821,7 @@
     "chunkIndex": 17,
     "lineIndex": 0,
     "text": "    pub fn json(self: *Response, value: anytype, options: std.json.Stringify.Options) !void {",
-    "tags": [
-      "def",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["def", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -1087,11 +832,7 @@
     "chunkIndex": 17,
     "lineIndex": 1,
     "text": "        const json_formatter = std.json.fmt(value, options);",
-    "tags": [
-      "stdlib",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "call", "local"],
     "canonicalShot": true
   },
   {
@@ -1102,11 +843,7 @@
     "chunkIndex": 18,
     "lineIndex": 1,
     "text": "        std.debug.assert(self.written == false);",
-    "tags": [
-      "stdlib",
-      "call",
-      "field"
-    ],
+    "tags": ["stdlib", "call", "field"],
     "canonicalShot": false
   },
   {
@@ -1117,11 +854,7 @@
     "chunkIndex": 19,
     "lineIndex": 1,
     "text": "        self.status = @intFromEnum(status);",
-    "tags": [
-      "field",
-      "builtin",
-      "local"
-    ],
+    "tags": ["field", "builtin", "local"],
     "canonicalShot": false
   },
   {
@@ -1132,11 +865,7 @@
     "chunkIndex": 11,
     "lineIndex": 5,
     "text": "        httpcore.ConnectTimeout: ConnectTimeout,",
-    "tags": [
-      "ext",
-      "xfile",
-      "type"
-    ],
+    "tags": ["ext", "xfile", "type"],
     "canonicalShot": false
   },
   {
@@ -1147,12 +876,7 @@
     "chunkIndex": 18,
     "lineIndex": 2,
     "text": "        verify: ssl.SSLContext | str | bool = True,",
-    "tags": [
-      "stdlib",
-      "type",
-      "def",
-      "builtin"
-    ],
+    "tags": ["stdlib", "type", "def", "builtin"],
     "canonicalShot": false
   },
   {
@@ -1163,12 +887,7 @@
     "chunkIndex": 18,
     "lineIndex": 20,
     "text": "            self._pool = httpcore.ConnectionPool(",
-    "tags": [
-      "ext",
-      "field",
-      "call",
-      "local"
-    ],
+    "tags": ["ext", "field", "call", "local"],
     "canonicalShot": true
   },
   {
@@ -1179,11 +898,7 @@
     "chunkIndex": 22,
     "lineIndex": 7,
     "text": "        req = httpcore.Request(",
-    "tags": [
-      "ext",
-      "call",
-      "local"
-    ],
+    "tags": ["ext", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -1194,12 +909,7 @@
     "chunkIndex": 7,
     "lineIndex": 17,
     "text": "            ctx = ssl.create_default_context(cafile=certifi.where())",
-    "tags": [
-      "stdlib",
-      "ext",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "ext", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -1210,13 +920,7 @@
     "chunkIndex": 16,
     "lineIndex": 42,
     "text": "        return idna.encode(host.lower()).decode(\"ascii\")",
-    "tags": [
-      "ext",
-      "call",
-      "method",
-      "local",
-      "builtin"
-    ],
+    "tags": ["ext", "call", "method", "local", "builtin"],
     "canonicalShot": false
   },
   {
@@ -1227,12 +931,7 @@
     "chunkIndex": 32,
     "lineIndex": 6,
     "text": "        return hashlib.sha1(s).hexdigest()[:16].encode()",
-    "tags": [
-      "stdlib",
-      "call",
-      "method",
-      "local"
-    ],
+    "tags": ["stdlib", "call", "method", "local"],
     "canonicalShot": false
   },
   {
@@ -1243,11 +942,7 @@
     "chunkIndex": 24,
     "lineIndex": 7,
     "text": "                text = json.dumps(data, indent=4)",
-    "tags": [
-      "stdlib",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -1258,10 +953,7 @@
     "chunkIndex": 19,
     "lineIndex": 5,
     "text": "            return typing.cast(",
-    "tags": [
-      "stdlib",
-      "call"
-    ],
+    "tags": ["stdlib", "call"],
     "canonicalShot": false
   },
   {
@@ -1272,14 +964,7 @@
     "chunkIndex": 4,
     "lineIndex": 2,
     "text": "        var logger = Interlocked.Exchange(ref _logger, Serilog.Core.Logger.None);",
-    "tags": [
-      "stdlib",
-      "call",
-      "local",
-      "field",
-      "type",
-      "xfile"
-    ],
+    "tags": ["stdlib", "call", "local", "field", "type", "xfile"],
     "canonicalShot": true
   },
   {
@@ -1290,11 +975,7 @@
     "chunkIndex": 3,
     "lineIndex": 3,
     "text": "        set => _logger = Guard.AgainstNull(value);",
-    "tags": [
-      "call",
-      "field",
-      "xfile"
-    ],
+    "tags": ["call", "field", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1305,11 +986,7 @@
     "chunkIndex": 8,
     "lineIndex": 0,
     "text": "    public static ILogger ForContext(string propertyName, object? value, bool destructureObjects = false)",
-    "tags": [
-      "def",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1320,12 +997,7 @@
     "chunkIndex": 8,
     "lineIndex": 2,
     "text": "        return Logger.ForContext(propertyName, value, destructureObjects);",
-    "tags": [
-      "method",
-      "field",
-      "local",
-      "xfile"
-    ],
+    "tags": ["method", "field", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1336,12 +1008,7 @@
     "chunkIndex": 4,
     "lineIndex": 4,
     "text": "        (logger as IDisposable)?.Dispose();",
-    "tags": [
-      "stdlib",
-      "method",
-      "local",
-      "type"
-    ],
+    "tags": ["stdlib", "method", "local", "type"],
     "canonicalShot": false
   },
   {
@@ -1352,11 +1019,7 @@
     "chunkIndex": 12,
     "lineIndex": 2,
     "text": "        Logger.Write(level, messageTemplate);",
-    "tags": [
-      "method",
-      "field",
-      "local"
-    ],
+    "tags": ["method", "field", "local"],
     "canonicalShot": false
   },
   {
@@ -1367,12 +1030,7 @@
     "chunkIndex": 7,
     "lineIndex": 5,
     "text": "        return ForContext(new SafeAggregateEnricher(enrichers));",
-    "tags": [
-      "call",
-      "xfile",
-      "local",
-      "type"
-    ],
+    "tags": ["call", "xfile", "local", "type"],
     "canonicalShot": false
   },
   {
@@ -1383,12 +1041,7 @@
     "chunkIndex": 8,
     "lineIndex": 10,
     "text": "        var propertyValue = _messageTemplateProcessor.CreatePropertyValue(value, destructureObjects);",
-    "tags": [
-      "method",
-      "field",
-      "local",
-      "xfile"
-    ],
+    "tags": ["method", "field", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1399,13 +1052,7 @@
     "chunkIndex": 9,
     "lineIndex": 5,
     "text": "        return ForContext(Constants.SourceContextPropertyName, source.FullName);",
-    "tags": [
-      "call",
-      "field",
-      "xfile",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["call", "field", "xfile", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -1416,10 +1063,7 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "using System.Diagnostics;",
-    "tags": [
-      "import",
-      "stdlib"
-    ],
+    "tags": ["import", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -1430,12 +1074,7 @@
     "chunkIndex": 12,
     "lineIndex": 6,
     "text": "            var inlineArray = new PropertiesInlineArray();",
-    "tags": [
-      "type",
-      "call",
-      "local",
-      "xfile"
-    ],
+    "tags": ["type", "call", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1446,13 +1085,7 @@
     "chunkIndex": 4,
     "lineIndex": 6,
     "text": "        Assert.Equal(typeof(LoggerTests).FullName, lv);",
-    "tags": [
-      "ext",
-      "method",
-      "type",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["ext", "method", "type", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -1463,13 +1096,7 @@
     "chunkIndex": 10,
     "lineIndex": 2,
     "text": "        Assert.IsType<SilentLogger>(Logger.None);",
-    "tags": [
-      "ext",
-      "method",
-      "type",
-      "field",
-      "xfile"
-    ],
+    "tags": ["ext", "method", "type", "field", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1480,12 +1107,7 @@
     "chunkIndex": 7,
     "lineIndex": 2,
     "text": "        var events = new List<LogEvent>();",
-    "tags": [
-      "stdlib",
-      "type",
-      "local",
-      "xfile"
-    ],
+    "tags": ["stdlib", "type", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1496,11 +1118,7 @@
     "chunkIndex": 42,
     "lineIndex": 1,
     "text": "    Objects.requireNonNull(type, \"type must not be null\");",
-    "tags": [
-      "call",
-      "stdlib",
-      "xfile"
-    ],
+    "tags": ["call", "stdlib", "xfile"],
     "canonicalShot": true
   },
   {
@@ -1511,12 +1129,7 @@
     "chunkIndex": 36,
     "lineIndex": 7,
     "text": "    this.instanceCreators = new HashMap<>(builder.instanceCreators);",
-    "tags": [
-      "call",
-      "stdlib",
-      "field",
-      "local"
-    ],
+    "tags": ["call", "stdlib", "field", "local"],
     "canonicalShot": false
   },
   {
@@ -1527,12 +1140,7 @@
     "chunkIndex": 35,
     "lineIndex": 6,
     "text": "  final Map<Type, InstanceCreator<?>> instanceCreators;",
-    "tags": [
-      "def",
-      "type",
-      "stdlib",
-      "xfile"
-    ],
+    "tags": ["def", "type", "stdlib", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1543,14 +1151,7 @@
     "chunkIndex": 42,
     "lineIndex": 2,
     "text": "    TypeAdapter<?> cached = typeTokenCache.get(type);",
-    "tags": [
-      "def",
-      "call",
-      "stdlib",
-      "field",
-      "type",
-      "local"
-    ],
+    "tags": ["def", "call", "stdlib", "field", "type", "local"],
     "canonicalShot": false
   },
   {
@@ -1561,11 +1162,7 @@
     "chunkIndex": 36,
     "lineIndex": 4,
     "text": "  Gson(GsonBuilder builder) {",
-    "tags": [
-      "def",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1576,12 +1173,7 @@
     "chunkIndex": 31,
     "lineIndex": 3,
     "text": "      JsonWriter jsonWriter = new JsonWriter(Streams.writerForAppendable(stringBuilder));",
-    "tags": [
-      "call",
-      "type",
-      "xfile",
-      "def"
-    ],
+    "tags": ["call", "type", "xfile", "def"],
     "canonicalShot": true
   },
   {
@@ -1592,13 +1184,7 @@
     "chunkIndex": 31,
     "lineIndex": 6,
     "text": "      jsonWriter.setStrictness(Strictness.LENIENT);",
-    "tags": [
-      "call",
-      "method",
-      "field",
-      "type",
-      "xfile"
-    ],
+    "tags": ["call", "method", "field", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1609,11 +1195,7 @@
     "chunkIndex": 15,
     "lineIndex": 2,
     "text": "    write(writer, value);",
-    "tags": [
-      "call",
-      "method",
-      "local"
-    ],
+    "tags": ["call", "method", "local"],
     "canonicalShot": false
   },
   {
@@ -1624,11 +1206,7 @@
     "chunkIndex": 2,
     "lineIndex": 0,
     "text": "import com.google.errorprone.annotations.CanIgnoreReturnValue;",
-    "tags": [
-      "import",
-      "ext",
-      "type"
-    ],
+    "tags": ["import", "ext", "type"],
     "canonicalShot": false
   },
   {
@@ -1639,13 +1217,7 @@
     "chunkIndex": 9,
     "lineIndex": 3,
     "text": "      result.add(entry.getKey(), entry.getValue().deepCopy());",
-    "tags": [
-      "call",
-      "method",
-      "stdlib",
-      "local",
-      "xfile"
-    ],
+    "tags": ["call", "method", "stdlib", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1656,12 +1228,7 @@
     "chunkIndex": 18,
     "lineIndex": 5,
     "text": "    assertThat(map.keySet()).containsExactly(\"a\", \"c\", \"b\").inOrder();",
-    "tags": [
-      "call",
-      "ext",
-      "method",
-      "local"
-    ],
+    "tags": ["call", "ext", "method", "local"],
     "canonicalShot": true
   },
   {
@@ -1672,13 +1239,7 @@
     "chunkIndex": 20,
     "lineIndex": 2,
     "text": "    var e = assertThrows(NullPointerException.class, () -> map.put(null, \"android\"));",
-    "tags": [
-      "def",
-      "call",
-      "ext",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["def", "call", "ext", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -1689,14 +1250,7 @@
     "chunkIndex": 8,
     "lineIndex": 115,
     "text": "    val invokedSubcommand: BaseCliktCommand<*>? get() = invokedSubcommands.firstOrNull()",
-    "tags": [
-      "field",
-      "stdlib",
-      "call",
-      "type",
-      "xfile",
-      "def"
-    ],
+    "tags": ["field", "stdlib", "call", "type", "xfile", "def"],
     "canonicalShot": true
   },
   {
@@ -1707,13 +1261,7 @@
     "chunkIndex": 19,
     "lineIndex": 47,
     "text": "        val data: MutableMap<String, Any?> = parent?.data ?: mutableMapOf()",
-    "tags": [
-      "field",
-      "stdlib",
-      "type",
-      "call",
-      "def"
-    ],
+    "tags": ["field", "stdlib", "type", "call", "def"],
     "canonicalShot": false
   },
   {
@@ -1724,13 +1272,7 @@
     "chunkIndex": 28,
     "lineIndex": 1,
     "text": "    possibleValues.map { it to jaroWinklerSimilarity(enteredValue, it) }.filter { it.second > 0.8 }",
-    "tags": [
-      "local",
-      "stdlib",
-      "call",
-      "xfile",
-      "field"
-    ],
+    "tags": ["local", "stdlib", "call", "xfile", "field"],
     "canonicalShot": false
   },
   {
@@ -1741,11 +1283,7 @@
     "chunkIndex": 18,
     "lineIndex": 0,
     "text": "    class Builder(command: BaseCliktCommand<*>, val parent: Context? = null) {",
-    "tags": [
-      "def",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "type", "xfile"],
     "canonicalShot": true
   },
   {
@@ -1756,13 +1294,7 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "val Context.theme: Theme get() = terminal.theme",
-    "tags": [
-      "def",
-      "ext",
-      "type",
-      "field",
-      "xfile"
-    ],
+    "tags": ["def", "ext", "type", "field", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1773,13 +1305,7 @@
     "chunkIndex": 11,
     "lineIndex": 11,
     "text": "                context.terminal.println(message, stderr = err)",
-    "tags": [
-      "ext",
-      "method",
-      "field",
-      "local",
-      "call"
-    ],
+    "tags": ["ext", "method", "field", "local", "call"],
     "canonicalShot": true
   },
   {
@@ -1790,10 +1316,7 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "import com.github.ajalt.mordant.terminal.Terminal",
-    "tags": [
-      "import",
-      "ext"
-    ],
+    "tags": ["import", "ext"],
     "canonicalShot": false
   },
   {
@@ -1804,13 +1327,7 @@
     "chunkIndex": 14,
     "lineIndex": 0,
     "text": "    override fun renderError(parameters: List<ParameterHelp>, error: UsageError): Widget {",
-    "tags": [
-      "def",
-      "type",
-      "stdlib",
-      "ext",
-      "xfile"
-    ],
+    "tags": ["def", "type", "stdlib", "ext", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1821,13 +1338,7 @@
     "chunkIndex": 15,
     "lineIndex": 4,
     "text": "        val title = styleUsageTitle(localization.usageTitle())",
-    "tags": [
-      "local",
-      "method",
-      "field",
-      "xfile",
-      "def"
-    ],
+    "tags": ["local", "method", "field", "xfile", "def"],
     "canonicalShot": false
   },
   {
@@ -1838,14 +1349,7 @@
     "chunkIndex": 9,
     "lineIndex": 12,
     "text": "    val commandName: String = name?.takeIf { it.isNotBlank() } ?: inferCommandName()",
-    "tags": [
-      "field",
-      "stdlib",
-      "call",
-      "local",
-      "method",
-      "def"
-    ],
+    "tags": ["field", "stdlib", "call", "local", "method", "def"],
     "canonicalShot": false
   },
   {
@@ -1856,13 +1360,7 @@
     "chunkIndex": 13,
     "lineIndex": 45,
     "text": "    internal val _options: MutableList<Option> = mutableListOf()",
-    "tags": [
-      "field",
-      "stdlib",
-      "type",
-      "xfile",
-      "def"
-    ],
+    "tags": ["field", "stdlib", "type", "xfile", "def"],
     "canonicalShot": false
   },
   {
@@ -1873,12 +1371,7 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "class AliasedCli(private val configFile: File) : CoreNoOpCliktCommand() {",
-    "tags": [
-      "def",
-      "stdlib",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "stdlib", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -1889,10 +1382,7 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import java.io.File",
-    "tags": [
-      "import",
-      "stdlib"
-    ],
+    "tags": ["import", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -1903,13 +1393,7 @@
     "chunkIndex": 10,
     "lineIndex": 1,
     "text": "        val repo = Repo(repoHome, HashMap(), verbose)",
-    "tags": [
-      "local",
-      "call",
-      "stdlib",
-      "xfile",
-      "def"
-    ],
+    "tags": ["local", "call", "stdlib", "xfile", "def"],
     "canonicalShot": false
   },
   {
@@ -1920,11 +1404,7 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "public struct ChunkedByCollection<Base: Collection, Subject> {",
-    "tags": [
-      "def",
-      "type",
-      "stdlib"
-    ],
+    "tags": ["def", "type", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -1935,11 +1415,7 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "  public func index(after i: Index) -> Index {",
-    "tags": [
-      "def",
-      "type",
-      "method"
-    ],
+    "tags": ["def", "type", "method"],
     "canonicalShot": false
   },
   {
@@ -1950,12 +1426,7 @@
     "chunkIndex": 7,
     "lineIndex": 1,
     "text": "    precondition(i != endIndex, \"Can't advance past endIndex\")",
-    "tags": [
-      "stdlib",
-      "call",
-      "local",
-      "field"
-    ],
+    "tags": ["stdlib", "call", "local", "field"],
     "canonicalShot": true
   },
   {
@@ -1966,11 +1437,7 @@
     "chunkIndex": 7,
     "lineIndex": 2,
     "text": "    let upperBound = i.baseRange.upperBound",
-    "tags": [
-      "local",
-      "field",
-      "def"
-    ],
+    "tags": ["local", "field", "def"],
     "canonicalShot": false
   },
   {
@@ -1981,12 +1448,7 @@
     "chunkIndex": 7,
     "lineIndex": 4,
     "text": "    let end = endOfChunk(startingAt: upperBound)",
-    "tags": [
-      "method",
-      "call",
-      "local",
-      "def"
-    ],
+    "tags": ["method", "call", "local", "def"],
     "canonicalShot": false
   },
   {
@@ -1997,12 +1459,7 @@
     "chunkIndex": 1,
     "lineIndex": 29,
     "text": "      endOfFirstChunk = endOfChunk(startingAt: base.startIndex)",
-    "tags": [
-      "field",
-      "call",
-      "method",
-      "stdlib"
-    ],
+    "tags": ["field", "call", "method", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -2013,12 +1470,7 @@
     "chunkIndex": 12,
     "lineIndex": 4,
     "text": "  Double.root(.random(in: 0..<1, using: &rng), k)",
-    "tags": [
-      "ext",
-      "stdlib",
-      "call",
-      "local"
-    ],
+    "tags": ["ext", "stdlib", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -2029,12 +1481,7 @@
     "chunkIndex": 13,
     "lineIndex": 4,
     "text": "  let offset = Double.log(.random(in: 0..<1, using: &rng)) / .log(onePlus: -w)",
-    "tags": [
-      "ext",
-      "stdlib",
-      "local",
-      "def"
-    ],
+    "tags": ["ext", "stdlib", "local", "def"],
     "canonicalShot": false
   },
   {
@@ -2045,12 +1492,7 @@
     "chunkIndex": 10,
     "lineIndex": 15,
     "text": "      let r = Int.random(in: 0..<remainingCount, using: &rng)",
-    "tags": [
-      "stdlib",
-      "call",
-      "local",
-      "def"
-    ],
+    "tags": ["stdlib", "call", "local", "def"],
     "canonicalShot": false
   },
   {
@@ -2061,10 +1503,7 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "import RealModule",
-    "tags": [
-      "import",
-      "ext"
-    ],
+    "tags": ["import", "ext"],
     "canonicalShot": false
   },
   {
@@ -2075,10 +1514,7 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "import Algorithms",
-    "tags": [
-      "import",
-      "xfile"
-    ],
+    "tags": ["import", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2089,11 +1525,7 @@
     "chunkIndex": 17,
     "lineIndex": 3,
     "text": "    _ = nextOffset(w: 1, using: &zero)  // must not crash",
-    "tags": [
-      "xfile",
-      "call",
-      "local"
-    ],
+    "tags": ["xfile", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -2104,12 +1536,7 @@
     "chunkIndex": 0,
     "lineIndex": 30,
     "text": "extern inline void* _mi_page_malloc_zero(mi_heap_t* heap, mi_page_t* page, size_t size, bool zero, size_t* usable) mi_attr_noexcept",
-    "tags": [
-      "def",
-      "type",
-      "stdlib",
-      "xfile"
-    ],
+    "tags": ["def", "type", "stdlib", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2120,12 +1547,7 @@
     "chunkIndex": 0,
     "lineIndex": 33,
     "text": "  mi_assert_internal(page->block_size == 0 /* empty heap */ || mi_page_block_size(page) >= size);",
-    "tags": [
-      "call",
-      "field",
-      "local",
-      "xfile"
-    ],
+    "tags": ["call", "field", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2136,12 +1558,7 @@
     "chunkIndex": 0,
     "lineIndex": 41,
     "text": "  if (usable != NULL) { *usable = mi_page_usable_block_size(page); };",
-    "tags": [
-      "local",
-      "call",
-      "xfile",
-      "stdlib"
-    ],
+    "tags": ["local", "call", "xfile", "stdlib"],
     "canonicalShot": true
   },
   {
@@ -2152,11 +1569,7 @@
     "chunkIndex": 0,
     "lineIndex": 46,
     "text": "  mi_assert_internal(page->block_size < MI_MAX_ALIGN_SIZE || _mi_is_aligned(block, MI_MAX_ALIGN_SIZE));",
-    "tags": [
-      "field",
-      "call",
-      "xfile"
-    ],
+    "tags": ["field", "call", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2167,10 +1580,7 @@
     "chunkIndex": 0,
     "lineIndex": 66,
     "text": "      block->next = 0;",
-    "tags": [
-      "field",
-      "local"
-    ],
+    "tags": ["field", "local"],
     "canonicalShot": false
   },
   {
@@ -2181,12 +1591,7 @@
     "chunkIndex": 1,
     "lineIndex": 10,
     "text": "  const size_t bsize = mi_page_usable_block_size(page);",
-    "tags": [
-      "stdlib",
-      "local",
-      "call",
-      "def"
-    ],
+    "tags": ["stdlib", "local", "call", "def"],
     "canonicalShot": false
   },
   {
@@ -2197,12 +1602,7 @@
     "chunkIndex": 2,
     "lineIndex": 22,
     "text": "  mi_page_t* page = _mi_heap_get_free_small_page(heap, size + MI_PADDING_SIZE);",
-    "tags": [
-      "type",
-      "xfile",
-      "call",
-      "local"
-    ],
+    "tags": ["type", "xfile", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -2213,10 +1613,7 @@
     "chunkIndex": 2,
     "lineIndex": 23,
     "text": "  void* const p = _mi_page_malloc_zero(heap, page, size + MI_PADDING_SIZE, zero, usable);",
-    "tags": [
-      "call",
-      "local"
-    ],
+    "tags": ["call", "local"],
     "canonicalShot": false
   },
   {
@@ -2227,10 +1624,7 @@
     "chunkIndex": 3,
     "lineIndex": 53,
     "text": "  return mi_heap_malloc_small_zero(mi_prim_get_default_heap(), size, false, usable);",
-    "tags": [
-      "call",
-      "xfile"
-    ],
+    "tags": ["call", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2241,11 +1635,7 @@
     "chunkIndex": 5,
     "lineIndex": 11,
     "text": "      _mi_memzero((uint8_t*)newp + start, newsize - start);",
-    "tags": [
-      "call",
-      "stdlib",
-      "local"
-    ],
+    "tags": ["call", "stdlib", "local"],
     "canonicalShot": false
   },
   {
@@ -2256,10 +1646,7 @@
     "chunkIndex": 6,
     "lineIndex": 34,
     "text": "mi_decl_nodiscard mi_decl_restrict char* mi_heap_strdup(mi_heap_t* heap, const char* s) mi_attr_noexcept {",
-    "tags": [
-      "def",
-      "type"
-    ],
+    "tags": ["def", "type"],
     "canonicalShot": false
   },
   {
@@ -2270,11 +1657,7 @@
     "chunkIndex": 10,
     "lineIndex": 23,
     "text": "  void* p = mi_malloc(size);",
-    "tags": [
-      "call",
-      "local",
-      "def"
-    ],
+    "tags": ["call", "local", "def"],
     "canonicalShot": false
   },
   {
@@ -2285,13 +1668,7 @@
     "chunkIndex": 8,
     "lineIndex": 51,
     "text": "  FMT_RETRY_VAL(file_, FMT_SYSTEM(fopen(filename.c_str(), mode.c_str())),",
-    "tags": [
-      "stdlib",
-      "call",
-      "field",
-      "method",
-      "xfile"
-    ],
+    "tags": ["stdlib", "call", "field", "method", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2302,11 +1679,7 @@
     "chunkIndex": 9,
     "lineIndex": 1,
     "text": "void buffered_file::close() {",
-    "tags": [
-      "def",
-      "method",
-      "type"
-    ],
+    "tags": ["def", "method", "type"],
     "canonicalShot": false
   },
   {
@@ -2317,11 +1690,7 @@
     "chunkIndex": 11,
     "lineIndex": 40,
     "text": "  if (result == -1) ec = std::error_code(errno, std::generic_category());",
-    "tags": [
-      "stdlib",
-      "local",
-      "call"
-    ],
+    "tags": ["stdlib", "local", "call"],
     "canonicalShot": true
   },
   {
@@ -2332,11 +1701,7 @@
     "chunkIndex": 8,
     "lineIndex": 47,
     "text": "    report_system_error(errno, \"cannot close file\");",
-    "tags": [
-      "call",
-      "stdlib",
-      "xfile"
-    ],
+    "tags": ["call", "stdlib", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2347,12 +1712,7 @@
     "chunkIndex": 11,
     "lineIndex": 37,
     "text": "void file::dup2(int fd, std::error_code& ec) noexcept {",
-    "tags": [
-      "def",
-      "method",
-      "stdlib",
-      "type"
-    ],
+    "tags": ["def", "method", "stdlib", "type"],
     "canonicalShot": false
   },
   {
@@ -2363,10 +1723,7 @@
     "chunkIndex": 11,
     "lineIndex": 51,
     "text": "    FMT_THROW(system_error(",
-    "tags": [
-      "call",
-      "xfile"
-    ],
+    "tags": ["call", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2377,11 +1734,7 @@
     "chunkIndex": 11,
     "lineIndex": 54,
     "text": "  buffered_file bf(f);",
-    "tags": [
-      "type",
-      "local",
-      "def"
-    ],
+    "tags": ["type", "local", "def"],
     "canonicalShot": false
   },
   {
@@ -2392,10 +1745,7 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import { assign } from './util';",
-    "tags": [
-      "import",
-      "xfile"
-    ],
+    "tags": ["import", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2406,9 +1756,7 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "export function BaseComponent(props, context) {",
-    "tags": [
-      "def"
-    ],
+    "tags": ["def"],
     "canonicalShot": false
   },
   {
@@ -2419,12 +1767,7 @@
     "chunkIndex": 5,
     "lineIndex": 21,
     "text": "\t\ts = this._nextState = assign({}, this.state);",
-    "tags": [
-      "call",
-      "xfile",
-      "local",
-      "field"
-    ],
+    "tags": ["call", "xfile", "local", "field"],
     "canonicalShot": false
   },
   {
@@ -2435,12 +1778,7 @@
     "chunkIndex": 5,
     "lineIndex": 38,
     "text": "\t\t\tthis._stateCallbacks.push(callback);",
-    "tags": [
-      "field",
-      "stdlib",
-      "method",
-      "local"
-    ],
+    "tags": ["field", "stdlib", "method", "local"],
     "canonicalShot": true
   },
   {
@@ -2451,12 +1789,7 @@
     "chunkIndex": 5,
     "lineIndex": 71,
     "text": "BaseComponent.prototype.render = Fragment;",
-    "tags": [
-      "field",
-      "stdlib",
-      "import",
-      "xfile"
-    ],
+    "tags": ["field", "stdlib", "import", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2467,11 +1800,7 @@
     "chunkIndex": 6,
     "lineIndex": 9,
     "text": "\tfor (; childIndex < vnode._children.length; childIndex++) {",
-    "tags": [
-      "local",
-      "field",
-      "stdlib"
-    ],
+    "tags": ["local", "field", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -2482,13 +1811,7 @@
     "chunkIndex": 7,
     "lineIndex": 10,
     "text": "\t\tif (options.vnode) options.vnode(newVNode);",
-    "tags": [
-      "import",
-      "field",
-      "call",
-      "local",
-      "xfile"
-    ],
+    "tags": ["import", "field", "call", "local", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2499,11 +1822,7 @@
     "chunkIndex": 7,
     "lineIndex": 28,
     "text": "\t\tcommitRoot(commitQueue, newVNode, refQueue);",
-    "tags": [
-      "call",
-      "xfile",
-      "local"
-    ],
+    "tags": ["call", "xfile", "local"],
     "canonicalShot": false
   },
   {
@@ -2514,10 +1833,7 @@
     "chunkIndex": 12,
     "lineIndex": 9,
     "text": "\t\t(prevDebounce || queueMicrotask)(process);",
-    "tags": [
-      "stdlib",
-      "call"
-    ],
+    "tags": ["stdlib", "call"],
     "canonicalShot": false
   },
   {
@@ -2528,11 +1844,7 @@
     "chunkIndex": 14,
     "lineIndex": 15,
     "text": "\t\t\t\trerenderQueue.sort(depthSort);",
-    "tags": [
-      "stdlib",
-      "method",
-      "call"
-    ],
+    "tags": ["stdlib", "method", "call"],
     "canonicalShot": false
   },
   {
@@ -2543,10 +1855,7 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import * as PropTypes from 'prop-types';",
-    "tags": [
-      "import",
-      "ext"
-    ],
+    "tags": ["import", "ext"],
     "canonicalShot": false
   },
   {
@@ -2557,10 +1866,7 @@
     "chunkIndex": 7,
     "lineIndex": 5,
     "text": "\t\t\ttext: PropTypes.string.isRequired",
-    "tags": [
-      "ext",
-      "field"
-    ],
+    "tags": ["ext", "field"],
     "canonicalShot": false
   },
   {
@@ -2571,13 +1877,7 @@
     "chunkIndex": 7,
     "lineIndex": 23,
     "text": "\t\texpect(console.error).toHaveBeenCalledOnce();",
-    "tags": [
-      "ext",
-      "stdlib",
-      "call",
-      "method",
-      "field"
-    ],
+    "tags": ["ext", "stdlib", "call", "method", "field"],
     "canonicalShot": false
   },
   {
@@ -2588,10 +1888,7 @@
     "chunkIndex": 2,
     "lineIndex": 0,
     "text": "use Psr\\Container\\ContainerInterface;",
-    "tags": [
-      "import",
-      "ext"
-    ],
+    "tags": ["import", "ext"],
     "canonicalShot": false
   },
   {
@@ -2602,10 +1899,7 @@
     "chunkIndex": 20,
     "lineIndex": 0,
     "text": "use function strtoupper;",
-    "tags": [
-      "import",
-      "stdlib"
-    ],
+    "tags": ["import", "stdlib"],
     "canonicalShot": false
   },
   {
@@ -2616,12 +1910,7 @@
     "chunkIndex": 21,
     "lineIndex": 0,
     "text": "class App extends RouteCollectorProxy implements RequestHandlerInterface",
-    "tags": [
-      "def",
-      "type",
-      "xfile",
-      "ext"
-    ],
+    "tags": ["def", "type", "xfile", "ext"],
     "canonicalShot": false
   },
   {
@@ -2632,12 +1921,7 @@
     "chunkIndex": 23,
     "lineIndex": 0,
     "text": "    protected RouteResolverInterface $routeResolver;",
-    "tags": [
-      "def",
-      "field",
-      "type",
-      "xfile"
-    ],
+    "tags": ["def", "field", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2648,12 +1932,7 @@
     "chunkIndex": 25,
     "lineIndex": 15,
     "text": "        $this->routeResolver = $routeResolver ?? new RouteResolver($this->routeCollector);",
-    "tags": [
-      "field",
-      "local",
-      "type",
-      "xfile"
-    ],
+    "tags": ["field", "local", "type", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2664,13 +1943,7 @@
     "chunkIndex": 25,
     "lineIndex": 16,
     "text": "        $routeRunner = new RouteRunner($this->routeResolver, $this->routeCollector->getRouteParser(), $this);",
-    "tags": [
-      "local",
-      "type",
-      "field",
-      "method",
-      "xfile"
-    ],
+    "tags": ["local", "type", "field", "method", "xfile"],
     "canonicalShot": true
   },
   {
@@ -2681,12 +1954,7 @@
     "chunkIndex": 28,
     "lineIndex": 2,
     "text": "        $this->middlewareDispatcher->add($middleware);",
-    "tags": [
-      "field",
-      "method",
-      "xfile",
-      "local"
-    ],
+    "tags": ["field", "method", "xfile", "local"],
     "canonicalShot": false
   },
   {
@@ -2697,11 +1965,7 @@
     "chunkIndex": 34,
     "lineIndex": 0,
     "text": "    public function handle(ServerRequestInterface $request): ResponseInterface",
-    "tags": [
-      "def",
-      "type",
-      "ext"
-    ],
+    "tags": ["def", "type", "ext"],
     "canonicalShot": false
   },
   {
@@ -2712,12 +1976,7 @@
     "chunkIndex": 34,
     "lineIndex": 2,
     "text": "        $response = $this->middlewareDispatcher->handle($request);",
-    "tags": [
-      "local",
-      "field",
-      "method",
-      "xfile"
-    ],
+    "tags": ["local", "field", "method", "xfile"],
     "canonicalShot": false
   },
   {
@@ -2728,13 +1987,7 @@
     "chunkIndex": 34,
     "lineIndex": 11,
     "text": "        $method = strtoupper($request->getMethod());",
-    "tags": [
-      "local",
-      "stdlib",
-      "call",
-      "method",
-      "ext"
-    ],
+    "tags": ["local", "stdlib", "call", "method", "ext"],
     "canonicalShot": false
   },
   {
@@ -2745,11 +1998,7 @@
     "chunkIndex": 25,
     "lineIndex": 10,
     "text": "        if (is_callable($middleware)) {",
-    "tags": [
-      "stdlib",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -2760,12 +2009,7 @@
     "chunkIndex": 37,
     "lineIndex": 37,
     "text": "                            throw new RuntimeException(sprintf('Middleware %s does not exist', $resolved));",
-    "tags": [
-      "stdlib",
-      "type",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "type", "call", "local"],
     "canonicalShot": false
   },
   {
@@ -2776,11 +2020,7 @@
     "chunkIndex": 16,
     "lineIndex": 5,
     "text": "                $header = sprintf('%s: %s', $name, $value);",
-    "tags": [
-      "stdlib",
-      "call",
-      "local"
-    ],
+    "tags": ["stdlib", "call", "local"],
     "canonicalShot": false
   }
 ]

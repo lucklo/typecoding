@@ -188,14 +188,16 @@ export function toRecords(out: ZigIntelOutput, files: string[]): Map<string, Int
   return records;
 }
 
-export const zigIntelExtractor: IntelExtractor & {
-  /** dependency setup for one clone (`deps.sh clone <dir>`) */
-  deps(clone: string, log?: (s: string) => void): Promise<void>;
+export const zigIntelExtractor: IntelExtractor & {  /** the language's `deps.sh clone` phase, run in-process (types.ts
+   *  `prepareClone`); the descriptive form lives in `deps` above */
+  prepareClone(clone: string, log?: (s: string) => void): Promise<void>;
   /** the zls oracle over the Zig eval lines (ctx-eval/truth-lsp.mjs --only=zig) */
-  truth(opts: { slug: string; clone: string; out: string; corpus?: string; clones?: string }): Promise<void>;
+  runTruth(opts: { slug: string; clone: string; out: string; corpus?: string; clones?: string }): Promise<void>;
 } = {
   id: "zigintel",
   tier: "precise",
+  deps: { script: DEPS_SH },
+  truth: { script: "ctx-eval/truth-lsp.mjs --only=zig", languages: ["zig"] },
   async probe() {
     // the pinned pair is per repo; the probe checks the lock is readable and
     // reports the tree-sitter pin — extract() verifies the repo's toolchain
@@ -245,13 +247,13 @@ export const zigIntelExtractor: IntelExtractor & {
     );
     return records;
   },
-  async deps(clone, log = (s) => console.log(s)) {
+  async prepareClone(clone, log = (s) => console.log(s)) {
     const { stdout, stderr } = await execFile("bash", [DEPS_SH, "clone", clone], { timeout: 20 * 60 * 1000, maxBuffer: 16 * 1024 * 1024 });
     for (const l of `${stdout}\n${stderr}`.split("\n")) {
       if (l.trim().length > 0) log(`[deps.sh] ${l}`);
     }
   },
-  async truth(opts) {
+  async runTruth(opts) {
     const tc = await probeZigToolchain(opts.slug, opts.clone);
     const script = join(REPO_ROOT, "frontend", "scripts", "ctx-eval", "truth-lsp.mjs");
     const args = [

@@ -472,14 +472,16 @@ export type KotlinExtractStats = {
 /** The last extraction's numbers (for cost reports). */
 export let lastKotlinExtractStats: KotlinExtractStats | undefined;
 
-export const kotlinIntelExtractor: IntelExtractor & {
-  /** dependency setup for one clone (`deps.sh clone <dir>`) */
-  deps(clone: string, log?: (s: string) => void): Promise<void>;
+export const kotlinIntelExtractor: IntelExtractor & {  /** the language's `deps.sh clone` phase, run in-process (types.ts
+   *  `prepareClone`); the descriptive form lives in `deps` above */
+  prepareClone(clone: string, log?: (s: string) => void): Promise<void>;
   /** the kotlin-language-server oracle over the Kotlin eval lines */
-  truth(opts: { out: string; corpus?: string; clones?: string }): Promise<void>;
+  runTruth(opts: { out: string; corpus?: string; clones?: string }): Promise<void>;
 } = {
   id: "kintel",
   tier: "precise",
+  deps: { script: DEPS_SH },
+  truth: { script: "ctx-eval/truth-kotlin.mjs", languages: ["kotlin"] },
   async probe() {
     return (await probeKotlinToolchain()).tool;
   },
@@ -640,7 +642,7 @@ export const kotlinIntelExtractor: IntelExtractor & {
     }
     return { records, shared: new Map<string, IntelSymbol>() };
   },
-  async deps(clone, log = (s) => console.log(s)) {
+  async prepareClone(clone, log = (s) => console.log(s)) {
     const env = { ...process.env, INTEL_TOOLS: intelToolsDir() };
     const { stdout, stderr } = await execFile("bash", [DEPS_SH, "clone", resolve(clone)], {
       env,
@@ -649,7 +651,7 @@ export const kotlinIntelExtractor: IntelExtractor & {
     });
     log(`${stdout}${stderr}`.trim());
   },
-  async truth({ out, corpus, clones }) {
+  async runTruth({ out, corpus, clones }) {
     const script = join(REPO_ROOT, "frontend", "scripts", "ctx-eval", "truth-kotlin.mjs");
     const args = [script, `--out=${out}`];
     if (corpus !== undefined) {

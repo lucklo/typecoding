@@ -172,6 +172,8 @@ async function extract(input: IntelExtractInput): Promise<IntelExtractResult> {
 export const swiftIntelExtractor: IntelExtractor = {
   id: "swiftintel",
   tier: "precise",
+  deps: { script: join(HERE, "deps.sh") },
+  truth: { script: "ctx-eval/truth-lsp.mjs --only=swift", languages: ["swift"] },
   probe,
   extract,
 };

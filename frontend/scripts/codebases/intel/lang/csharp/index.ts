@@ -406,6 +406,8 @@ export function loadCsintelOutput(
 export const csharpRoslynExtractor: IntelExtractor = {
   id: "csintel-roslyn",
   tier: "precise",
+  deps: { script: join(HERE, "deps.sh") },
+  truth: { script: "ctx-eval/truth-csharp.mjs", languages: ["csharp"] },
   probe: probeCsharp,
   async extract(input: IntelExtractInput): Promise<IntelExtractResult> {
     const files = new Set(input.files);
