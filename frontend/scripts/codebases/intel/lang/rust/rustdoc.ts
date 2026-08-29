@@ -442,15 +442,42 @@ export function firstDocLine(docs: string | null | undefined): string | undefine
   return undefined;
 }
 
-/** Markdown doc → sidecar doc lines (whole text, code fences kept out of
- *  the first paragraph position by the reader; the join caps at 12 lines). */
+/** ``[`Arc`]: ../../std/sync/struct.Arc.html`` / ``[`x`]: mod::x`` — a
+ *  markdown link-reference definition. Rustdoc renders it as nothing (it only
+ *  gives `[`Arc`]` elsewhere in the text its target), so it is doc plumbing,
+ *  not doc text, and must not reach the panel. */
+const LINK_DEF_RE = /^ {0,3}\[[^\]]+\]:\s+\S+(\s+["'(].*)?$/;
+
+/** Markdown doc → sidecar doc lines (whole text minus link-reference
+ *  definitions, code fences kept out of the first paragraph position by the
+ *  reader; the join caps at 12 lines). */
 export function docLines(docs: string | null | undefined): string[] | undefined {
   if (docs === null || docs === undefined || docs.trim() === "") {
     return undefined;
   }
-  const lines = docs.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  const raw = docs.replace(/\r/g, "").split("\n").map((l) => l.replace(/\s+$/, ""));
+  const lines: string[] = [];
+  let fence = "";
+  for (const l of raw) {
+    const t = l.trimStart();
+    if (fence === "") {
+      if (t.startsWith("```")) {
+        fence = "```";
+      } else if (t.startsWith("~~~")) {
+        fence = "~~~";
+      } else if (LINK_DEF_RE.test(l)) {
+        continue;
+      }
+    } else if (t.startsWith(fence)) {
+      fence = "";
+    }
+    lines.push(l);
+  }
   while (lines.length > 0 && lines[0] === "") {
     lines.shift();
+  }
+  while (lines.length > 0 && lines[lines.length - 1] === "") {
+    lines.pop();
   }
   return lines.length > 0 ? lines : undefined;
 }

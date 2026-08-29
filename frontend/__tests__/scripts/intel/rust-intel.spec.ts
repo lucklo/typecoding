@@ -17,6 +17,7 @@ import {
 import {
   buildSignature,
   buildTypeInfo,
+  docLines,
   docUrl,
   loadRustdocCrate,
   paramDocs,
@@ -31,6 +32,8 @@ import { decodeScipIndex } from "../../../scripts/codebases/intel/lang/rust/scip
 import {
   buildCrateMap,
   deserializeOutput,
+  macroMemberOwner,
+  nativeBuildExclusions,
   serializeOutput,
 } from "../../../scripts/codebases/intel/lang/rust/rustintel";
 import { parseScipSymbol, type ScipPrintIndex } from "../../../scripts/codebases/intel/scip";
@@ -480,6 +483,68 @@ describe("rust-intel — crate map and serialisation", () => {
     expect(m.byLib.get("grep_cli")?.version).toBe("0.1.12");
     expect([...m.workspace].sort()).toEqual(["grep-cli", "ripgrep"]);
     expect(m.byLib.get("anyhow")?.source).toContain("registry+");
+  });
+
+  it("excludes native-build crates and their dependents from the rustdoc set", () => {
+    const pkg = (name: string, id: string, deps: { name: string; kind?: string | null }[] = [], links?: string) => ({
+      name,
+      version: "1.0.0",
+      id,
+      source: null,
+      manifest_path: `/x/${name}/Cargo.toml`,
+      repository: null,
+      targets: [{ kind: ["lib"], name: name.replace(/-/g, "_") }],
+      ...(links === undefined ? {} : { links }),
+      dependencies: deps,
+    });
+    const packages = [
+      pkg("pcre2-sys", "p#pcre2-sys", [{ name: "cc", kind: "build" }, { name: "libc", kind: null }], "pcre2"),
+      pkg("pcre2", "p#pcre2", [{ name: "pcre2-sys", kind: null }]),
+      pkg("grep-pcre2", "p#grep-pcre2", [{ name: "pcre2", kind: null }]),
+      pkg("grep", "p#grep", [{ name: "grep-searcher", kind: null }]),
+      pkg("grep-searcher", "p#grep-searcher", []),
+      pkg("build-only-user", "p#bou", [{ name: "cc", kind: "dev" }]),
+    ];
+    const resolve = {
+      nodes: [
+        { id: "p#pcre2-sys", deps: [] },
+        { id: "p#pcre2", deps: [{ pkg: "p#pcre2-sys", dep_kinds: [{ kind: null }] }] },
+        { id: "p#grep-pcre2", deps: [{ pkg: "p#pcre2", dep_kinds: [{ kind: null }] }] },
+        { id: "p#grep", deps: [{ pkg: "p#grep-searcher", dep_kinds: [{ kind: null }] }] },
+        { id: "p#grep-searcher", deps: [] },
+        { id: "p#bou", deps: [{ pkg: "p#pcre2", dep_kinds: [{ kind: "dev" }] }] },
+      ],
+    };
+    const n = nativeBuildExclusions(packages, resolve);
+    expect(n.roots).toEqual(["pcre2-sys"]);
+    expect(n.packages).toEqual(["grep-pcre2", "pcre2", "pcre2-sys"]);
+    expect([...n.crates].sort()).toEqual(["grep_pcre2", "pcre2", "pcre2_sys"]);
+    // a dev-only edge does not propagate, an unrelated crate stays
+    expect(n.crates.has("build_only_user")).toBe(false);
+    expect(n.crates.has("grep")).toBe(false);
+  });
+
+  it("finds the owning type of a macro-generated member", () => {
+    const base = "rust-analyzer cargo tokio 1.52.3 io/util/lines/";
+    expect(macroMemberOwner(`${base}impl#[\`Lines<R>\`]project().`)).toBe(`${base}Lines#`);
+    expect(macroMemberOwner(`${base}Lines#project_ref().`)).toBe(`${base}Lines#`);
+    expect(macroMemberOwner(`${base}Lines#`)).toBeUndefined();
+    expect(macroMemberOwner(`${base}lines().`)).toBeUndefined();
+  });
+
+  it("drops markdown link-reference definitions from doc text but keeps fenced code", () => {
+    expect(docLines("Returns a copy.\n\n[`Arc`]: ../../std/sync/struct.Arc.html")).toEqual([
+      "Returns a copy.",
+    ]);
+    expect(docLines("Example:\n```\n[a]: b\n```\n[`x`]: mod::x\n")).toEqual([
+      "Example:",
+      "```",
+      "[a]: b",
+      "```",
+    ]);
+    expect(docLines("[link][x] in text.\n[x]: https://example.com \"t\"")).toEqual([
+      "[link][x] in text.",
+    ]);
   });
 
   it("round-trips records through the JSON form with sorted keys", () => {

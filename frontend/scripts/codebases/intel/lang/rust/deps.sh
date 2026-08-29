@@ -29,13 +29,13 @@ lock_field() { # lock_field <tool> <field>
 }
 
 OS=$(uname -s)
-ARCH=$(uname -m)
 case "$OS" in
   Linux) HOST_OS=linux ;;
   Darwin) HOST_OS=macos ;;
   *) echo "deps.sh: unsupported OS $OS" >&2; exit 2 ;;
 esac
 
+EXPECT_RUSTUP=$(lock_field rustup version)
 TOOLCHAIN=$(lock_field rust-toolchain version)
 EXPECT_RUSTC=$(lock_field rust-toolchain pin)
 DOCS_VER=$(lock_field rust-docs-json version)
@@ -49,10 +49,14 @@ Rust intel source set — system requirements (everything else is installed by t
   linux (x86_64, aarch64): curl, xz-utils (tar -J), ca-certificates, a C compiler for crates with build scripts
       apt-get install -y curl xz-utils ca-certificates build-essential pkg-config
       optional per repo (bevy/nushell/qdrant/uv/zellij): cmake libssl-dev libsqlite3-dev libclang-dev libasound2-dev libudev-dev libx11-dev libxkbcommon-dev libwayland-dev
-      optional on a NON-x86_64 Linux host to cross-compile C build scripts for the canonical target: gcc-x86-64-linux-gnu
+      (a cross C toolchain is NOT needed: crates whose build script compiles native code for the
+       canonical target are excluded from the rustdoc set on EVERY host, so the output is the same
+       on x86_64 and aarch64 — see rustintel.ts nativeBuildExclusions)
   macos (arm64, x86_64): Xcode Command Line Tools (cc), curl, tar with xz support (system tar has it)
-      C build scripts that must cross-compile for the canonical target (e.g. ripgrep's pcre2-sys) are skipped on macOS
-      (cargo doc --keep-going): those crates keep rust-analyzer's string signatures only.
+      C build scripts that must cross-compile for the canonical target (e.g. ripgrep's pcre2-sys) fail here
+      (cargo doc --keep-going); those crates — and the crates that depend on them — are dropped from the
+      rustdoc set on EVERY host and keep rust-analyzer's string signatures, so macOS, aarch64 Linux and
+      x86_64 Linux emit the same bytes.
   node 24 (host) for the extractor; network once per clone for \`cargo fetch\`.
 EOF
 }
@@ -67,8 +71,17 @@ toolchain() {
     echo "deps.sh: installing rustup into $CARGO_HOME (no PATH changes)"
     curl -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --default-toolchain none --profile minimal
   fi
-  RUSTUP=$CARGO_HOME/bin/rustup; [ -x "$RUSTUP" ] || RUSTUP=$(command -v rustup)
-  echo "deps.sh: rustup = $RUSTUP ($($RUSTUP --version 2>/dev/null | head -1)); RUSTUP_HOME=$RUSTUP_HOME CARGO_HOME=$CARGO_HOME"
+  RUSTUP=$CARGO_HOME/bin/rustup
+  if [ ! -x "$RUSTUP" ]; then
+    RUSTUP=$(command -v rustup || true)
+    [ -n "$RUSTUP" ] || { echo "deps.sh: rustup not found in $CARGO_HOME/bin nor on PATH after install" >&2; exit 4; }
+  fi
+  RUSTUP_V=$("$RUSTUP" --version 2>/dev/null | head -1)
+  case "$RUSTUP_V" in
+    "rustup $EXPECT_RUSTUP"*) ;;
+    *) echo "deps.sh: WARNING rustup is '$RUSTUP_V', tools.lock.json pins $EXPECT_RUSTUP (the toolchain itself is pinned and verified below, so this is not fatal)" >&2 ;;
+  esac
+  echo "deps.sh: rustup = $RUSTUP ($RUSTUP_V); host OS $HOST_OS; RUSTUP_HOME=$RUSTUP_HOME CARGO_HOME=$CARGO_HOME"
   if ! "$RUSTUP" run "$TOOLCHAIN" rustc --version >/dev/null 2>&1; then
     "$RUSTUP" toolchain install "$TOOLCHAIN" --profile minimal --component rust-src,rust-docs-json,rust-analyzer
   else

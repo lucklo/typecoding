@@ -64,6 +64,7 @@ import type {
   IntelTypeRef,
 } from "../../types";
 import {
+  bareTypeName,
   docsRsBase,
   exportedFromSignature,
   fallbackDocUrl,
@@ -451,7 +452,117 @@ export type CargoPackage = {
   manifest_path: string;
   repository: string | null;
   targets: { kind: string[]; name: string }[];
+  /** `links = "pcre2"` — a native library the build script compiles/links */
+  links?: string | null;
+  dependencies?: { name: string; kind?: string | null }[];
 };
+
+/** `cargo metadata --filter-platform <canonical target>` resolve graph. */
+export type CargoResolve = {
+  nodes: {
+    id: string;
+    deps: { pkg: string; dep_kinds?: { kind?: string | null }[] }[];
+  }[];
+};
+
+/**
+ * Build-dependencies that mean "this crate compiles or probes native code for
+ * the analysis target": whether their build script succeeds depends on the
+ * HOST (a C cross-compiler for `x86_64-unknown-linux-gnu`, pkg-config data),
+ * so the crates they gate may not decide what a sidecar contains.
+ */
+const NATIVE_BUILD_DEPS = new Set([
+  "bindgen",
+  "cc",
+  "cmake",
+  "cxx-build",
+  "metadeps",
+  "nasm-rs",
+  "pkg-config",
+  "system-deps",
+  "vcpkg",
+]);
+
+/**
+ * Crates whose rustdoc JSON is host-dependent and therefore may not be used:
+ * every package with a native build script (above) plus the closure of
+ * packages that depend on one — cargo cannot document a crate whose
+ * dependency failed to build. On an x86_64 Linux host those build scripts
+ * SUCCEED and cargo emits rustdoc JSON that a macOS / aarch64 host can never
+ * produce; dropping the same set on every host keeps the sidecars
+ * byte-identical across hosts (the affected symbols keep rust-analyzer's
+ * string signatures everywhere). Computed from `cargo metadata
+ * --filter-platform <canonical target>`, which is identical on every host
+ * (`--offline --locked`, same lock, same feature selection).
+ */
+export function nativeBuildExclusions(
+  packages: CargoPackage[],
+  resolve: CargoResolve | undefined,
+): { roots: string[]; packages: string[]; crates: Set<string> } {
+  const byId = new Map(packages.map((p) => [p.id, p]));
+  const excluded = new Set<string>();
+  const roots: string[] = [];
+  for (const p of packages) {
+    if (
+      (p.dependencies ?? []).some(
+        (d) => d.kind === "build" && NATIVE_BUILD_DEPS.has(d.name),
+      )
+    ) {
+      excluded.add(p.id);
+      roots.push(p.name);
+    }
+  }
+  const edges = new Map<string, string[]>();
+  for (const n of resolve?.nodes ?? []) {
+    edges.set(
+      n.id,
+      n.deps
+        .filter((d) =>
+          (d.dep_kinds ?? [{}]).some(
+            (k) =>
+              k.kind === null || k.kind === undefined || k.kind === "build",
+          ),
+        )
+        .map((d) => d.pkg),
+    );
+  }
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const [id, deps] of edges) {
+      if (!excluded.has(id) && deps.some((d) => excluded.has(d))) {
+        excluded.add(id);
+        changed = true;
+      }
+    }
+  }
+  const names: string[] = [];
+  const crates = new Set<string>();
+  for (const id of excluded) {
+    const p = byId.get(id);
+    if (p === undefined) {
+      continue;
+    }
+    names.push(p.name);
+    for (const lib of [
+      p.name,
+      ...p.targets
+        .filter((t) =>
+          t.kind.some(
+            (k) =>
+              k === "lib" || k === "rlib" || k === "proc-macro" || k === "bin",
+          ),
+        )
+        .map((t) => t.name),
+    ]) {
+      crates.add(lib.replace(/-/g, "_"));
+    }
+  }
+  return {
+    roots: [...new Set(roots)].sort(),
+    packages: [...new Set(names)].sort(),
+    crates,
+  };
+}
 
 export type CrateMap = {
   /** rustdoc crate name → package */
@@ -663,6 +774,34 @@ async function runCargoDoc(
   return { jsons, ms, failed: failedIn(stderr) };
 }
 
+/**
+ * The symbol of the type a method hangs off, used to give macro-generated
+ * members a definition site:
+ *   `…io/util/lines/impl#[`Lines<R>`]project().` → `…io/util/lines/Lines#`
+ *   `…search/Config#clone().`                    → `…search/Config#`
+ * Only type owners (`#`) qualify — a module owner (`/`) has no line to point
+ * at, and a non-method descriptor has no owner to borrow from.
+ */
+export function macroMemberOwner(id: string): string | undefined {
+  if (!id.endsWith(").")) {
+    return undefined;
+  }
+  const at = id.lastIndexOf("impl#[");
+  if (at >= 0) {
+    const close = id.indexOf("]", at);
+    if (close < 0) {
+      return undefined;
+    }
+    const bare = bareTypeName(
+      id.slice(at + "impl#[".length, close).replace(/`/g, ""),
+    );
+    return /^[A-Za-z_][A-Za-z0-9_]*$/.test(bare)
+      ? `${id.slice(0, at)}${bare}#`
+      : undefined;
+  }
+  return /^(.*#)[^#/]*\([^)]*\)\.$/.exec(id)?.[1];
+}
+
 /* --------------------------------- join ---------------------------------- */
 
 export type RustIntelStats = {
@@ -675,6 +814,12 @@ export type RustIntelStats = {
   documents: number;
   rustdocCrates: number;
   rustdocFailedBuildScripts: string[];
+  /** packages whose rustdoc JSON is host-dependent (native build script) */
+  rustdocNativePackages: string[];
+  /** crates this host documented and that were dropped for that reason */
+  rustdocDroppedCrates: string[];
+  /** macro-generated corpus members given their owning type's def line */
+  macroMemberOwnerDefs: number;
   lockSource: string;
   occurrencesKept: number;
   occurrencesDropped: number;
@@ -1277,6 +1422,9 @@ export async function runRustIntel(
     documents: 0,
     rustdocCrates: 0,
     rustdocFailedBuildScripts: [],
+    rustdocNativePackages: [],
+    rustdocDroppedCrates: [],
+    macroMemberOwnerDefs: 0,
     lockSource: "",
     occurrencesKept: 0,
     occurrencesDropped: 0,
@@ -1336,6 +1484,36 @@ export async function runRustIntel(
   };
   const crates = buildCrateMap(metadata.packages, metadata.workspace_members);
 
+  // host-independent rustdoc set: same lock, same platform filter, same
+  // feature selection as the doc run → identical on every host
+  const settings = REPO_SETTINGS[slug] ?? {};
+  const metaFiltered = await run(
+    rustupBin(),
+    [
+      "run",
+      RUST_TOOLCHAIN,
+      "cargo",
+      "metadata",
+      "--format-version",
+      "1",
+      "--offline",
+      "--locked",
+      "--filter-platform",
+      CANONICAL_TARGET,
+      ...(settings.allFeatures === true ? ["--all-features"] : []),
+    ],
+    { cwd: w.src, log, label: "cargo metadata (platform-filtered)" },
+  );
+  stats.metadataMs += metaFiltered.ms;
+  const platformMeta = JSON.parse(metaFiltered.stdout) as {
+    packages: CargoPackage[];
+    resolve?: CargoResolve;
+  };
+  const native = nativeBuildExclusions(
+    platformMeta.packages,
+    platformMeta.resolve,
+  );
+
   // resolution
   const ra = await runRustAnalyzer(v, w, slug, log);
   stats.rustAnalyzerMs = ra.ms;
@@ -1360,6 +1538,27 @@ export async function runRustIntel(
   if (doc.failed.length > 0) {
     log(
       `[${RUST_INTEL_ID}] cargo doc: build script(s) failed for ${doc.failed.join(", ")} — those crates have no rustdoc JSON (string signatures only)`,
+    );
+  }
+  // drop the host-dependent crates whatever this host managed to document
+  const dropped: string[] = [];
+  for (const name of [...doc.jsons.keys()].sort()) {
+    if (native.crates.has(name) && !STD_CRATES.has(name)) {
+      doc.jsons.delete(name);
+      dropped.push(name);
+    }
+  }
+  stats.rustdocNativePackages = native.packages;
+  stats.rustdocDroppedCrates = dropped;
+  log(
+    `[${RUST_INTEL_ID}] rustdoc: ${native.packages.length} package(s) excluded as host-dependent (native build script: ${native.roots.join(", ") || "none"}); ${dropped.length} documented here and dropped: ${dropped.join(", ") || "none"}`,
+  );
+  const unexpected = doc.failed.filter(
+    (f) => !native.roots.some((r) => f === r || f.startsWith(`${r} `)),
+  );
+  if (unexpected.length > 0) {
+    log(
+      `[${RUST_INTEL_ID}] WARNING: build script(s) failed that are NOT in the host-independent exclusion set: ${unexpected.join(", ")} — this host produced less rustdoc JSON than a host where they succeed; sidecars are NOT guaranteed byte-identical`,
     );
   }
 
@@ -1632,6 +1831,7 @@ export async function runRustIntel(
   );
 
   // qualified names + external def lines (round 1)
+  const ownerDefs = new Set<string>();
   for (const rec of records.values()) {
     for (const sym of rec.symbols.values()) {
       if (sym.id.startsWith("local:")) {
@@ -1795,6 +1995,30 @@ export async function runRustIntel(
       }
     }
     canonical.set(id, c);
+  }
+  // Attribute-macro members (`#[pin_project]` → `project()`/`project_ref()`)
+  // have no definition anywhere: no source line and no rustdoc item, so they
+  // survive the join without a def line and the panel has nothing to jump to
+  // (check.ts: "corpus symbol … has no fileId"). Give them their owning type's
+  // definition, the way derive-generated methods get the `#[derive]` line.
+  // Runs AFTER the rustdoc join so a symbol that does have a real definition
+  // keeps it.
+  for (const [id, c] of canonical) {
+    if (c.def.where !== "corpus" || c.def.line !== undefined) {
+      continue;
+    }
+    const owner = macroMemberOwner(id);
+    const d = owner === undefined ? undefined : defSites.get(owner);
+    if (d !== undefined && !d.path.startsWith("vendor/")) {
+      c.def = { ...c.def, path: d.path, line: d.line };
+      ownerDefs.add(id);
+    }
+  }
+  stats.macroMemberOwnerDefs = ownerDefs.size;
+  if (ownerDefs.size > 0) {
+    log(
+      `[${RUST_INTEL_ID}] ${ownerDefs.size} macro-generated corpus member(s) took their owning type's definition line`,
+    );
   }
   // locals: declared type from the hover text, per file
   for (const rec of records.values()) {
