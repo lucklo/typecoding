@@ -153,6 +153,20 @@ export type IntelExtractor = {
    *  `{ records, shared }` (v2 §2: plus the extractor's own shared symbol
    *  table); must be deterministic */
   extract(input: IntelExtractInput): Promise<IntelExtractResult>;
+  /**
+   * v3 (plan v3 §"Architecture changes"): how to set the language's toolchain
+   * and one clone's dependencies up — a bash script next to the adapter
+   * (`deps.sh toolchain` / `deps.sh clone <path>`) that `ingest-all.sh` runs
+   * before `extract()`. Descriptive, not executed by the build.
+   */
+  deps?: {
+    script: string;
+    toolchain: string[];
+    clone: (clonePath: string) => string[];
+  };
+  /** v3: the oracle for the conformance suite's truth-scored eval lines
+   *  (`ctx-eval/truth-<lang>.*`) and the language ids it covers. */
+  truth?: { script: string; languages: string[] };
 };
 
 /** v2 §2: per-file records plus the extractor's shared (stdlib/external)

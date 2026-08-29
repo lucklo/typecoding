@@ -397,7 +397,8 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
     return true;
   }
   // qualifier segment in front of a qualified type: `tea.`, `(tea.`, `[]key.`
-  if (/^[^\w$]*([\w$]+)\.$/.exec(text)?.[1] === name) {
+  // (`#` = JS private names: `this.#routes.push` tokenizes as `.#routes.`)
+  if (/^[^\w$#]*([\w$#]+)\.$/.exec(text)?.[1] === name) {
     return true;
   }
   if (unquoted.endsWith(name)) {

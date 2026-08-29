@@ -40,6 +40,10 @@ export const KEYWORDS = {
     ),
   ),
 };
+// v3: the JavaScript corpus repos are scored with the same oracle (tsserver)
+// and the same identifier rules as TypeScript (`this` stays a receiver, like
+// Go's `_` and Python's `self`).
+KEYWORDS.javascript = KEYWORDS.typescript;
 
 const IDENT_TOKEN = /^(function|type|variable|constant|plain)$/;
 

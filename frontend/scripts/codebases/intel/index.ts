@@ -19,6 +19,7 @@
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
 import { scipPythonExtractor } from "./adapters/scip-python";
+import { tsApiExtractor } from "./lang/typescript/adapter";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -38,6 +39,10 @@ export function registerIntelTool(
 registerIntelTool("go", "precise", scipGoExtractor);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
+// v3 ts+js: the pinned TypeScript compiler API (lang/typescript/tsintel.mjs)
+// for both language ids — "javascript" repos are JSDoc-typed JS or TS source.
+registerIntelTool("typescript", "precise", tsApiExtractor);
+registerIntelTool("javascript", "precise", tsApiExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

@@ -955,5 +955,148 @@
     "text": "            return typing.cast(",
     "tags": ["stdlib", "call"],
     "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/4:0",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "import { assign } from './util';",
+    "tags": ["import", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/5:0",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 5,
+    "lineIndex": 0,
+    "text": "export function BaseComponent(props, context) {",
+    "tags": ["def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/5:21",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 5,
+    "lineIndex": 21,
+    "text": "\t\ts = this._nextState = assign({}, this.state);",
+    "tags": ["call", "xfile", "local", "field"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/5:38",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 5,
+    "lineIndex": 38,
+    "text": "\t\t\tthis._stateCallbacks.push(callback);",
+    "tags": ["field", "stdlib", "method", "local"],
+    "canonicalShot": true
+  },
+  {
+    "id": "javascript/preact/0024_component/5:71",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 5,
+    "lineIndex": 71,
+    "text": "BaseComponent.prototype.render = Fragment;",
+    "tags": ["field", "stdlib", "import", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/6:9",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 6,
+    "lineIndex": 9,
+    "text": "\tfor (; childIndex < vnode._children.length; childIndex++) {",
+    "tags": ["local", "field", "stdlib"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/7:10",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 7,
+    "lineIndex": 10,
+    "text": "\t\tif (options.vnode) options.vnode(newVNode);",
+    "tags": ["import", "field", "call", "local", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/7:28",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 7,
+    "lineIndex": 28,
+    "text": "\t\tcommitRoot(commitQueue, newVNode, refQueue);",
+    "tags": ["call", "xfile", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/12:9",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 12,
+    "lineIndex": 9,
+    "text": "\t\t(prevDebounce || queueMicrotask)(process);",
+    "tags": ["stdlib", "call"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0024_component/14:15",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0024_component",
+    "chunkIndex": 14,
+    "lineIndex": 15,
+    "text": "\t\t\t\trerenderQueue.sort(depthSort);",
+    "tags": ["stdlib", "method", "call"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0040_prop_types_test/4:0",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0040_prop_types_test",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "import * as PropTypes from 'prop-types';",
+    "tags": ["import", "ext"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0040_prop_types_test/7:5",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0040_prop_types_test",
+    "chunkIndex": 7,
+    "lineIndex": 5,
+    "text": "\t\t\ttext: PropTypes.string.isRequired",
+    "tags": ["ext", "field"],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0040_prop_types_test/7:23",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0040_prop_types_test",
+    "chunkIndex": 7,
+    "lineIndex": 23,
+    "text": "\t\texpect(console.error).toHaveBeenCalledOnce();",
+    "tags": ["ext", "stdlib", "call", "method", "field"],
+    "canonicalShot": false
   }
 ]

@@ -7,6 +7,9 @@
 //
 //   node scripts/ctx-eval/truth-ts.mjs [--lines=<lines.json>] [--out=<truth.json>]
 //        [--corpus=<dir>] [--clones=<dir>] [--tsserver=<path to tsserver.js>]
+//        [--lang=typescript,javascript]   (v3: the same oracle covers the JS repos;
+//        pass the PINNED tsserver, e.g. $INTEL_TOOLS/typescript/node_modules/typescript/lib/tsserver.js,
+//        so lib.*.d.ts lines match the extractor's typescript version)
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -202,7 +205,8 @@ function parseQuickinfo(qi) {
 
 /* -------------------------------- main -------------------------------- */
 
-const lines = loadLines(linesPath, "typescript");
+const langs = arg("lang", "typescript,javascript").split(",");
+const lines = langs.flatMap((lg) => loadLines(linesPath, lg));
 const out = loadTruth(outPath);
 const byClone = new Map();
 for (const L of lines)
