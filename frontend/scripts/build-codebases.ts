@@ -10,13 +10,18 @@
  *
  * Usage (from repo root):
  *   pnpm build-pkg                                  # build runtime schemas first
- *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>]
+ *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>] [--intel=precise|fallback|auto|off]
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel [<lang> <slug>]
  *   pnpm --filter @monkeytype/frontend build-codebases --emit-catalog
  *
  * <lang>/<slug> must exist in curation/sources.json. inputDir defaults to
  * <repo>/codebase/<slug>. When absent, a small inline sample is used so the
  * pipeline always produces valid output, and clone instructions are printed.
  * --emit-catalog only regenerates static/code_catalog.json (no build).
+ * --intel (default off: every existing artifact is produced exactly as before)
+ * additionally runs the language's registered IntelExtractor over the clone
+ * once after Pass 1 and writes a per-file `files/<fileId>.intel.json` sidecar
+ * (see scripts/codebases/intel/). --check-intel validates written sidecars.
  */
 import { createHash } from "node:crypto";
 import {
@@ -32,6 +37,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CodeFileSchema,
+  CodeFileIntelSchema,
   CodebaseBundlesSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
@@ -51,7 +57,20 @@ import {
   resolveBundles,
   type BundleMemberFacts,
 } from "./codebases/bundles";
-import { autoChunk, buildChunks, type CurationFile } from "./codebases/chunk";
+import {
+  autoChunk,
+  buildChunks,
+  type CurationChunk,
+  type CurationFile,
+} from "./codebases/chunk";
+import { selectExtractor } from "./codebases/intel";
+import { checkIntelDir, formatIntelReport } from "./codebases/intel/check";
+import { joinIntel, type JoinStats } from "./codebases/intel/join";
+import {
+  parseIntelMode,
+  type IntelFileRecords,
+  type IntelMode,
+} from "./codebases/intel/types";
 import {
   loadCategories,
   resolveCategory,
@@ -79,6 +98,16 @@ import {
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const frontendDir = resolve(scriptDir, "..");
 const repoRoot = resolve(frontendDir, "..");
+
+// `--intel[=mode]` may appear anywhere; every other argument keeps its
+// position (so `<lang> <slug> [<inputDir>]` parsing is unchanged).
+let intelMode: IntelMode = "off";
+const cliArgs: string[] = process.argv.slice(2).filter((a) => {
+  const m = /^--intel(?:=(.*))?$/.exec(a);
+  if (m === null) return true;
+  intelMode = parseIntelMode(m[1] ?? "auto");
+  return false;
+});
 
 const SOURCES_PATH = join(repoRoot, "curation", "sources.json");
 /** Ledger of (lang/slug) built + synced to prod; survives local corpus deletion. */
@@ -659,7 +688,7 @@ async function emitListing(langId: LanguageId, slug: string): Promise<void> {
   const codebase = resolveCodebase(sources, langId, slug);
   const curationDir = join(repoRoot, "curation", langId, slug);
   const defaultInput = join(repoRoot, "codebase", slug);
-  const inputDir = resolve(process.argv[5] ?? defaultInput);
+  const inputDir = resolve(cliArgs[3] ?? defaultInput);
   if (!existsSync(inputDir)) {
     throw new Error(
       `--emit-listing needs a populated clone at ${inputDir} ` +
@@ -737,7 +766,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   );
   const defaultInput = join(repoRoot, "codebase", slug);
 
-  const inputDir = resolve(process.argv[4] ?? defaultInput);
+  const inputDir = resolve(cliArgs[2] ?? defaultInput);
   const { rels, commit, read, sample } = await resolveSource(
     langId,
     inputDir,
@@ -746,6 +775,19 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   );
   const curation = await loadCuration(curationDir);
   const categoryRules = await loadCategories(curationDir);
+
+  // Intel needs a real clone to index; a SAMPLE build has none. Probe the
+  // extractor BEFORE touching the output dir so a missing tool fails fast and
+  // leaves the previous build intact.
+  const intelOn = intelMode !== "off" && !sample;
+  if (intelMode !== "off" && sample) {
+    console.warn(
+      `intel: --intel=${intelMode} ignored for the SAMPLE build of ${langId}/${slug} (no clone to index)`,
+    );
+  }
+  const selectedIntel = intelOn
+    ? await selectExtractor(langId, intelMode, (m) => console.log(m))
+    : undefined;
 
   const filesDir = join(outputDir, "files");
   if (existsSync(filesDir)) {
@@ -766,7 +808,11 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     lines: CodeLine[];
     tokens: number;
     codeLines: number;
+    /** kept only when intel is on: the join slices identifiers from it
+     *  (kubernetes-scale re-reads from disk instead — noted, not needed here) */
+    source?: string;
   };
+
   const failedGrammars = new Set<GrammarKey>();
   const tokenizedFiles: Tokenized[] = [];
   let skippedCount = 0;
@@ -807,6 +853,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         lines,
         tokens,
         codeLines,
+        ...(intelOn ? { source } : {}),
       });
     } catch (e) {
       skippedCount++;
@@ -859,6 +906,70 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0),
   );
 
+  // Intel extraction: ONCE per codebase, after Pass 1 (it needs the final
+  // file list) and before Pass 2 (whose coordinates the join consumes).
+  // Chunk boundaries + fileIds are pure functions of the sorted file list, so
+  // they are precomputed here for every file — corpus definitions in file A
+  // need file B's coordinates.
+  let intel:
+    | {
+        tool: string;
+        tier: "precise" | "fallback";
+        records: Map<string, IntelFileRecords>;
+        fileIdByPath: Map<string, string>;
+        chunkDefsByPath: Map<string, CurationChunk[]>;
+        stats: JoinStats;
+        files: number;
+      }
+    | undefined;
+  if (selectedIntel !== undefined) {
+    {
+      const { extractor, tool } = selectedIntel;
+      console.log(`intel: ${extractor.id} (${extractor.tier}) — ${tool}`);
+      const t0 = Date.now();
+      const records = await extractor.extract({
+        inputDir,
+        language: langId,
+        slug,
+        files: tokenizedFiles.map((t) => t.rel),
+        log: (m) => console.log(`  ${m}`),
+      });
+      console.log(
+        `intel: extracted ${records.size} file record(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+      );
+      const fileIdByPath = new Map<string, string>();
+      const chunkDefsByPath = new Map<string, CurationChunk[]>();
+      tokenizedFiles.forEach((tf, i) => {
+        fileIdByPath.set(tf.rel, `${pad4(i + 1)}_${fileSlug(tf.rel)}`);
+        chunkDefsByPath.set(
+          tf.rel,
+          curation.get(tf.rel) ?? autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]),
+        );
+      });
+      intel = {
+        tool,
+        tier: extractor.tier,
+        records,
+        fileIdByPath,
+        chunkDefsByPath,
+        stats: {
+          occurrences: 0,
+          refs: 0,
+          lines: 0,
+          symbols: 0,
+          symbolsWithDoc: 0,
+          droppedOutsideChunks: 0,
+          droppedNonTypeable: 0,
+          droppedNoSegment: 0,
+          droppedDuplicate: 0,
+          droppedUnknownSymbol: 0,
+          droppedMultiline: 0,
+        },
+        files: 0,
+      };
+    }
+  }
+
   // Pass 2: assign order/fileId in sequence and write each file's JSON.
   const hashes: Record<string, string> = {};
   const spine: CodeIndexEntry[] = [];
@@ -874,7 +985,9 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     const fileId = `${pad4(orderNum)}_${fileSlug(tf.rel)}`;
     const curated = curation.get(tf.rel);
     const chunkDefs =
-      curated ?? autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]);
+      intel?.chunkDefsByPath.get(tf.rel) ??
+      curated ??
+      autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]);
     const chunks = buildChunks(fileId, tf.lines, chunkDefs);
 
     const file: CodeFile = {
@@ -892,6 +1005,42 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     const json = jsonDoc(CodeFileSchema.parse(file)); // fail loudly on mismatch
     hashes[`files/${fileId}.json`] = sha256(json);
     await writeFile(join(filesDir, `${fileId}.json`), json);
+
+    // Intel sidecar: joined against THIS file's chunk coordinates, written
+    // next to the file and registered in _hashes like every other artifact.
+    // A file the extractor produced nothing for gets no sidecar (the panel
+    // renders its explicit "no metadata" state) — never an empty guess.
+    if (intel !== undefined && tf.source !== undefined) {
+      const records = intel.records.get(tf.rel);
+      if (records !== undefined) {
+        const { intel: doc, stats } = joinIntel(records, {
+          source: tf.source,
+          lines: tf.lines,
+          chunkDefs,
+          fileId,
+          meta: {
+            language: langId,
+            codebase: slug,
+            commit,
+            tool: intel.tool,
+            tier: intel.tier,
+          },
+          corpus: {
+            fileIdByPath: intel.fileIdByPath,
+            chunkDefsByPath: intel.chunkDefsByPath,
+          },
+        });
+        for (const k of Object.keys(stats) as (keyof JoinStats)[]) {
+          intel.stats[k] += stats[k];
+        }
+        if (doc.lines.length > 0) {
+          const intelJson = jsonDoc(CodeFileIntelSchema.parse(doc));
+          hashes[`files/${fileId}.intel.json`] = sha256(intelJson);
+          await writeFile(join(filesDir, `${fileId}.intel.json`), intelJson);
+          intel.files++;
+        }
+      }
+    }
 
     spine.push({
       order: orderNum,
@@ -964,11 +1113,31 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     },
     spine: spineName,
     ...(bundlesName === undefined ? {} : { bundles: bundlesName }),
+    ...(intel === undefined || intel.files === 0
+      ? {}
+      : { intel: { tool: intel.tool, tier: intel.tier, files: intel.files } }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
   await writeFile(join(outputDir, "index.json"), indexJson);
   await writeFile(join(outputDir, "_hashes.json"), jsonDoc(hashes));
+
+  if (intel !== undefined) {
+    const s = intel.stats;
+    const dropped =
+      s.droppedOutsideChunks +
+      s.droppedNonTypeable +
+      s.droppedNoSegment +
+      s.droppedDuplicate +
+      s.droppedUnknownSymbol +
+      s.droppedMultiline;
+    console.log(
+      `Wrote ${intel.files} intel sidecar(s) [${intel.tier}]: ${s.lines} line record(s), ${s.refs} ref(s), ` +
+        `${s.symbols} symbol(s) (${s.symbolsWithDoc} with doc); ${dropped} of ${s.occurrences} occurrence(s) dropped ` +
+        `(outside chunks ${s.droppedOutsideChunks}, non-typeable ${s.droppedNonTypeable}, no segment ${s.droppedNoSegment}, ` +
+        `duplicate ${s.droppedDuplicate}, unknown symbol ${s.droppedUnknownSymbol}, multi-line ${s.droppedMultiline})`,
+    );
+  }
 
   const suffix = sample ? " (SAMPLE input)" : ` @ ${commit}`;
   const skipped = skippedCount > 0 ? ` (${skippedCount} skipped)` : "";
@@ -980,14 +1149,14 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const a = process.argv[2];
+  const a = cliArgs[0];
   if (a === "--emit-catalog") {
     await emitCatalog(await loadSources(SOURCES_PATH));
     return;
   }
   if (a === "--emit-listing") {
-    const lang = process.argv[3] as LanguageId | undefined;
-    const cb = process.argv[4];
+    const lang = cliArgs[1] as LanguageId | undefined;
+    const cb = cliArgs[2];
     if (lang === undefined || cb === undefined) {
       throw new Error(
         "usage: build-codebases --emit-listing <lang> <slug> [<inputDir>]",
@@ -1002,6 +1171,10 @@ async function main(): Promise<void> {
   }
   if (a === "--check-bundles") {
     await checkBundles();
+    return;
+  }
+  if (a === "--check-intel") {
+    await checkIntel(cliArgs[1] as LanguageId | undefined, cliArgs[2]);
     return;
   }
   if (a === "--all-samples") {
@@ -1019,12 +1192,12 @@ async function main(): Promise<void> {
     return;
   }
   const langId = a as LanguageId | undefined;
-  const slug = process.argv[3];
+  const slug = cliArgs[1];
   if (langId === undefined || slug === undefined) {
     throw new Error(
       "usage: build-codebases <lang> <slug> [<inputDir>] | " +
         "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog | " +
-        "--check-categories | --check-bundles",
+        "--check-categories | --check-bundles | --check-intel [<lang> <slug>]",
     );
   }
   await build(langId, slug);
@@ -1232,6 +1405,48 @@ async function checkBundles(): Promise<void> {
   console.log(
     `\n${withBundles} with bundles.json; ${problems} flagged${verdict}`,
   );
+}
+
+/**
+ * `--check-intel [<lang> <slug>]`: validate the intel sidecars of one codebase
+ * (or of every built codebase that has any). Exit 1 on hard problems.
+ */
+async function checkIntel(
+  langId: LanguageId | undefined,
+  slug: string | undefined,
+): Promise<void> {
+  const root = join(frontendDir, "static", "code_sequential");
+  const dirs: string[] = [];
+  if (langId !== undefined && slug !== undefined) {
+    dirs.push(join(root, langId, slug));
+  } else {
+    if (!existsSync(root)) throw new Error(`no corpus at ${root}`);
+    for (const lang of (await readdir(root)).sort()) {
+      const langDir = join(root, lang);
+      if (!(await stat(langDir)).isDirectory()) continue;
+      for (const cb of (await readdir(langDir)).sort()) {
+        const filesDir = join(langDir, cb, "files");
+        if (!existsSync(filesDir)) continue;
+        const hasIntel = (await readdir(filesDir)).some((n) =>
+          n.endsWith(".intel.json"),
+        );
+        if (hasIntel) dirs.push(join(langDir, cb));
+      }
+    }
+  }
+  if (dirs.length === 0) {
+    console.log("--check-intel: no codebase with intel sidecars found");
+    return;
+  }
+  let problems = 0;
+  for (const dir of dirs) {
+    const report = await checkIntelDir(dir);
+    console.log(formatIntelReport(report));
+    problems += report.problems.length;
+  }
+  if (problems > 0) {
+    throw new Error(`--check-intel: ${problems} problem(s)`);
+  }
 }
 
 /** Delete orphaned content-hashed `<hash>.spine.json` / `<hash>.bundles.json`

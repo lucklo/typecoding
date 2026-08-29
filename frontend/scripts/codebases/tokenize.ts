@@ -27,6 +27,7 @@ import {
   type CodeSegment,
   type CodeTokenType,
 } from "@monkeytype/schemas/codebases";
+import type { Language, Node, Parser, Query, Tree } from "web-tree-sitter";
 import {
   GRAMMARS,
   CAPTURE_MAP,
@@ -76,35 +77,20 @@ type RawSegment = {
   tokenType: CodeTokenType;
 };
 
-// web-tree-sitter is loaded lazily so consumers can guard on init failure
-// (e.g. WASM unavailable in a sandbox) without importing it at module load.
-type Parser = {
-  setLanguage: (lang: unknown) => void;
-  parse: (input: string) => { rootNode: unknown } | null;
-};
-type TreeSitter = {
-  Parser: {
-    init: (opts?: { locateFile?: () => string }) => Promise<void>;
-    new (): Parser;
-  };
-  Language: { load: (input: string | Uint8Array) => Promise<unknown> };
-  Query: new (
-    lang: unknown,
-    source: string,
-  ) => {
-    captures: (node: unknown) => {
-      name: string;
-      node: { startIndex: number; endIndex: number };
-    }[];
-  };
-};
+// web-tree-sitter is loaded lazily (dynamic import) so consumers can guard on
+// init failure (e.g. WASM unavailable in a sandbox) without importing it at
+// module load. Only its TYPES are imported statically.
+type TreeSitter = typeof import("web-tree-sitter");
 
 type GrammarCache = {
-  language: unknown;
-  query: InstanceType<TreeSitter["Query"]>;
+  language: Language;
+  /** one parser per grammar, reused for every file (a per-file `new Parser()`
+   *  leaked WASM-side memory and kept no tree around for anyone else) */
+  parser: Parser;
+  query: Query;
   /** Optional query matching documentation strings (e.g. Python docstrings) whose
    *  ranges are demoted from `string` to non-typeable `comment`. */
-  docQuery?: InstanceType<TreeSitter["Query"]>;
+  docQuery?: Query;
 };
 
 let ts: TreeSitter | undefined;
@@ -112,7 +98,7 @@ const caches = new Map<GrammarKey, GrammarCache>();
 
 async function ensureCore(): Promise<TreeSitter> {
   if (ts !== undefined) return ts;
-  const mod = (await import("web-tree-sitter")) as unknown as TreeSitter;
+  const mod = await import("web-tree-sitter");
   const coreWasm = require.resolve("web-tree-sitter/tree-sitter.wasm");
   await mod.Parser.init({ locateFile: () => coreWasm });
   ts = mod;
@@ -134,12 +120,48 @@ export async function initTokenizer(key: GrammarKey): Promise<void> {
     spec.docstrings === undefined
       ? undefined
       : new mod.Query(language, spec.docstrings);
-  caches.set(key, { language, query, docQuery });
+  const parser = new mod.Parser();
+  parser.setLanguage(language);
+  caches.set(key, { language, parser, query, docQuery });
 }
 
 /** True once {@link initTokenizer} has succeeded for the grammar (default go). */
 export function isTokenizerReady(key: GrammarKey = "go"): boolean {
   return caches.has(key);
+}
+
+function cacheFor(key: GrammarKey): GrammarCache {
+  const cache = caches.get(key);
+  if (cache === undefined) {
+    throw new Error(
+      `tokenizer not initialised for '${key}'; call initTokenizer`,
+    );
+  }
+  return cache;
+}
+
+/** The loaded grammar (for callers compiling their own queries, e.g. the
+ *  intel fallback extractor). Undefined until {@link initTokenizer} ran. */
+export function languageFor(key: GrammarKey): Language | undefined {
+  return caches.get(key)?.language;
+}
+
+/** Compile a query against an initialised grammar (`new Query(language, scm)`). */
+export function compileQuery(key: GrammarKey, scm: string): Query {
+  const mod = ts;
+  if (mod === undefined) throw new Error("tree-sitter core not initialised");
+  return new mod.Query(cacheFor(key).language, scm);
+}
+
+/**
+ * Parse only. The caller OWNS the tree and MUST call `tree.delete()` when done
+ * (kubernetes-scale builds hold one tree at a time; a leaked tree is WASM heap
+ * that never comes back). Use {@link tokenize} unless you need the tree.
+ */
+export function parseFile(key: GrammarKey, source: string): Tree {
+  const parsed = cacheFor(key).parser.parse(source);
+  if (parsed === null) throw new Error("parse failed");
+  return parsed;
 }
 
 function mapCapture(name: string): CodeTokenType | undefined {
@@ -157,28 +179,19 @@ function fallbackType(text: string): CodeTokenType {
 }
 
 /** Claimed (captured) UTF-16 code-unit ranges, non-overlapping, in source order. */
-function claimedSegments(key: GrammarKey, source: string): RawSegment[] {
-  const cache = caches.get(key);
-  if (cache === undefined) {
-    throw new Error(
-      `tokenizer not initialised for '${key}'; call initTokenizer`,
-    );
-  }
-  const parser = new (ts as TreeSitter).Parser();
-  parser.setLanguage(cache.language);
-  const parsed = parser.parse(source);
-  if (parsed === null) throw new Error("parse failed");
+function claimedSegments(key: GrammarKey, root: Node): RawSegment[] {
+  const cache = cacheFor(key);
   // Documentation string ranges (e.g. Python docstrings): captured by a separate
   // query so we can demote them from typeable `string` to non-typeable `comment`.
   const docRanges =
     cache.docQuery === undefined
       ? []
       : cache.docQuery
-          .captures(parsed.rootNode)
+          .captures(root)
           .map((c) => [c.node.startIndex, c.node.endIndex] as const);
   const inDocstring = (start: number, end: number): boolean =>
     docRanges.some(([ds, de]) => start >= ds && end <= de);
-  const caps = cache.query.captures(parsed.rootNode);
+  const caps = cache.query.captures(root);
   // Keep the first (outermost/earliest) capture per code-unit range; tree-sitter
   // emits captures in source order, deeper patterns later — first wins.
   const claimed: RawSegment[] = [];
@@ -206,7 +219,25 @@ function claimedSegments(key: GrammarKey, source: string): RawSegment[] {
  * (see the file header) so the source string is sliced directly.
  */
 export function tokenize(key: GrammarKey, source: string): CodeLine[] {
-  const claimed = claimedSegments(key, source);
+  const tree = parseFile(key, source);
+  try {
+    return tokenizeTree(key, source, tree);
+  } finally {
+    tree.delete();
+  }
+}
+
+/**
+ * Tokenize an already-parsed tree of `source` (the tree is NOT deleted here —
+ * the caller keeps it, e.g. to run symbol queries over the same parse before
+ * releasing it). Same output as {@link tokenize}.
+ */
+export function tokenizeTree(
+  key: GrammarKey,
+  source: string,
+  tree: Tree,
+): CodeLine[] {
+  const claimed = claimedSegments(key, tree.rootNode);
 
   // Fill gaps between claimed ranges; mark filler with captured=false.
   type Span = {
