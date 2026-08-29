@@ -216,10 +216,38 @@ describe("treesitter fallback extractor", () => {
   it("probe records the grammar + web-tree-sitter versions", async () => {
     const tool = await createTreesitterExtractor("go").probe();
     expect(tool).toMatch(
-      /^tree-sitter fallback: tree-sitter-go \d+\.\d+\.\d+ tags\.scm\+extras \(web-tree-sitter \d+\.\d+\.\d+\)$/,
+      /^tree-sitter fallback: tree-sitter-go \d+\.\d+\.\d+ tags\.scm\+extras \(web-tree-sitter \d+\.\d+\.\d+(, .+)?\)$/,
     );
     const zig = await createTreesitterExtractor("zig").probe();
     expect(zig).toContain("hand-written query");
+  });
+
+  // The three toolchain-coupled languages read the HOST (GOROOT, the venv,
+  // `zig env`) for stdlib source, so their bytes depend on it: the probe string
+  // must say which toolchain produced them, and INTEL_FALLBACK_HERMETIC=1 must
+  // turn the lookup off so the bytes are host-independent.
+  it("probe stamps the host toolchain for go/python/zig only", async () => {
+    const prev = process.env["INTEL_FALLBACK_HERMETIC"];
+    try {
+      process.env["INTEL_FALLBACK_HERMETIC"] = "1";
+      for (const lang of ["go", "python", "zig"] as const) {
+        expect(await createTreesitterExtractor(lang).probe()).toMatch(
+          /\(web-tree-sitter \d+\.\d+\.\d+, hermetic\)$/,
+        );
+      }
+      // a language with no toolchain gets no stamp, hermetic or not
+      for (const lang of ["java", "rust", "typescript"] as const) {
+        expect(await createTreesitterExtractor(lang).probe()).toMatch(
+          /\(web-tree-sitter \d+\.\d+\.\d+\)$/,
+        );
+      }
+    } finally {
+      if (prev === undefined) {
+        delete process.env["INTEL_FALLBACK_HERMETIC"];
+      } else {
+        process.env["INTEL_FALLBACK_HERMETIC"] = prev;
+      }
+    }
   });
 
   it("go: definitions with row-adjacent doc, receiver containers, locals and stdlib", async () => {

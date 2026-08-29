@@ -1783,6 +1783,64 @@ function detectVersions(
   return new Map([...out].sort(([a], [b]) => cmp(a, b)));
 }
 
+/**
+ * HERMETIC mode (`INTEL_FALLBACK_HERMETIC=1`).
+ *
+ * Three of the thirteen fallback rows — go, python, zig — read the HOST
+ * toolchain (`go env GOROOT/GOMODCACHE`, the venv interpreter, `zig env`) to
+ * index stdlib and dependency SOURCE. That is strictly better data, but it
+ * makes the sidecar bytes a function of the machine: a box with a different
+ * Go, or none at all, produces different bytes for the same clone, which
+ * breaks the round's byte-identical portability gate. Hermetic mode skips
+ * those three lookups so every language in this tier is a pure function of
+ * (clone bytes, grammar version, extractor version). The measured quality
+ * cost of turning it on is in §5 of the row README.
+ */
+function isHermetic(): boolean {
+  return process.env["INTEL_FALLBACK_HERMETIC"] === "1";
+}
+
+/**
+ * The host-toolchain identity that goes INTO the tool string of the three
+ * toolchain-coupled languages, so a sidecar always declares what produced it
+ * and two builds from different hosts are distinguishable instead of silently
+ * different. `hermetic` when the lookup is disabled, `none` when it failed.
+ */
+async function toolchainStamp(
+  language: LanguageId,
+): Promise<string | undefined> {
+  if (language !== "go" && language !== "python" && language !== "zig") {
+    return undefined;
+  }
+  if (isHermetic()) {
+    return "hermetic";
+  }
+  if (language === "go") {
+    const v = /go(\d+\.\d+(?:\.\d+)?)/.exec(
+      (await run("go", ["version"])) ?? "",
+    );
+    return v?.[0] ?? "none";
+  }
+  if (language === "python") {
+    // probe() runs before the clone path is known, so a clone-local
+    // `.venv/bin/python` (which detectToolchain would prefer) is not visible
+    // here: set INTEL_PYTHON to make the stamp match what indexes the stdlib.
+    const py = process.env["INTEL_PYTHON"] ?? "python3";
+    const v = /(\d+\.\d+\.\d+)/.exec(
+      (await run(py, [
+        "-c",
+        "import sys;print('%d.%d.%d'%sys.version_info[:3])",
+      ])) ?? "",
+    );
+    return v?.[1] === undefined ? "none" : `python ${v[1]}`;
+  }
+  const out = await run(process.env["INTEL_ZIG"] ?? "zig", ["env"]);
+  const v =
+    /\.version\s*=\s*"([^"]+)"/.exec(out ?? "")?.[1] ??
+    /"version":\s*"([^"]+)"/.exec(out ?? "")?.[1];
+  return v === undefined ? "none" : `zig ${v}`;
+}
+
 async function detectToolchain(
   language: LanguageId,
   inputDir: string,
@@ -1790,6 +1848,35 @@ async function detectToolchain(
   log: (s: string) => void,
 ): Promise<Toolchain> {
   const tc: Toolchain = { note: [] };
+  if (
+    isHermetic() &&
+    (language === "go" || language === "python" || language === "zig")
+  ) {
+    tc.note.push(
+      `${language}: INTEL_FALLBACK_HERMETIC=1 — host toolchain not consulted, stdlib/external symbols are occurrence-only`,
+    );
+    log(
+      `treesitter: hermetic mode — no ${language} toolchain lookup (portable bytes, no stdlib source)`,
+    );
+    if (language === "go") {
+      // go.mod still comes from the CLONE, not the host: keep it.
+      const modDirs = new Set<string>([""]);
+      for (const f of files) {
+        let d = posix.dirname(f);
+        while (d !== "." && d !== "") {
+          modDirs.add(d);
+          d = posix.dirname(d);
+        }
+      }
+      const modules: GoModule[] = [];
+      for (const d of [...modDirs].sort()) {
+        const m = await parseGoMod(inputDir, d);
+        if (m !== undefined) modules.push(m);
+      }
+      tc.go = { goroot: "", gomodcache: "", version: "", modules };
+    }
+    return tc;
+  }
   if (language === "go") {
     const goroot = (await run("go", ["env", "GOROOT"]))?.trim();
     const gomodcache = (await run("go", ["env", "GOMODCACHE"]))?.trim();
@@ -1935,7 +2022,12 @@ class TreesitterExtractor implements IntelExtractor {
     const wts = pkgVersion(
       dirname(require.resolve("web-tree-sitter/tree-sitter.wasm")),
     );
-    return `tree-sitter fallback: ${parts.join(", ")} (web-tree-sitter ${wts})`;
+    // go/python/zig read the host toolchain for stdlib SOURCE, so the bytes
+    // they produce depend on it: stamp it into the tool string. The other ten
+    // grammars have no toolchain and get no stamp.
+    const stamp = await toolchainStamp(this.language);
+    const tail = stamp === undefined ? "" : `, ${stamp}`;
+    return `tree-sitter fallback: ${parts.join(", ")} (web-tree-sitter ${wts}${tail})`;
   }
 
   private grammarKeys(): GrammarKey[] {

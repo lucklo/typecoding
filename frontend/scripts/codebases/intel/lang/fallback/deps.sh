@@ -11,6 +11,9 @@
 # it must work when the precise tier's toolchain does not.
 #
 #   deps.sh --requirements   what each OS needs (nothing but node)
+#
+# INTEL_FALLBACK_HERMETIC=1 additionally disables the go/python/zig stdlib
+# lookups, making all 13 languages byte-identical on any host (see README.md).
 #   deps.sh toolchain        verify node + grammar assets (idempotent)
 #   deps.sh clone <path>     verify a clone can be indexed (no install)
 set -euo pipefail
@@ -29,6 +32,10 @@ requirements() {
     *)      echo "unsupported OS $(uname -s): node >= ${NODE_MIN} is the only requirement" ;;
   esac
   echo "both: pnpm install --frozen-lockfile in the repo root (grammar packages come from pnpm-lock.yaml)"
+  echo "optional, 3 languages only: go / python3 / zig on PATH make go, python and zig index their"
+  echo "  stdlib SOURCE. They are NOT required and NOT installed here -- absent is a supported state."
+  echo "  They DO change the sidecar bytes, so they are stamped into the sidecar tool string;"
+  echo "  export INTEL_FALLBACK_HERMETIC=1 to skip the lookup and get host-independent bytes on all 13."
 }
 
 toolchain() {
