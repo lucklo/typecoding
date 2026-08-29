@@ -270,6 +270,9 @@ const EXT_GRAMMAR: Record<string, GrammarKey> = {
 /** Directory path components excluded for every language. */
 const GLOBAL_EXCLUDE_DIRS = new Set([
   "node_modules",
+  // zig 0.16 fetches packages into the project-local `zig-pkg/` (its node_modules); `zig-out` is the install prefix
+  "zig-pkg",
+  "zig-out",
   "vendor",
   "vendors",
   "vendored",

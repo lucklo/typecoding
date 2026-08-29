@@ -24,6 +24,7 @@ import { csharpRoslynExtractor } from "./lang/csharp";
 import { javaIntelExtractor } from "./lang/java";
 import { kotlinIntelExtractor } from "./lang/kotlin";
 import { goIntelExtractor } from "./lang/go";
+import { zigIntelExtractor } from "./lang/zig";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -61,6 +62,9 @@ registerIntelTool("java", "precise", javaIntelExtractor);
 // P-kotlin (v3): kintel — Kotlin Analysis API (K2) standalone over the locked
 // JVM compilations of the clone + dependency -sources.jar KDoc (lang/kotlin/).
 registerIntelTool("kotlin", "precise", kotlinIntelExtractor);
+// v3 zig: the zigintel source set (lang/zig — zls headless per pinned zig +
+// tree-sitter-zig at definition sites + build.zig.zon; lang/zig/tools.lock.json).
+registerIntelTool("zig", "precise", zigIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

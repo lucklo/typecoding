@@ -1,0 +1,13 @@
+{
+  "_comment": "Per-repo toolchain pins (Zig has no cross-minor compatibility: each repo is analysed with the minor it targets; zls follows releases.zigtools.org select-version). `zls` = the zls release; `lib` = 'toolchain' (default: <zig>/lib) or 'clone' (the zig repo: its own lib/ IS the corpus). Unknown slugs fall back to build.zig.zon minimum_zig_version (minor → the pinned patch release in tools.lock.json).",
+  "http.zig": { "zig": "0.16.0", "zls": "0.16.0" },
+  "zig-clap": { "zig": "0.16.0", "zls": "0.16.0" },
+  "zls": { "zig": "0.16.0", "zls": "0.16.0" },
+  "libxev": { "zig": "0.16.0", "zls": "0.16.0" },
+  "tigerbeetle": { "zig": "0.14.1", "zls": "0.14.0" },
+  "zig": { "zig": "0.15.2", "zls": "0.15.1", "lib": "clone" },
+  "ghostty": { "zig": "0.15.2", "zls": "0.15.1" },
+  "dvui": { "zig": "0.15.2", "zls": "0.15.1" },
+  "libvaxis": { "zig": "0.13.0", "zls": "0.13.0" },
+  "mach": { "zig": "0.16.0-dev.3142+5ccfeb926", "zls": "0.16.0-dev.300+f391142c", "note": "hexops nightly (pkg.hexops.org) — no tools.lock.json row yet: stays on the tree-sitter fallback tier until one is added" }
+}
