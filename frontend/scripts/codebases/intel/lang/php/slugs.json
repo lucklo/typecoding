@@ -1,0 +1,13 @@
+{
+  "_doc": "Per-codebase Composer install facts for deps.sh clone (research/php.md §1). rootVersion → COMPOSER_ROOT_VERSION (detached shallow checkouts cannot guess it; guzzle strictly needs it); lockConfig → `composer config lock true` first (monolog sets config.lock=false); every install runs --no-scripts --no-plugins --ignore-platform-reqs. Generated locks are captured under curation/php/<slug>/composer.lock and restored before install.",
+  "composer": { "rootVersion": "2.99.0", "lockInGit": true },
+  "guzzle": { "rootVersion": "7.99.0" },
+  "monolog": { "rootVersion": "3.99.0", "lockConfig": true },
+  "carbon": { "rootVersion": "3.99.0" },
+  "slim": { "rootVersion": "4.99.0" },
+  "filament": { "rootVersion": "4.99.0", "lockInGit": true },
+  "pest": { "rootVersion": "3.99.0" },
+  "livewire": { "rootVersion": "3.99.0" },
+  "flysystem": { "rootVersion": "3.99.0" },
+  "ramsey-uuid": { "rootVersion": "4.99.0", "lockInGit": true }
+}

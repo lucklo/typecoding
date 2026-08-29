@@ -19,6 +19,7 @@
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
 import { scipPythonExtractor } from "./adapters/scip-python";
+import { phpIntelExtractor } from "./lang/php/phpintel";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -38,6 +39,9 @@ export function registerIntelTool(
 registerIntelTool("go", "precise", scipGoExtractor);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
+// v3 php: PHPStan 2.2.9 + IntelRule.php (lang/php/) — phpstorm-stubs for the
+// stdlib, Composer vendor/ for externals, phpdoc-parser for per-param docs.
+registerIntelTool("php", "precise", phpIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

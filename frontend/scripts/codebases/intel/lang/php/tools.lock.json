@@ -1,0 +1,40 @@
+[
+  {
+    "tool": "php",
+    "version": "8.5",
+    "pin": "system php >= 8.3 CLI; analysis pinned to phpVersion 80500 in intel.neon (host patch level does not reach the sidecar)",
+    "linux": { "install": "ppa:ondrej/php → apt-get install php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-intl php8.5-zip unzip (x86_64 + aarch64); alternative base image php:8.5-cli + unzip git" },
+    "macos": { "install": "brew install php (8.5.x, ships ext-zip)" }
+  },
+  {
+    "tool": "composer",
+    "version": "2.10.2",
+    "pin": "https://getcomposer.org/download/2.10.2/composer.phar",
+    "sha256": "5ee7125f8a30a34d246cefdc0bc85b8a783b28f2aec968994118512350d28027",
+    "linux": { "install": "deps.sh toolchain (phar into $INTEL_TOOLS/php)" },
+    "macos": { "install": "deps.sh toolchain (phar into $INTEL_TOOLS/php)" }
+  },
+  {
+    "tool": "phpstan",
+    "version": "2.2.9",
+    "pin": "https://github.com/phpstan/phpstan/releases/download/2.2.9/phpstan.phar",
+    "sha256": "42af2954326f2f6f0c39e12eb0e1229b9e037297e2caec9a5db11d44e4f6cce1",
+    "bundles": {
+      "phpstorm-stubs": "709e5122",
+      "phpdoc-parser": "2.3.3",
+      "php-parser": "v5.8.0",
+      "better-reflection": "6.70.0.3"
+    },
+    "linux": { "install": "deps.sh toolchain" },
+    "macos": { "install": "deps.sh toolchain" }
+  },
+  {
+    "tool": "phpactor",
+    "version": "2026.06.23.0",
+    "pin": "https://github.com/phpactor/phpactor/releases/download/2026.06.23.0/phpactor.phar",
+    "sha256": "25645647d9aa2dc69536fb4f75c976e33ef1a7b5533534a8456736e5e6fd5079",
+    "role": "truth oracle only (ctx-eval/truth-php.mjs), never in the ingest pipeline",
+    "linux": { "install": "deps.sh toolchain" },
+    "macos": { "install": "deps.sh toolchain" }
+  }
+]

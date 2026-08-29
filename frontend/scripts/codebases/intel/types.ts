@@ -153,6 +153,12 @@ export type IntelExtractor = {
    *  `{ records, shared }` (v2 §2: plus the extractor's own shared symbol
    *  table); must be deterministic */
   extract(input: IntelExtractInput): Promise<IntelExtractResult>;
+  /** plan v3: dependency setup for one clone (the language's `deps.sh clone`);
+   *  optional so v1/v2 extractors are unchanged */
+  deps?(clone: string, log: (s: string) => void): Promise<void>;
+  /** plan v3: the truth oracle script for the eval lines, relative to
+   *  `frontend/scripts/` (e.g. "ctx-eval/truth-php.mjs") */
+  truth?: string;
 };
 
 /** v2 §2: per-file records plus the extractor's shared (stdlib/external)

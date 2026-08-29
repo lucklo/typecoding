@@ -396,13 +396,21 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
   if (unquoted === name) {
     return true;
   }
-  // qualifier segment in front of a qualified type: `tea.`, `(tea.`, `[]key.`
-  if (/^[^\w$]*([\w$]+)\.$/.exec(text)?.[1] === name) {
+  // glued segment (join.ts qualifierSegment): a qualifier in front of a
+  // qualified type (`tea.`, `(tea.`, `[]key.`) or an uncaptured name fused
+  // with its punctuation (`RouteRunner(`, `HttpException)`, `static::`)
+  if (/^[^\w$]*([\w$]+)[^\w$]*$/.exec(text)?.[1] === name) {
     return true;
   }
   if (unquoted.endsWith(name)) {
     const before = unquoted[unquoted.length - name.length - 1];
-    return before === undefined || !/[\w$]/.test(before);
+    if (before === undefined || !/[\w$]/.test(before)) {
+      return true;
+    }
+  }
+  // sigil: a PHP variable/property segment `$name` names the symbol `name`
+  if (text.startsWith("$") && text.length > 1) {
+    return segmentNamesSymbol(text.slice(1), name);
   }
   return false;
 }
