@@ -47,6 +47,8 @@ export type ScipSymbolInformation = {
   displayName?: string;
   signatureDocumentation?: { text?: string; language?: string };
   enclosingSymbol?: string;
+  /** `is_implementation` edges (scip-go: a type → the interfaces it satisfies) */
+  relationships?: { symbol: string; isImplementation?: boolean }[];
 };
 
 export type ScipOccurrence = {
@@ -547,6 +549,8 @@ export type ScipDefClass = {
   pkg?: string;
   version?: string;
   url?: string;
+  /** v2: module/package root ("std", "github.com/charmbracelet/x/term") */
+  module?: string;
 };
 
 export type ScipIndexerCommand = {
@@ -754,7 +758,7 @@ export function importScipIndex(
           : defs.get(o.symbol);
         symbols.set(
           id,
-          buildSymbol(id, sym, info, name, opts.adapter, definedAt),
+          buildScipSymbol(id, sym, info, name, opts.adapter, definedAt),
         );
         stats.symbols++;
       }
@@ -788,7 +792,10 @@ export function importScipIndex(
   return { records, stats };
 }
 
-function buildSymbol(
+/** One IntelSymbol from a SCIP symbol + its SymbolInformation (exported for
+ *  adapters that materialise symbols the served files never reference
+ *  directly, e.g. the members of a referenced type). */
+export function buildScipSymbol(
   id: string,
   sym: ParsedScipSymbol,
   info: ScipSymbolInformation | undefined,
@@ -828,6 +835,9 @@ function buildSymbol(
     }
     if (cls.url !== undefined) {
       def.url = cls.url;
+    }
+    if (cls.module !== undefined) {
+      def.module = cls.module;
     }
   }
   const out: IntelSymbol = { id, kind, name, signature, def, tier: "precise" };
@@ -884,6 +894,27 @@ export function normalizeScipJson(raw: unknown): ScipPrintIndex {
     const enc = pick<string>(s, "enclosingSymbol", "enclosing_symbol");
     if (enc !== undefined) {
       out.enclosingSymbol = enc;
+    }
+    const rels = s["relationships"];
+    if (Array.isArray(rels)) {
+      const mapped = rels
+        .map((rel) => {
+          const o = (rel ?? {}) as Record<string, unknown>;
+          const symbol = typeof o["symbol"] === "string" ? o["symbol"] : "";
+          const impl = pick<boolean>(
+            o,
+            "isImplementation",
+            "is_implementation",
+          );
+          return {
+            symbol,
+            ...(impl === undefined ? {} : { isImplementation: impl }),
+          };
+        })
+        .filter((rel) => rel.symbol !== "");
+      if (mapped.length > 0) {
+        out.relationships = mapped;
+      }
     }
     return out;
   };
@@ -976,7 +1007,7 @@ export function createScipExtractor(adapter: ScipAdapter): IntelExtractor {
       const t0 = Date.now();
       await execFile(cmd.cmd, cmd.args, {
         cwd,
-        env: { ...process.env, ...(cmd.env ?? {}) },
+        env: { ...process.env, ...cmd.env },
         timeout: cmd.timeoutMs ?? ONE_HOUR_MS,
         maxBuffer: 256 * 1024 * 1024,
       });

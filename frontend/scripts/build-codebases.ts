@@ -37,7 +37,9 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CodeFileSchema,
-  CodeFileIntelSchema,
+  CodeFileIntelServedSchema,
+  CodeIntelSharedSchema,
+  type CodeFileIntelServed,
   CodebaseBundlesSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
@@ -65,11 +67,19 @@ import {
 } from "./codebases/chunk";
 import { selectExtractor } from "./codebases/intel";
 import { checkIntelDir, formatIntelReport } from "./codebases/intel/check";
-import { joinIntel, type JoinStats } from "./codebases/intel/join";
+import {
+  joinIntel,
+  sharePolicyOf,
+  toServedIntel,
+  type JoinStats,
+  type SharePolicy,
+} from "./codebases/intel/join";
+import { buildSharedDoc } from "./codebases/intel/shared";
 import {
   parseIntelMode,
   type IntelFileRecords,
   type IntelMode,
+  type IntelSymbol,
 } from "./codebases/intel/types";
 import {
   loadCategories,
@@ -371,7 +381,7 @@ declare(strict_types=1);
 namespace App;
 
 /** Thrown when a lookup misses. */
-final class NotFoundException extends \RuntimeException
+final class NotFoundException extends RuntimeException
 {
 }
 `,
@@ -928,6 +938,11 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         chunkDefsByPath: Map<string, CurationChunk[]>;
         stats: JoinStats;
         files: number;
+        /** v2: share policy + the records every stub points at */
+        policy: SharePolicy;
+        shared: Map<string, IntelSymbol>;
+        /** every symbol id any sidecar carries */
+        fileSymbolIds: Set<string>;
       }
     | undefined;
   if (selectedIntel !== undefined) {
@@ -973,9 +988,15 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
           droppedDuplicate: 0,
           droppedUnknownSymbol: 0,
           droppedMultiline: 0,
+          addedSymbols: 0,
+          sharedSymbols: 0,
         },
         files: 0,
+        policy: sharePolicyOf(process.env["INTEL_SHARED_POLICY"]),
+        shared: new Map(),
+        fileSymbolIds: new Set(),
       };
+      console.log(`intel: share policy '${intel.policy.id}'`);
     }
   }
 
@@ -1022,7 +1043,12 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     if (intel !== undefined && tf.source !== undefined) {
       const records = intel.records.get(tf.rel);
       if (records !== undefined) {
-        const { intel: doc, stats } = joinIntel(records, {
+        const {
+          intel: doc,
+          stats,
+          sharedIds,
+          sharedSymbols,
+        } = joinIntel(records, {
           source: tf.source,
           lines: tf.lines,
           chunkDefs,
@@ -1038,15 +1064,18 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
             fileIdByPath: intel.fileIdByPath,
             chunkDefsByPath: intel.chunkDefsByPath,
           },
+          policy: intel.policy,
         });
         for (const k of Object.keys(stats) as (keyof JoinStats)[]) {
           intel.stats[k] += stats[k];
         }
         if (doc.lines.length > 0) {
-          const intelJson = jsonDoc(CodeFileIntelSchema.parse(doc));
+          const served = toServedIntel(doc, sharedIds);
+          const intelJson = jsonDoc(CodeFileIntelServedSchema.parse(served));
           hashes[`files/${fileId}.intel.json`] = sha256(intelJson);
           await writeFile(join(filesDir, `${fileId}.intel.json`), intelJson);
           intel.files++;
+          registerShared(intel, served, sharedSymbols);
         }
       }
     }
@@ -1108,6 +1137,33 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     }
   }
 
+  // v2: the shared symbol table every stub points at (content-hashed,
+  // immutable like the spine), only when some sidecar wrote a stub.
+  let intelSharedName: string | undefined;
+  let intelSharedBytes = 0;
+  if (intel !== undefined && intel.shared.size > 0) {
+    const sharedDoc = buildSharedDoc(
+      {
+        language: langId,
+        codebase: slug,
+        commit,
+        tool: intel.tool,
+        tier: intel.tier,
+      },
+      intel.shared,
+      {
+        fileIdByPath: intel.fileIdByPath,
+        chunkDefsByPath: intel.chunkDefsByPath,
+      },
+      intel.fileSymbolIds,
+    );
+    const sharedJson = jsonDoc(CodeIntelSharedSchema.parse(sharedDoc));
+    intelSharedName = `${sha256(sharedJson).slice(0, 16)}.intel-shared.json`;
+    hashes[intelSharedName] = sha256(sharedJson);
+    await writeFile(join(outputDir, intelSharedName), sharedJson);
+    intelSharedBytes = Buffer.byteLength(sharedJson);
+  }
+
   const index: CodebaseIndex = CodebaseIndexSchema.parse({
     version: 1,
     language: langId,
@@ -1125,6 +1181,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     ...(intel === undefined || intel.files === 0
       ? {}
       : { intel: { tool: intel.tool, tier: intel.tier, files: intel.files } }),
+    ...(intelSharedName === undefined ? {} : { intelShared: intelSharedName }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
@@ -1145,6 +1202,13 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         `${s.symbols} symbol(s) (${s.symbolsWithDoc} with doc); ${dropped} of ${s.occurrences} occurrence(s) dropped ` +
         `(outside chunks ${s.droppedOutsideChunks}, non-typeable ${s.droppedNonTypeable}, no segment ${s.droppedNoSegment}, ` +
         `duplicate ${s.droppedDuplicate}, unknown symbol ${s.droppedUnknownSymbol}, multi-line ${s.droppedMultiline})`,
+    );
+    const sharedNote =
+      intelSharedName === undefined
+        ? ""
+        : ` in ${intelSharedName} (${intelSharedBytes} bytes)`;
+    console.log(
+      `intel v2 [${intel.policy.id}]: ${s.addedSymbols} symbol(s) added for drillable type chips, ${s.sharedSymbols} stub(s); shared table ${intel.shared.size} record(s)${sharedNote}`,
     );
   }
 
@@ -1460,10 +1524,27 @@ async function checkIntel(
 
 /** Delete orphaned content-hashed `<hash>.spine.json` / `<hash>.bundles.json`
  *  files left by previous builds. */
+/** v2: remember the shared records this sidecar's stubs point at and every
+ *  id the sidecar carries (a shared record may only reference those). */
+function registerShared(
+  intel: { shared: Map<string, IntelSymbol>; fileSymbolIds: Set<string> },
+  served: CodeFileIntelServed,
+  sharedSymbols: Map<string, IntelSymbol>,
+): void {
+  for (const [id, sym] of sharedSymbols) {
+    if (!intel.shared.has(id)) intel.shared.set(id, sym);
+  }
+  for (const s of served.symbols) intel.fileSymbolIds.add(s.id);
+}
+
 async function removeStaleSpines(dir: string): Promise<void> {
   if (!existsSync(dir)) return;
   for (const name of await readdir(dir)) {
-    if (name.endsWith(".spine.json") || name.endsWith(".bundles.json")) {
+    if (
+      name.endsWith(".spine.json") ||
+      name.endsWith(".bundles.json") ||
+      name.endsWith(".intel-shared.json")
+    ) {
       await rm(join(dir, name), { force: true });
     }
   }

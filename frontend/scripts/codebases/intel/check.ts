@@ -11,19 +11,33 @@
  *  - corpus definitions point at a fileId in the spine (and at a valid
  *    chunk/line of that file when coordinates are present);
  *  - coverage report: % typeable lines with ≥1 ref, % identifier segments
- *    referenced, % symbols with doc, tier mix, def.where mix, bytes.
+ *    referenced, % symbols with doc, tier mix, def.where mix, bytes;
+ *  - v2: every stub resolves in the codebase's shared table; every
+ *    `symbol` index inside sig / type / declaredType / members / parts is in
+ *    range (per-file) and every `symbolId` inside a shared record names a
+ *    known symbol; `parts[].at` inside the text and sorted; members sorted
+ *    (exported first, then name), capped, `memberTotal` ≥ members; coverage
+ *    of sig / members / resolved type refs.
  * Returns problems (hard, exit 1) + stats; never throws on a bad sidecar.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-  CodeFileIntelSchema,
+  CODE_INTEL_MEMBER_CAP,
+  CodeFileIntelServedSchema,
   CodeFileSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
+  CodeIntelSharedSchema,
   type CodeFile,
-  type CodeFileIntel,
+  type CodeFileIntelServed,
+  type CodeIntelMember,
+  type CodeIntelShared,
+  type CodeIntelSignature,
+  type CodeIntelSymbol,
+  type CodeIntelTypeInfo,
+  type CodeIntelTypeRef,
 } from "@monkeytype/schemas/codebases";
 
 export type IntelCheckStats = {
@@ -42,6 +56,20 @@ export type IntelCheckStats = {
   whereMix: Record<string, number>;
   roleMix: Record<string, number>;
   kindMix: Record<string, number>;
+  /** v2 */
+  stubs: number;
+  sharedRecords: number;
+  sharedBytes: number;
+  functionSymbols: number;
+  functionSymbolsWithSig: number;
+  typeSymbols: number;
+  typeSymbolsWithMembers: number;
+  varSymbols: number;
+  varSymbolsWithDeclaredType: number;
+  typeRefs: number;
+  typeRefsResolved: number;
+  /** transient: ids the sidecars carry (a shared record may point at them) */
+  sharedTargets?: Set<string>;
 };
 
 export type IntelCheckReport = {
@@ -60,7 +88,7 @@ const IDENT_TYPES = new Set([
   "plain",
 ]);
 
-function emptyStats(): IntelCheckStats {
+export function emptyIntelCheckStats(): IntelCheckStats {
   return {
     files: 0,
     filesWithIntel: 0,
@@ -77,7 +105,257 @@ function emptyStats(): IntelCheckStats {
     whereMix: {},
     roleMix: {},
     kindMix: {},
+    stubs: 0,
+    sharedRecords: 0,
+    sharedBytes: 0,
+    functionSymbols: 0,
+    functionSymbolsWithSig: 0,
+    typeSymbols: 0,
+    typeSymbolsWithMembers: 0,
+    varSymbols: 0,
+    varSymbolsWithDeclaredType: 0,
+    typeRefs: 0,
+    typeRefsResolved: 0,
   };
+}
+
+/* ------------------------------ v2 structure ---------------------------- */
+
+const FUNCTION_KINDS = new Set(["function", "method"]);
+const TYPE_KINDS = new Set(["type", "struct", "interface", "class", "enum"]);
+const VAR_KINDS = new Set(["variable", "constant", "parameter", "field"]);
+
+/** How a structure reference must resolve: per-file (`symbol` < n) or
+ *  shared-doc (`symbolId` known). */
+export type RefScope =
+  | { kind: "file"; symbols: number }
+  | { kind: "shared"; known: (id: string) => boolean };
+
+function checkRef(
+  r: { symbol?: number; symbolId?: string },
+  scope: RefScope,
+  where: string,
+  problems: string[],
+): boolean {
+  let resolved = false;
+  if (r.symbol !== undefined) {
+    if (scope.kind === "file") {
+      if (r.symbol >= scope.symbols) {
+        problems.push(`${where}: symbol #${r.symbol} out of range`);
+      } else {
+        resolved = true;
+      }
+    } else {
+      problems.push(`${where}: numeric symbol index in a shared record`);
+    }
+  }
+  if (r.symbolId !== undefined) {
+    if (scope.kind === "shared") {
+      if (!scope.known(r.symbolId)) {
+        problems.push(
+          `${where}: symbolId ${JSON.stringify(r.symbolId)} unknown`,
+        );
+      } else {
+        resolved = true;
+      }
+    } else {
+      problems.push(`${where}: symbolId in a per-file record`);
+    }
+  }
+  return resolved;
+}
+
+function checkTypeRef(
+  r: CodeIntelTypeRef,
+  scope: RefScope,
+  where: string,
+  problems: string[],
+  stats: IntelCheckStats,
+): void {
+  stats.typeRefs++;
+  let resolved = checkRef(r, scope, where, problems);
+  let prev = -1;
+  for (const p of r.parts ?? []) {
+    const [s, e] = p.at;
+    if (s < 0 || e > r.text.length || s >= e) {
+      problems.push(
+        `${where}: part ${JSON.stringify(p.text)} at [${s},${e}] outside ${JSON.stringify(r.text)}`,
+      );
+    } else if (r.text.slice(s, e) !== p.text) {
+      problems.push(
+        `${where}: part ${JSON.stringify(p.text)} != text slice ${JSON.stringify(r.text.slice(s, e))}`,
+      );
+    }
+    if (s <= prev) {
+      problems.push(`${where}: parts not sorted at ${s}`);
+    }
+    prev = s;
+    if (checkRef(p, scope, `${where} part ${p.text}`, problems)) {
+      resolved = true;
+    }
+  }
+  if (resolved) {
+    stats.typeRefsResolved++;
+  }
+}
+
+function checkSignature(
+  sig: CodeIntelSignature,
+  scope: RefScope,
+  where: string,
+  problems: string[],
+  stats: IntelCheckStats,
+): void {
+  const params = [
+    ...(sig.receiver === undefined ? [] : [sig.receiver]),
+    ...sig.params,
+    ...sig.returns,
+  ];
+  for (const p of params) {
+    if (p.type !== undefined) {
+      checkTypeRef(
+        p.type,
+        scope,
+        `${where} ${p.name ?? p.type.text}`,
+        problems,
+        stats,
+      );
+    }
+  }
+}
+
+function memberOrderOk(a: CodeIntelMember, b: CodeIntelMember): boolean {
+  const ea = a.exported === true ? 1 : 0;
+  const eb = b.exported === true ? 1 : 0;
+  if (ea !== eb) {
+    return ea > eb;
+  }
+  return a.name <= b.name;
+}
+
+function checkTypeInfo(
+  t: CodeIntelTypeInfo,
+  scope: RefScope,
+  where: string,
+  problems: string[],
+  stats: IntelCheckStats,
+): void {
+  if (t.underlying !== undefined) {
+    checkTypeRef(t.underlying, scope, `${where} underlying`, problems, stats);
+  }
+  for (const e of t.extends ?? []) {
+    checkTypeRef(e, scope, `${where} extends`, problems, stats);
+  }
+  for (const e of t.implements ?? []) {
+    checkTypeRef(e, scope, `${where} implements`, problems, stats);
+  }
+  if (t.members.length > CODE_INTEL_MEMBER_CAP) {
+    problems.push(
+      `${where}: ${t.members.length} members > cap ${CODE_INTEL_MEMBER_CAP}`,
+    );
+  }
+  if (t.memberTotal !== undefined && t.memberTotal < t.members.length) {
+    problems.push(
+      `${where}: memberTotal ${t.memberTotal} < ${t.members.length} members`,
+    );
+  }
+  t.members.forEach((m, i) => {
+    const prev = t.members[i - 1];
+    if (prev !== undefined && !memberOrderOk(prev, m)) {
+      problems.push(
+        `${where}: members not sorted (exported first, then name) at ${m.name}`,
+      );
+    }
+    if (m.sigText !== undefined && m.sigText.length > 200) {
+      problems.push(`${where}.${m.name}: sigText > 200`);
+    }
+    if (m.type !== undefined) {
+      checkTypeRef(m.type, scope, `${where}.${m.name}`, problems, stats);
+    }
+    if (m.sig !== undefined) {
+      checkSignature(m.sig, scope, `${where}.${m.name}()`, problems, stats);
+    }
+    checkRef(m, scope, `${where}.${m.name} symbol`, problems);
+  });
+}
+
+/** v2 checks + coverage for ONE full symbol record. */
+export function checkSymbolStructure(
+  sym: CodeIntelSymbol,
+  scope: RefScope,
+  where: string,
+  problems: string[],
+  stats: IntelCheckStats,
+): void {
+  if (FUNCTION_KINDS.has(sym.kind)) {
+    stats.functionSymbols++;
+    if (sym.sig !== undefined) {
+      stats.functionSymbolsWithSig++;
+    }
+  } else if (TYPE_KINDS.has(sym.kind)) {
+    stats.typeSymbols++;
+    if (sym.type !== undefined && sym.type.members.length > 0) {
+      stats.typeSymbolsWithMembers++;
+    }
+  } else if (VAR_KINDS.has(sym.kind)) {
+    stats.varSymbols++;
+    if (sym.declaredType !== undefined) {
+      stats.varSymbolsWithDeclaredType++;
+    }
+  }
+  if (sym.declaredType !== undefined) {
+    checkTypeRef(
+      sym.declaredType,
+      scope,
+      `${where} declaredType`,
+      problems,
+      stats,
+    );
+  }
+  if (sym.sig !== undefined) {
+    checkSignature(sym.sig, scope, `${where} sig`, problems, stats);
+  }
+  if (sym.type !== undefined) {
+    checkTypeInfo(sym.type, scope, `${where} type`, problems, stats);
+  }
+}
+
+/** Validate the shared table itself (records reference by symbolId). */
+export function checkSharedDoc(
+  shared: CodeIntelShared,
+  ctx: { stats: IntelCheckStats; problems: string[]; tag: string },
+): void {
+  const ids = Object.keys(shared.symbols);
+  const sorted = [...ids].sort();
+  if (ids.some((id, i) => id !== sorted[i])) {
+    ctx.problems.push(`${ctx.tag}: shared records not sorted by id`);
+  }
+  const known = new Set(ids);
+  for (const id of ids) {
+    const sym = shared.symbols[id];
+    if (sym === undefined) {
+      continue;
+    }
+    if (sym.id !== id) {
+      ctx.problems.push(`${ctx.tag}: shared record ${id} has id ${sym.id}`);
+    }
+    ctx.stats.sharedRecords++;
+    // a symbolId may name a symbol that only lives inline in some file; it
+    // is "known" when it is a shared record or is referenced by a sidecar
+    // (the per-file check registers those) — here: shared records only,
+    // reported as a warning-free soft check via `sharedTargets`
+    checkSymbolStructure(
+      sym,
+      {
+        kind: "shared",
+        known: (ref) =>
+          known.has(ref) || ctx.stats.sharedTargets?.has(ref) === true,
+      },
+      `${ctx.tag} ${sym.name}`,
+      ctx.problems,
+      ctx.stats,
+    );
+  }
 }
 
 function bump(rec: Record<string, number>, key: string): void {
@@ -111,7 +389,7 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
 /** Validate ONE sidecar against its file. Pure; used by the unit tests. */
 export function checkFileIntel(
   file: CodeFile,
-  intel: CodeFileIntel,
+  intel: CodeFileIntelServed,
   ctx: {
     stats: IntelCheckStats;
     problems: string[];
@@ -119,6 +397,8 @@ export function checkFileIntel(
     /** fileId → CodeFile (lazy) for corpus def coordinate checks */
     loadFile?: (fileId: string) => CodeFile | undefined;
     spineIds?: Set<string>;
+    /** v2: the codebase's shared table (stubs resolve here) */
+    shared?: CodeIntelShared;
   },
 ): void {
   const { stats, problems } = ctx;
@@ -128,7 +408,44 @@ export function checkFileIntel(
   }
   bump(stats.tierMix, `file:${intel.tier}`);
   const ids = new Set<string>();
-  intel.symbols.forEach((s, i) => {
+  // v2: stubs are materialised from the shared table for the name checks
+  const symbols: (CodeIntelSymbol | undefined)[] = intel.symbols.map((s, i) => {
+    if (!("shared" in s)) {
+      return s;
+    }
+    stats.stubs++;
+    const full = ctx.shared?.symbols[s.id];
+    if (full === undefined) {
+      problems.push(
+        `${tag}: stub #${i} ${s.id} has no record in the shared table${ctx.shared === undefined ? " (no shared table)" : ""}`,
+      );
+    }
+    return full;
+  });
+  const fileIds = new Set(intel.symbols.map((s) => s.id));
+  for (const id of fileIds) {
+    stats.sharedTargets?.add(id);
+  }
+  symbols.forEach((s, i) => {
+    if (s === undefined) {
+      return;
+    }
+    const entry = intel.symbols[i];
+    if (entry === undefined || "shared" in entry) {
+      return; // shared records are checked once, in checkSharedDoc
+    }
+    checkSymbolStructure(
+      s,
+      { kind: "file", symbols: intel.symbols.length },
+      `${tag}: symbol #${i} ${s.name}`,
+      problems,
+      stats,
+    );
+  });
+  symbols.forEach((s, i) => {
+    if (s === undefined) {
+      return;
+    }
     stats.symbols++;
     if (s.doc !== undefined && s.doc.length > 0) {
       stats.symbolsWithDoc++;
@@ -195,7 +512,7 @@ export function checkFileIntel(
     }
     if (rec.enclosing !== undefined) {
       stats.linesWithEnclosing++;
-      if (intel.symbols[rec.enclosing] === undefined) {
+      if (symbols[rec.enclosing] === undefined) {
         problems.push(
           `${tag}: line ${rec.c}:${rec.l} enclosing #${rec.enclosing} out of range`,
         );
@@ -215,7 +532,7 @@ export function checkFileIntel(
       }
       prevSeg = segmentIndex;
       const seg = line.segments[segmentIndex];
-      const sym = intel.symbols[symbolIndex];
+      const sym = symbols[symbolIndex];
       if (seg === undefined) {
         problems.push(
           `${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} does not exist`,
@@ -266,7 +583,7 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     dir,
     problems: [],
     warnings: [],
-    stats: emptyStats(),
+    stats: emptyIntelCheckStats(),
   };
   const filesDir = join(dir, "files");
   if (!existsSync(filesDir)) {
@@ -275,6 +592,9 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
   }
   let spineIds: Set<string> | undefined;
   let expectedFiles: number | undefined;
+  let shared: CodeIntelShared | undefined;
+  const stats = report.stats;
+  stats.sharedTargets = new Set();
   try {
     const index = CodebaseIndexSchema.parse(
       JSON.parse(await readFile(join(dir, "index.json"), "utf8")),
@@ -284,6 +604,13 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     );
     spineIds = new Set(spine.map((e) => e.fileId));
     expectedFiles = index.intel?.files;
+    if (index.intelShared !== undefined) {
+      const p = join(dir, index.intelShared);
+      shared = CodeIntelSharedSchema.parse(
+        JSON.parse(await readFile(p, "utf8")),
+      );
+      report.stats.sharedBytes = (await stat(p)).size;
+    }
   } catch (e) {
     report.warnings.push(`${dir}: index/spine unreadable (${String(e)})`);
   }
@@ -324,9 +651,9 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     }
     report.stats.filesWithIntel++;
     report.stats.bytes += (await stat(join(filesDir, n))).size;
-    let intel: CodeFileIntel;
+    let intel: CodeFileIntelServed;
     try {
-      intel = CodeFileIntelSchema.parse(
+      intel = CodeFileIntelServedSchema.parse(
         JSON.parse(await readFile(join(filesDir, n), "utf8")),
       );
     } catch (e) {
@@ -336,13 +663,26 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       continue;
     }
     checkFileIntel(file, intel, {
-      stats: report.stats,
+      stats,
       problems: report.problems,
       warnings: report.warnings,
       loadFile: loadFileSync,
       spineIds,
+      shared,
     });
   }
+  if (shared !== undefined) {
+    checkSharedDoc(shared, {
+      stats,
+      problems: report.problems,
+      tag: "intel-shared",
+    });
+  } else if (report.stats.stubs > 0) {
+    report.problems.push(
+      `${dir}: ${report.stats.stubs} stub(s) but index.intelShared is absent`,
+    );
+  }
+  delete stats.sharedTargets;
   if (
     expectedFiles !== undefined &&
     expectedFiles !== report.stats.filesWithIntel
@@ -370,7 +710,8 @@ export function formatIntelReport(r: IntelCheckReport): string {
     `  files: ${s.filesWithIntel}/${s.files} with sidecar, ${s.bytes} bytes total (${s.filesWithIntel === 0 ? 0 : Math.round(s.bytes / s.filesWithIntel)} B/file)`,
     `  lines: ${pct(s.linesWithRef, s.typeableLines)} of ${s.typeableLines} typeable lines have ≥1 ref; ${pct(s.linesWithEnclosing, s.typeableLines)} have an enclosing symbol`,
     `  identifiers: ${pct(s.identifierSegmentsReferenced, s.identifierSegments)} of ${s.identifierSegments} identifier segments referenced (${s.refs} refs)`,
-    `  symbols: ${s.symbols} (${pct(s.symbolsWithDoc, s.symbols)} with doc)`,
+    `  symbols: ${s.symbols} (${pct(s.symbolsWithDoc, s.symbols)} with doc); ${s.stubs} stub(s) → shared table ${s.sharedRecords} record(s), ${s.sharedBytes} bytes`,
+    `  v2: functions with sig ${pct(s.functionSymbolsWithSig, s.functionSymbols)} of ${s.functionSymbols}; types with members ${pct(s.typeSymbolsWithMembers, s.typeSymbols)} of ${s.typeSymbols}; variables/fields/params with declared type ${pct(s.varSymbolsWithDeclaredType, s.varSymbols)} of ${s.varSymbols}; type refs resolved ${pct(s.typeRefsResolved, s.typeRefs)} of ${s.typeRefs}`,
     `  tier mix: ${mix(s.tierMix)}`,
     `  def.where mix: ${mix(s.whereMix)}`,
     `  role mix: ${mix(s.roleMix)}`,

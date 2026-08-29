@@ -9,8 +9,10 @@ import {
   CodeBundle,
   CodeFile,
   CodeFileIntel,
-  CodeFileIntelSchema,
+  CodeFileIntelServedSchema,
   CodeFileSchema,
+  CodeIntelShared,
+  CodeIntelSharedSchema,
   CodebaseProgress,
   CodeCatalog,
   CodeCatalogSchema,
@@ -20,6 +22,7 @@ import {
 import { envConfig } from "virtual:env-config";
 
 import { memoizeAsync } from "../utils/json-data";
+import { hasStubs, materializeIntel } from "../test/code/context/materialize";
 
 //pin implementation
 const fetch = window.fetch;
@@ -48,6 +51,13 @@ function fileIntelUrl(
   fileId: string,
 ): string {
   return `${BASE}/${language}/${codebase}/files/${fileId}.intel.json`;
+}
+function intelSharedUrl(
+  language: string,
+  codebase: string,
+  shared: string,
+): string {
+  return `${BASE}/${language}/${codebase}/${shared}`;
 }
 /**
  * Fetches + parses JSON from a URL. Mirrors utils/json-data.ts (content-type
@@ -193,6 +203,27 @@ const getFile = memoizeAsync<
  * the index gate is skipped so a hand-authored sidecar can be served without
  * an index pointer (the sample corpus has none). Memoized like getFile.
  */
+/**
+ * The codebase's shared intel symbol table (`<hash>.intel-shared.json`,
+ * content-hashed/immutable): fetched once per codebase, only when a sidecar
+ * carries stubs.
+ */
+const getIntelShared = memoizeAsync<
+  string,
+  [language: string, codebase: string],
+  CodeIntelShared | undefined
+>(
+  async (language, codebase) => {
+    const index = await getIndex(language, codebase);
+    if (index.intelShared === undefined) return undefined;
+    const { data } = await fetchJsonRaw(
+      intelSharedUrl(language, codebase, index.intelShared),
+    );
+    return CodeIntelSharedSchema.parse(data);
+  },
+  (language, codebase) => `${language}/${codebase}`,
+);
+
 const getFileIntel = memoizeAsync<
   string,
   [language: string, codebase: string, fileId: string],
@@ -207,7 +238,13 @@ const getFileIntel = memoizeAsync<
       const { data } = await fetchJsonRaw(
         fileIntelUrl(language, codebase, fileId),
       );
-      return CodeFileIntelSchema.parse(data);
+      const served = CodeFileIntelServedSchema.parse(data);
+      // v2: stubs point into the shared table; materialise them here so the
+      // panel never sees one (spec v2 §2)
+      const shared = hasStubs(served)
+        ? await getIntelShared(language, codebase)
+        : undefined;
+      return materializeIntel(served, shared);
     } catch {
       return undefined;
     }
