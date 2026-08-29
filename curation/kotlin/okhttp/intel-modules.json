@@ -1,0 +1,3510 @@
+{
+  "generator": "intel-modules.init.gradle",
+  "gradle": "9.5.1",
+  "kotlin": "2.2.21",
+  "compilations": [
+    {
+      "id": ":container-tests/main",
+      "project": ":container-tests",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "container-tests/src/main/java",
+        "container-tests/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":container-tests/test",
+      "project": ":container-tests",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "container-tests/src/test/java",
+        "container-tests/src/test/kotlin"
+      ],
+      "friends": [
+        ":container-tests/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.fasterxml.jackson.core:jackson-annotations:2.10.3",
+        "com.github.docker-java:docker-java-api:3.4.2",
+        "com.github.docker-java:docker-java-transport-zerodep:3.4.2",
+        "com.github.docker-java:docker-java-transport:3.4.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "net.java.dev.jna:jna:5.13.0",
+        "org.apache.commons:commons-compress:1.24.0",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:17.0.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.mock-server:mockserver-client-java-no-dependencies:5.15.0",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "org.rnorth.duct-tape:duct-tape:1.0.8",
+        "org.slf4j:slf4j-api:1.7.36",
+        "org.testcontainers:junit-jupiter:1.21.4",
+        "org.testcontainers:mockserver:1.21.4",
+        "org.testcontainers:testcontainers:1.21.4",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":logging-interceptor/java9",
+      "project": ":logging-interceptor",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-logging-interceptor/src/java9/java",
+        "okhttp-logging-interceptor/src/java9/kotlin",
+        "okhttp-logging-interceptor/src/main/java9"
+      ],
+      "friends": [
+        ":logging-interceptor/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":logging-interceptor/java9Test",
+      "project": ":logging-interceptor",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-logging-interceptor/src/java9Test/java",
+        "okhttp-logging-interceptor/src/java9Test/kotlin",
+        "okhttp-logging-interceptor/src/test/java9"
+      ],
+      "friends": [
+        ":logging-interceptor/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":logging-interceptor/main",
+      "project": ":logging-interceptor",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-logging-interceptor/src/main/java",
+        "okhttp-logging-interceptor/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":logging-interceptor/osgi",
+      "project": ":logging-interceptor",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-logging-interceptor/src/osgi/java",
+        "okhttp-logging-interceptor/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":logging-interceptor/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":logging-interceptor/test",
+      "project": ":logging-interceptor",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-logging-interceptor/src/test/java",
+        "okhttp-logging-interceptor/src/test/kotlin"
+      ],
+      "friends": [
+        ":logging-interceptor/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver/java9",
+      "project": ":mockwebserver",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-deprecated/src/java9/java",
+        "mockwebserver-deprecated/src/java9/kotlin",
+        "mockwebserver-deprecated/src/main/java9"
+      ],
+      "friends": [
+        ":mockwebserver/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver/java9Test",
+      "project": ":mockwebserver",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-deprecated/src/java9Test/java",
+        "mockwebserver-deprecated/src/java9Test/kotlin",
+        "mockwebserver-deprecated/src/test/java9"
+      ],
+      "friends": [
+        ":mockwebserver/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver/main",
+      "project": ":mockwebserver",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-deprecated/src/main/java",
+        "mockwebserver-deprecated/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver/test",
+      "project": ":mockwebserver",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-deprecated/src/test/java",
+        "mockwebserver-deprecated/src/test/kotlin"
+      ],
+      "friends": [
+        ":mockwebserver/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit4/java9",
+      "project": ":mockwebserver3-junit4",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit4/src/java9/java",
+        "mockwebserver-junit4/src/java9/kotlin",
+        "mockwebserver-junit4/src/main/java9"
+      ],
+      "friends": [
+        ":mockwebserver3-junit4/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit4/java9Test",
+      "project": ":mockwebserver3-junit4",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit4/src/java9Test/java",
+        "mockwebserver-junit4/src/java9Test/kotlin",
+        "mockwebserver-junit4/src/test/java9"
+      ],
+      "friends": [
+        ":mockwebserver3-junit4/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.junit.vintage:junit-vintage-engine:5.13.4",
+        "org.opentest4j:opentest4j:1.3.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit4/main",
+      "project": ":mockwebserver3-junit4",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit4/src/main/java",
+        "mockwebserver-junit4/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit4/test",
+      "project": ":mockwebserver3-junit4",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit4/src/test/java",
+        "mockwebserver-junit4/src/test/kotlin"
+      ],
+      "friends": [
+        ":mockwebserver3-junit4/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.junit.vintage:junit-vintage-engine:5.13.4",
+        "org.opentest4j:opentest4j:1.3.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit5/java9",
+      "project": ":mockwebserver3-junit5",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit5/src/java9/java",
+        "mockwebserver-junit5/src/java9/kotlin",
+        "mockwebserver-junit5/src/main/java9"
+      ],
+      "friends": [
+        ":mockwebserver3-junit5/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit5/java9Test",
+      "project": ":mockwebserver3-junit5",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit5/src/java9Test/java",
+        "mockwebserver-junit5/src/java9Test/kotlin",
+        "mockwebserver-junit5/src/test/java9"
+      ],
+      "friends": [
+        ":mockwebserver3-junit5/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit5:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit5/main",
+      "project": ":mockwebserver3-junit5",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit5/src/main/java",
+        "mockwebserver-junit5/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.opentest4j:opentest4j:1.3.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3-junit5/test",
+      "project": ":mockwebserver3-junit5",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver-junit5/src/test/java",
+        "mockwebserver-junit5/src/test/kotlin"
+      ],
+      "friends": [
+        ":mockwebserver3-junit5/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit5:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3/java9",
+      "project": ":mockwebserver3",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver/src/java9/java",
+        "mockwebserver/src/java9/kotlin",
+        "mockwebserver/src/main/java9"
+      ],
+      "friends": [
+        ":mockwebserver3/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3/java9Test",
+      "project": ":mockwebserver3",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver/src/java9Test/java",
+        "mockwebserver/src/java9Test/kotlin",
+        "mockwebserver/src/test/java9"
+      ],
+      "friends": [
+        ":mockwebserver3/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3/main",
+      "project": ":mockwebserver3",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver/src/main/java",
+        "mockwebserver/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":mockwebserver3/test",
+      "project": ":mockwebserver3",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "mockwebserver/src/test/java",
+        "mockwebserver/src/test/kotlin"
+      ],
+      "friends": [
+        ":mockwebserver3/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okcurl/main",
+      "project": ":okcurl",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okcurl/src/main/java",
+        "okcurl/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":logging-interceptor/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.github.ajalt.clikt:clikt-core-jvm:5.1.0",
+        "com.github.ajalt.clikt:clikt-jvm:5.1.0",
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okcurl/test",
+      "project": ":okcurl",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okcurl/src/test/java",
+        "okcurl/src/test/kotlin"
+      ],
+      "friends": [
+        ":okcurl/main"
+      ],
+      "projects": [
+        ":logging-interceptor/main",
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.github.ajalt.clikt:clikt-core-jvm:5.1.0",
+        "com.github.ajalt.clikt:clikt-jvm:5.1.0",
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains.kotlin:kotlin-test-junit5:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-brotli/java9",
+      "project": ":okhttp-brotli",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-brotli/src/java9/java",
+        "okhttp-brotli/src/java9/kotlin",
+        "okhttp-brotli/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-brotli/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-brotli/java9Test",
+      "project": ":okhttp-brotli",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-brotli/src/java9Test/java",
+        "okhttp-brotli/src/java9Test/kotlin",
+        "okhttp-brotli/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-brotli/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.brotli:dec:0.1.2",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-brotli/main",
+      "project": ":okhttp-brotli",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-brotli/src/main/java",
+        "okhttp-brotli/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.brotli:dec:0.1.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-brotli/osgi",
+      "project": ":okhttp-brotli",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-brotli/src/osgi/java",
+        "okhttp-brotli/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-brotli/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-brotli/test",
+      "project": ":okhttp-brotli",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-brotli/src/test/java",
+        "okhttp-brotli/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-brotli/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.brotli:dec:0.1.2",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-coroutines/java9",
+      "project": ":okhttp-coroutines",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-coroutines/src/java9/java",
+        "okhttp-coroutines/src/java9/kotlin",
+        "okhttp-coroutines/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-coroutines/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-coroutines/java9Test",
+      "project": ":okhttp-coroutines",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-coroutines/src/java9Test/java",
+        "okhttp-coroutines/src/java9Test/kotlin",
+        "okhttp-coroutines/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-coroutines/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.11.0",
+        "org.jetbrains:annotations:23.0.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-coroutines/main",
+      "project": ":okhttp-coroutines",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-coroutines/src/main/java",
+        "okhttp-coroutines/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+        "org.jetbrains:annotations:23.0.0"
+      ]
+    },
+    {
+      "id": ":okhttp-coroutines/osgi",
+      "project": ":okhttp-coroutines",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-coroutines/src/osgi/java",
+        "okhttp-coroutines/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-coroutines/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-coroutines/test",
+      "project": ":okhttp-coroutines",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-coroutines/src/test/java",
+        "okhttp-coroutines/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-coroutines/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.11.0",
+        "org.jetbrains:annotations:23.0.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-dnsoverhttps/java9",
+      "project": ":okhttp-dnsoverhttps",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-dnsoverhttps/src/java9/java",
+        "okhttp-dnsoverhttps/src/java9/kotlin",
+        "okhttp-dnsoverhttps/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-dnsoverhttps/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-dnsoverhttps/java9Test",
+      "project": ":okhttp-dnsoverhttps",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-dnsoverhttps/src/java9Test/java",
+        "okhttp-dnsoverhttps/src/java9Test/kotlin",
+        "okhttp-dnsoverhttps/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-dnsoverhttps/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-dnsoverhttps/main",
+      "project": ":okhttp-dnsoverhttps",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-dnsoverhttps/src/main/java",
+        "okhttp-dnsoverhttps/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-dnsoverhttps/osgi",
+      "project": ":okhttp-dnsoverhttps",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-dnsoverhttps/src/osgi/java",
+        "okhttp-dnsoverhttps/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-dnsoverhttps/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-dnsoverhttps/test",
+      "project": ":okhttp-dnsoverhttps",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-dnsoverhttps/src/test/java",
+        "okhttp-dnsoverhttps/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-dnsoverhttps/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-hpacktests/main",
+      "project": ":okhttp-hpacktests",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-hpacktests/src/main/java",
+        "okhttp-hpacktests/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-hpacktests/test",
+      "project": ":okhttp-hpacktests",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-hpacktests/src/test/java",
+        "okhttp-hpacktests/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-hpacktests/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi-kotlin:1.15.2",
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-reflect:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-idna-mapping-table/main",
+      "project": ":okhttp-idna-mapping-table",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-idna-mapping-table/src/main/java",
+        "okhttp-idna-mapping-table/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup:kotlinpoet-jvm:2.3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.20",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-idna-mapping-table/test",
+      "project": ":okhttp-idna-mapping-table",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-idna-mapping-table/src/test/java",
+        "okhttp-idna-mapping-table/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-idna-mapping-table/main"
+      ],
+      "projects": [],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup:kotlinpoet-jvm:2.3.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.20",
+        "org.jetbrains:annotations:13.0",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.opentest4j:opentest4j:1.3.0"
+      ]
+    },
+    {
+      "id": ":okhttp-java-net-cookiejar/java9",
+      "project": ":okhttp-java-net-cookiejar",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-java-net-cookiejar/src/java9/java",
+        "okhttp-java-net-cookiejar/src/java9/kotlin",
+        "okhttp-java-net-cookiejar/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-java-net-cookiejar/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-java-net-cookiejar/java9Test",
+      "project": ":okhttp-java-net-cookiejar",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-java-net-cookiejar/src/java9Test/java",
+        "okhttp-java-net-cookiejar/src/java9Test/kotlin",
+        "okhttp-java-net-cookiejar/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-java-net-cookiejar/main"
+      ],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-java-net-cookiejar/main",
+      "project": ":okhttp-java-net-cookiejar",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-java-net-cookiejar/src/main/java",
+        "okhttp-java-net-cookiejar/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-java-net-cookiejar/osgi",
+      "project": ":okhttp-java-net-cookiejar",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-java-net-cookiejar/src/osgi/java",
+        "okhttp-java-net-cookiejar/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-java-net-cookiejar/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-java-net-cookiejar/test",
+      "project": ":okhttp-java-net-cookiejar",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-java-net-cookiejar/src/test/java",
+        "okhttp-java-net-cookiejar/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-java-net-cookiejar/main"
+      ],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-osgi-tests/main",
+      "project": ":okhttp-osgi-tests",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-osgi-tests/src/main/java",
+        "okhttp-osgi-tests/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":logging-interceptor/main",
+        ":okhttp-brotli/main",
+        ":okhttp-coroutines/main",
+        ":okhttp-dnsoverhttps/main",
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp-sse/main",
+        ":okhttp-tls/main",
+        ":okhttp-urlconnection/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.brotli:dec:0.1.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-osgi-tests/test",
+      "project": ":okhttp-osgi-tests",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-osgi-tests/src/test/java",
+        "okhttp-osgi-tests/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-osgi-tests/main"
+      ],
+      "projects": [
+        ":logging-interceptor/main",
+        ":mockwebserver3/main",
+        ":okhttp-brotli/main",
+        ":okhttp-coroutines/main",
+        ":okhttp-dnsoverhttps/main",
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp-sse/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp-urlconnection/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "biz.aQute.bnd:biz.aQute.bnd.util:7.3.0",
+        "biz.aQute.bnd:biz.aQute.bndlib:7.3.0",
+        "biz.aQute.bnd:biz.aQute.repository:7.3.0",
+        "biz.aQute.bnd:biz.aQute.resolve:7.3.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.brotli:dec:0.1.2",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "org.osgi:org.osgi.dto:1.0.0",
+        "org.osgi:org.osgi.framework:1.8.0",
+        "org.osgi:org.osgi.resource:1.0.0",
+        "org.osgi:org.osgi.service.coordinator:1.0.2",
+        "org.osgi:org.osgi.service.log:1.3.0",
+        "org.osgi:org.osgi.service.repository:1.1.0",
+        "org.osgi:org.osgi.service.resolver:1.1.1",
+        "org.osgi:org.osgi.service.serviceloader:1.0.0",
+        "org.osgi:org.osgi.util.function:1.2.0",
+        "org.osgi:org.osgi.util.promise:1.3.0",
+        "org.osgi:org.osgi.util.tracker:1.5.4",
+        "org.osgi:osgi.annotation:8.1.0",
+        "org.slf4j:slf4j-api:1.7.25",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-sse/java9",
+      "project": ":okhttp-sse",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-sse/src/java9/java",
+        "okhttp-sse/src/java9/kotlin",
+        "okhttp-sse/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-sse/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-sse/java9Test",
+      "project": ":okhttp-sse",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-sse/src/java9Test/java",
+        "okhttp-sse/src/java9Test/kotlin",
+        "okhttp-sse/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-sse/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-sse/main",
+      "project": ":okhttp-sse",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-sse/src/main/java",
+        "okhttp-sse/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-sse/osgi",
+      "project": ":okhttp-sse",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-sse/src/osgi/java",
+        "okhttp-sse/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-sse/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-sse/test",
+      "project": ":okhttp-sse",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-sse/src/test/java",
+        "okhttp-sse/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-sse/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-testing-support/main",
+      "project": ":okhttp-testing-support",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-testing-support/src/main/java",
+        "okhttp-testing-support/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcpkix-jdk15to18:1.84",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.bouncycastle:bctls-jdk15to18:1.84",
+        "org.bouncycastle:bcutil-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "org.robolectric:android-all:16-robolectric-13921718",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-testing-support/test",
+      "project": ":okhttp-testing-support",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-testing-support/src/test/java",
+        "okhttp-testing-support/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-testing-support/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcpkix-jdk15to18:1.84",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.bouncycastle:bctls-jdk15to18:1.84",
+        "org.bouncycastle:bcutil-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-tls/java9",
+      "project": ":okhttp-tls",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-tls/src/java9/java",
+        "okhttp-tls/src/java9/kotlin",
+        "okhttp-tls/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-tls/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-tls/java9Test",
+      "project": ":okhttp-tls",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-tls/src/java9Test/java",
+        "okhttp-tls/src/java9Test/kotlin",
+        "okhttp-tls/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-tls/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-tls/main",
+      "project": ":okhttp-tls",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-tls/src/main/java",
+        "okhttp-tls/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-tls/osgi",
+      "project": ":okhttp-tls",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-tls/src/osgi/java",
+        "okhttp-tls/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-tls/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-tls/test",
+      "project": ":okhttp-tls",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-tls/src/test/java",
+        "okhttp-tls/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-tls/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp-urlconnection/java9",
+      "project": ":okhttp-urlconnection",
+      "compilation": "java9",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-urlconnection/src/java9/java",
+        "okhttp-urlconnection/src/java9/kotlin",
+        "okhttp-urlconnection/src/main/java9"
+      ],
+      "friends": [
+        ":okhttp-urlconnection/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-urlconnection/java9Test",
+      "project": ":okhttp-urlconnection",
+      "compilation": "java9Test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-urlconnection/src/java9Test/java",
+        "okhttp-urlconnection/src/java9Test/kotlin",
+        "okhttp-urlconnection/src/test/java9"
+      ],
+      "friends": [
+        ":okhttp-urlconnection/main"
+      ],
+      "projects": [
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-urlconnection/main",
+      "project": ":okhttp-urlconnection",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-urlconnection/src/main/java",
+        "okhttp-urlconnection/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-urlconnection/osgi",
+      "project": ":okhttp-urlconnection",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-urlconnection/src/osgi/java",
+        "okhttp-urlconnection/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-urlconnection/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-urlconnection/test",
+      "project": ":okhttp-urlconnection",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-urlconnection/src/test/java",
+        "okhttp-urlconnection/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-urlconnection/main"
+      ],
+      "projects": [
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-zstd/main",
+      "project": ":okhttp-zstd",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-zstd/src/main/java",
+        "okhttp-zstd/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup.zstd:zstd-kmp-okio-jvm:0.4.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-zstd/osgi",
+      "project": ":okhttp-zstd",
+      "compilation": "osgi",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-zstd/src/osgi/java",
+        "okhttp-zstd/src/osgi/kotlin"
+      ],
+      "friends": [
+        ":okhttp-zstd/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp-zstd/test",
+      "project": ":okhttp-zstd",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp-zstd/src/test/java",
+        "okhttp-zstd/src/test/kotlin"
+      ],
+      "friends": [
+        ":okhttp-zstd/main"
+      ],
+      "projects": [
+        ":mockwebserver3/main",
+        ":okhttp-brotli/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup.zstd:zstd-kmp-okio-jvm:0.4.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.brotli:dec:0.1.2",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":okhttp/deviceTest",
+      "project": ":okhttp",
+      "compilation": "deviceTest",
+      "platform": "androidJvm",
+      "sourceRoots": [
+        "okhttp/src/androidDeviceTest/kotlin"
+      ],
+      "friends": [
+        ":okhttp/main"
+      ],
+      "projects": [],
+      "libs": [],
+      "errors": [
+        "org.gradle.api.internal.artifacts.ivyservice.TypedResolveException: Could not resolve all artifacts for configuration ':okhttp:androidDeviceTestCompileClasspath'."
+      ]
+    },
+    {
+      "id": ":okhttp/hostTest",
+      "project": ":okhttp",
+      "compilation": "hostTest",
+      "platform": "androidJvm",
+      "sourceRoots": [
+        "okhttp/src/androidHostTest/kotlin",
+        "okhttp/src/commonTest/kotlin"
+      ],
+      "friends": [
+        ":okhttp/main"
+      ],
+      "projects": [],
+      "libs": [],
+      "errors": [
+        "org.gradle.api.internal.artifacts.ivyservice.TypedResolveException: Could not resolve all artifacts for configuration ':okhttp:androidHostTestCompileClasspath'."
+      ]
+    },
+    {
+      "id": ":okhttp/main",
+      "project": ":okhttp",
+      "compilation": "main",
+      "platform": "androidJvm",
+      "sourceRoots": [
+        "okhttp/build/generated/sources/idnaMappingTable",
+        "okhttp/build/generated/sources/kotlinTemplates",
+        "okhttp/src/androidMain/kotlin",
+        "okhttp/src/commonJvmAndroid/kotlin",
+        "okhttp/src/commonMain/kotlin",
+        "okhttp/src/jvmMain/java",
+        "okhttp/src/main/java"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "androidx.annotation:annotation-jvm:1.10.0",
+        "androidx.startup:startup-runtime:1.2.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.bouncycastle:bctls-jdk15to18:1.84",
+        "org.bouncycastle:bcutil-jdk15to18:1.84",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":okhttp/main",
+      "project": ":okhttp",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp/build/generated/sources/idnaMappingTable",
+        "okhttp/build/generated/sources/kotlinTemplates",
+        "okhttp/src/commonJvmAndroid/kotlin",
+        "okhttp/src/commonMain/kotlin",
+        "okhttp/src/jvmMain/java",
+        "okhttp/src/jvmMain/kotlin",
+        "okhttp/src/main/java"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.bouncycastle:bctls-jdk15to18:1.84",
+        "org.bouncycastle:bcutil-jdk15to18:1.84",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.graalvm.compiler:compiler:25.0.3",
+        "org.graalvm.espresso:espresso-svm:25.0.3",
+        "org.graalvm.nativeimage:native-image-base:25.0.3",
+        "org.graalvm.nativeimage:objectfile:25.0.3",
+        "org.graalvm.nativeimage:pointsto:25.0.3",
+        "org.graalvm.nativeimage:svm-capnproto-runtime:25.0.3",
+        "org.graalvm.nativeimage:svm-configure:25.0.3",
+        "org.graalvm.nativeimage:svm:25.0.3",
+        "org.graalvm.sdk:collections:25.0.3",
+        "org.graalvm.sdk:nativeimage-libgraal:25.0.3",
+        "org.graalvm.sdk:nativeimage:25.0.3",
+        "org.graalvm.sdk:word:25.0.3",
+        "org.graalvm.truffle:truffle-compiler:25.0.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.openjsse:openjsse:1.1.14"
+      ]
+    },
+    {
+      "id": ":okhttp/test",
+      "project": ":okhttp",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "okhttp/src/commonTest/kotlin",
+        "okhttp/src/jvmTest/java",
+        "okhttp/src/jvmTest/kotlin"
+      ],
+      "friends": [
+        ":okhttp/main"
+      ],
+      "projects": [
+        ":logging-interceptor/main",
+        ":mockwebserver/main",
+        ":mockwebserver3-junit4/main",
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-brotli/main",
+        ":okhttp-coroutines/main",
+        ":okhttp-dnsoverhttps/main",
+        ":okhttp-idna-mapping-table/main",
+        ":okhttp-java-net-cookiejar/main",
+        ":okhttp-sse/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp-urlconnection/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "app.cash.burst:burst-jvm:2.10.2",
+        "com.squareup.moshi:moshi-kotlin:1.15.2",
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup:kotlinpoet-jvm:2.3.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.bouncycastle:bctls-jdk15to18:1.84",
+        "org.bouncycastle:bcutil-jdk15to18:1.84",
+        "org.brotli:dec:0.1.2",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.graalvm.compiler:compiler:25.0.3",
+        "org.graalvm.espresso:espresso-svm:25.0.3",
+        "org.graalvm.nativeimage:native-image-base:25.0.3",
+        "org.graalvm.nativeimage:objectfile:25.0.3",
+        "org.graalvm.nativeimage:pointsto:25.0.3",
+        "org.graalvm.nativeimage:svm-capnproto-runtime:25.0.3",
+        "org.graalvm.nativeimage:svm-configure:25.0.3",
+        "org.graalvm.nativeimage:svm:25.0.3",
+        "org.graalvm.sdk:collections:25.0.3",
+        "org.graalvm.sdk:nativeimage-libgraal:25.0.3",
+        "org.graalvm.sdk:nativeimage:25.0.3",
+        "org.graalvm.sdk:word:25.0.3",
+        "org.graalvm.truffle:truffle-compiler:25.0.3",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-reflect:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.20",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.2.21",
+        "org.jetbrains.kotlin:kotlin-test:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0",
+        "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat",
+        "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0",
+        "org.jetbrains:annotations:23.0.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.junit.vintage:junit-vintage-engine:5.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":samples:compare/main",
+      "project": ":samples:compare",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/compare/src/main/java",
+        "samples/compare/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.1.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:compare/test",
+      "project": ":samples:compare",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/compare/src/test/java",
+        "samples/compare/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:compare/main"
+      ],
+      "projects": [
+        ":mockwebserver3-junit5/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apache.httpcomponents.client5:httpclient5:5.6.1",
+        "org.apache.httpcomponents.core5:httpcore5-h2:5.4",
+        "org.apache.httpcomponents.core5:httpcore5:5.4",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.eclipse.jetty:jetty-client:9.4.58.v20250814",
+        "org.eclipse.jetty:jetty-http:9.4.58.v20250814",
+        "org.eclipse.jetty:jetty-io:9.4.58.v20250814",
+        "org.eclipse.jetty:jetty-util:9.4.58.v20250814",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "org.slf4j:slf4j-api:1.7.36",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":samples:crawler/main",
+      "project": ":samples:crawler",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/crawler/src/main/java",
+        "samples/crawler/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.jsoup:jsoup:1.22.2"
+      ]
+    },
+    {
+      "id": ":samples:crawler/test",
+      "project": ":samples:crawler",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/crawler/src/test/java",
+        "samples/crawler/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:crawler/main"
+      ],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.jsoup:jsoup:1.22.2"
+      ]
+    },
+    {
+      "id": ":samples:guide/main",
+      "project": ":samples:guide",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/guide/build/generated/ksp/main/java",
+        "samples/guide/build/generated/ksp/main/kotlin",
+        "samples/guide/src/main/java",
+        "samples/guide/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":samples:guide/test",
+      "project": ":samples:guide",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/guide/build/generated/ksp/test/java",
+        "samples/guide/build/generated/ksp/test/kotlin",
+        "samples/guide/src/test/java",
+        "samples/guide/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:guide/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp-testing-support/main",
+        ":okhttp-tls/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.willowtreeapps.assertk:assertk-jvm:0.28.1",
+        "junit:junit:4.13.2",
+        "org.apiguardian:apiguardian-api:1.1.2",
+        "org.bouncycastle:bcprov-jdk15to18:1.84",
+        "org.codehaus.mojo:animal-sniffer-annotations:1.27",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.hamcrest:hamcrest-core:3.0",
+        "org.hamcrest:hamcrest-library:3.0",
+        "org.hamcrest:hamcrest:3.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat",
+        "org.jetbrains:annotations:13.0",
+        "org.junit-pioneer:junit-pioneer:1.9.1",
+        "org.junit.jupiter:junit-jupiter-api:5.13.4",
+        "org.junit.jupiter:junit-jupiter-engine:5.13.4",
+        "org.junit.jupiter:junit-jupiter-params:5.13.4",
+        "org.junit.platform:junit-platform-commons:1.13.4",
+        "org.junit.platform:junit-platform-engine:1.13.4",
+        "org.openjsse:openjsse:1.1.14",
+        "org.opentest4j:opentest4j:1.3.0",
+        "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0"
+      ]
+    },
+    {
+      "id": ":samples:simple-client/main",
+      "project": ":samples:simple-client",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/simple-client/src/main/java",
+        "samples/simple-client/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:simple-client/test",
+      "project": ":samples:simple-client",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/simple-client/src/test/java",
+        "samples/simple-client/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:simple-client/main"
+      ],
+      "projects": [
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:slack/main",
+      "project": ":samples:slack",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/slack/src/main/java",
+        "samples/slack/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:slack/test",
+      "project": ":samples:slack",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/slack/src/test/java",
+        "samples/slack/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:slack/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:static-server/main",
+      "project": ":samples:static-server",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/static-server/src/main/java",
+        "samples/static-server/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:static-server/test",
+      "project": ":samples:static-server",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/static-server/src/test/java",
+        "samples/static-server/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:static-server/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:tlssurvey/main",
+      "project": ":samples:tlssurvey",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/tlssurvey/build/generated/ksp/main/java",
+        "samples/tlssurvey/build/generated/ksp/main/kotlin",
+        "samples/tlssurvey/src/main/java",
+        "samples/tlssurvey/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":okhttp-coroutines/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi-kotlin:1.15.2",
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup.retrofit2:converter-moshi:3.0.0",
+        "com.squareup.retrofit2:retrofit:3.0.0",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.jetbrains.kotlin:kotlin-reflect:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:tlssurvey/test",
+      "project": ":samples:tlssurvey",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/tlssurvey/build/generated/ksp/test/java",
+        "samples/tlssurvey/build/generated/ksp/test/kotlin",
+        "samples/tlssurvey/src/test/java",
+        "samples/tlssurvey/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:tlssurvey/main"
+      ],
+      "projects": [
+        ":okhttp-coroutines/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.squareup.moshi:moshi-kotlin:1.15.2",
+        "com.squareup.moshi:moshi:1.15.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "com.squareup.retrofit2:converter-moshi:3.0.0",
+        "com.squareup.retrofit2:retrofit:3.0.0",
+        "org.conscrypt:conscrypt-openjdk-uber:2.5.2",
+        "org.jetbrains.kotlin:kotlin-reflect:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:unixdomainsockets/main",
+      "project": ":samples:unixdomainsockets",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/unixdomainsockets/src/main/java",
+        "samples/unixdomainsockets/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.github.jnr:jffi:1.3.15",
+        "com.github.jnr:jnr-a64asm:1.0.0",
+        "com.github.jnr:jnr-constants:0.10.4",
+        "com.github.jnr:jnr-enxio:0.32.20",
+        "com.github.jnr:jnr-ffi:2.2.19",
+        "com.github.jnr:jnr-posix:3.1.22",
+        "com.github.jnr:jnr-unixsocket:0.38.25",
+        "com.github.jnr:jnr-x86asm:1.0.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.ow2.asm:asm-analysis:9.7.1",
+        "org.ow2.asm:asm-commons:9.7.1",
+        "org.ow2.asm:asm-tree:9.7.1",
+        "org.ow2.asm:asm-util:9.7.1",
+        "org.ow2.asm:asm:9.7.1"
+      ]
+    },
+    {
+      "id": ":samples:unixdomainsockets/test",
+      "project": ":samples:unixdomainsockets",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/unixdomainsockets/src/test/java",
+        "samples/unixdomainsockets/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:unixdomainsockets/main"
+      ],
+      "projects": [
+        ":mockwebserver/main",
+        ":mockwebserver3/main",
+        ":okhttp/main"
+      ],
+      "libs": [
+        "com.github.jnr:jffi:1.3.15",
+        "com.github.jnr:jnr-a64asm:1.0.0",
+        "com.github.jnr:jnr-constants:0.10.4",
+        "com.github.jnr:jnr-enxio:0.32.20",
+        "com.github.jnr:jnr-ffi:2.2.19",
+        "com.github.jnr:jnr-posix:3.1.22",
+        "com.github.jnr:jnr-unixsocket:0.38.25",
+        "com.github.jnr:jnr-x86asm:1.0.2",
+        "com.squareup.okio:okio-jvm:3.17.0",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.2.21",
+        "org.jetbrains:annotations:13.0",
+        "org.ow2.asm:asm-analysis:9.7.1",
+        "org.ow2.asm:asm-commons:9.7.1",
+        "org.ow2.asm:asm-tree:9.7.1",
+        "org.ow2.asm:asm-util:9.7.1",
+        "org.ow2.asm:asm:9.7.1"
+      ]
+    }
+  ],
+  "artifacts": {
+    "androidx.annotation:annotation-jvm:1.10.0": {
+      "url": "https://repo1.maven.org/maven2/androidx/annotation/annotation-jvm/1.10.0/annotation-jvm-1.10.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/androidx/annotation/annotation-jvm/1.10.0/annotation-jvm-1.10.0-sources.jar",
+      "sha1": "388cfaa79001d0f024d28f6a13d5a3dfc2f0e18f",
+      "cachedName": "annotation-jvm-1.10.0.jar"
+    },
+    "androidx.startup:startup-runtime:1.2.0": {
+      "url": "https://repo1.maven.org/maven2/androidx/startup/startup-runtime/1.2.0/startup-runtime-1.2.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/androidx/startup/startup-runtime/1.2.0/startup-runtime-1.2.0-sources.jar",
+      "sha1": "db6080018fb5afc5f1f74243f418fadcfb3e874a",
+      "cachedName": "startup-runtime-1.2.0.aar"
+    },
+    "app.cash.burst:burst-jvm:2.10.2": {
+      "url": "https://repo1.maven.org/maven2/app/cash/burst/burst-jvm/2.10.2/burst-jvm-2.10.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/app/cash/burst/burst-jvm/2.10.2/burst-jvm-2.10.2-sources.jar",
+      "sha1": "b034f7ad93fdfabf07698e9927049eab2e03c558",
+      "cachedName": "burst-jvm-2.10.2.jar"
+    },
+    "biz.aQute.bnd:biz.aQute.bnd.util:7.3.0": {
+      "url": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.bnd.util/7.3.0/biz.aQute.bnd.util-7.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.bnd.util/7.3.0/biz.aQute.bnd.util-7.3.0-sources.jar",
+      "sha1": "4edc06c7d00cd2ec0acb9b631c825ee859a4ee42",
+      "cachedName": "biz.aQute.bnd.util-7.3.0.jar"
+    },
+    "biz.aQute.bnd:biz.aQute.bndlib:7.3.0": {
+      "url": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.bndlib/7.3.0/biz.aQute.bndlib-7.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.bndlib/7.3.0/biz.aQute.bndlib-7.3.0-sources.jar",
+      "sha1": "1d9ab34f6d3cf88f4e31b3587771ebd3aa230c95",
+      "cachedName": "biz.aQute.bndlib-7.3.0.jar"
+    },
+    "biz.aQute.bnd:biz.aQute.repository:7.3.0": {
+      "url": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.repository/7.3.0/biz.aQute.repository-7.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.repository/7.3.0/biz.aQute.repository-7.3.0-sources.jar",
+      "sha1": "4a25217aef88418b74dac6ff82f34dc34e92ba27",
+      "cachedName": "biz.aQute.repository-7.3.0.jar"
+    },
+    "biz.aQute.bnd:biz.aQute.resolve:7.3.0": {
+      "url": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.resolve/7.3.0/biz.aQute.resolve-7.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/biz/aQute/bnd/biz.aQute.resolve/7.3.0/biz.aQute.resolve-7.3.0-sources.jar",
+      "sha1": "d64a5445bfd298d4496f3cc24d783fab50ab28af",
+      "cachedName": "biz.aQute.resolve-7.3.0.jar"
+    },
+    "com.fasterxml.jackson.core:jackson-annotations:2.10.3": {
+      "url": "https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.10.3/jackson-annotations-2.10.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/fasterxml/jackson/core/jackson-annotations/2.10.3/jackson-annotations-2.10.3-sources.jar"
+    },
+    "com.github.ajalt.clikt:clikt-core-jvm:5.1.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/clikt/clikt-core-jvm/5.1.0/clikt-core-jvm-5.1.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/clikt/clikt-core-jvm/5.1.0/clikt-core-jvm-5.1.0-sources.jar",
+      "sha1": "ecf03e3f2e70f3b22daa4a891113311bf6846fdc",
+      "cachedName": "clikt-jvm.jar"
+    },
+    "com.github.ajalt.clikt:clikt-jvm:5.1.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/clikt/clikt-jvm/5.1.0/clikt-jvm-5.1.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/clikt/clikt-jvm/5.1.0/clikt-jvm-5.1.0-sources.jar",
+      "sha1": "78194e6f3b3066bcbaad3c84babf49ce1111be1a",
+      "cachedName": "clikt-mordant-jvm.jar"
+    },
+    "com.github.ajalt.colormath:colormath-jvm:3.6.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/colormath/colormath-jvm/3.6.0/colormath-jvm-3.6.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/colormath/colormath-jvm/3.6.0/colormath-jvm-3.6.0-sources.jar",
+      "sha1": "d5593e3f07b2447bec0b17f5cb7141a0f0de9688",
+      "cachedName": "colormath-jvm.jar"
+    },
+    "com.github.ajalt.mordant:mordant-core-jvm:3.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-core-jvm/3.0.2/mordant-core-jvm-3.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-core-jvm/3.0.2/mordant-core-jvm-3.0.2-sources.jar",
+      "sha1": "9969171c4236b6df161370bd454e523c94961af1",
+      "cachedName": "mordant-jvm.jar"
+    },
+    "com.github.ajalt.mordant:mordant-jvm:3.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-jvm/3.0.2/mordant-jvm-3.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-jvm/3.0.2/mordant-jvm-3.0.2-sources.jar",
+      "sha1": "ce34373aa2e8f4ab8c3f229615676e7da88de2ad",
+      "cachedName": "mordant-omnibus-jvm.jar"
+    },
+    "com.github.docker-java:docker-java-api:3.4.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-api/3.4.2/docker-java-api-3.4.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-api/3.4.2/docker-java-api-3.4.2-sources.jar",
+      "sha1": "90aef34aa23575de51923c83771fbe378b2eb4e5",
+      "cachedName": "docker-java-api-3.4.2.jar"
+    },
+    "com.github.docker-java:docker-java-transport-zerodep:3.4.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-transport-zerodep/3.4.2/docker-java-transport-zerodep-3.4.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-transport-zerodep/3.4.2/docker-java-transport-zerodep-3.4.2-sources.jar",
+      "sha1": "784b535b8e294e699032abead0687b6773761e34",
+      "cachedName": "docker-java-transport-zerodep-3.4.2.jar"
+    },
+    "com.github.docker-java:docker-java-transport:3.4.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-transport/3.4.2/docker-java-transport-3.4.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/docker-java/docker-java-transport/3.4.2/docker-java-transport-3.4.2-sources.jar",
+      "sha1": "e70abb944ff1fe7c25fbcdecd31c732772a07a6e",
+      "cachedName": "docker-java-transport-3.4.2.jar"
+    },
+    "com.github.jnr:jffi:1.3.15": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jffi/1.3.15/jffi-1.3.15.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jffi/1.3.15/jffi-1.3.15-sources.jar",
+      "sha1": "4d5016e7a6042b8b01ec4e55803ef79f684b217e",
+      "cachedName": "jffi-1.3.15.jar"
+    },
+    "com.github.jnr:jnr-a64asm:1.0.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-a64asm/1.0.0/jnr-a64asm-1.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-a64asm/1.0.0/jnr-a64asm-1.0.0-sources.jar"
+    },
+    "com.github.jnr:jnr-constants:0.10.4": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-constants/0.10.4/jnr-constants-0.10.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-constants/0.10.4/jnr-constants-0.10.4-sources.jar"
+    },
+    "com.github.jnr:jnr-enxio:0.32.20": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-enxio/0.32.20/jnr-enxio-0.32.20.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-enxio/0.32.20/jnr-enxio-0.32.20-sources.jar",
+      "sha1": "b2cec8e40691976e1e2686d92edefa7e060a7798",
+      "cachedName": "jnr-enxio-0.32.20.jar"
+    },
+    "com.github.jnr:jnr-ffi:2.2.19": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-ffi/2.2.19/jnr-ffi-2.2.19.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-ffi/2.2.19/jnr-ffi-2.2.19-sources.jar",
+      "sha1": "2b0e946924b7f63b5375840398bfaec50265626d",
+      "cachedName": "jnr-ffi-2.2.19.jar"
+    },
+    "com.github.jnr:jnr-posix:3.1.22": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-posix/3.1.22/jnr-posix-3.1.22.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-posix/3.1.22/jnr-posix-3.1.22-sources.jar",
+      "sha1": "f11ed8edba66935b0ddb76c2caa0e57d2653ddeb",
+      "cachedName": "jnr-posix-3.1.22.jar"
+    },
+    "com.github.jnr:jnr-unixsocket:0.38.25": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-unixsocket/0.38.25/jnr-unixsocket-0.38.25.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-unixsocket/0.38.25/jnr-unixsocket-0.38.25-sources.jar",
+      "sha1": "e8e0a87d80789510109337d6b66df7d8f90dfbee",
+      "cachedName": "jnr-unixsocket-0.38.25.jar"
+    },
+    "com.github.jnr:jnr-x86asm:1.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/jnr/jnr-x86asm/1.0.2/jnr-x86asm-1.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/jnr/jnr-x86asm/1.0.2/jnr-x86asm-1.0.2-sources.jar"
+    },
+    "com.squareup.moshi:moshi-kotlin:1.15.2": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/moshi/moshi-kotlin/1.15.2/moshi-kotlin-1.15.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/moshi/moshi-kotlin/1.15.2/moshi-kotlin-1.15.2-sources.jar",
+      "sha1": "7b1097b592daa615344f3d52d5a4147d4eb29583",
+      "cachedName": "moshi-kotlin-1.15.2.jar"
+    },
+    "com.squareup.moshi:moshi:1.15.2": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/moshi/moshi/1.15.2/moshi-1.15.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/moshi/moshi/1.15.2/moshi-1.15.2-sources.jar",
+      "sha1": "8e9a6b11929c7c162a4ded3bb064cbd514af639a",
+      "cachedName": "moshi-1.15.2.jar"
+    },
+    "com.squareup.okio:okio-fakefilesystem-jvm:3.17.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/okio/okio-fakefilesystem-jvm/3.17.0/okio-fakefilesystem-jvm-3.17.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/okio/okio-fakefilesystem-jvm/3.17.0/okio-fakefilesystem-jvm-3.17.0-sources.jar",
+      "sha1": "ef1e1e2d83cbe7db033ed6db0d27385521a39516",
+      "cachedName": "okio-fakefilesystem-jvm-3.17.0.jar"
+    },
+    "com.squareup.okio:okio-jvm:3.17.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/3.17.0/okio-jvm-3.17.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/okio/okio-jvm/3.17.0/okio-jvm-3.17.0-sources.jar",
+      "sha1": "a12d684ec0df9541b3869ae60a4a5257fd3613df",
+      "cachedName": "okio-jvm-3.17.0.jar"
+    },
+    "com.squareup.retrofit2:converter-moshi:3.0.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/retrofit2/converter-moshi/3.0.0/converter-moshi-3.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/retrofit2/converter-moshi/3.0.0/converter-moshi-3.0.0-sources.jar",
+      "sha1": "4077e3a5d530448507c5f69b043523c3bf8e0595",
+      "cachedName": "converter-moshi-3.0.0.jar"
+    },
+    "com.squareup.retrofit2:retrofit:3.0.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/retrofit2/retrofit/3.0.0/retrofit-3.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/retrofit2/retrofit/3.0.0/retrofit-3.0.0-sources.jar",
+      "sha1": "c0cdf6d243c5187732134129fda05a74f9197874",
+      "cachedName": "retrofit-3.0.0.jar"
+    },
+    "com.squareup.zstd:zstd-kmp-okio-jvm:0.4.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/zstd/zstd-kmp-okio-jvm/0.4.0/zstd-kmp-okio-jvm-0.4.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/zstd/zstd-kmp-okio-jvm/0.4.0/zstd-kmp-okio-jvm-0.4.0-sources.jar",
+      "sha1": "e0feaa076613c288411209b48eeece0e8831081d",
+      "cachedName": "zstd-kmp-okio-jvm-0.4.0.jar"
+    },
+    "com.squareup:kotlinpoet-jvm:2.3.0": {
+      "url": "https://repo1.maven.org/maven2/com/squareup/kotlinpoet-jvm/2.3.0/kotlinpoet-jvm-2.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/squareup/kotlinpoet-jvm/2.3.0/kotlinpoet-jvm-2.3.0-sources.jar",
+      "sha1": "eccfe946e0bb72774b11c46d59a057e25729ca1d",
+      "cachedName": "kotlinpoet-jvm-2.3.0.jar"
+    },
+    "com.willowtreeapps.assertk:assertk-jvm:0.28.1": {
+      "url": "https://repo1.maven.org/maven2/com/willowtreeapps/assertk/assertk-jvm/0.28.1/assertk-jvm-0.28.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/willowtreeapps/assertk/assertk-jvm/0.28.1/assertk-jvm-0.28.1-sources.jar",
+      "sha1": "63bbadf60ec71d38eecbdb7ec882e00e35a80ec1",
+      "cachedName": "assertk-jvm-0.28.1.jar"
+    },
+    "junit:junit:4.13.2": {
+      "url": "https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2-sources.jar",
+      "sha1": "8ac9e16d933b6fb43bc7f576336b8f4d7eb5ba12",
+      "cachedName": "junit-4.13.2.jar"
+    },
+    "net.java.dev.jna:jna:5.13.0": {
+      "url": "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/net/java/dev/jna/jna/5.13.0/jna-5.13.0-sources.jar",
+      "sha1": "1200e7ebeedbe0d10062093f32925a912020e747",
+      "cachedName": "jna-5.13.0.jar"
+    },
+    "org.apache.commons:commons-compress:1.24.0": {
+      "url": "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/1.24.0/commons-compress-1.24.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/apache/commons/commons-compress/1.24.0/commons-compress-1.24.0-sources.jar",
+      "sha1": "b4b1b5a3d9573b2970fddab236102c0a4d27d35e",
+      "cachedName": "commons-compress-1.24.0.jar"
+    },
+    "org.apache.httpcomponents.client5:httpclient5:5.6.1": {
+      "url": "https://repo1.maven.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.1/httpclient5-5.6.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/apache/httpcomponents/client5/httpclient5/5.6.1/httpclient5-5.6.1-sources.jar",
+      "sha1": "b418ba210ace28adf920f1decf64d673953d07cf",
+      "cachedName": "httpclient5-5.6.1.jar"
+    },
+    "org.apache.httpcomponents.core5:httpcore5-h2:5.4": {
+      "url": "https://repo1.maven.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4/httpcore5-h2-5.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/apache/httpcomponents/core5/httpcore5-h2/5.4/httpcore5-h2-5.4-sources.jar",
+      "sha1": "83cdd62ef3140664f46be59c2c2727141d1c5a32",
+      "cachedName": "httpcore5-h2-5.4.jar"
+    },
+    "org.apache.httpcomponents.core5:httpcore5:5.4": {
+      "url": "https://repo1.maven.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4/httpcore5-5.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/apache/httpcomponents/core5/httpcore5/5.4/httpcore5-5.4-sources.jar",
+      "sha1": "e40011ec0dae056466399f8e414ede4772001621",
+      "cachedName": "httpcore5-5.4.jar"
+    },
+    "org.apiguardian:apiguardian-api:1.1.2": {
+      "url": "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/apiguardian/apiguardian-api/1.1.2/apiguardian-api-1.1.2-sources.jar",
+      "sha1": "a231e0d844d2721b0fa1b238006d15c6ded6842a",
+      "cachedName": "apiguardian-api-1.1.2.jar"
+    },
+    "org.bouncycastle:bcpkix-jdk15to18:1.84": {
+      "url": "https://repo1.maven.org/maven2/org/bouncycastle/bcpkix-jdk15to18/1.84/bcpkix-jdk15to18-1.84.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/bouncycastle/bcpkix-jdk15to18/1.84/bcpkix-jdk15to18-1.84-sources.jar",
+      "sha1": "375ca724eefb14f902300a4d425b65d623a3d560",
+      "cachedName": "bcpkix-jdk15to18-1.84.jar"
+    },
+    "org.bouncycastle:bcprov-jdk15to18:1.84": {
+      "url": "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk15to18/1.84/bcprov-jdk15to18-1.84.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk15to18/1.84/bcprov-jdk15to18-1.84-sources.jar",
+      "sha1": "eadf198ca82ee6e59cca8caab8ef293dfc0e5775",
+      "cachedName": "bcprov-jdk15to18-1.84.jar"
+    },
+    "org.bouncycastle:bctls-jdk15to18:1.84": {
+      "url": "https://repo1.maven.org/maven2/org/bouncycastle/bctls-jdk15to18/1.84/bctls-jdk15to18-1.84.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/bouncycastle/bctls-jdk15to18/1.84/bctls-jdk15to18-1.84-sources.jar",
+      "sha1": "f9b1a4333b21e57803a5246c535d1d5f7d07c2a3",
+      "cachedName": "bctls-jdk15to18-1.84.jar"
+    },
+    "org.bouncycastle:bcutil-jdk15to18:1.84": {
+      "url": "https://repo1.maven.org/maven2/org/bouncycastle/bcutil-jdk15to18/1.84/bcutil-jdk15to18-1.84.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/bouncycastle/bcutil-jdk15to18/1.84/bcutil-jdk15to18-1.84-sources.jar",
+      "sha1": "c579930dda1cb20601ef85fb29e0054c525a6c47",
+      "cachedName": "bcutil-jdk15to18-1.84.jar"
+    },
+    "org.brotli:dec:0.1.2": {
+      "url": "https://repo1.maven.org/maven2/org/brotli/dec/0.1.2/dec-0.1.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/brotli/dec/0.1.2/dec-0.1.2-sources.jar"
+    },
+    "org.codehaus.mojo:animal-sniffer-annotations:1.27": {
+      "url": "https://repo1.maven.org/maven2/org/codehaus/mojo/animal-sniffer-annotations/1.27/animal-sniffer-annotations-1.27.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/codehaus/mojo/animal-sniffer-annotations/1.27/animal-sniffer-annotations-1.27-sources.jar",
+      "sha1": "c8dc3113676f4d40d4cec38366d4e02ebb8c70cb",
+      "cachedName": "animal-sniffer-annotations-1.27.jar"
+    },
+    "org.conscrypt:conscrypt-openjdk-uber:2.5.2": {
+      "url": "https://repo1.maven.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.5.2/conscrypt-openjdk-uber-2.5.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/conscrypt/conscrypt-openjdk-uber/2.5.2/conscrypt-openjdk-uber-2.5.2-sources.jar",
+      "sha1": "d858f142ea189c62771c505a6548d8606ac098fe",
+      "cachedName": "conscrypt-openjdk-uber-2.5.2.jar"
+    },
+    "org.eclipse.jetty:jetty-client:9.4.58.v20250814": {
+      "url": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-client/9.4.58.v20250814/jetty-client-9.4.58.v20250814.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-client/9.4.58.v20250814/jetty-client-9.4.58.v20250814-sources.jar",
+      "sha1": "4cd34d919db0fa69fc2a0c7a071e826a1aa45d39",
+      "cachedName": "jetty-client-9.4.58.v20250814.jar"
+    },
+    "org.eclipse.jetty:jetty-http:9.4.58.v20250814": {
+      "url": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-http/9.4.58.v20250814/jetty-http-9.4.58.v20250814.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-http/9.4.58.v20250814/jetty-http-9.4.58.v20250814-sources.jar",
+      "sha1": "98c52c56ecc1eedd9e05327f266f35c5ef8bf0c4",
+      "cachedName": "jetty-http-9.4.58.v20250814.jar"
+    },
+    "org.eclipse.jetty:jetty-io:9.4.58.v20250814": {
+      "url": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-io/9.4.58.v20250814/jetty-io-9.4.58.v20250814.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-io/9.4.58.v20250814/jetty-io-9.4.58.v20250814-sources.jar",
+      "sha1": "e198dae4d91fa79d9c1e2e039870d49c487c45cf",
+      "cachedName": "jetty-io-9.4.58.v20250814.jar"
+    },
+    "org.eclipse.jetty:jetty-util:9.4.58.v20250814": {
+      "url": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/9.4.58.v20250814/jetty-util-9.4.58.v20250814.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/eclipse/jetty/jetty-util/9.4.58.v20250814/jetty-util-9.4.58.v20250814-sources.jar",
+      "sha1": "4175e2c7b347d31dba112e8a6f168a029a5f4225",
+      "cachedName": "jetty-util-9.4.58.v20250814.jar"
+    },
+    "org.graalvm.compiler:compiler:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/compiler/compiler/25.0.3/compiler-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/compiler/compiler/25.0.3/compiler-25.0.3-sources.jar",
+      "sha1": "b572b5335366b8a7d88f85e3a12e811bfae7b6ff",
+      "cachedName": "compiler-25.0.3.jar"
+    },
+    "org.graalvm.espresso:espresso-svm:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/espresso/espresso-svm/25.0.3/espresso-svm-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/espresso/espresso-svm/25.0.3/espresso-svm-25.0.3-sources.jar",
+      "sha1": "c3fa903783b16b9120fde70279fb3167297c07be",
+      "cachedName": "espresso-svm-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:native-image-base:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/native-image-base/25.0.3/native-image-base-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/native-image-base/25.0.3/native-image-base-25.0.3-sources.jar",
+      "sha1": "b5bb1a60e16377d72cb10bc0bedcae8bb2b16a09",
+      "cachedName": "native-image-base-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:objectfile:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/objectfile/25.0.3/objectfile-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/objectfile/25.0.3/objectfile-25.0.3-sources.jar",
+      "sha1": "1608cb530786d7d9fe44750738f121a0e459ab80",
+      "cachedName": "objectfile-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:pointsto:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/pointsto/25.0.3/pointsto-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/pointsto/25.0.3/pointsto-25.0.3-sources.jar",
+      "sha1": "7ac0600c053afda349840d475fb9abab3f5927b2",
+      "cachedName": "pointsto-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:svm-capnproto-runtime:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm-capnproto-runtime/25.0.3/svm-capnproto-runtime-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm-capnproto-runtime/25.0.3/svm-capnproto-runtime-25.0.3-sources.jar",
+      "sha1": "90b46d3421fb23a7c85069b1d6c701e849fa8d32",
+      "cachedName": "svm-capnproto-runtime-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:svm-configure:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm-configure/25.0.3/svm-configure-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm-configure/25.0.3/svm-configure-25.0.3-sources.jar",
+      "sha1": "3cf4b1ff0b1556b9ed399a3ade0f950dc524e99a",
+      "cachedName": "svm-configure-25.0.3.jar"
+    },
+    "org.graalvm.nativeimage:svm:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm/25.0.3/svm-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/nativeimage/svm/25.0.3/svm-25.0.3-sources.jar",
+      "sha1": "8bb7325c865021a18dfec4be26e08b1359f3ee4b",
+      "cachedName": "svm-25.0.3.jar"
+    },
+    "org.graalvm.sdk:collections:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/sdk/collections/25.0.3/collections-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/sdk/collections/25.0.3/collections-25.0.3-sources.jar",
+      "sha1": "4215d26f8d0a56bb5f407f7f4bdbb298f3a8eff7",
+      "cachedName": "collections-25.0.3.jar"
+    },
+    "org.graalvm.sdk:nativeimage-libgraal:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/sdk/nativeimage-libgraal/25.0.3/nativeimage-libgraal-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/sdk/nativeimage-libgraal/25.0.3/nativeimage-libgraal-25.0.3-sources.jar",
+      "sha1": "776b833e2006816a22fd898d358543af83b3fcd8",
+      "cachedName": "nativeimage-libgraal-25.0.3.jar"
+    },
+    "org.graalvm.sdk:nativeimage:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/sdk/nativeimage/25.0.3/nativeimage-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/sdk/nativeimage/25.0.3/nativeimage-25.0.3-sources.jar",
+      "sha1": "73acdb910dcdd3ba971b0317a65a07b2566c6a3d",
+      "cachedName": "nativeimage-25.0.3.jar"
+    },
+    "org.graalvm.sdk:word:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/sdk/word/25.0.3/word-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/sdk/word/25.0.3/word-25.0.3-sources.jar",
+      "sha1": "c7cb321dd1ae011e9f278f19398b5fb6846c94d5",
+      "cachedName": "word-25.0.3.jar"
+    },
+    "org.graalvm.truffle:truffle-compiler:25.0.3": {
+      "url": "https://repo1.maven.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.3/truffle-compiler-25.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/graalvm/truffle/truffle-compiler/25.0.3/truffle-compiler-25.0.3-sources.jar",
+      "sha1": "3e31ddbe45dfd89fae69c1e21f9735baa2a337ec",
+      "cachedName": "truffle-compiler-25.0.3.jar"
+    },
+    "org.hamcrest:hamcrest-core:1.3": {
+      "url": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3-sources.jar",
+      "sha1": "42a25dc3219429f0e5d060061f71acb49bf010a0",
+      "cachedName": "hamcrest-core-1.3.jar"
+    },
+    "org.hamcrest:hamcrest-core:3.0": {
+      "url": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/3.0/hamcrest-core-3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/3.0/hamcrest-core-3.0-sources.jar",
+      "sha1": "254f69f4b0ca22198acfc19fcdd5f96140431c3e",
+      "cachedName": "hamcrest-core-3.0.jar"
+    },
+    "org.hamcrest:hamcrest-library:3.0": {
+      "url": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-library/3.0/hamcrest-library-3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-library/3.0/hamcrest-library-3.0-sources.jar",
+      "sha1": "d42c7c6c28654a3d1eb654edaa82fd85c01ce417",
+      "cachedName": "hamcrest-library-3.0.jar"
+    },
+    "org.hamcrest:hamcrest:3.0": {
+      "url": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest/3.0/hamcrest-3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest/3.0/hamcrest-3.0-sources.jar",
+      "sha1": "8fd9b78a8e6a6510a078a9e30e9e86a6035cfaf7",
+      "cachedName": "hamcrest-3.0.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-osgi-bundle:2.2.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-osgi-bundle/2.2.21/kotlin-osgi-bundle-2.2.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-osgi-bundle/2.2.21/kotlin-osgi-bundle-2.2.21-sources.jar",
+      "sha1": "398ab4390e94b8db8ee1789c88a95b69e8f86e38",
+      "cachedName": "kotlin-osgi-bundle-2.2.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-reflect:1.8.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.8.21/kotlin-reflect-1.8.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-reflect/1.8.21/kotlin-reflect-1.8.21-sources.jar",
+      "sha1": "662838019bc1141f8a311180d93b9e13765c7f55",
+      "cachedName": "kotlin-reflect-1.8.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk7/1.8.21/kotlin-stdlib-jdk7-1.8.21-sources.jar",
+      "sha1": "7473b8cd3c0ef9932345baf569bc398e8a717046",
+      "cachedName": "kotlin-stdlib-jdk7-1.8.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/1.8.21/kotlin-stdlib-jdk8-1.8.21-sources.jar",
+      "sha1": "67f57e154437cd9e6e9cf368394b95814836ff88",
+      "cachedName": "kotlin-stdlib-jdk8-1.8.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.1.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/kotlin-stdlib-2.1.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.1.21/kotlin-stdlib-2.1.21-sources.jar",
+      "sha1": "97a0975aa19d925e109537af60eb46902920015c",
+      "cachedName": "kotlin-stdlib-2.1.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.2.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.2.21/kotlin-stdlib-2.2.21-sources.jar",
+      "sha1": "fa374a986e128314c3db00a20aae55f72a258511",
+      "cachedName": "kotlin-stdlib-2.2.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.0/kotlin-stdlib-2.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.0/kotlin-stdlib-2.3.0-sources.jar",
+      "sha1": "ebc4eb2b6e6c91b6c844c1e3183920d86f2ef656",
+      "cachedName": "kotlin-stdlib-2.3.0.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.3.20": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.20/kotlin-stdlib-2.3.20.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.20/kotlin-stdlib-2.3.20-sources.jar",
+      "sha1": "ed866de74ad3d49086a27bbd75952cd186479436",
+      "cachedName": "kotlin-stdlib-2.3.20.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-test-junit5:2.2.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit5/2.2.21/kotlin-test-junit5-2.2.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit5/2.2.21/kotlin-test-junit5-2.2.21-sources.jar",
+      "sha1": "6f1a0ba78b3080f14cbfa448235e5eca2bc31d36",
+      "cachedName": "kotlin-test-junit5-2.2.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-test-junit:2.2.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit/2.2.21/kotlin-test-junit-2.2.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit/2.2.21/kotlin-test-junit-2.2.21-sources.jar",
+      "sha1": "e0a567c97f619e713ca27b1f79db818b1d3ddda0",
+      "cachedName": "kotlin-test-junit-2.2.21.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-test:2.2.21": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test/2.2.21/kotlin-test-2.2.21.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test/2.2.21/kotlin-test-2.2.21-sources.jar",
+      "sha1": "44f2e0643410431fd067bff8bee01df344a8d204",
+      "cachedName": "kotlin-test-2.2.21.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.11.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.11.0/kotlinx-coroutines-core-jvm-1.11.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.11.0/kotlinx-coroutines-core-jvm-1.11.0-sources.jar",
+      "sha1": "3d57dc678bd8d72a60e7adf0eca5c54e3f4f4b79",
+      "cachedName": "kotlinx-coroutines-core-jvm-1.11.0.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.11.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test-jvm/1.11.0/kotlinx-coroutines-test-jvm-1.11.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test-jvm/1.11.0/kotlinx-coroutines-test-jvm-1.11.0-sources.jar",
+      "sha1": "1dfe8ce2b805d913922f283b386895bd0979dfcb",
+      "cachedName": "kotlinx-coroutines-test-jvm-1.11.0.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.7.1-0.6.x-compat": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-datetime-jvm/0.7.1-0.6.x-compat/kotlinx-datetime-jvm-0.7.1-0.6.x-compat.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-datetime-jvm/0.7.1-0.6.x-compat/kotlinx-datetime-jvm-0.7.1-0.6.x-compat-sources.jar",
+      "sha1": "b1b640d848677394c1a6731bc6b97a8f0193cda1",
+      "cachedName": "kotlinx-datetime-jvm-0.7.1-0.6.x-compat.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.11.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.11.0/kotlinx-serialization-core-jvm-1.11.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.11.0/kotlinx-serialization-core-jvm-1.11.0-sources.jar",
+      "sha1": "c1905c9bf7452b045d5af9248835abe64ddad6bf",
+      "cachedName": "kotlinx-serialization-core-jvm-1.11.0.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.11.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.11.0/kotlinx-serialization-json-jvm-1.11.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.11.0/kotlinx-serialization-json-jvm-1.11.0-sources.jar",
+      "sha1": "e7e045e99e56f07599bb9ccb708c2190e2af0606",
+      "cachedName": "kotlinx-serialization-json-jvm-1.11.0.jar"
+    },
+    "org.jetbrains:annotations:13.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0-sources.jar",
+      "sha1": "919f0dfe192fb4e063e7dacadee7f8bb9a2672a9",
+      "cachedName": "annotations-13.0.jar"
+    },
+    "org.jetbrains:annotations:17.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/annotations/17.0.0/annotations-17.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/annotations/17.0.0/annotations-17.0.0-sources.jar",
+      "sha1": "8ceead41f4e71821919dbdb7a9847608f1a938cb",
+      "cachedName": "annotations-17.0.0.jar"
+    },
+    "org.jetbrains:annotations:23.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0-sources.jar",
+      "sha1": "8cc20c07506ec18e0834947b84a864bfc094484e",
+      "cachedName": "annotations-23.0.0.jar"
+    },
+    "org.jsoup:jsoup:1.22.2": {
+      "url": "https://repo1.maven.org/maven2/org/jsoup/jsoup/1.22.2/jsoup-1.22.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jsoup/jsoup/1.22.2/jsoup-1.22.2-sources.jar",
+      "sha1": "3e7aa5e79f51efa3d0ec15140e186140173119f7",
+      "cachedName": "jsoup-1.22.2.jar"
+    },
+    "org.junit-pioneer:junit-pioneer:1.9.1": {
+      "url": "https://repo1.maven.org/maven2/org/junit-pioneer/junit-pioneer/1.9.1/junit-pioneer-1.9.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit-pioneer/junit-pioneer/1.9.1/junit-pioneer-1.9.1-sources.jar",
+      "sha1": "8b528fa0a49297582932bdd9096c84dedf71cf25",
+      "cachedName": "junit-pioneer-1.9.1.jar"
+    },
+    "org.junit.jupiter:junit-jupiter-api:5.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-api/5.13.4/junit-jupiter-api-5.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-api/5.13.4/junit-jupiter-api-5.13.4-sources.jar",
+      "sha1": "2817f736551fe4949b79924715ef6f594ee072f4",
+      "cachedName": "junit-jupiter-api-5.13.4.jar"
+    },
+    "org.junit.jupiter:junit-jupiter-engine:5.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-engine/5.13.4/junit-jupiter-engine-5.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-engine/5.13.4/junit-jupiter-engine-5.13.4-sources.jar",
+      "sha1": "d29fc8b6a28d21b8741f299ae4deb3e3aa68b2e8",
+      "cachedName": "junit-jupiter-engine-5.13.4.jar"
+    },
+    "org.junit.jupiter:junit-jupiter-params:5.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-params/5.13.4/junit-jupiter-params-5.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/jupiter/junit-jupiter-params/5.13.4/junit-jupiter-params-5.13.4-sources.jar"
+    },
+    "org.junit.platform:junit-platform-commons:1.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/1.13.4/junit-platform-commons-1.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-commons/1.13.4/junit-platform-commons-1.13.4-sources.jar",
+      "sha1": "8f63c7ed05b473d95cc63d1082054d7bfcf9c0e5",
+      "cachedName": "junit-platform-commons-1.13.4.jar"
+    },
+    "org.junit.platform:junit-platform-engine:1.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/1.13.4/junit-platform-engine-1.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/platform/junit-platform-engine/1.13.4/junit-platform-engine-1.13.4-sources.jar",
+      "sha1": "cdd49063ae6e25494d1a9a08f4a9ab5de2b73bcb",
+      "cachedName": "junit-platform-engine-1.13.4.jar"
+    },
+    "org.junit.vintage:junit-vintage-engine:5.13.4": {
+      "url": "https://repo1.maven.org/maven2/org/junit/vintage/junit-vintage-engine/5.13.4/junit-vintage-engine-5.13.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/junit/vintage/junit-vintage-engine/5.13.4/junit-vintage-engine-5.13.4-sources.jar",
+      "sha1": "9fa3f512a7b8de3013eb63e51623c9e73f8d0e34",
+      "cachedName": "junit-vintage-engine-5.13.4.jar"
+    },
+    "org.mock-server:mockserver-client-java-no-dependencies:5.15.0": {
+      "url": "https://repo1.maven.org/maven2/org/mock-server/mockserver-client-java-no-dependencies/5.15.0/mockserver-client-java-no-dependencies-5.15.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/mock-server/mockserver-client-java-no-dependencies/5.15.0/mockserver-client-java-no-dependencies-5.15.0-sources.jar",
+      "sha1": "96937122875c1dd53d28c5dd3d2f18b78665aba6",
+      "cachedName": "mockserver-client-java-no-dependencies-5.15.0.jar"
+    },
+    "org.openjsse:openjsse:1.1.14": {
+      "url": "https://repo1.maven.org/maven2/org/openjsse/openjsse/1.1.14/openjsse-1.1.14.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/openjsse/openjsse/1.1.14/openjsse-1.1.14-sources.jar",
+      "sha1": "580775f79eb5671c83e979e4d394770f401a8048",
+      "cachedName": "openjsse-1.1.14.jar"
+    },
+    "org.opentest4j:opentest4j:1.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/opentest4j/opentest4j/1.3.0/opentest4j-1.3.0-sources.jar",
+      "sha1": "152ea56b3a72f655d4fd677fc0ef2596c3dd5e6e",
+      "cachedName": "opentest4j-1.3.0.jar"
+    },
+    "org.osgi:org.osgi.dto:1.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.dto/1.0.0/org.osgi.dto-1.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.dto/1.0.0/org.osgi.dto-1.0.0-sources.jar",
+      "sha1": "1d01eb8c487477f929127d4a88fbfe97af0379a4",
+      "cachedName": "org.osgi.dto-1.0.0.jar"
+    },
+    "org.osgi:org.osgi.framework:1.8.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.framework/1.8.0/org.osgi.framework-1.8.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.framework/1.8.0/org.osgi.framework-1.8.0-sources.jar",
+      "sha1": "b54d03f9621136b7d9d93b5017b0a4fa490e78b0",
+      "cachedName": "org.osgi.framework-1.8.0.jar"
+    },
+    "org.osgi:org.osgi.resource:1.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.resource/1.0.0/org.osgi.resource-1.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.resource/1.0.0/org.osgi.resource-1.0.0-sources.jar",
+      "sha1": "343c88949132984b3f2d4175a72c40b77dc65619",
+      "cachedName": "org.osgi.resource-1.0.0.jar"
+    },
+    "org.osgi:org.osgi.service.coordinator:1.0.2": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.coordinator/1.0.2/org.osgi.service.coordinator-1.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.coordinator/1.0.2/org.osgi.service.coordinator-1.0.2-sources.jar",
+      "sha1": "1e16482d86640d296584b0fa23129c73bb4a4123",
+      "cachedName": "org.osgi.service.coordinator-1.0.2.jar"
+    },
+    "org.osgi:org.osgi.service.log:1.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.log/1.3.0/org.osgi.service.log-1.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.log/1.3.0/org.osgi.service.log-1.3.0-sources.jar",
+      "sha1": "ca330e0489eac540d7fc1917556081695ebc3428",
+      "cachedName": "org.osgi.service.log-1.3.0.jar"
+    },
+    "org.osgi:org.osgi.service.repository:1.1.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.repository/1.1.0/org.osgi.service.repository-1.1.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.repository/1.1.0/org.osgi.service.repository-1.1.0-sources.jar",
+      "sha1": "64ef667172ece1a39b0bd9471b8336c5f002370d",
+      "cachedName": "org.osgi.service.repository-1.1.0.jar"
+    },
+    "org.osgi:org.osgi.service.resolver:1.1.1": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.resolver/1.1.1/org.osgi.service.resolver-1.1.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.resolver/1.1.1/org.osgi.service.resolver-1.1.1-sources.jar",
+      "sha1": "a275db5df7f8b0f00d38d2ac397ef0d644dc6785",
+      "cachedName": "org.osgi.service.resolver-1.1.1.jar"
+    },
+    "org.osgi:org.osgi.service.serviceloader:1.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.serviceloader/1.0.0/org.osgi.service.serviceloader-1.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.service.serviceloader/1.0.0/org.osgi.service.serviceloader-1.0.0-sources.jar",
+      "sha1": "3728ff37909c6a3c1870b3e851342d9f2bd3cc63",
+      "cachedName": "org.osgi.service.serviceloader-1.0.0.jar"
+    },
+    "org.osgi:org.osgi.util.function:1.2.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.function/1.2.0/org.osgi.util.function-1.2.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.function/1.2.0/org.osgi.util.function-1.2.0-sources.jar",
+      "sha1": "9fe65a02596b68e06aad340f41e33d53e3f7b8a7",
+      "cachedName": "org.osgi.util.function-1.2.0.jar"
+    },
+    "org.osgi:org.osgi.util.promise:1.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.promise/1.3.0/org.osgi.util.promise-1.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.promise/1.3.0/org.osgi.util.promise-1.3.0-sources.jar",
+      "sha1": "8c9fe683028fdcfd8d8b3fb9175ea0d4f582a3c3",
+      "cachedName": "org.osgi.util.promise-1.3.0.jar"
+    },
+    "org.osgi:org.osgi.util.tracker:1.5.4": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.tracker/1.5.4/org.osgi.util.tracker-1.5.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/org.osgi.util.tracker/1.5.4/org.osgi.util.tracker-1.5.4-sources.jar",
+      "sha1": "eec58ba28538cb05b7d78aff8c915d6d35b66db8",
+      "cachedName": "org.osgi.util.tracker-1.5.4.jar"
+    },
+    "org.osgi:osgi.annotation:8.1.0": {
+      "url": "https://repo1.maven.org/maven2/org/osgi/osgi.annotation/8.1.0/osgi.annotation-8.1.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/osgi/osgi.annotation/8.1.0/osgi.annotation-8.1.0-sources.jar",
+      "sha1": "59d42736bcc0af2144ba5c1a12ff7c08ea4b7e12",
+      "cachedName": "osgi.annotation-8.1.0.jar"
+    },
+    "org.ow2.asm:asm-analysis:9.7.1": {
+      "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1-sources.jar",
+      "sha1": "f97a3b319f0ed6a8cd944dc79060d3912a28985f",
+      "cachedName": "asm-analysis-9.7.1.jar"
+    },
+    "org.ow2.asm:asm-commons:9.7.1": {
+      "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1-sources.jar",
+      "sha1": "406c6a2225cfe1819f102a161e54cc16a5c24f75",
+      "cachedName": "asm-commons-9.7.1.jar"
+    },
+    "org.ow2.asm:asm-tree:9.7.1": {
+      "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm-tree/9.7.1/asm-tree-9.7.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/ow2/asm/asm-tree/9.7.1/asm-tree-9.7.1-sources.jar",
+      "sha1": "3a53139787663b139de76b627fca0084ab60d32c",
+      "cachedName": "asm-tree-9.7.1.jar"
+    },
+    "org.ow2.asm:asm-util:9.7.1": {
+      "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1-sources.jar",
+      "sha1": "9e23359b598ec6b74b23e53110dd5c577adf2243",
+      "cachedName": "asm-util-9.7.1.jar"
+    },
+    "org.ow2.asm:asm:9.7.1": {
+      "url": "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1-sources.jar",
+      "sha1": "f0ed132a49244b042cd0e15702ab9f2ce3cc8436",
+      "cachedName": "asm-9.7.1.jar"
+    },
+    "org.rnorth.duct-tape:duct-tape:1.0.8": {
+      "url": "https://repo1.maven.org/maven2/org/rnorth/duct-tape/duct-tape/1.0.8/duct-tape-1.0.8.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/rnorth/duct-tape/duct-tape/1.0.8/duct-tape-1.0.8-sources.jar",
+      "sha1": "92edc22a9ab2f3e17c9bf700aaee377d50e8b530",
+      "cachedName": "duct-tape-1.0.8.jar"
+    },
+    "org.robolectric:android-all:16-robolectric-13921718": {
+      "url": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718/android-all-16-robolectric-13921718.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/robolectric/android-all/16-robolectric-13921718/android-all-16-robolectric-13921718-sources.jar",
+      "sha1": "6c7b88d363a52044649d7756a079e62b9ee82434",
+      "cachedName": "android-all-16-robolectric-13921718.jar"
+    },
+    "org.slf4j:slf4j-api:1.7.25": {
+      "url": "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.25/slf4j-api-1.7.25.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.25/slf4j-api-1.7.25-sources.jar",
+      "sha1": "da76ca59f6a57ee3102f8f9bd9cee742973efa8a",
+      "cachedName": "slf4j-api-1.7.25.jar"
+    },
+    "org.slf4j:slf4j-api:1.7.36": {
+      "url": "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/slf4j/slf4j-api/1.7.36/slf4j-api-1.7.36-sources.jar",
+      "sha1": "6c62681a2f655b49963a5983b8b0950a6120ae14",
+      "cachedName": "slf4j-api-1.7.36.jar"
+    },
+    "org.testcontainers:junit-jupiter:1.21.4": {
+      "url": "https://repo1.maven.org/maven2/org/testcontainers/junit-jupiter/1.21.4/junit-jupiter-1.21.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/testcontainers/junit-jupiter/1.21.4/junit-jupiter-1.21.4-sources.jar",
+      "sha1": "268b0aca9c79c19b65988d98a688fce81861aa77",
+      "cachedName": "junit-jupiter-1.21.4.jar"
+    },
+    "org.testcontainers:mockserver:1.21.4": {
+      "url": "https://repo1.maven.org/maven2/org/testcontainers/mockserver/1.21.4/mockserver-1.21.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/testcontainers/mockserver/1.21.4/mockserver-1.21.4-sources.jar",
+      "sha1": "2ce3c1a50ff82a1fe3bdede8fbd8c38f09248b04",
+      "cachedName": "mockserver-1.21.4.jar"
+    },
+    "org.testcontainers:testcontainers:1.21.4": {
+      "url": "https://repo1.maven.org/maven2/org/testcontainers/testcontainers/1.21.4/testcontainers-1.21.4.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/testcontainers/testcontainers/1.21.4/testcontainers-1.21.4-sources.jar",
+      "sha1": "d61745358c9ecdb8a5a124ce40c972d56a93fd60",
+      "cachedName": "testcontainers-1.21.4.jar"
+    },
+    "software.amazon.cryptools:AmazonCorrettoCryptoProvider:2.5.0": {
+      "url": "https://repo1.maven.org/maven2/software/amazon/cryptools/AmazonCorrettoCryptoProvider/2.5.0/AmazonCorrettoCryptoProvider-2.5.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/software/amazon/cryptools/AmazonCorrettoCryptoProvider/2.5.0/AmazonCorrettoCryptoProvider-2.5.0-sources.jar",
+      "sha1": "6dc6ac5491e62d3f7dc1ab0ffad75624fdb4c71f",
+      "cachedName": "AmazonCorrettoCryptoProvider-2.5.0-osx-aarch_64.jar"
+    }
+  }
+}
