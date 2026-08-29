@@ -49,6 +49,27 @@ import {
   parseFile,
 } from "../tokenize";
 import {
+  buildSignature,
+  buildTypeInfo,
+  declaredTypeOf,
+  detailNode,
+  reanchorCapture,
+  genericDoc,
+  genericRefShape,
+  genericSignature,
+  headOf,
+  memberKindOf,
+  memberOf,
+  splitParamDocs,
+} from "./treesitter-generic";
+import {
+  PROFILES,
+  STRUCTURES,
+  stripDocLine,
+  type GenericProfile,
+  type StructureRule,
+} from "./treesitter-profiles";
+import {
   GO_BUILTINS,
   PY_BUILTINS,
   SYMBOL_QUERIES,
@@ -61,9 +82,44 @@ import type {
   IntelExtractInput,
   IntelExtractor,
   IntelFileRecords,
+  IntelMember,
   IntelOccurrence,
+  IntelSignature,
   IntelSymbol,
+  IntelTypeInfo,
+  IntelTypeRef,
 } from "./types";
+
+/** Grammar row for the fallback tier: the hand-tuned Go/Python/Zig specs, or a
+ *  generic PROFILE (which is a SymbolQuerySpec plus the profile-driven rules). */
+export function specFor(key: GrammarKey): SymbolQuerySpec | undefined {
+  return SYMBOL_QUERIES[key] ?? PROFILES[key];
+}
+export function profileFor(key: GrammarKey): GenericProfile | undefined {
+  return SYMBOL_QUERIES[key] === undefined ? PROFILES[key] : undefined;
+}
+/** The v2 structure rules of a grammar: a profile's own, or the
+ *  structure-only row the hand-tuned grammars (go/python/zig) supply. */
+export function structureFor(key: GrammarKey): StructureRule | undefined {
+  return profileFor(key)?.structure ?? STRUCTURES[key];
+}
+
+/** Which grammars a catalog language's files can be parsed with. */
+const LANGUAGE_GRAMMARS: Record<LanguageId, GrammarKey[]> = {
+  c: ["c"],
+  cpp: ["cpp", "c"],
+  csharp: ["csharp"],
+  go: ["go"],
+  java: ["java"],
+  javascript: ["javascript", "typescript", "tsx"],
+  kotlin: ["kotlin"],
+  php: ["php"],
+  python: ["python"],
+  rust: ["rust"],
+  swift: ["swift"],
+  typescript: ["typescript", "tsx", "javascript"],
+  zig: ["zig"],
+};
 
 const require = createRequire(import.meta.url);
 const execFileAsync = promisify(execFile);
@@ -105,6 +161,21 @@ export type Def = {
   nameRow?: number;
   nameCol?: number;
   exported: boolean;
+  /* ---- v2 structure (profile-driven grammars; spec v2 §1) ---- */
+  /** structured signature of a function/method */
+  sig?: IntelSignature;
+  /** type shape + bases; `members` is filled by the per-file post-pass */
+  typeInfo?: IntelTypeInfo;
+  /** written type of a field / variable / parameter */
+  declared?: IntelTypeRef;
+  /** how this definition is shown in its container's member list */
+  memberKind?: import("@monkeytype/schemas/codebases").CodeIntelMemberKind;
+  /** static/class member */
+  static?: boolean;
+  /** forward declaration / prototype: ranks after a real definition */
+  prototype?: boolean;
+  /** produced by a profile-driven grammar (v2 structure available) */
+  generic?: boolean;
 };
 
 type ImportSpec = {
@@ -184,6 +255,9 @@ type Toolchain = {
     dists: Map<string, { dist: string; version: string }>;
   };
   zig?: { lib: string; version: string };
+  /** profile-driven languages: dependency name -> version (package.json,
+   *  Cargo.lock, composer.json) so external symbols carry a real version */
+  versions?: Map<string, string>;
   note: string[];
 };
 
@@ -322,12 +396,16 @@ function commentDocOf(
       n = n.previousNamedSibling;
       continue;
     }
+    // some grammars (tree-sitter-rust) make the trailing newline part of the
+    // comment node, so it ENDS at column 0 of the following row
+    const endsRow =
+      n.endPosition.column === 0 ? n.endPosition.row - 1 : n.endPosition.row;
     if (
       spec.commentTypes.includes(n.type) &&
-      n.endPosition.row === expectRow - 1 &&
+      endsRow === expectRow - 1 &&
       (acceptAny || rule.accept === undefined || rule.accept.test(n.text))
     ) {
-      out.unshift(...n.text.split("\n"));
+      out.unshift(...n.text.replace(/\n$/, "").split("\n"));
       expectRow = n.startPosition.row;
       n = n.previousNamedSibling;
       continue;
@@ -552,6 +630,7 @@ function analyseFile(
   wantRefs: boolean,
 ): ParsedFile {
   const lineStarts = lineStartsOf(source);
+  const profile = profileFor(key);
   const root = tree.rootNode;
   const file: ParsedFile = {
     path,
@@ -576,8 +655,11 @@ function analyseFile(
     if (defCap === undefined || nameCap === undefined) continue;
     let kind = spec.kinds[defCap.name];
     if (kind === undefined) continue;
-    const node = defCap.node;
     const nameNode = nameCap.node;
+    const node =
+      profile === undefined
+        ? defCap.node
+        : reanchorCapture(profile.structure, defCap.node, nameNode);
     const name = nameNode.text;
     if (name.length === 0) continue;
     const dedupe = `${nameNode.startIndex}:${defCap.name}`;
@@ -593,8 +675,70 @@ function analyseFile(
     let exported = true;
     let isLocal = kind === "parameter" || defCap.name === "definition.local";
     let selfField = false;
+    let sigStruct: IntelSignature | undefined;
+    let typeStruct: IntelTypeInfo | undefined;
+    let declared: IntelTypeRef | undefined;
+    let memberKind: Def["memberKind"];
+    let isStatic = false;
+    let isPrototype = false;
 
-    if (key === "go") {
+    if (profile !== undefined) {
+      // ---- profile-driven grammars (treesitter-profiles.ts) ----
+      if (defCap.name === "definition.include") continue; // an import anchor
+      const contAnc = hasAncestor(node, Object.keys(profile.containers));
+      container =
+        contAnc === undefined
+          ? undefined
+          : (profile.containers[contAnc.type]?.(contAnc)?.text ?? undefined);
+      const scopeAnc = hasAncestor(node, spec.localScopeTypes);
+      isLocal =
+        kind === "parameter" ||
+        defCap.name === "definition.local" ||
+        defCap.name === "definition.typeparam";
+      if (isLocal) {
+        scopeNode = scopeAnc ?? node.parent ?? node;
+        container = undefined;
+      } else if (
+        scopeAnc !== undefined &&
+        kind !== "module" &&
+        kind !== "package"
+      ) {
+        // a declaration nested in a function body is visible only there
+        isLocal = true;
+        scopeNode = scopeAnc;
+        container = undefined;
+      }
+      if (container !== undefined && kind === "function") kind = "method";
+      const parts = genericDoc(profile, commentDocOf(node, spec));
+      doc = parts.doc;
+      signature = genericSignature(profile.structure, node);
+      if (signature === "") signature = name;
+      const dn = detailNode(profile.structure, node, nameNode);
+      sigStruct =
+        kind === "function" || kind === "method"
+          ? buildSignature(profile.structure, dn, parts.params)
+          : undefined;
+      typeStruct = buildTypeInfo(profile.structure, dn);
+      // only a VALUE carries a declared type; a type alias keeps its target
+      // in `type.underlying` (check-intel warns on the other shape)
+      declared =
+        kind === "field" ||
+        kind === "variable" ||
+        kind === "constant" ||
+        kind === "parameter"
+          ? declaredTypeOf(profile.structure, dn)
+          : undefined;
+      exported =
+        defCap.name === "definition.typeparam"
+          ? false
+          : profile.exported(node, name, kind);
+      isStatic = profile.isStatic?.(node) === true;
+      isPrototype = profile.isPrototype?.(node) === true;
+      if (container !== undefined) {
+        memberKind = memberKindOf(profile, dn, kind);
+      }
+      typeInfo = headOf(declared?.text ?? sigStruct?.returns[0]?.type?.text);
+    } else if (key === "go") {
       if (defCap.name === "definition.typeparam") {
         scopeNode = hasAncestor(node, [
           "function_declaration",
@@ -766,7 +910,21 @@ function analyseFile(
         if (fn !== undefined) {
           scopeNode = fn;
           isLocal = true;
-          kind = kw.type === "const" ? "constant" : "variable";
+          // a `const X = struct {…}` inside a comptime type function (zig's
+          // generics: `pub fn Server(comptime H: type) type { const Executor =
+          // struct {…} }`) is a TYPE declaration, not a constant — it is what
+          // the member pass hangs a member list on, and `check-intel` flags the
+          // mismatch. Scope stays local; only the label follows the value.
+          const vt = value?.type;
+          kind =
+            vt === "struct_declaration" ||
+            vt === "opaque_declaration" ||
+            vt === "enum_declaration" ||
+            vt === "union_declaration"
+              ? zigTopLevelDecl(value, true, name).kind
+              : kw.type === "const"
+                ? "constant"
+                : "variable";
         } else {
           const decl = zigTopLevelDecl(value, kw.type === "const", name);
           kind = decl.kind;
@@ -828,6 +986,30 @@ function analyseFile(
       }
     }
 
+    // v2 structure for the hand-tuned grammars (go/python/zig): same builder,
+    // structure-only rules; the signature TEXT stays their own.
+    const structure = profile === undefined ? STRUCTURES[key] : undefined;
+    if (structure !== undefined) {
+      const dn = detailNode(structure, node, nameNode);
+      const split = splitParamDocs(doc, structure.paramDoc);
+      doc = split.doc;
+      if (kind === "function" || kind === "method") {
+        sigStruct = buildSignature(structure, dn, split.params);
+      }
+      typeStruct = buildTypeInfo(structure, dn);
+      if (
+        kind === "field" ||
+        kind === "variable" ||
+        kind === "constant" ||
+        kind === "parameter"
+      ) {
+        declared = declaredTypeOf(structure, dn);
+      }
+      if (container !== undefined) {
+        memberKind = memberKindOf(undefined, dn, kind);
+      }
+    }
+
     let initCall: string[] | undefined;
     if (typeInfo.name === undefined && (isLocal || selfField)) {
       const init = initializerType(key, node);
@@ -868,6 +1050,13 @@ function analyseFile(
     }
     if (alias !== undefined) def.alias = alias;
     if (initCall !== undefined) def.initCall = initCall;
+    if (profile !== undefined) def.generic = true;
+    if (sigStruct !== undefined) def.sig = sigStruct;
+    if (typeStruct !== undefined) def.typeInfo = typeStruct;
+    if (declared !== undefined) def.declared = declared;
+    if (memberKind !== undefined) def.memberKind = memberKind;
+    if (isStatic) def.static = true;
+    if (isPrototype) def.prototype = true;
     if (kind === "package") file.packageName = name;
     file.defs.push(def);
     if (isLocal || selfField) {
@@ -903,6 +1092,7 @@ function analyseFile(
       (a.nameCol ?? 0) - (b.nameCol ?? 0) ||
       cmp(a.name, b.name),
   );
+  attachMembers(file);
 
   file.moduleDoc = moduleDocOf(key, root, spec);
   collectImports(key, root, file, lineStarts);
@@ -971,6 +1161,118 @@ function initializerType(
   return {};
 }
 
+/** How close to the reference the ranked corpus candidate was found. */
+type RankScope = "file" | "pkg" | "corpus";
+
+/** Kinds a written type name may legitimately resolve to. */
+const TYPE_KINDS: ReadonlySet<string> = new Set([
+  "type",
+  "struct",
+  "class",
+  "interface",
+  "enum",
+]);
+
+/**
+ * Narrow the corpus-wide candidates of a BARE (unqualified) identifier before
+ * ranking them.
+ *
+ * `byName` holds top-level definitions AND members, so a bare `Override` sees
+ * both the top-level `pub struct Override` and the enum variant
+ * `IgnoreMatchInner::Override` declared in another file — and path order alone
+ * picked the variant. A bare identifier can only denote a member if the member
+ * was imported by name, which the import branch has already tried, so a
+ * top-level definition always wins; and a name written in TYPE position can
+ * only denote a type. Each filter is applied only when it leaves something
+ * behind, so this can never turn a hit into a miss — it only removes candidates
+ * that the language forbids at this occurrence.
+ */
+/** Every directory / file-name segment of a corpus path, with and without the
+ *  extension (`crates/ignore/src/overrides.rs` → …, `overrides.rs`,
+ *  `overrides`), so a written module segment can be matched against it. */
+function pathSegments(p: string): Set<string> {
+  const out = new Set<string>();
+  for (const s of p.split("/")) {
+    out.add(s);
+    out.add(s.replace(/\.[^.]+$/, ""));
+  }
+  return out;
+}
+
+function narrowBare(cands: Def[], ref: RawRef): Def[] {
+  let out = cands;
+  const keep = (f: (d: Def) => boolean): void => {
+    const next = out.filter(f);
+    if (next.length > 0 && next.length < out.length) out = next;
+  };
+  if (ref.isType) keep((d) => TYPE_KINDS.has(d.kind));
+  keep((d) => d.container === undefined);
+  return out;
+}
+
+/** Every type reference a served symbol shows (v2 structure), in a fixed
+ *  order so the linking pass is deterministic. */
+function typeRefsOf(sym: IntelSymbol): IntelTypeRef[] {
+  const out: IntelTypeRef[] = [];
+  const sig = (g: IntelSignature | undefined): void => {
+    if (g === undefined) return;
+    if (g.receiver?.type !== undefined) out.push(g.receiver.type);
+    for (const p of g.params) if (p.type !== undefined) out.push(p.type);
+    for (const p of g.returns) if (p.type !== undefined) out.push(p.type);
+  };
+  if (sym.declaredType !== undefined) out.push(sym.declaredType);
+  sig(sym.sig);
+  const t = sym.type;
+  if (t !== undefined) {
+    if (t.underlying !== undefined) out.push(t.underlying);
+    for (const e of t.extends ?? []) out.push(e);
+    for (const e of t.implements ?? []) out.push(e);
+    for (const m of t.members) {
+      if (m.type !== undefined) out.push(m.type);
+      sig(m.sig);
+    }
+  }
+  return out;
+}
+
+/** Schema cap (CODE_INTEL_MEMBER_CAP); `memberTotal` carries the true count. */
+const MEMBER_CAP = 60;
+
+/** v2: fill each type definition's member list from the definitions declared
+ *  inside its own extent (same file, container = its name). Deterministic:
+ *  exported first, then by name, then by line; duplicates (overloads,
+ *  header + body) collapse onto the first. */
+function attachMembers(file: ParsedFile): void {
+  const byContainer = new Map<string, Def[]>();
+  for (const d of file.defs) {
+    if (d.container === undefined || d.scope !== undefined) continue;
+    push(byContainer, d.container, d);
+  }
+  for (const d of file.defs) {
+    const info = d.typeInfo;
+    if (info === undefined) continue;
+    // same file, same container name (a Go method sits OUTSIDE its type's
+    // extent, a C++ member function outside its class body)
+    const cands = (byContainer.get(d.name) ?? [])
+      .filter((m) => m.id !== d.id)
+      .sort(
+        (a, b) =>
+          Number(b.exported) - Number(a.exported) ||
+          cmp(a.name, b.name) ||
+          a.line - b.line,
+      );
+    const seen = new Set<string>();
+    const members: IntelMember[] = [];
+    for (const m of cands) {
+      if (seen.has(m.name)) continue;
+      seen.add(m.name);
+      if (members.length < MEMBER_CAP) members.push(memberOf(m));
+    }
+    info.members = members;
+    if (seen.size > members.length) info.memberTotal = seen.size;
+  }
+}
+
 function push<K, V>(m: Map<K, V[]>, k: K, v: V): void {
   const arr = m.get(k);
   if (arr === undefined) m.set(k, [v]);
@@ -982,6 +1284,17 @@ function moduleDocOf(
   root: Node,
   spec: SymbolQuerySpec,
 ): string[] | undefined {
+  const profile = profileFor(key);
+  if (profile !== undefined) {
+    if (profile.moduleDoc !== undefined) return profile.moduleDoc(root);
+    const out: string[] = [];
+    for (const c of root.namedChildren.filter(nonNull)) {
+      if (!spec.commentTypes.includes(c.type)) break;
+      if (spec.doc.accept !== undefined && !spec.doc.accept.test(c.text)) break;
+      out.push(...c.text.split("\n"));
+    }
+    return trimDoc(out.map((l) => stripDocLine(l)));
+  }
   if (key === "python") {
     return docstringOf(root);
   }
@@ -1013,6 +1326,23 @@ function collectImports(
     file.imports.push(s);
     if (!file.importByAlias.has(s.alias)) file.importByAlias.set(s.alias, s);
   };
+  const profile = profileFor(key);
+  if (profile !== undefined) {
+    profile.imports(
+      root,
+      (a) =>
+        add({
+          alias: a.alias,
+          spec: a.spec,
+          ...(a.name === undefined ? {} : { name: a.name }),
+          row: a.row,
+          col: a.col,
+          length: a.length,
+        }),
+      (n) => colOf(n, lineStarts),
+    );
+    return;
+  }
   if (key === "go") {
     for (const spec of root.descendantsOfType("import_spec").filter(nonNull)) {
       const pathNode = field(spec, "path");
@@ -1230,11 +1560,31 @@ function collectRefs(
       ...extra,
     });
   };
+  const profile = profileFor(key);
   for (const node of root
     .descendantsOfType(spec.identifierTypes)
     .filter(nonNull)) {
     const parent = node.parent;
     if (parent === null) continue;
+    if (profile !== undefined) {
+      const shape = genericRefShape(profile, node);
+      if (shape.skip === true) continue;
+      emit(node, {
+        isCall: shape.isCall,
+        isType: shape.isType,
+        ...(profile.builtins?.has(node.text) === true ? { isBuiltin: true } : {}),
+        ...(shape.isFieldKey === true ? { isFieldKey: true } : {}),
+        ...(shape.qualifier === undefined
+          ? {}
+          : { qualifier: shape.qualifier }),
+        ...(shape.chain === undefined ? {} : { chain: shape.chain }),
+        ...(shape.keyType === undefined ? {} : { keyType: shape.keyType }),
+        ...(shape.keyTypeQualifier === undefined
+          ? {}
+          : { keyTypeQualifier: shape.keyTypeQualifier }),
+      });
+      continue;
+    }
     if (key === "go") {
       if (node.type === "package_identifier") {
         if (parent.type === "qualified_type") emit(node, {});
@@ -1427,6 +1777,139 @@ async function parseGoMod(
   return { path: mod, dir: rel, requires };
 }
 
+/** package.json dependency ranges, cleaned to a version-ish string. */
+function packageJsonVersions(
+  raw: string | undefined,
+  out: Map<string, string>,
+  clean: (v: string) => string,
+): void {
+  if (raw === undefined) {
+    return;
+  }
+  let j: Record<string, Record<string, string> | undefined>;
+  try {
+    j = JSON.parse(raw) as Record<string, Record<string, string> | undefined>;
+  } catch {
+    return; // an unparseable manifest just means no versions
+  }
+  for (const g of ["dependencies", "devDependencies", "peerDependencies"]) {
+    for (const [k, v] of Object.entries(j[g] ?? {})) {
+      if (!out.has(k)) out.set(k, clean(String(v)));
+    }
+  }
+}
+
+/** Dependency versions from the clone's own manifest (no network, no tool):
+ *  package.json (js/ts), Cargo.lock (rust), composer.json (php). */
+function detectVersions(
+  language: LanguageId,
+  inputDir: string,
+): Map<string, string> {
+  const out = new Map<string, string>();
+  const text = (rel: string): string | undefined => {
+    try {
+      return readFileSync(join(inputDir, rel), "utf8");
+    } catch {
+      return undefined;
+    }
+  };
+  const clean = (v: string): string => v.replace(/^[\^~>=<\s]+/, "").trim();
+  if (language === "typescript" || language === "javascript") {
+    packageJsonVersions(text("package.json"), out, clean);
+  } else if (language === "rust") {
+    const lock = text("Cargo.lock");
+    for (const m of (lock ?? "").matchAll(
+      /name\s*=\s*"([^"]+)"\s*\nversion\s*=\s*"([^"]+)"/g,
+    )) {
+      if (m[1] !== undefined && m[2] !== undefined && !out.has(m[1])) {
+        out.set(m[1], m[2]);
+      }
+    }
+  } else if (language === "php") {
+    const raw = text("composer.json");
+    if (raw !== undefined) {
+      try {
+        const j = JSON.parse(raw) as { require?: Record<string, string> };
+        for (const [k, v] of Object.entries(j.require ?? {})) {
+          out.set(k, clean(String(v)));
+        }
+      } catch {
+        /* see above */
+      }
+    }
+  }
+  return new Map([...out].sort(([a], [b]) => cmp(a, b)));
+}
+
+/**
+ * HERMETIC mode — the DEFAULT since the audit-fix pass.
+ *
+ * Three of the thirteen fallback rows — go, python, zig — can read the HOST
+ * toolchain (`go env GOROOT/GOMODCACHE`, the venv interpreter, `zig env`) to
+ * index stdlib and dependency SOURCE. That is strictly better data, but it
+ * makes the sidecar bytes a function of the machine: a box with a different
+ * Go, or none at all, produces different bytes for the same clone (measured:
+ * 109 of 111 go/bubbletea sidecars differ), and the content it selects is
+ * platform-flavoured (`zerrors_darwin_amd64.go`). That breaks the round's
+ * byte-identical portability gate, so the tier defaults to skipping those
+ * lookups: every language is then a pure function of (clone bytes, grammar
+ * version, extractor version) on any host.
+ *
+ * `INTEL_FALLBACK_COUPLED=1` (equivalently `INTEL_FALLBACK_HERMETIC=0`) opts
+ * back into the host lookups for a single-machine ingest that wants the richer
+ * data and accepts host-dependent bytes; the host toolchain is then stamped
+ * into the sidecar `tool` string. The measured A/B price of each mode is in §5
+ * of the row README.
+ */
+function isHermetic(): boolean {
+  if (process.env["INTEL_FALLBACK_HERMETIC"] === "1") return true;
+  return (
+    process.env["INTEL_FALLBACK_COUPLED"] !== "1" &&
+    process.env["INTEL_FALLBACK_HERMETIC"] !== "0"
+  );
+}
+
+/**
+ * The host-toolchain identity that goes INTO the tool string of the three
+ * toolchain-coupled languages, so a sidecar always declares what produced it
+ * and two builds from different hosts are distinguishable instead of silently
+ * different. `hermetic` when the lookup is disabled, `none` when it failed.
+ */
+async function toolchainStamp(
+  language: LanguageId,
+): Promise<string | undefined> {
+  if (language !== "go" && language !== "python" && language !== "zig") {
+    return undefined;
+  }
+  if (isHermetic()) {
+    return "hermetic";
+  }
+  if (language === "go") {
+    const v = /go(\d+\.\d+(?:\.\d+)?)/.exec(
+      (await run("go", ["version"])) ?? "",
+    );
+    return v?.[0] ?? "none";
+  }
+  if (language === "python") {
+    // probe() runs before the clone path is known, so a clone-local
+    // `.venv/bin/python` (which detectToolchain would prefer) is not visible
+    // here: set INTEL_PYTHON to make the stamp match what indexes the stdlib.
+    const py = process.env["INTEL_PYTHON"] ?? "python3";
+    const v = /(\d+\.\d+\.\d+)/.exec(
+      (await run(py, [
+        "-c",
+        "import sys;print('%d.%d.%d'%sys.version_info[:3])",
+      ])) ?? "",
+    );
+    return v?.[1] === undefined ? "none" : `python ${v[1]}`;
+  }
+  const out = await run(process.env["INTEL_ZIG"] ?? "zig", ["env"]);
+  const v =
+    /\.version\s*=\s*"([^"]+)"/.exec(out ?? "")?.[1] ??
+    /"version":\s*"([^"]+)"/.exec(out ?? "")?.[1];
+  return v === undefined ? "none" : `zig ${v}`;
+}
+
 async function detectToolchain(
   language: LanguageId,
   inputDir: string,
@@ -1434,6 +1917,35 @@ async function detectToolchain(
   log: (s: string) => void,
 ): Promise<Toolchain> {
   const tc: Toolchain = { note: [] };
+  if (
+    isHermetic() &&
+    (language === "go" || language === "python" || language === "zig")
+  ) {
+    tc.note.push(
+      `${language}: hermetic (default) — host toolchain not consulted, stdlib/external symbols are occurrence-only; INTEL_FALLBACK_COUPLED=1 turns the lookup on`,
+    );
+    log(
+      `treesitter: hermetic mode — no ${language} toolchain lookup (portable bytes, no stdlib source)`,
+    );
+    if (language === "go") {
+      // go.mod still comes from the CLONE, not the host: keep it.
+      const modDirs = new Set<string>([""]);
+      for (const f of files) {
+        let d = posix.dirname(f);
+        while (d !== "." && d !== "") {
+          modDirs.add(d);
+          d = posix.dirname(d);
+        }
+      }
+      const modules: GoModule[] = [];
+      for (const d of [...modDirs].sort()) {
+        const m = await parseGoMod(inputDir, d);
+        if (m !== undefined) modules.push(m);
+      }
+      tc.go = { goroot: "", gomodcache: "", version: "", modules };
+    }
+    return tc;
+  }
   if (language === "go") {
     const goroot = (await run("go", ["env", "GOROOT"]))?.trim();
     const gomodcache = (await run("go", ["env", "GOMODCACHE"]))?.trim();
@@ -1507,6 +2019,16 @@ async function detectToolchain(
         `python interpreter not usable (${py}): stdlib/external symbols are occurrence-only`,
       );
     }
+  } else if (language !== "zig") {
+    tc.versions = detectVersions(language, inputDir);
+    if (tc.versions.size > 0) {
+      log(
+        `treesitter: ${tc.versions.size} pinned dependency version(s) from the manifest`,
+      );
+    }
+    tc.note.push(
+      `${language}: no toolchain in the fallback tier — stdlib/external symbols carry pkg + url only`,
+    );
   } else if (language === "zig") {
     const zig = process.env["INTEL_ZIG"] ?? "zig";
     const out = await run(zig, ["env"]);
@@ -1542,6 +2064,10 @@ class TreesitterExtractor implements IntelExtractor {
   /** every parsed file (corpus + toolchain) by display path */
   private readonly filesByPath = new Map<string, ParsedFile>();
   private readonly packages = new Map<string, PackageIndex | undefined>();
+  /** basename -> sorted corpus paths (profile-driven import resolution) */
+  private readonly byBasename = new Map<string, string[]>();
+  /** dependency name -> version (profile-driven languages) */
+  private versions = new Map<string, string>();
   private log: (s: string) => void = () => undefined;
 
   constructor(language: LanguageId) {
@@ -1552,7 +2078,7 @@ class TreesitterExtractor implements IntelExtractor {
     const keys = this.grammarKeys();
     const parts: string[] = [];
     for (const key of keys) {
-      const spec = SYMBOL_QUERIES[key];
+      const spec = specFor(key);
       if (spec === undefined) {
         throw new Error(`treesitter: no symbol query for grammar '${key}'`);
       }
@@ -1565,25 +2091,24 @@ class TreesitterExtractor implements IntelExtractor {
     const wts = pkgVersion(
       dirname(require.resolve("web-tree-sitter/tree-sitter.wasm")),
     );
-    return `tree-sitter fallback: ${parts.join(", ")} (web-tree-sitter ${wts})`;
+    // go/python/zig read the host toolchain for stdlib SOURCE, so the bytes
+    // they produce depend on it: stamp it into the tool string. The other ten
+    // grammars have no toolchain and get no stamp.
+    const stamp = await toolchainStamp(this.language);
+    const tail = stamp === undefined ? "" : `, ${stamp}`;
+    return `tree-sitter fallback: ${parts.join(", ")} (web-tree-sitter ${wts}${tail})`;
   }
 
   private grammarKeys(): GrammarKey[] {
-    const keys = new Set<GrammarKey>();
-    for (const k of Object.keys(SYMBOL_QUERIES) as GrammarKey[]) {
-      if (
-        this.language === k ||
-        (this.language === "javascript" && (k === "typescript" || k === "tsx"))
-      ) {
-        keys.add(k);
-      }
-    }
-    if (keys.size === 0) {
+    const keys = (LANGUAGE_GRAMMARS[this.language] ?? []).filter(
+      (k) => specFor(k) !== undefined,
+    );
+    if (keys.length === 0) {
       throw new Error(
         `treesitter: language '${this.language}' has no symbol query`,
       );
     }
-    return [...keys];
+    return keys;
   }
 
   async extract(
@@ -1595,19 +2120,24 @@ class TreesitterExtractor implements IntelExtractor {
     this.parsed.clear();
     this.filesByPath.clear();
     this.packages.clear();
+    this.byBasename.clear();
+    for (const rel of [...input.files].sort(cmp)) {
+      push(this.byBasename, posix.basename(rel), rel);
+    }
     this.tc = await detectToolchain(
       input.language,
       input.inputDir,
       input.files,
       input.log,
     );
+    this.versions = this.tc.versions ?? new Map<string, string>();
     for (const n of this.tc.note) input.log(`treesitter: ${n}`);
 
     // 1. parse every corpus file (sorted → deterministic ids/ordering)
     const files = [...input.files].sort(cmp);
     for (const rel of files) {
       const key = grammarKeyForFile(input.language, rel);
-      if (key === undefined || SYMBOL_QUERIES[key] === undefined) continue;
+      if (key === undefined || specFor(key) === undefined) continue;
       const source = await readFile(join(input.inputDir, rel), "utf8");
       const pf = await this.parse(key, source, rel, "corpus", true);
       if (pf !== undefined) this.parsed.set(rel, pf);
@@ -1642,7 +2172,7 @@ class TreesitterExtractor implements IntelExtractor {
     where: Where,
     wantRefs: boolean,
   ): Promise<ParsedFile | undefined> {
-    const spec = SYMBOL_QUERIES[key];
+    const spec = specFor(key);
     if (spec === undefined) return undefined;
     if (!isTokenizerReady(key)) await initTokenizer(key);
     const query = await symbolQueryFor(key, spec);
@@ -2043,11 +2573,57 @@ class TreesitterExtractor implements IntelExtractor {
         role: r.role,
       });
     }
+    // v2: link the HEAD type of every shown type reference to a symbol, so
+    // the panel can drill into it (type chips, member types, param types).
+    if (structureFor(pf.grammar) !== undefined) {
+      const cache = new Map<string, string | undefined>();
+      for (const sym of [...symbols.values()]) {
+        if (sym.def.where !== "corpus") continue;
+        for (const ref of typeRefsOf(sym)) {
+          const head = headOf(ref.text);
+          if (head.name === undefined) continue;
+          const key = `${head.qualifier ?? ""}|${head.name}`;
+          let id = cache.get(key);
+          if (!cache.has(key)) {
+            id = await this.linkType(pf, head, sym.def.line ?? 1, addSymbol);
+            cache.set(key, id);
+          }
+          if (id !== undefined) ref.symbol = id;
+        }
+      }
+    }
     for (const [id, c] of refConf) {
       const s = symbols.get(id);
       if (s !== undefined) s.confidence = Math.round(c * 100) / 100;
     }
     return { path: pf.path, symbols, occurrences, enclosing, unresolved };
+  }
+
+  /** Resolve a WRITTEN type name to a symbol id (same ranking as a reference,
+   *  restricted to type-shaped definitions). Returns the id registered by
+   *  `add`, or undefined when nothing type-like matches. */
+  private async linkType(
+    pf: ParsedFile,
+    head: { name?: string; qualifier?: string },
+    line: number,
+    add: (def: Def, confidence: number | undefined) => string,
+  ): Promise<string | undefined> {
+    const name = head.name;
+    if (name === undefined) return undefined;
+    const r = await this.resolveRef(pf, {
+      row: Math.max(0, line - 1),
+      col: 0,
+      length: name.length,
+      name,
+      isCall: false,
+      isType: true,
+      ...(head.qualifier === undefined
+        ? {}
+        : { qualifier: head.qualifier, chain: [head.qualifier] }),
+    });
+    if (r === undefined) return undefined;
+    if (!TYPE_KINDS.has(r.def.kind)) return undefined;
+    return add(r.def, r.confidence);
   }
 
   private async packageOfImport(
@@ -2056,7 +2632,50 @@ class TreesitterExtractor implements IntelExtractor {
   ): Promise<PackageIndex | undefined> {
     if (this.language === "go") return this.goPackage(imp.spec, pf.path);
     if (this.language === "python") return this.pythonModule(imp.spec, pf.path);
-    return this.zigModule(imp.spec, pf.path, pf.where);
+    if (this.language === "zig") {
+      return this.zigModule(imp.spec, pf.path, pf.where);
+    }
+    return this.genericPackage(pf, imp.spec, imp.name);
+  }
+
+  /** profile-driven languages: an import/include/use names a corpus FILE when
+   *  one of the profile's candidate paths exists; dependencies are not
+   *  indexed (no toolchain in this tier) and become bare `pkg#name` records. */
+  private async genericPackage(
+    pf: ParsedFile,
+    spec: string,
+    member?: string,
+  ): Promise<PackageIndex | undefined> {
+    const profile = profileFor(pf.grammar);
+    if (profile === undefined) return undefined;
+    const specs = [spec];
+    // Java/Kotlin/C# import a PACKAGE plus a type name; the corpus file is the
+    // type's own (`com.google.gson` + `TypeAdapterFactory` →
+    // …/com/google/gson/TypeAdapterFactory.java)
+    if (member !== undefined && profile.pathSep !== undefined) {
+      specs.unshift(`${spec}${profile.pathSep}${member}`);
+    }
+    for (const s of specs) {
+      for (const cand of profile.corpusCandidates(s, pf.path)) {
+        const hit = this.corpusPathFor(cand);
+        if (hit !== undefined) return this.corpusPackage(hit);
+      }
+    }
+    return undefined;
+  }
+
+  /** Resolve a candidate path, which may be a `<star>/<suffix>` wildcard. */
+  private corpusPathFor(cand: string): string | undefined {
+    const clean = posix.normalize(cand);
+    if (!clean.includes("*")) {
+      return this.corpusFiles.has(clean) ? clean : undefined;
+    }
+    const suffix = clean.replace(/^\*\/?/, "");
+    const base = suffix.split("/").pop() ?? suffix;
+    const hits = (this.byBasename.get(base) ?? []).filter(
+      (f) => f === suffix || f.endsWith(`/${suffix}`),
+    );
+    return hits[0];
   }
 
   /** The symbol an import statement anchor names: a package/module symbol, or
@@ -2149,6 +2768,20 @@ class TreesitterExtractor implements IntelExtractor {
     url?: string;
     path: string;
   } {
+    const profile = profileFor(
+      grammarKeyForFile(this.language, fromRel) ??
+        (this.grammarKeys()[0] as GrammarKey),
+    );
+    if (profile !== undefined) {
+      const c = profile.classify(spec, { versions: this.versions });
+      return {
+        where: c.where,
+        pkg: c.pkg,
+        ...(c.version === undefined ? {} : { version: c.version }),
+        ...(c.url === undefined ? {} : { url: c.url }),
+        path: c.pkg,
+      };
+    }
     if (this.language === "go") {
       if (isGoStdlibPath(spec)) {
         return {
@@ -2484,7 +3117,11 @@ class TreesitterExtractor implements IntelExtractor {
     const head = chain[0];
     if (head === undefined || depth > 3) return undefined;
     let cur: TypeRef | undefined;
-    if (this.language === "python" && (head === "self" || head === "cls")) {
+    const profile = profileFor(pf.grammar);
+    if (profile !== undefined && profile.refs.selfNames.includes(head)) {
+      const c = this.containerAt(pf, row);
+      cur = c === undefined ? undefined : { name: c.name, file: pf, self: c };
+    } else if (this.language === "python" && (head === "self" || head === "cls")) {
       const c = this.containerAt(pf, row);
       cur = c === undefined ? undefined : { name: c.name, file: pf, self: c };
     } else {
@@ -2550,10 +3187,21 @@ class TreesitterExtractor implements IntelExtractor {
     return best;
   }
 
+  /** Every non-local corpus definition of `name`, in parse order. */
+  private corpusDefs(name: string, keep?: (d: Def) => boolean): Def[] {
+    const out: Def[] = [];
+    for (const f of this.parsed.values()) {
+      for (const d of f.byName.get(name) ?? []) {
+        if (keep === undefined || keep(d)) out.push(d);
+      }
+    }
+    return out;
+  }
+
   private rankCorpus(
     cands: Def[],
     pf: ParsedFile,
-  ): { def: Def; confidence: number } | undefined {
+  ): { def: Def; confidence: number; scope: RankScope } | undefined {
     if (cands.length === 0) return undefined;
     const dir = posix.dirname(pf.path);
     const paths = orderGoFiles([...new Set(cands.map((d) => d.path))]);
@@ -2563,7 +3211,9 @@ class TreesitterExtractor implements IntelExtractor {
         (rank.get(a.path) ?? 0) - (rank.get(b.path) ?? 0) || a.line - b.line,
     );
     const sameFile = sorted.find((d) => d.path === pf.path);
-    if (sameFile !== undefined) return { def: sameFile, confidence: 0.85 };
+    if (sameFile !== undefined) {
+      return { def: sameFile, confidence: 0.85, scope: "file" };
+    }
     const samePkg = sorted.filter(
       (d) =>
         posix.dirname(d.path) === dir &&
@@ -2582,6 +3232,7 @@ class TreesitterExtractor implements IntelExtractor {
         def: firstInPkg,
         confidence:
           samePkg.length === 1 ? 0.75 : variants.size === 1 ? 0.7 : 0.5,
+        scope: "pkg",
       };
     }
     const distinct = new Set(sorted.map((d) => d.path)).size;
@@ -2590,6 +3241,7 @@ class TreesitterExtractor implements IntelExtractor {
     return {
       def,
       confidence: distinct === 1 ? 0.5 : distinct <= 3 ? 0.35 : 0.25,
+      scope: "corpus",
     };
   }
 
@@ -2642,15 +3294,16 @@ class TreesitterExtractor implements IntelExtractor {
     ).size;
     const r = this.rankCorpus(cands, pf);
     if (r === undefined) return undefined;
-    return {
-      def: r.def,
-      confidence:
-        distinctContainers === 1
-          ? Math.min(r.confidence, 0.55)
-          : distinctContainers <= 3
-            ? 0.35
-            : 0.25,
-    };
+    // The qualifier's type is UNKNOWN here: `x.foo()` where nothing in the file
+    // says what `x` is. One container in the whole corpus declaring `foo`, or a
+    // declaration in THIS file, forces the pick; several containers in other
+    // files is a coin flip between same-named members of unrelated types, and
+    // that is how a reference lands on a real but WRONG symbol
+    // (`command_builder.async_stderr()` → `DecompressionReaderBuilder` instead
+    // of `CommandReaderBuilder`). Decline instead of guessing: an uncovered
+    // segment is a smaller lie than a confident wrong answer.
+    if (distinctContainers > 1 && r.scope !== "file") return undefined;
+    return { def: r.def, confidence: Math.min(r.confidence, 0.55) };
   }
 
   private async resolveRef(
@@ -2759,7 +3412,60 @@ class TreesitterExtractor implements IntelExtractor {
           if (r !== undefined && chain.length === 1) return done(r);
         }
       }
-      // (d) member by name only
+      // (d) a QUALIFIED PATH into the standard library (`std::path::PathBuf`,
+      //     `java.util.List`): the head names no local and no import, and the
+      //     profile classifies it as stdlib — emit the module member record.
+      const profile = profileFor(pf.grammar);
+      const sep = profile?.pathSep;
+      if (
+        sep !== undefined &&
+        imp === undefined &&
+        headLocal === undefined &&
+        chain.length >= 1 &&
+        pf.byName.get(head) === undefined &&
+        profile?.classify(head, { versions: this.versions }).where === "stdlib"
+      ) {
+        return done({
+          def: this.barePackageMember(chain.join(sep), name, pf.path),
+          confidence: 0.55,
+        });
+      }
+      // (d2) a QUALIFIED PATH written out in full into the CORPUS:
+      //      `ignore::overrides::Override::empty()`, `com.foo.Bar.baz()`. The
+      //      head names no import, no local and no same-file symbol, so the
+      //      chain is a module path that may end in a type name. Both shapes
+      //      are checked against something the source states — the container
+      //      name, or the file path the module segment names — never a bare
+      //      same-name guess.
+      if (
+        imp === undefined &&
+        headLocal === undefined &&
+        pf.byName.get(head) === undefined
+      ) {
+        const last = chain[chain.length - 1];
+        if (last !== undefined) {
+          // (i) the tail is a member of a corpus type NAMED by the last segment
+          const byType = this.memberByType(pf, last, name);
+          if (byType !== undefined) return done(byType);
+          // (ii) the last segment names the module: keep only definitions
+          //      whose file path carries that segment
+          const cands = narrowBare(
+            this.corpusDefs(name, (d) => pathSegments(d.path).has(last)),
+            ref,
+          );
+          // the written path must single one file out: two files under a
+          // `searcher/` directory both carrying a `BinaryDetection` is a coin
+          // flip again, and this branch exists to stop those
+          const r =
+            new Set(cands.map((d) => d.path)).size === 1
+              ? this.rankCorpus(cands, pf)
+              : undefined;
+          if (r !== undefined) {
+            return done({ def: r.def, confidence: Math.max(r.confidence, 0.7) });
+          }
+        }
+      }
+      // (e) member by name only
       return done(this.memberByName(pf, name, ref.isCall));
     }
 
@@ -2830,6 +3536,14 @@ class TreesitterExtractor implements IntelExtractor {
       }
       return done({ def: same, confidence: 0.85 });
     }
+    // profile grammars: a bare method/field name inside its own type
+    if (profileFor(pf.grammar) !== undefined) {
+      const here = this.containerAt(pf, ref.row);
+      if (here !== undefined) {
+        const r = this.memberByType(pf, here.name, name);
+        if (r !== undefined) return done(r);
+      }
+    }
     // builtins (before other packages: `len` / `error` / `@import`)
     if (ref.isBuiltin === true) {
       const b = await this.builtin(name, pf);
@@ -2847,11 +3561,7 @@ class TreesitterExtractor implements IntelExtractor {
       }
     }
     // same package / corpus-wide
-    const cands: Def[] = [];
-    for (const f of this.parsed.values()) {
-      for (const d of f.byName.get(name) ?? []) cands.push(d);
-    }
-    let r = this.rankCorpus(cands, pf);
+    let r = this.rankCorpus(narrowBare(this.corpusDefs(name), ref), pf);
     if (r !== undefined && r.def.alias !== undefined) {
       const owner = await this.corpusPackage(
         this.language === "go" ? posix.dirname(r.def.path) : r.def.path,
@@ -2861,7 +3571,7 @@ class TreesitterExtractor implements IntelExtractor {
           ? undefined
           : await this.followAlias(owner, r.def, 0);
       if (followed !== undefined) {
-        r = { def: followed.def, confidence: r.confidence };
+        r = { def: followed.def, confidence: r.confidence, scope: r.scope };
       }
     }
     if (r !== undefined && (this.language !== "go" || r.confidence >= 0.75)) {
@@ -2893,6 +3603,31 @@ class TreesitterExtractor implements IntelExtractor {
     name: string,
     pf: ParsedFile,
   ): Promise<{ def: Def; confidence: number } | undefined> {
+    const profile = profileFor(pf.grammar);
+    if (profile !== undefined) {
+      const c = profile.builtinPkg?.(name);
+      if (c === undefined) return undefined;
+      return {
+        def: {
+          id: `ts:pkg:${c.pkg}#${name}`,
+          name,
+          kind:
+            profile.builtinKind?.(name) ??
+            (/^[A-Z]/.test(name) ? "type" : "function"),
+          where: c.where,
+          path: c.pkg,
+          line: 1,
+          endLine: 1,
+          signature: `${c.pkg}::${name}`,
+          qualifiedName: `${c.pkg}::${name}`,
+          pkg: c.pkg,
+          ...(c.version === undefined ? {} : { version: c.version }),
+          ...(c.url === undefined ? {} : { url: c.url }),
+          exported: true,
+        },
+        confidence: 0.8,
+      };
+    }
     if (this.language === "go") {
       const pkg = await this.goPackage("builtin", pf.path);
       const hit = pkg?.byName.get(name)?.[0];
@@ -3190,6 +3925,12 @@ function toSymbol(def: Def, confidence: number): IntelSymbol {
   }
   if (def.qualifiedName !== undefined) sym.qualifiedName = def.qualifiedName;
   if (def.doc !== undefined) sym.doc = def.doc;
+  sym.exported = def.exported;
+  if (def.sig !== undefined) sym.sig = structuredClone(def.sig);
+  if (def.typeInfo !== undefined) sym.type = structuredClone(def.typeInfo);
+  if (def.declared !== undefined) {
+    sym.declaredType = structuredClone(def.declared);
+  }
   if (def.pkg !== undefined) sym.def.pkg = def.pkg;
   if (def.version !== undefined) sym.def.version = def.version;
   if (def.url !== undefined) sym.def.url = def.url;

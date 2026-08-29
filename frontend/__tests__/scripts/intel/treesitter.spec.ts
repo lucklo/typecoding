@@ -216,10 +216,52 @@ describe("treesitter fallback extractor", () => {
   it("probe records the grammar + web-tree-sitter versions", async () => {
     const tool = await createTreesitterExtractor("go").probe();
     expect(tool).toMatch(
-      /^tree-sitter fallback: tree-sitter-go \d+\.\d+\.\d+ tags\.scm\+extras \(web-tree-sitter \d+\.\d+\.\d+\)$/,
+      /^tree-sitter fallback: tree-sitter-go \d+\.\d+\.\d+ tags\.scm\+extras \(web-tree-sitter \d+\.\d+\.\d+(, .+)?\)$/,
     );
     const zig = await createTreesitterExtractor("zig").probe();
     expect(zig).toContain("hand-written query");
+  });
+
+  // The three toolchain-coupled languages CAN read the HOST (GOROOT, the venv,
+  // `zig env`) for stdlib source, which makes their bytes depend on it. The
+  // tier therefore defaults to hermetic — the probe must say `hermetic` with no
+  // env set at all — and INTEL_FALLBACK_COUPLED=1 must turn the lookup back on
+  // and stamp the host toolchain that produced the bytes.
+  it("probe stamps hermetic by default for go/python/zig only", async () => {
+    const prev = {
+      h: process.env["INTEL_FALLBACK_HERMETIC"],
+      c: process.env["INTEL_FALLBACK_COUPLED"],
+    };
+    // "" is what isHermetic() sees as "unset": it matches neither "1" nor "0"
+    const restore = (): void => {
+      process.env["INTEL_FALLBACK_HERMETIC"] = prev.h ?? "";
+      process.env["INTEL_FALLBACK_COUPLED"] = prev.c ?? "";
+    };
+    try {
+      process.env["INTEL_FALLBACK_HERMETIC"] = "";
+      process.env["INTEL_FALLBACK_COUPLED"] = "";
+      for (const lang of ["go", "python", "zig"] as const) {
+        expect(await createTreesitterExtractor(lang).probe()).toMatch(
+          /\(web-tree-sitter \d+\.\d+\.\d+, hermetic\)$/,
+        );
+      }
+      // a language with no toolchain gets no stamp, in either mode
+      for (const lang of ["java", "rust", "typescript"] as const) {
+        expect(await createTreesitterExtractor(lang).probe()).toMatch(
+          /\(web-tree-sitter \d+\.\d+\.\d+\)$/,
+        );
+      }
+      // opting back in names the host toolchain instead of `hermetic`
+      process.env["INTEL_FALLBACK_COUPLED"] = "1";
+      expect(await createTreesitterExtractor("go").probe()).not.toMatch(
+        /, hermetic\)$/,
+      );
+      expect(await createTreesitterExtractor("java").probe()).toMatch(
+        /\(web-tree-sitter \d+\.\d+\.\d+\)$/,
+      );
+    } finally {
+      restore();
+    }
   });
 
   it("go: definitions with row-adjacent doc, receiver containers, locals and stdlib", async () => {

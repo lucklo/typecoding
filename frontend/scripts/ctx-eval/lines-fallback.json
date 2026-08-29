@@ -1,0 +1,1274 @@
+[
+  {
+    "id": "c/mimalloc/0001_alloc_aligned/0:11",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0001_alloc_aligned",
+    "chunkIndex": 0,
+    "lineIndex": 11,
+    "text": "#include <string.h>     // memset",
+    "tags": [
+      "stdlib",
+      "import"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "c/mimalloc/0005_init/10:32",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0005_init",
+    "chunkIndex": 10,
+    "lineIndex": 32,
+    "text": "#include <intrin.h>",
+    "tags": [
+      "ext",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0007_alloc_override/2:116",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0007_alloc_override",
+    "chunkIndex": 2,
+    "lineIndex": 116,
+    "text": "  void* __cdecl _aligned_offset_recalloc(_Pre_maybenull_ _Post_invalid_ void*  _Block, _In_ _CRT_GUARDOVERFLOW size_t _Count, _In_ _CRT_GUARDOVERFLOW size_t _Size, _In_ size_t _Alignment, _In_ size_t _Offset) {",
+    "tags": [
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0017_stats/7:56",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0017_stats",
+    "chunkIndex": 7,
+    "lineIndex": 56,
+    "text": "mi_decl_export void mi_process_info(size_t* elapsed_msecs, size_t* user_msecs, size_t* system_msecs, size_t* current_rss, size_t* peak_rss, size_t* current_commit, size_t* peak_commit, size_t* page_faults) mi_attr_noexcept",
+    "tags": [
+      "type",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0017_stats/9:47",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0017_stats",
+    "chunkIndex": 9,
+    "lineIndex": 47,
+    "text": "  _mi_snprintf(buf, 128, \"%s{ \\\"total\\\": %lld, \\\"peak\\\": %lld, \\\"current\\\": %lld, \\\"block_size\\\": %zu, \\\"page_size\\\": %zu }%s\\n\", prefix, stat->total, stat->peak, stat->current, binsize, pagesize, (add_comma ? \",\" : \"\"));",
+    "tags": [
+      "call",
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0018_prim/8:64",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0018_prim",
+    "chunkIndex": 8,
+    "lineIndex": 64,
+    "text": "  MI_UNUSED(start); MI_UNUSED(len); MI_UNUSED(mode); MI_UNUSED(nmask); MI_UNUSED(maxnode); MI_UNUSED(flags);",
+    "tags": [
+      "call",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0020_mimalloc/10:4",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0020_mimalloc",
+    "chunkIndex": 10,
+    "lineIndex": 4,
+    "text": "mi_decl_export bool  mi_manage_os_memory_ex(void* start, size_t size, bool is_committed, bool is_large, bool is_zero, int numa_node, bool exclusive, mi_arena_id_t* arena_id) mi_attr_noexcept;",
+    "tags": [
+      "type",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0020_mimalloc/6:25",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0020_mimalloc",
+    "chunkIndex": 6,
+    "lineIndex": 25,
+    "text": "mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_malloc_aligned(mi_heap_t* heap, size_t size, size_t alignment) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2) mi_attr_alloc_align(3);",
+    "tags": [
+      "call",
+      "type",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0020_mimalloc/6:26",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0020_mimalloc",
+    "chunkIndex": 6,
+    "lineIndex": 26,
+    "text": "mi_decl_nodiscard mi_decl_export mi_decl_restrict void* mi_heap_malloc_aligned_at(mi_heap_t* heap, size_t size, size_t alignment, size_t offset) mi_attr_noexcept mi_attr_malloc mi_attr_alloc_size(2);",
+    "tags": [
+      "call",
+      "type",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0022_page/4:51",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0022_page",
+    "chunkIndex": 4,
+    "lineIndex": 51,
+    "text": "  mi_page_t* page = _mi_segment_page_alloc(heap, block_size, page_alignment, &heap->tld->segments);",
+    "tags": [
+      "call",
+      "field",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/0:17",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 0,
+    "lineIndex": 17,
+    "text": "#    include <sys/stat.h>",
+    "tags": [
+      "stdlib",
+      "import"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "cpp/fmt/0001_os/0:21",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 0,
+    "lineIndex": 21,
+    "text": "#      include <ioLib.h>  // getpagesize",
+    "tags": [
+      "ext",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0005_color/5:2",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0005_color",
+    "chunkIndex": 5,
+    "lineIndex": 2,
+    "text": "  constexpr rgb(uint8_t r_, uint8_t g_, uint8_t b_) : r(r_), g(g_), b(b_) {}",
+    "tags": [
+      "field",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0007_compile/53:16",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0007_compile",
+    "chunkIndex": 53,
+    "lineIndex": 16,
+    "text": "          get_type<ID, Args>, Args, POS + 1, ID, next_id, DYNAMIC_NAMES>(fmt);",
+    "tags": [
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0015_chrono/132:17",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0015_chrono",
+    "chunkIndex": 132,
+    "lineIndex": 17,
+    "text": "    auto w = detail::tm_writer<decltype(ctx.out()), Char>(loc, ctx.out(), time);",
+    "tags": [
+      "call",
+      "type",
+      "local",
+      "def",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0015_chrono/136:13",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0015_chrono",
+    "chunkIndex": 136,
+    "lineIndex": 13,
+    "text": "    auto w = detail::tm_writer<decltype(ctx.out()), Char>(loc, ctx.out(), time);",
+    "tags": [
+      "call",
+      "type",
+      "local",
+      "def",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0015_chrono/140:17",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0015_chrono",
+    "chunkIndex": 140,
+    "lineIndex": 17,
+    "text": "    auto w = detail::tm_writer<decltype(ctx.out()), Char>(loc, ctx.out(), time);",
+    "tags": [
+      "call",
+      "type",
+      "local",
+      "def",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0015_chrono/27:9",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0015_chrono",
+    "chunkIndex": 27,
+    "lineIndex": 9,
+    "text": "  auto result = f.in(mb, in.begin(), in.end(), from_next, std::begin(out.buf),",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0024_util/10:1",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0024_util",
+    "chunkIndex": 10,
+    "lineIndex": 1,
+    "text": "  date(int year, int month, int day) : year_(year), month_(month), day_(day) {}",
+    "tags": [
+      "field",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0038_gtest_extra_test/11:21",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0038_gtest_extra_test",
+    "chunkIndex": 11,
+    "lineIndex": 21,
+    "text": "  std::unique_ptr<output_redirect> redir(new output_redirect(f.get()));",
+    "tags": [
+      "call",
+      "method",
+      "type",
+      "local",
+      "def",
+      "import",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0027_BatchingOptions/1:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0027_BatchingOptions",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "using Serilog.Core.Sinks.Batching;",
+    "tags": [
+      "ext",
+      "import",
+      "xfile"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "csharp/serilog/0079_MessageTemplateTextFormatter/4:16",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0079_MessageTemplateTextFormatter",
+    "chunkIndex": 4,
+    "lineIndex": 16,
+    "text": "                var moniker = LevelOutputFormat.GetLevelMoniker(logEvent.Level, pt.Format);",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0090_LogEvent/5:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0090_LogEvent",
+    "chunkIndex": 5,
+    "lineIndex": 0,
+    "text": "    public LogEvent(DateTimeOffset timestamp, LogEventLevel level, Exception? exception, MessageTemplate messageTemplate, IEnumerable<LogEventProperty> properties, ActivityTraceId traceId, ActivitySpanId spanId)",
+    "tags": [
+      "method",
+      "field",
+      "type",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0090_LogEvent/6:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0090_LogEvent",
+    "chunkIndex": 6,
+    "lineIndex": 0,
+    "text": "    internal LogEvent(DateTimeOffset timestamp, LogEventLevel level, Exception? exception, MessageTemplate messageTemplate, EventProperty[] properties, ActivityTraceId traceId, ActivitySpanId spanId)",
+    "tags": [
+      "method",
+      "field",
+      "type",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0106_SilentLogger/12:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0106_SilentLogger",
+    "chunkIndex": 12,
+    "lineIndex": 0,
+    "text": "    public void Write<T0, T1, T2>(LogEventLevel level, string messageTemplate, T0 propertyValue0, T1 propertyValue1, T2 propertyValue2)",
+    "tags": [
+      "method",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0106_SilentLogger/17:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0106_SilentLogger",
+    "chunkIndex": 17,
+    "lineIndex": 0,
+    "text": "    public void Write<T0, T1, T2>(LogEventLevel level, Exception? exception, string messageTemplate, T0 propertyValue0, T1 propertyValue1, T2 propertyValue2)",
+    "tags": [
+      "method",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0106_SilentLogger/28:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0106_SilentLogger",
+    "chunkIndex": 28,
+    "lineIndex": 0,
+    "text": "    public void Verbose<T0, T1, T2>(Exception? exception, string messageTemplate, T0 propertyValue0, T1 propertyValue1, T2 propertyValue2)",
+    "tags": [
+      "method",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0106_SilentLogger/38:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0106_SilentLogger",
+    "chunkIndex": 38,
+    "lineIndex": 0,
+    "text": "    public void Debug<T0, T1, T2>(Exception? exception, string messageTemplate, T0 propertyValue0, T1 propertyValue1, T2 propertyValue2)",
+    "tags": [
+      "method",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0106_SilentLogger/48:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0106_SilentLogger",
+    "chunkIndex": 48,
+    "lineIndex": 0,
+    "text": "    public void Information<T0, T1, T2>(Exception? exception, string messageTemplate, T0 propertyValue0, T1 propertyValue1, T2 propertyValue2)",
+    "tags": [
+      "method",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0171_Some/6:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0171_Some",
+    "chunkIndex": 6,
+    "lineIndex": 0,
+    "text": "    public static TimeSpan TimeSpan() => System.TimeSpan.FromMinutes(Int());",
+    "tags": [
+      "call",
+      "method",
+      "stdlib",
+      "def",
+      "import",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0001_SqlTypesSupport/4:0",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0001_SqlTypesSupport",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "import java.sql.Timestamp;",
+    "tags": [
+      "stdlib",
+      "import"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "java/gson/0074_GsonBuilder/83:55",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0074_GsonBuilder",
+    "chunkIndex": 83,
+    "lineIndex": 55,
+    "text": "    List<E> list = (List<E>) Collections.unmodifiableList(Arrays.asList(collection.toArray()));",
+    "tags": [
+      "call",
+      "method",
+      "type",
+      "stdlib",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0080_LinkedTreeMap/30:29",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0080_LinkedTreeMap",
+    "chunkIndex": 30,
+    "lineIndex": 29,
+    "text": "      Node<K, V> adjacent = (left.height > right.height) ? left.last() : right.first();",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0084_LegacyProtoTypeAdapterFactory/66:2",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0084_LegacyProtoTypeAdapterFactory",
+    "chunkIndex": 66,
+    "lineIndex": 2,
+    "text": "      TypeAdapter<Message> nestedAdapter = (TypeAdapter<Message>) gson.getAdapter(value.getClass());",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "ext",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0094_JsonReader/71:34",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0094_JsonReader",
+    "chunkIndex": 71,
+    "lineIndex": 34,
+    "text": "      boolean matched = c == keyword.charAt(i) || (allowsUpperCased && c == keywordUpper.charAt(i));",
+    "tags": [
+      "call",
+      "method",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0094_JsonReader/86:2",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0094_JsonReader",
+    "chunkIndex": 86,
+    "lineIndex": 2,
+    "text": "        (builder == null) ? new String(buffer, pos, i) : builder.append(buffer, pos, i).toString();",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0126_MapAsArrayTypeAdapterTest/23:1",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0126_MapAsArrayTypeAdapterTest",
+    "chunkIndex": 23,
+    "lineIndex": 1,
+    "text": "      return o instanceof Point && ((Point) o).x == x && ((Point) o).y == y;",
+    "tags": [
+      "method",
+      "field",
+      "type",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0165_MixedStreamTest/41:1",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0165_MixedStreamTest",
+    "chunkIndex": 41,
+    "lineIndex": 1,
+    "text": "      return o instanceof Car && ((Car) o).name.equals(name) && ((Car) o).color == color;",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0180_StreamingTypeAdaptersTest/52:1",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0180_StreamingTypeAdaptersTest",
+    "chunkIndex": 52,
+    "lineIndex": 1,
+    "text": "      return o instanceof Person && ((Person) o).name.equals(name) && ((Person) o).age == age;",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "java/gson/0224_MapTest/103:0",
+    "language": "java",
+    "codebase": "gson",
+    "fileId": "0224_MapTest",
+    "chunkIndex": 103,
+    "lineIndex": 0,
+    "text": "  private static <K, V> Map<K, V> newMap(K key1, V value1, K key2, V value2) {",
+    "tags": [
+      "method",
+      "type",
+      "stdlib",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0018_util/1:1",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0018_util",
+    "chunkIndex": 1,
+    "lineIndex": 1,
+    "text": "\tfor (let i in a) if (i !== '__source' && a[i] !== b[i]) return true;",
+    "tags": [
+      "local",
+      "def"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "javascript/preact/0019_index/4:0",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0019_index",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "function createVNode(type, props, key, isStaticChildren, __source, __self) {",
+    "tags": [
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0033_index/10:21",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0033_index",
+    "chunkIndex": 10,
+    "lineIndex": 21,
+    "text": "\t\t\t\ttmp = c.render(c.props, c.state, c.context);",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0053_memo/5:1",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0053_memo",
+    "chunkIndex": 5,
+    "lineIndex": 1,
+    "text": "\t<div>{props.required + props.optional + props.defaulted}</div>",
+    "tags": [
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0053_memo/6:1",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0053_memo",
+    "chunkIndex": 6,
+    "lineIndex": 1,
+    "text": "\t<div>{props.required + props.optional + props.defaulted}</div>",
+    "tags": [
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0132_forwardRef_test/10:26",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0132_forwardRef_test",
+    "chunkIndex": 10,
+    "lineIndex": 26,
+    "text": "\t\tconst App2 = memo(App, (o, p) => o.a === p.a && o.c === p.c);",
+    "tags": [
+      "call",
+      "ext",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0154_render_test/65:3",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0154_render_test",
+    "chunkIndex": 65,
+    "lineIndex": 3,
+    "text": "\t\t\t\t[arr[i], arr[j]] = [arr[j], arr[i]];",
+    "tags": [
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0160_redux/6:0",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0160_redux",
+    "chunkIndex": 6,
+    "lineIndex": 0,
+    "text": "const ConnectedChild = connect(store => ({ foo: store.value }))(Child);",
+    "tags": [
+      "call",
+      "field",
+      "type",
+      "ext",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0167_preact/4:1",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0167_preact",
+    "chunkIndex": 4,
+    "lineIndex": 1,
+    "text": "\t\tif (props.children) props.children = asArray(normalize(props.children));",
+    "tags": [
+      "call",
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "javascript/preact/0171_upload_gh_asset/1:1",
+    "language": "javascript",
+    "codebase": "preact",
+    "fileId": "0171_upload_gh_asset",
+    "chunkIndex": 1,
+    "lineIndex": 1,
+    "text": "\tconst fs = require('fs');",
+    "tags": [
+      "stdlib",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0001_MordantContext/1:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0001_MordantContext",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "import com.github.ajalt.clikt.core.Context.Companion.TERMINAL_KEY",
+    "tags": [
+      "ext",
+      "import"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "kotlin/clikt/0035_TransformAll/12:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0035_TransformAll",
+    "chunkIndex": 12,
+    "lineIndex": 0,
+    "text": "fun <A, B, EachT, ValueT> OptionWithValues<List<Pair<A, B>>, EachT, ValueT>.toMap()",
+    "tags": [
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0035_TransformAll/9:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0035_TransformAll",
+    "chunkIndex": 9,
+    "lineIndex": 0,
+    "text": "fun <EachT, ValueT> NullableOption<EachT, ValueT>.required(): OptionWithValues<EachT, EachT, ValueT> {",
+    "tags": [
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0042_ChoiceGroup/24:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0042_ChoiceGroup",
+    "chunkIndex": 24,
+    "lineIndex": 0,
+    "text": "fun <T : OptionGroup> ChoiceGroup<T, T?>.defaultByName(name: String): ChoiceGroup<T, T> {",
+    "tags": [
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0047_MutuallyExclusiveOption/28:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0047_MutuallyExclusiveOption",
+    "chunkIndex": 28,
+    "lineIndex": 0,
+    "text": "fun <T : Any> MutuallyExclusiveOptions<T, T?>.default(value: T): MutuallyExclusiveOptions<T, T> {",
+    "tags": [
+      "type",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0047_MutuallyExclusiveOption/29:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0047_MutuallyExclusiveOption",
+    "chunkIndex": 29,
+    "lineIndex": 0,
+    "text": "fun <T : Any> MutuallyExclusiveOptions<T, T?>.defaultLazy(value: () -> T): MutuallyExclusiveOptions<T, T> {",
+    "tags": [
+      "type",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0060_BaseCliktCommand/29:5",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0060_BaseCliktCommand",
+    "chunkIndex": 29,
+    "lineIndex": 5,
+    "text": "        val ctx = (error as? ContextCliktError)?.context ?: _context ?: resetContext(null)",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0060_BaseCliktCommand/38:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0060_BaseCliktCommand",
+    "chunkIndex": 38,
+    "lineIndex": 0,
+    "text": "fun <T : BaseCliktCommand<T>, U : T> U.context(block: Context.Builder.() -> Unit): U = apply {",
+    "tags": [
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0065_Argument/48:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0065_Argument",
+    "chunkIndex": 48,
+    "lineIndex": 0,
+    "text": "fun <T : Any> ProcessedArgument<T, T>.triple(): ProcessedArgument<Triple<T, T, T>, T> {",
+    "tags": [
+      "type",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0132_main/13:10",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0132_main",
+    "chunkIndex": 13,
+    "lineIndex": 10,
+    "text": "    val dest: File? by argument().file().optional()",
+    "tags": [
+      "call",
+      "type",
+      "stdlib",
+      "ext",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0002_HttpMethodNotAllowedException/2:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0002_HttpMethodNotAllowedException",
+    "chunkIndex": 2,
+    "lineIndex": 0,
+    "text": "use function implode;",
+    "tags": [
+      "ext",
+      "import"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "php/slim/0053_Dispatcher/12:4",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0053_Dispatcher",
+    "chunkIndex": 12,
+    "lineIndex": 4,
+    "text": "                $r->addRoute($route->getMethods(), $basePath . $route->getPattern(), $route->getIdentifier());",
+    "tags": [
+      "call",
+      "method",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0064_ErrorMiddleware/27:10",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0064_ErrorMiddleware",
+    "chunkIndex": 27,
+    "lineIndex": 10,
+    "text": "        return $handler($request, $exception, $this->displayErrorDetails, $this->logErrors, $this->logErrorDetails);",
+    "tags": [
+      "field",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0068_CallableResolver/27:3",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0068_CallableResolver",
+    "chunkIndex": 27,
+    "lineIndex": 3,
+    "text": "            if (is_callable($toResolve) || is_object($toResolve) || is_array($toResolve)) {",
+    "tags": [
+      "call",
+      "ext",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0072_ErrorHandler/56:15",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0072_ErrorHandler",
+    "chunkIndex": 56,
+    "lineIndex": 15,
+    "text": "        $body = call_user_func($renderer, $this->exception, $this->displayErrorDetails);",
+    "tags": [
+      "call",
+      "field",
+      "ext",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0073_DispatcherTest/20:3",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0073_DispatcherTest",
+    "chunkIndex": 20,
+    "lineIndex": 3,
+    "text": "        $route = $routeCollector->map($methods, $uri, $callable);",
+    "tags": [
+      "call",
+      "method",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0075_MethodOverrideMiddlewareTest/11:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0075_MethodOverrideMiddlewareTest",
+    "chunkIndex": 11,
+    "lineIndex": 0,
+    "text": "        $middleware = (function (Request $request, RequestHandler $handler) use ($responseFactory) {",
+    "tags": [
+      "type",
+      "ext",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0075_MethodOverrideMiddlewareTest/13:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0075_MethodOverrideMiddlewareTest",
+    "chunkIndex": 13,
+    "lineIndex": 0,
+    "text": "        $middleware = (function (Request $request, RequestHandler $handler) use ($responseFactory) {",
+    "tags": [
+      "type",
+      "ext",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0076_RequestResponseNamedArgsTest/20:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0076_RequestResponseNamedArgsTest",
+    "chunkIndex": 20,
+    "lineIndex": 0,
+    "text": "        $callback = function ($request, $response, $name, $greeting, ...$arguments) use ($known, $unknown) {",
+    "tags": [
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0105_AppTest/66:8",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0105_AppTest",
+    "chunkIndex": 66,
+    "lineIndex": 8,
+    "text": "                $app->group($path, function (RouteCollectorProxy $group) use (&$sequence, $processSequence) {",
+    "tags": [
+      "call",
+      "method",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/3:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 3,
+    "lineIndex": 0,
+    "text": "  internal static func root(_ x: Double, _ n: Int) -> Double {",
+    "tags": [
+      "method",
+      "type",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/4:1",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 4,
+    "lineIndex": 1,
+    "text": "    Darwin.log(x)",
+    "tags": [
+      "call",
+      "stdlib",
+      "local",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/6:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 6,
+    "lineIndex": 0,
+    "text": "internal import RealModule",
+    "tags": [
+      "ext",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0005_Stride/23:1",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0005_Stride",
+    "chunkIndex": 23,
+    "lineIndex": 1,
+    "text": "    let distance = base.distance(from: start.base, to: end.base)",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0009_Windows/15:17",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0009_Windows",
+    "chunkIndex": 15,
+    "lineIndex": 17,
+    "text": "      return windowSize + base[start.upperBound..<end.lowerBound].count",
+    "tags": [
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0012_Chain/22:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0012_Chain",
+    "chunkIndex": 22,
+    "lineIndex": 0,
+    "text": "public func chain<S1, S2>(_ s1: S1, _ s2: S2) -> Chain2Sequence<S1, S2> {",
+    "tags": [
+      "method",
+      "type",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0014_FlattenCollection/4:1",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0014_FlattenCollection",
+    "chunkIndex": 4,
+    "lineIndex": 1,
+    "text": "      guard lhs.outer == rhs.outer else { return lhs.outer < rhs.outer }",
+    "tags": [
+      "field",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0017_Product/8:1",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0017_Product",
+    "chunkIndex": 8,
+    "lineIndex": 1,
+    "text": "      (lhs.i1, lhs.i2) < (rhs.i1, rhs.i2)",
+    "tags": [
+      "field",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0017_Product/9:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0017_Product",
+    "chunkIndex": 9,
+    "lineIndex": 0,
+    "text": "  internal func normalizeIndex(_ i1: Base1.Index, _ i2: Base2.Index) -> Index {",
+    "tags": [
+      "method",
+      "type",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0045_PermutationsTests/5:4",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0045_PermutationsTests",
+    "chunkIndex": 5,
+    "lineIndex": 4,
+    "text": "      let permCount = c.count.factorial() / (c.count - count).factorial()",
+    "tags": [
+      "call",
+      "method",
+      "field",
+      "local",
+      "def",
+      "xfile"
+    ],
+    "canonicalShot": false
+  }
+]

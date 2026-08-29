@@ -465,6 +465,9 @@ export function qualifierSegment(
   if (!/^[^\w$]*$/.test(before)) {
     return undefined;
   }
+  // the glue is whatever punctuation the language spells: a dot
+  // (Go/Python/JS), `::` (C++/Rust/PHP), `\\` (PHP), or a trailing `(`/`)`
+  // the highlight query left glued on. Accept ANY punctuation run.
   const rest = seg.text.slice(seg.offset);
   if (!rest.startsWith(ident) || !/^[^\w$]*$/.test(rest.slice(ident.length))) {
     return undefined;
