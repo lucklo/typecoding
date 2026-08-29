@@ -3,7 +3,7 @@
     "tool": "libclang",
     "version": "21",
     "pin": "macOS: Apple clang 21.0.0 (Xcode 26, clang-2100.x) libclang.dylib; Linux: apt.llvm.org llvm-toolchain-noble-21 (clang-21 + libclang-21-dev, 21.1.x)",
-    "linux": { "install": "system pre-step (deps.sh --requirements): apt.llvm.org llvm.sh 21 → clang-21 libclang-21-dev; deps.sh toolchain probes /usr/lib/llvm-21/lib/libclang.so.1" },
+    "linux": { "install": "system pre-step (deps.sh --requirements): apt.llvm.org llvm.sh 21 → clang-21 libclang-21-dev; deps.sh toolchain probes /usr/lib/llvm-21/lib/libclang-21.so.1 (falls back to libclang.so.1 / libclang.so)" },
     "macos": { "install": "system pre-step (deps.sh --requirements): Xcode 26 / Command Line Tools with Apple clang 21; deps.sh toolchain probes `xcrun --find clang` → ../lib/libclang.dylib" },
     "role": "the parser: one TranslationUnit per compile command (+ synthesised commands for headers/tests); USRs are the symbol ids"
   },

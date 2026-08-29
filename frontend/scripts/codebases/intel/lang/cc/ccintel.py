@@ -14,7 +14,7 @@ version/url), type shape + members (fields, methods, variants, bases, nested
 types; libc/libstdc++/libc++ classes included), declared types.
 
 Portability (brief §3): nothing host-specific reaches the output — paths are
-repo-relative or `$LIBC/ $LIBCXX/ $CLANG/ $BUILD/` placeholders, no lines for
+repo-relative or `$LIBC/ $STDCXX/ $CLANG/ $BUILD/` placeholders, no lines for
 host-dependent files, no timestamps. STANDARD-LIBRARY records are taken from
 ONE pinned source, the committed stdlib table (`stdlib/*.json`, produced by
 this same program on the pinned Linux toolchain with --write-stdlib-table):
@@ -234,9 +234,9 @@ def utf16_col(line_bytes: bytes, byte_col0: int) -> int:
 # --------------------------------------------------------------------------- classification
 
 
-LIBCXX_RX = re.compile(r"/include/(?:[\w.-]+-linux-(?:gnu|musl)/)?c\+\+/\d+(?:\.\d+)*/(.*)$")
+STDCXX_RX = re.compile(r"/include/(?:[\w.-]+-linux-(?:gnu|musl)/)?c\+\+/\d+(?:\.\d+)*/(.*)$")
 ARCH_DIR_RX = re.compile(r"^[\w.-]+-linux-(?:gnu|musl)/")
-LIBCXX_V1_RX = re.compile(r"/c\+\+/v1/(.*)$")
+STDCXX_V1_RX = re.compile(r"/c\+\+/v1/(.*)$")
 CLANG_RX = re.compile(r"/lib/clang/\d+(?:\.\d+)*/include/(.*)$")
 
 
@@ -255,15 +255,15 @@ class Classifier:
         if rd:
             self.roots.append((rd.rstrip("/") + "/include/", "$CLANG/", "libc"))
         if sysroot:
-            self.roots.append((sysroot.rstrip("/") + "/usr/include/c++/v1/", "$LIBCXX/", "c++"))
+            self.roots.append((sysroot.rstrip("/") + "/usr/include/c++/v1/", "$STDCXX/", "c++"))
             self.roots.append((sysroot.rstrip("/") + "/usr/include/", "$LIBC/", "libc"))
             self.roots.append((sysroot.rstrip("/") + "/", "$SDK/", "darwin"))
         else:
             for d in sorted(os.listdir("/usr/include/c++")) if os.path.isdir("/usr/include/c++") else []:
-                self.roots.append((f"/usr/include/c++/{d}/", "$LIBCXX/", "c++"))
+                self.roots.append((f"/usr/include/c++/{d}/", "$STDCXX/", "c++"))
             for arch in ("x86_64-linux-gnu", "aarch64-linux-gnu"):
                 for d in sorted(os.listdir(f"/usr/include/{arch}/c++")) if os.path.isdir(f"/usr/include/{arch}/c++") else []:
-                    self.roots.append((f"/usr/include/{arch}/c++/{d}/", "$LIBCXX/", "c++"))
+                    self.roots.append((f"/usr/include/{arch}/c++/{d}/", "$STDCXX/", "c++"))
                 self.roots.append((f"/usr/include/{arch}/", "$LIBC/", "libc"))
             self.roots.append(("/usr/include/", "$LIBC/", "libc"))
             self.roots.append(("/usr/lib/gcc/", "$GCC/", "libc"))
@@ -299,12 +299,12 @@ class Classifier:
                 return "stdlib", ph + path[len(prefix):], {"module": mod}
         # host-agnostic patterns: clang reports libstdc++ through gcc's relative
         # search path (…/13/../../../../include/c++/13/x → may normalise above /usr)
-        m = LIBCXX_RX.search(path)
+        m = STDCXX_RX.search(path)
         if m:
-            return "stdlib", "$LIBCXX/" + m.group(1), {"module": "c++"}
-        m = LIBCXX_V1_RX.search(path)
+            return "stdlib", "$STDCXX/" + m.group(1), {"module": "c++"}
+        m = STDCXX_V1_RX.search(path)
         if m:
-            return "stdlib", "$LIBCXX/" + m.group(1), {"module": "c++"}
+            return "stdlib", "$STDCXX/" + m.group(1), {"module": "c++"}
         m = CLANG_RX.search(path)
         if m:
             return "stdlib", "$CLANG/" + m.group(1), {"module": "libc"}
@@ -533,6 +533,10 @@ class Walker:
         where, path, extra = self.clf.classify(d.location.file.name)
         rec = {"where": where, "path": path, "line": d.location.line}
         rec.update(extra)
+        if where == "external" and rec.get("url") and rec.get("line"):
+            # the Classifier only knows the file; the permalink is only a
+            # permalink once it carries the definition line (spec §1 def.url)
+            rec["url"] = f"{rec['url']}#L{rec['line']}"
         if where == "stdlib":
             rec["module"] = extra.get("module", "libc")
             rec["pkg"] = "std" if rec["module"] == "c++" else "libc"

@@ -66,7 +66,7 @@ C/C++ intel extractor — system requirements (pre-steps; everything else is ins
     apt-get install -y ca-certificates curl gnupg lsb-release python3 python3-venv cmake make g++-13 libstdc++-13-dev
     curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh && bash /tmp/llvm.sh 21     # adds the apt.llvm.org repo + clang-21, libclang-21-dev, lld-21 …
     apt-get install -y clang-21 libclang-21-dev clangd-21                                # clangd-21 = truth oracle only
-    (libclang: /usr/lib/llvm-21/lib/libclang.so.1; libstdc++ headers: /usr/include/c++/13; glibc 2.39)
+    (libclang: /usr/lib/llvm-21/lib/libclang-21.so.1 — libclang.so.1 on distros that ship the unversioned SONAME; libstdc++ headers: /usr/include/c++/13; glibc 2.39)
   macOS (arm64 or x86_64):
     Xcode 26 (Apple clang 21.0.0, ships libclang.dylib + clangd) or the matching Command Line Tools
     cmake >= 3.20 (brew install cmake, or cmake.org)
@@ -143,10 +143,15 @@ clone() {
   fi
   # shellcheck disable=SC2046
   echo "compdb: cmake -S $src -B $build $(cmake_args_for "$slug") ${INTEL_CC_CMAKE_ARGS:-}"
-  env "${cc_env[@]}" cmake -S "$src" -B "$build" -G "Unix Makefiles" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  # ${cc_env[@]+…}: bash 3.2 (the /bin/bash of a stock macOS ingest host) treats
+  # "${empty[@]}" as unbound under `set -u` — the guard keeps the expansion empty.
+  env ${cc_env[@]+"${cc_env[@]}"} cmake -S "$src" -B "$build" -G "Unix Makefiles" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_BUILD_TYPE=Debug $(cmake_args_for "$slug") ${INTEL_CC_CMAKE_ARGS:-} > "$build/cmake.log" 2>&1 \
     || { echo "deps.sh: cmake configure failed — see $build/cmake.log" >&2; tail -20 "$build/cmake.log" >&2; exit 1; }
-  echo "compdb: $(grep -c '"file"' "$build/compile_commands.json") entries in $build/compile_commands.json"
+  # provenance: the compile database (hence what ccintel parses) depends on the
+  # host cmake; record which one produced it next to the database.
+  cmake --version | head -1 > "$build/cmake-version.txt"
+  echo "compdb: $(grep -c '"file"' "$build/compile_commands.json") entries in $build/compile_commands.json ($(cat "$build/cmake-version.txt"))"
 }
 
 env_print() {
