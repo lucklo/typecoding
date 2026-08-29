@@ -955,5 +955,159 @@
     "text": "            return typing.cast(",
     "tags": ["stdlib", "call"],
     "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0109_Log/4:2",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 4,
+    "lineIndex": 2,
+    "text": "        var logger = Interlocked.Exchange(ref _logger, Serilog.Core.Logger.None);",
+    "tags": ["stdlib", "call", "local", "field", "type", "xfile"],
+    "canonicalShot": true
+  },
+  {
+    "id": "csharp/serilog/0109_Log/3:3",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 3,
+    "lineIndex": 3,
+    "text": "        set => _logger = Guard.AgainstNull(value);",
+    "tags": ["call", "field", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0109_Log/8:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 8,
+    "lineIndex": 0,
+    "text": "    public static ILogger ForContext(string propertyName, object? value, bool destructureObjects = false)",
+    "tags": ["def", "type", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0109_Log/8:2",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 8,
+    "lineIndex": 2,
+    "text": "        return Logger.ForContext(propertyName, value, destructureObjects);",
+    "tags": ["method", "field", "local", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0109_Log/4:4",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 4,
+    "lineIndex": 4,
+    "text": "        (logger as IDisposable)?.Dispose();",
+    "tags": ["stdlib", "method", "local", "type"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0109_Log/12:2",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0109_Log",
+    "chunkIndex": 12,
+    "lineIndex": 2,
+    "text": "        Logger.Write(level, messageTemplate);",
+    "tags": ["method", "field", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0111_Logger/7:5",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0111_Logger",
+    "chunkIndex": 7,
+    "lineIndex": 5,
+    "text": "        return ForContext(new SafeAggregateEnricher(enrichers));",
+    "tags": ["call", "xfile", "local", "type"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0111_Logger/8:10",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0111_Logger",
+    "chunkIndex": 8,
+    "lineIndex": 10,
+    "text": "        var propertyValue = _messageTemplateProcessor.CreatePropertyValue(value, destructureObjects);",
+    "tags": ["method", "field", "local", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0111_Logger/9:5",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0111_Logger",
+    "chunkIndex": 9,
+    "lineIndex": 5,
+    "text": "        return ForContext(Constants.SourceContextPropertyName, source.FullName);",
+    "tags": ["call", "field", "xfile", "stdlib", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0111_Logger/1:0",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0111_Logger",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "using System.Diagnostics;",
+    "tags": ["import", "stdlib"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0111_Logger/12:6",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0111_Logger",
+    "chunkIndex": 12,
+    "lineIndex": 6,
+    "text": "            var inlineArray = new PropertiesInlineArray();",
+    "tags": ["type", "call", "local", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0209_LoggerTests/4:6",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0209_LoggerTests",
+    "chunkIndex": 4,
+    "lineIndex": 6,
+    "text": "        Assert.Equal(typeof(LoggerTests).FullName, lv);",
+    "tags": ["ext", "method", "type", "stdlib", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0209_LoggerTests/10:2",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0209_LoggerTests",
+    "chunkIndex": 10,
+    "lineIndex": 2,
+    "text": "        Assert.IsType<SilentLogger>(Logger.None);",
+    "tags": ["ext", "method", "type", "field", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "csharp/serilog/0209_LoggerTests/7:2",
+    "language": "csharp",
+    "codebase": "serilog",
+    "fileId": "0209_LoggerTests",
+    "chunkIndex": 7,
+    "lineIndex": 2,
+    "text": "        var events = new List<LogEvent>();",
+    "tags": ["stdlib", "type", "local", "xfile"],
+    "canonicalShot": false
   }
 ]

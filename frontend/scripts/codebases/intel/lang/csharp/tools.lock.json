@@ -1,0 +1,30 @@
+[
+  {
+    "tool": "dotnet-sdk",
+    "version": "10.0.400",
+    "pin": "https://dot.net/v1/dotnet-install.sh --version 10.0.400 (Microsoft.NETCore.App.Ref 10.0.11 bundled under packs/)",
+    "linux": { "install": "bash dotnet-install.sh --version 10.0.400 --install-dir $INTEL_TOOLS/csharp/dotnet --no-path   # x86_64 and aarch64 tarballs; needs curl, ca-certificates, libicu (or DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1), libssl3, zlib1g" },
+    "macos": { "install": "bash dotnet-install.sh --version 10.0.400 --install-dir $INTEL_TOOLS/csharp/dotnet --no-path   # arm64 and x64 tarballs" }
+  },
+  {
+    "tool": "roslyn",
+    "version": "5.9.0",
+    "pin": "nuget: Microsoft.CodeAnalysis.CSharp.Workspaces 5.9.0 + Microsoft.CodeAnalysis.Workspaces.MSBuild 5.9.0 + Microsoft.Build.Locator 1.11.2 (csintel.csproj)",
+    "linux": { "install": "restored by `dotnet build` of csintel (deps.sh toolchain) into $INTEL_TOOLS/csharp/nuget" },
+    "macos": { "install": "same" }
+  },
+  {
+    "tool": "csintel",
+    "version": "0.3.0",
+    "pin": "frontend/scripts/codebases/intel/lang/csharp/csintel (source hash recorded in $INTEL_TOOLS/csharp/csintel/bin/source.sha256)",
+    "linux": { "install": "deps.sh toolchain → dotnet build -c Release -o $INTEL_TOOLS/csharp/csintel/bin" },
+    "macos": { "install": "same" }
+  },
+  {
+    "tool": "csquickinfo",
+    "version": "0.3.0",
+    "pin": "frontend/scripts/codebases/intel/lang/csharp/csquickinfo (truth oracle: Roslyn QuickInfoService, Microsoft.CodeAnalysis.CSharp.Features 5.9.0)",
+    "linux": { "install": "deps.sh truth-tool" },
+    "macos": { "install": "same" }
+  }
+]
