@@ -25,6 +25,7 @@
       "php-parser": "v5.8.0",
       "better-reflection": "6.70.0.3"
     },
+    "bundlesSource": "https://raw.githubusercontent.com/phpstan/phpstan-src/2.2.9/composer.lock (the release the phar is built from; the phar carries no installed.json, so these rows are pinned from that lock, not derived from the phar). Verified 2026-08-29: jetbrains/phpstorm-stubs dev-master @ 709e512210784a7c0a677b3a89d35def844a59b9, phpstan/phpdoc-parser 2.3.3 @ fb19eedd2bb67ff8cf7a5502ad329e701d6398a3, nikic/php-parser v5.8.0 @ 044a6a392ff8ad0d61f14370a5fbbd0a0107152f, ondrejmirtes/better-reflection 6.70.0.3 @ b67bcda6eac8d2faa57b3c9aa01746b9a43a37bd",
     "linux": { "install": "deps.sh toolchain" },
     "macos": { "install": "deps.sh toolchain" }
   },

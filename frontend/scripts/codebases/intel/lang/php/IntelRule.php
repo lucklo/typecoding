@@ -90,6 +90,9 @@ final class IntelRule implements Rule
 
 final class Dumper
 {
+    /** how far past an attribute group a declaration line is looked for */
+    private const ATTRIBUTE_SCAN_LINES = 40;
+
     /** @var resource */
     private $out;
     private string $root;
@@ -115,6 +118,8 @@ final class Dumper
     private array $defPositions = [];
     /** @var array<string, array{text: string, symbol?: string}> */
     private array $localTypes = [];
+    /** @var array<string, list<string>> normalised file → lines (declaration-line lookups only) */
+    private array $srcLines = [];
     private int $records = 0;
 
     public function __construct()
@@ -288,6 +293,58 @@ final class Dumper
             return substr($n, strlen($this->root) + 1);
         }
         return $n;
+    }
+
+    /** Source lines of a file on disk (cached; `[]` when unreadable). @return list<string> */
+    private function sourceLines(string $file): array
+    {
+        $key = self::normalizePath($file);
+        if (!isset($this->srcLines[$key])) {
+            $src = @file_get_contents($file);
+            $this->srcLines[$key] = $src === false ? [] : explode("\n", $src);
+        }
+        return $this->srcLines[$key];
+    }
+
+    /**
+     * An attribute group belongs to the declaration node, so php-parser — and
+     * with it better-reflection and PHP's own reflection — reports `#[Attr]` as
+     * the start line of an attributed class/method/property/constant. "Go to
+     * definition" must land on the declaration itself, so when the reported
+     * line is an attribute, scan forward for the line that declares `$name`
+     * (bounded; the reported line is kept when nothing matches).
+     *
+     * @param 'class'|'function'|'property'|'constant' $kind
+     */
+    private function declarationLine(?string $file, ?int $line, string $name, string $kind): ?int
+    {
+        if ($file === null || $file === '' || $line === null || $line < 1 || $name === '') {
+            return $line;
+        }
+        $lines = $this->sourceLines($file);
+        $text = $lines[$line - 1] ?? null;
+        if ($text === null || !str_starts_with(ltrim($text), '#[')) {
+            return $line;
+        }
+        $q = preg_quote($name, '/');
+        $re = match ($kind) {
+            'function' => '/\bfunction\s*&?\s*' . $q . '\s*\(/i',
+            'class' => '/\b(?:class|interface|trait|enum)\s+' . $q . '\b/i',
+            'property' => '/(?<![\w$])\$' . $q . '\b/',
+            'constant' => '/\b(?:const|case)\b[^;=]*(?<![\w$])' . $q . '\b/i',
+        };
+        $max = min(count($lines), $line + self::ATTRIBUTE_SCAN_LINES);
+        for ($i = $line; $i < $max; $i++) {
+            $l = ltrim($lines[$i]);
+            // never match inside a docblock/comment between the attribute and the code
+            if ($l === '' || $l[0] === '*' || str_starts_with($l, '//') || str_starts_with($l, '/*')) {
+                continue;
+            }
+            if (preg_match($re, $l) === 1) {
+                return $i + 1;
+            }
+        }
+        return $line;
     }
 
     /**
@@ -752,7 +809,11 @@ final class Dumper
         }
         $this->emitted[$id] = $depth;
         $native = $c->getNativeReflection();
-        $origin = $this->originOfFile($c->getFileName(), $native->getStartLine() > 0 ? $native->getStartLine() : null, $c->getName());
+        $origin = $this->originOfFile(
+            $c->getFileName(),
+            $this->declarationLine($c->getFileName(), $native->getStartLine() > 0 ? $native->getStartLine() : null, self::short($c->getName()), 'class'),
+            $c->getName(),
+        );
         $doc = $this->parseDoc($this->docOf($c));
         if ($origin['where'] === 'stdlib') {
             $origin['url'] = $this->stdlibUrl($c->getName(), '', 'class', $doc['link']);
@@ -968,6 +1029,7 @@ final class Dumper
             }
         } catch (\Throwable) {
         }
+        $line = $this->declarationLine($file, $line, $m->getName(), 'function');
         $origin = $this->originOfFile($file, $line, $decl->getName());
         $doc = $this->parseDoc($this->docOf($m));
         if ($origin['where'] === 'stdlib') {
@@ -1085,15 +1147,22 @@ final class Dumper
             $np = $decl->getNativeReflection()->getProperty($name);
             $docRaw = $np->getDocComment() ?: null;
             $file = $np->getDeclaringClass()->getFileName() ?: $file;
-        } catch (\Throwable) {
-        }
-        try {
-            $np = $decl->getNativeReflection()->getProperty($name);
-            $l = method_exists($np, 'getBetterReflection') ? $np->getBetterReflection()->getStartLine() : 0;
-            $line = is_int($l) && $l > 0 ? $l : null;
+            if (method_exists($np, 'getBetterReflection')) {
+                $br = $np->getBetterReflection();
+                $l = $br->getStartLine();
+                $line = is_int($l) && $l > 0 ? $l : null;
+                // PHP's ReflectionProperty::getDeclaringClass() is the class that
+                // USES a trait while the start line is the trait's — take the file
+                // from better-reflection's declaring class so path and line agree.
+                $bf = $br->getDeclaringClass()->getFileName();
+                if (is_string($bf) && $bf !== '') {
+                    $file = $bf;
+                }
+            }
         } catch (\Throwable) {
             $line = null;
         }
+        $line = $this->declarationLine($file, $line, $name, 'property');
         $origin = $this->originOfFile($file, $line, $decl->getName());
         $doc = $this->parseDoc($docRaw);
         if ($origin['where'] === 'stdlib') {
@@ -1151,16 +1220,26 @@ final class Dumper
         }
         $line = null;
         $docRaw = null;
+        $file = $decl->getFileName();
         try {
             $nk = $decl->getNativeReflection()->getReflectionConstant($name);
             if ($nk !== false && $nk !== null) {
                 $docRaw = $nk->getDocComment() ?: null;
-                $l = method_exists($nk, 'getBetterReflection') ? $nk->getBetterReflection()->getStartLine() : 0;
-                $line = is_int($l) && $l > 0 ? $l : null;
+                if (method_exists($nk, 'getBetterReflection')) {
+                    $bk = $nk->getBetterReflection();
+                    $l = $bk->getStartLine();
+                    $line = is_int($l) && $l > 0 ? $l : null;
+                    // constants can come from a trait (PHP 8.2+): file follows the line
+                    $bf = $bk->getDeclaringClass()->getFileName();
+                    if (is_string($bf) && $bf !== '') {
+                        $file = $bf;
+                    }
+                }
             }
         } catch (\Throwable) {
         }
-        $origin = $this->originOfFile($decl->getFileName(), $line, $decl->getName());
+        $line = $this->declarationLine($file, $line, $name, 'constant');
+        $origin = $this->originOfFile($file, $line, $decl->getName());
         $doc = $this->parseDoc($docRaw);
         $rec = [
             't' => 'sym',
@@ -1209,6 +1288,7 @@ final class Dumper
             }
         } catch (\Throwable) {
         }
+        $line = $this->declarationLine($c->getFileName(), $line, $name, 'constant');
         $origin = $this->originOfFile($c->getFileName(), $line, $c->getName());
         $rec = [
             't' => 'sym',
@@ -1265,6 +1345,17 @@ final class Dumper
         }
         $this->emitted[$id] = 0;
         $ref = $this->typeRef($type);
+        // PHPStan describes `$this` as `$this(Foo\Bar)`, which `typeRef()` folds to
+        // the literal `$this` (idiomatic in a fluent RETURN type). On the variable
+        // itself that says nothing, so name the class it is bound to.
+        if ($ref['text'] === '$this' && $type instanceof TypeWithClassName) {
+            $cn = $type->getClassName();
+            $rp0 = ReflectionProviderStaticAccessor::getInstance();
+            $ref = ['text' => self::short($cn)];
+            if ($rp0->hasClass($cn)) {
+                $ref['symbol'] = $this->classId($rp0->getClass($cn));
+            }
+        }
         $rec = [
             't' => 'sym',
             'id' => $id,

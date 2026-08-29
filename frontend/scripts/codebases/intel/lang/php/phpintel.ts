@@ -57,6 +57,8 @@ export type PhpToolLock = {
   pin: string;
   sha256?: string;
   bundles?: Record<string, string>;
+  /** provenance of the `bundles` pins (the phar carries no installed.json) */
+  bundlesSource?: string;
   linux?: { install: string };
   macos?: { install: string };
   role?: string;

@@ -5,7 +5,9 @@
 // the base `LspClient`: textDocument/hover + textDocument/definition per
 // identifier target of every php line in lines.json. phpactor indexes the
 // clone (with its vendor/) on start and writes `.phpactor.json` into the
-// workspace (side effect, gitignored by the corpus). Merges into truth.json.
+// workspace; that clone is shared with every other extractor, so the file is
+// snapshotted before the server starts and restored (or removed) after.
+// Merges into truth.json.
 //
 //   node --import tsx scripts/ctx-eval/truth-php.mjs [--lines=…] [--out=…]
 //        [--corpus=<dir>] [--clones=<dir>] [--phpactor=<phar>] [--php=<bin>]
@@ -13,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { toolsDir } from "../codebases/intel/lang/php/phpintel.ts";
 import {
   LspClient,
   fileUri,
@@ -40,8 +43,9 @@ const linesPath = arg("lines", path.join(here, "lines.json"));
 const outPath = arg("out", path.join(DEFAULT_RESULTS, "truth.json"));
 const corpus = path.resolve(arg("corpus", DEFAULT_CORPUS));
 const clones = path.resolve(arg("clones", DEFAULT_CLONES));
-const TOOLS =
-  process.env.INTEL_TOOLS ?? "/Users/lukasz/Repos/typecoding-ctx-corpus/tools";
+// same resolution as the extractor: $INTEL_TOOLS, else the shared corpus tools
+// dir next to the repo — never a host path baked into this file
+const TOOLS = toolsDir();
 const PHP = arg("php", process.env.INTEL_PHP_BIN ?? "php");
 const PHPACTOR = arg("phpactor", path.join(TOOLS, "php", "phpactor.phar"));
 
@@ -128,9 +132,29 @@ const byClone = new Map();
 for (const L of lines) {
   (byClone.get(L.codebase) ?? byClone.set(L.codebase, []).get(L.codebase)).push(L);
 }
+/**
+ * phpactor writes a `.phpactor.json` config into the workspace it opens — a
+ * side effect on a clone that is shared with every other extractor. Snapshot it
+ * before the server starts and put the directory back exactly as it was after.
+ */
+function keepWorkspaceClean(clone) {
+  const cfg = path.join(clone, ".phpactor.json");
+  const before = fs.existsSync(cfg) ? fs.readFileSync(cfg) : null;
+  return () => {
+    const now = fs.existsSync(cfg) ? fs.readFileSync(cfg) : null;
+    if (before === null) {
+      if (now !== null) fs.rmSync(cfg, { force: true });
+    } else if (now === null || !now.equals(before)) {
+      fs.writeFileSync(cfg, before);
+    }
+  };
+}
+
 let done = 0;
 for (const [slug, Ls] of byClone) {
   const clone = path.join(clones, slug);
+  const restoreWorkspace = keepWorkspaceClean(clone);
+  process.once("exit", restoreWorkspace); // also on a crash between here and close()
   const client = await LspClient.spawn({
     cmd: PHP,
     args: [PHPACTOR, "language-server"],
@@ -218,6 +242,7 @@ for (const [slug, Ls] of byClone) {
     );
   }
   await client.close();
+  restoreWorkspace();
 }
 saveTruth(outPath, out);
 console.log(`wrote ${outPath} (${done} line(s) processed this run)`);
