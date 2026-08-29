@@ -576,7 +576,12 @@ export function checkFileIntel(
       if (sym === undefined) {
         continue; // unresolved stub: reported once above
       }
-      if (!segmentNamesSymbol(seg.text, sym.name)) {
+      // a quoted import path that IS the symbol's qualified name names it
+      // (`"charm.land/bubbletea/v2"` → package `bubbletea`)
+      const quotedQualified =
+        sym.qualifiedName !== undefined &&
+        seg.text.replace(/^["'`]+|["'`]+$/g, "") === sym.qualifiedName;
+      if (!segmentNamesSymbol(seg.text, sym.name) && !quotedQualified) {
         problems.push(
           `${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} ${JSON.stringify(seg.text)} != symbol ${JSON.stringify(sym.name)}`,
         );

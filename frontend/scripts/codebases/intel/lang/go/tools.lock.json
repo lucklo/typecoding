@@ -1,0 +1,32 @@
+[
+  {
+    "tool": "go",
+    "version": "go1.27.0",
+    "pin": "https://go.dev/dl/go1.27.0.<os>-<arch>.tar.gz",
+    "sha256": {
+      "linux-amd64": "675c26c449cbb18fc24b74650de1eabbae6e16f64326fd85a283fb3b58280685",
+      "linux-arm64": "51798d2c42d0e1c6ed7fd9f48728b4193abac9e8aad6dbac2fe96a81f5909bda",
+      "darwin-amd64": "d3314e25496e4381d71a5c51d2907e7af655d199f6780b549f015bd85fef4986",
+      "darwin-arm64": "90493b3bbd5e10f91d12153198bf1994fd756399b4fec93b49b0c6e2acdeeb3e"
+    },
+    "linux": { "install": "deps.sh toolchain (official tarball into $INTEL_TOOLS/go/go1.27.0/linux-<arch>/go; GOTOOLCHAIN=local)" },
+    "macos": { "install": "deps.sh toolchain (official tarball into $INTEL_TOOLS/go/go1.27.0/darwin-<arch>/go; GOTOOLCHAIN=local)" },
+    "role": "type-checker + export data + $GOROOT/src for stdlib docs; its version is every stdlib symbol's def.version"
+  },
+  {
+    "tool": "gointel",
+    "version": "0.1.0",
+    "pin": "golang.org/x/tools v0.48.0 (05f9cb5d358503005bd6f82b17916d226ca7b210)",
+    "linux": { "install": "deps.sh toolchain (go build -trimpath ./gointel → $INTEL_TOOLS/go/bin/linux-<arch>/gointel)" },
+    "macos": { "install": "deps.sh toolchain (go build -trimpath ./gointel → $INTEL_TOOLS/go/bin/darwin-<arch>/gointel)" },
+    "role": "the extractor: go/packages + go/types + go/ast + go/parser over the clone with dependencies"
+  },
+  {
+    "tool": "gopls",
+    "version": "v0.21.1",
+    "pin": "golang.org/x/tools/gopls@v0.21.1",
+    "linux": { "install": "GOBIN=$INTEL_TOOLS/go/bin/linux-<arch> go install golang.org/x/tools/gopls@v0.21.1 (oracle only, not needed for ingest)" },
+    "macos": { "install": "GOBIN=$INTEL_TOOLS/go/bin/darwin-<arch> go install golang.org/x/tools/gopls@v0.21.1 (oracle only, not needed for ingest)" },
+    "role": "truth oracle for the conformance suite (ctx-eval/truth.mjs --only=go); never an extractor"
+  }
+]
