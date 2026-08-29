@@ -18,7 +18,7 @@
  */
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
-import { scipPythonExtractor } from "./adapters/scip-python";
+import { pythonExtractor } from "./lang/python/index";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -36,8 +36,9 @@ export function registerIntelTool(
 
 // P-go: scip-go over the clone + GOROOT/src + GOMODCACHE (adapters/scip-go.ts)
 registerIntelTool("go", "precise", scipGoExtractor);
-// P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
-registerIntelTool("python", "precise", scipPythonExtractor);
+// python: the v3 source set (scip-python occurrences + griffe structure +
+// pyright hover for locals + pinned interpreter) — lang/python/index.ts.
+registerIntelTool("python", "precise", pythonExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

@@ -68,7 +68,10 @@ describe("shared table on the REAL python/httpx corpus (materialiseIntel)", () =
     }
     expect(stubs).toBeGreaterThan(0);
     expect(appended).toBeGreaterThan(0);
-  });
+    // zod-parses and materialises the whole built corpus: seconds, and it grows
+    // with the richness of the extractor's records (v3 python: 53 sidecars,
+    // 4.7k stubs, 6.0s) — the 5s default would make it flaky, not wrong.
+  }, 60_000);
 
   it("httpcore.ConnectionPool drills to its __init__ params, methods and base class", () => {
     const { index, shared } = load();

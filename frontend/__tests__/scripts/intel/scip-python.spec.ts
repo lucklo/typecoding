@@ -8,7 +8,7 @@ import {
   resolveModuleFile,
   signatureFromHover,
   stdlibUrl,
-} from "../../../scripts/codebases/intel/adapters/scip-python";
+} from "../../../scripts/codebases/intel/lang/python/index";
 import {
   importScipIndex,
   normalizeScipPrintJson,

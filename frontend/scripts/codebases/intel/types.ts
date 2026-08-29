@@ -153,6 +153,12 @@ export type IntelExtractor = {
    *  `{ records, shared }` (v2 §2: plus the extractor's own shared symbol
    *  table); must be deterministic */
   extract(input: IntelExtractInput): Promise<IntelExtractResult>;
+  /** v3 (plan intel-per-language-sources §2): the language's dependency /
+   *  toolchain script (`<script> toolchain`, `<script> clone <abs path> <slug>`)
+   *  and the truth oracle for the eval lines — documentation for ingest-all and
+   *  the conformance suite; the build itself never calls them. */
+  deps?: { script: string };
+  truth?: { script: string };
 };
 
 /** v2 §2: per-file records plus the extractor's shared (stdlib/external)
