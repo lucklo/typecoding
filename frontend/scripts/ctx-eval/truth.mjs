@@ -43,9 +43,26 @@ const envPath = arg("env", path.join(DEFAULT_RESULTS, "env.json"));
 const env = fs.existsSync(envPath)
   ? JSON.parse(fs.readFileSync(envPath, "utf8"))
   : {};
+/**
+ * The pinned oracle lives in the shared tools dir (`lang/go/deps.sh oracle`),
+ * never system-wide: $INTEL_TOOLS ?? <repo>/../typecoding-ctx-corpus/tools,
+ * then `go/bin/<os>-<arch>/gopls`. $HOME/go/bin stays as the last resort so an
+ * older environment keeps working.
+ */
+function pinnedGopls() {
+  const repoRoot = path.resolve(here, "..", "..", "..");
+  const tools =
+    process.env.INTEL_TOOLS !== undefined && process.env.INTEL_TOOLS !== ""
+      ? path.resolve(process.env.INTEL_TOOLS)
+      : path.resolve(repoRoot, "..", "typecoding-ctx-corpus", "tools");
+  const os = process.platform === "darwin" ? "darwin" : "linux";
+  const arch = process.arch === "arm64" ? "arm64" : "amd64";
+  const p = path.join(tools, "go", "bin", `${os}-${arch}`, "gopls");
+  return fs.existsSync(p) ? p : undefined;
+}
 const GOPLS = arg(
   "gopls",
-  env.tools?.gopls?.path ?? env.gopls ?? `${HOME}/go/bin/gopls`,
+  pinnedGopls() ?? env.tools?.gopls?.path ?? env.gopls ?? `${HOME}/go/bin/gopls`,
 );
 const PYTHON = arg(
   "python",
@@ -81,6 +98,8 @@ let daemon;
 async function ensureGopls() {
   if (goplsRemote !== undefined) return;
   const port = 37374;
+  // which oracle answered is part of the evidence: log the resolved binary
+  console.log(`oracle: ${GOPLS}`);
   daemon = spawn(GOPLS, [`-listen=localhost:${port}`, "-listen.timeout=10m"], {
     env: GO_ENV,
     stdio: ["ignore", "ignore", "pipe"],

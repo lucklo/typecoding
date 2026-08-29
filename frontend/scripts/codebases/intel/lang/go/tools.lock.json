@@ -25,8 +25,8 @@
     "tool": "gopls",
     "version": "v0.21.1",
     "pin": "golang.org/x/tools/gopls@v0.21.1",
-    "linux": { "install": "GOBIN=$INTEL_TOOLS/go/bin/linux-<arch> go install golang.org/x/tools/gopls@v0.21.1 (oracle only, not needed for ingest)" },
-    "macos": { "install": "GOBIN=$INTEL_TOOLS/go/bin/darwin-<arch> go install golang.org/x/tools/gopls@v0.21.1 (oracle only, not needed for ingest)" },
+    "linux": { "install": "deps.sh oracle (GOBIN=$INTEL_TOOLS/go/bin/linux-<arch> go install golang.org/x/tools/gopls@v0.21.1 through a throwaway GOMODCACHE; oracle only, not needed for ingest)" },
+    "macos": { "install": "deps.sh oracle (GOBIN=$INTEL_TOOLS/go/bin/darwin-<arch> go install golang.org/x/tools/gopls@v0.21.1 through a throwaway GOMODCACHE; oracle only, not needed for ingest)" },
     "role": "truth oracle for the conformance suite (ctx-eval/truth.mjs --only=go); never an extractor"
   }
 ]

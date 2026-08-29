@@ -8,6 +8,10 @@
 #   deps.sh clone <dir>         download the modules of every go.mod in a clone
 #                               (vendored modules: nothing to download) — the
 #                               clone itself is never written (-modfile copy)
+#   deps.sh oracle              install the pinned gopls (conformance suite
+#                               only, never the ingest) into
+#                               $INTEL_TOOLS/go/bin/<os>-<arch> — never
+#                               system-wide, never $HOME/go/bin
 #   deps.sh env                 print the exports the extractor runs with
 #
 # Idempotent; Linux (x86_64 + aarch64) and macOS (arm64 + x86_64); no brew/apt.
@@ -134,6 +138,28 @@ clone() {
   echo "deps: done for $dir (GOMODCACHE=$GOMODCACHE)"
 }
 
+oracle() { # gopls for ctx-eval/truth.mjs; NOT needed to ingest a codebase
+  [ -x "$GOROOT_PIN/bin/go" ] || { echo "deps.sh: run 'deps.sh toolchain' first" >&2; exit 1; }
+  export PATH="$GOROOT_PIN/bin:$PATH"
+  mkdir -p "$GOBIN_DIR"
+  want="$(lock_field gopls version)"
+  pin="$(lock_field gopls pin)"
+  if [ -x "$GOBIN_DIR/gopls" ] && "$GOBIN_DIR/gopls" version 2>/dev/null | grep -q "$want"; then
+    echo "gopls: $want already at $GOBIN_DIR/gopls"
+    return
+  fi
+  echo "gopls: installing $pin into $GOBIN_DIR (oracle only)"
+  # a throwaway module cache: gopls' own dependencies are not part of any
+  # ingest and would otherwise sit in the shared $GOMODCACHE forever
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/gopls.XXXXXX")"
+  GOBIN="$GOBIN_DIR" GOMODCACHE="$tmp/mod" GOFLAGS=-mod=mod \
+    GOPROXY="${GOPROXY:-https://proxy.golang.org,direct}" go install "$pin"
+  chmod -R u+w "$tmp" 2>/dev/null || true
+  rm -rf "$tmp"
+  "$GOBIN_DIR/gopls" version | grep -q "$want" || { echo "deps.sh: installed gopls is not $want" >&2; exit 1; }
+  echo "gopls: installed $GOBIN_DIR/gopls"
+}
+
 env_print() {
   cat <<EOF
 export INTEL_TOOLS="$INTEL_TOOLS"
@@ -149,6 +175,7 @@ case "${1:-}" in
   --requirements|requirements) requirements ;;
   toolchain) toolchain ;;
   clone) clone "${2:-}" ;;
+  oracle|gopls) oracle ;;
   env) env_print ;;
-  *) echo "usage: deps.sh --requirements | toolchain | clone <dir> | env" >&2; exit 1 ;;
+  *) echo "usage: deps.sh --requirements | toolchain | clone <dir> | oracle | env" >&2; exit 1 ;;
 esac

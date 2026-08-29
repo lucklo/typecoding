@@ -4,11 +4,13 @@
  * (./gointel — go/packages + go/types + go/ast + $GOROOT/src/builtin), run
  * over the clone with its dependencies, per module shard and per FIXED GOOS
  * pass. This adapter only
- *  - probes the pinned toolchain (tools.lock.json: go, gointel) — never the
- *    host's `go` unless it is exactly the pinned version;
- *  - runs the passes (linux first, then darwin/windows/freebsd/solaris/plan9
- *    only for served files the earlier passes did not compile — build-tag
- *    files — with the patterns narrowed to those files' packages);
+ *  - probes the pinned toolchain (tools.lock.json: go, gointel) in
+ *    $INTEL_TOOLS — a host `go`/`gointel` on PATH needs
+ *    INTEL_GO_ALLOW_HOST_TOOLS=1 (a host `gointel` reports its version itself,
+ *    so it cannot be pinned by a probe);
+ *  - runs the passes (linux/amd64 first, then the rest of GO_PASSES only for
+ *    served files the earlier passes did not compile — build-tag files — with
+ *    the patterns narrowed to those files' packages);
  *  - merges the passes by symbol id (first pass wins, so the output is a
  *    pure function of the clone + pins, identical on macOS and Linux);
  *  - hands `IntelFileRecords` (+ a global `lookup`) to the shared join.
@@ -63,15 +65,43 @@ const here = dirname(fileURLToPath(import.meta.url));
 const LOCK_PATH = join(here, "tools.lock.json");
 const DEPS_SH = join(here, "deps.sh");
 
-/** Fixed pass order; the FIRST is the primary pass of every shard. */
-export const GOOS_PASSES = [
-  "linux",
-  "darwin",
-  "windows",
-  "freebsd",
-  "solaris",
-  "plan9",
-] as const;
+/** One type-check pass: a FIXED GOOS/GOARCH pair (never the host's). */
+export type GoPass = { goos: string; goarch: string };
+
+/**
+ * Fixed pass matrix. The FIRST entry is the primary pass of every shard; the
+ * others run only for served files no earlier pass compiled (build-tag files)
+ * and stop as soon as none is left, so they cost nothing for a repo whose
+ * files all build on linux/amd64. The order is fixed and the merge is
+ * first-pass-wins, so the output stays a pure function of the clone + pins.
+ *
+ * The first six cover the GOOS values of the corpus' `_<goos>.go` files and
+ * `//go:build` tags; the tail exists because a file that compiles under none
+ * of them (`_netbsd.go`, `_aix.go`, `_arm64.go`, `_wasm.go`, a big-endian or
+ * 32-bit variant) would otherwise get no precise sidecar at all. Every pair
+ * is a real Go platform (`go tool dist list`): aix is ppc64-only, js/wasip1
+ * are wasm-only, ios is arm64-only.
+ */
+export const GO_PASSES: GoPass[] = [
+  { goos: "linux", goarch: "amd64" },
+  { goos: "darwin", goarch: "amd64" },
+  { goos: "windows", goarch: "amd64" },
+  { goos: "freebsd", goarch: "amd64" },
+  { goos: "solaris", goarch: "amd64" },
+  { goos: "plan9", goarch: "amd64" },
+  { goos: "netbsd", goarch: "amd64" },
+  { goos: "openbsd", goarch: "amd64" },
+  { goos: "dragonfly", goarch: "amd64" },
+  { goos: "aix", goarch: "ppc64" },
+  { goos: "android", goarch: "arm64" },
+  { goos: "ios", goarch: "arm64" },
+  { goos: "linux", goarch: "arm64" },
+  { goos: "linux", goarch: "386" },
+  { goos: "linux", goarch: "s390x" },
+  { goos: "js", goarch: "wasm" },
+  { goos: "wasip1", goarch: "wasm" },
+];
+/** GOARCH of the primary pass (other arches carry theirs in the pass tag). */
 export const GOARCH = "amd64";
 const SKIP_DIRS = new Set([".git", "vendor", "testdata", "node_modules"]);
 const TWENTY_MINUTES = 20 * 60 * 1000;
@@ -347,12 +377,25 @@ export async function probeGoToolchain(): Promise<GoToolchain> {
   const tools = intelToolsDir();
   const { os, arch } = hostOsArch();
   const goRoot = join(tools, "go", go.version, `${os}-${arch}`, "go");
-  const goBin = existsSync(join(goRoot, "bin", "go"))
-    ? join(goRoot, "bin", "go")
-    : "go";
-  const gointelBin = existsSync(join(tools, "go", "bin", `${os}-${arch}`, "gointel"))
-    ? join(tools, "go", "bin", `${os}-${arch}`, "gointel")
-    : "gointel";
+  const pinnedGo = join(goRoot, "bin", "go");
+  const pinnedGointel = join(tools, "go", "bin", `${os}-${arch}`, "gointel");
+  // A host binary is only ever used when the operator opts in: `go version`
+  // pins the compiler's source, but `gointel -version` is SELF-REPORTED — a
+  // stray `gointel 0.1.0` on PATH could emit different records and the
+  // sidecars would silently stop being a function of the pins.
+  const allowHost = process.env["INTEL_GO_ALLOW_HOST_TOOLS"] === "1";
+  const missing = (what: string, path: string): Error =>
+    new Error(
+      `pinned ${what} not found at ${path}; run \`bash ${relative(REPO_ROOT, DEPS_SH)} toolchain\` (installs go ${go.version} + gointel ${gointel.version} into ${tools}), or set INTEL_GO_ALLOW_HOST_TOOLS=1 to accept a host ${what} on PATH (not reproducible)`,
+    );
+  const goBin = existsSync(pinnedGo) ? pinnedGo : "go";
+  const gointelBin = existsSync(pinnedGointel) ? pinnedGointel : "gointel";
+  if (!allowHost && goBin === "go") {
+    throw missing("go", pinnedGo);
+  }
+  if (!allowHost && gointelBin === "gointel") {
+    throw missing("gointel", pinnedGointel);
+  }
   const baseEnv: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined && k !== "GOROOT" && k !== "GOFLAGS") {
@@ -532,6 +575,7 @@ function inShard(root: string, shard: GoShard, rel: string): boolean {
 
 export type GoPassResult = {
   goos: string;
+  goarch: string;
   files: number;
   symbols: number;
   pkgErrors: number;
@@ -543,13 +587,17 @@ async function runPass(
   tc: GoToolchain,
   root: string,
   shard: GoShard,
-  goos: string,
+  pass: GoPass,
   patterns: string[],
   only: string[],
   scratch: string,
   log: (s: string) => void,
+  optional = false,
 ): Promise<{ out: RawOut; result: GoPassResult }> {
-  const tag = `${relative(root, shard.dir) || "."}@${goos}`;
+  const { goos, goarch } = pass;
+  // the primary GOARCH stays out of the tag: pass files recorded before the
+  // matrix grew (portability replays) keep their names
+  const tag = `${relative(root, shard.dir) || "."}@${goos}${goarch === GOARCH ? "" : `-${goarch}`}`;
   const listPath = join(scratch, `files-${tag.replace(/[^\w.@-]+/g, "_")}.txt`);
   const outPath = join(scratch, `out-${tag.replace(/[^\w.@-]+/g, "_")}.json`);
   await writeFile(listPath, `${only.join("\n")}\n`);
@@ -561,7 +609,7 @@ async function runPass(
     "-goos",
     goos,
     "-goarch",
-    GOARCH,
+    goarch,
     "-files",
     listPath,
     "-out",
@@ -581,7 +629,7 @@ async function runPass(
     log(`[gointel] replay ${recorded}: ${out.files.length} file(s), ${Object.keys(out.symbols).length} symbol(s)`);
     return {
       out,
-      result: { goos, files: out.files.length, symbols: Object.keys(out.symbols).length, pkgErrors: out.stats["pkgErrors"] ?? 0, seconds: 0, bytes },
+      result: { goos, goarch, files: out.files.length, symbols: Object.keys(out.symbols).length, pkgErrors: out.stats["pkgErrors"] ?? 0, seconds: 0, bytes },
     };
   }
   try {
@@ -598,6 +646,18 @@ async function runPass(
     code = typeof err.code === "number" ? err.code : 1;
     if (code !== 2 || !existsSync(outPath)) {
       const detail = stderr.length > 0 ? stderr : (err.message ?? "");
+      // A non-primary pass is a best effort for files the earlier passes did
+      // not compile: a platform the clone cannot be loaded for at all leaves
+      // those files on the fallback tier instead of failing the whole build.
+      if (optional) {
+        log(
+          `[gointel] ${tag}: pass skipped (exit ${String(err.code)}): ${detail.trim().split("\n").slice(-2).join(" ")}`,
+        );
+        return {
+          out: { tool: "", go: "", goos, goarch, module: "", files: [], symbols: {}, stats: {} },
+          result: { goos, goarch, files: 0, symbols: 0, pkgErrors: 0, seconds: (Date.now() - t0) / 1000, bytes: 0 },
+        };
+      }
       throw new Error(
         `gointel failed on ${tag} (exit ${String(err.code)}): ${detail.trim().split("\n").slice(-8).join("\n")}`,
       );
@@ -617,6 +677,7 @@ async function runPass(
   }
   const result: GoPassResult = {
     goos,
+    goarch,
     files: out.files.length,
     symbols: Object.keys(out.symbols).length,
     pkgErrors,
@@ -701,7 +762,7 @@ export const goIntelExtractor: IntelExtractor & {
         if (todo.length === 0) {
           continue;
         }
-        const primary = await runPass(tc, root, shard, GOOS_PASSES[0], shard.patterns, todo, scratch, log);
+        const primary = await runPass(tc, root, shard, GO_PASSES[0] as GoPass, shard.patterns, todo, scratch, log);
         passes.push(primary.result);
         if (primary.result.pkgErrors > 0 && process.env["INTEL_GO_ALLOW_PKG_ERRORS"] !== "1") {
           throw new Error(
@@ -709,7 +770,7 @@ export const goIntelExtractor: IntelExtractor & {
           );
         }
         merge(primary.out);
-        for (const goos of GOOS_PASSES.slice(1)) {
+        for (const pass of GO_PASSES.slice(1)) {
           todo = mine.filter((f) => uncovered.has(f));
           if (todo.length === 0) {
             break;
@@ -717,7 +778,7 @@ export const goIntelExtractor: IntelExtractor & {
           const dirs = [...new Set(todo.map((f) => dirname(relative(shard.dir, join(root, f)))))]
             .sort()
             .map((d) => (d === "." ? "." : `./${d}`));
-          const extra = await runPass(tc, root, shard, goos, dirs, todo, scratch, log);
+          const extra = await runPass(tc, root, shard, pass, dirs, todo, scratch, log, true);
           passes.push(extra.result);
           merge(extra.out);
         }
@@ -728,7 +789,7 @@ export const goIntelExtractor: IntelExtractor & {
     const left = [...uncovered].sort();
     if (left.length > 0) {
       log(
-        `[gointel] ${left.length} served .go file(s) compiled under no GOOS pass (no sidecar): ${left.slice(0, 8).join(" ")}${left.length > 8 ? " …" : ""}`,
+        `[gointel] ${left.length} served .go file(s) compiled under none of the ${GO_PASSES.length} fixed GOOS/GOARCH passes (fallback tier, no precise sidecar): ${left.slice(0, 8).join(" ")}${left.length > 8 ? " …" : ""}`,
       );
     }
     lastGoExtractStats = {
