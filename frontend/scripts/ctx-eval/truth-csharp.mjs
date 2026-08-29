@@ -29,10 +29,42 @@ const argv = process.argv.slice(2);
 const arg = (n, d) => argOf(argv, n, d);
 const linesPath = arg("lines", path.join(here, "lines.json"));
 const outPath = arg("out", path.join(DEFAULT_RESULTS, "truth.json"));
-const corpus = path.resolve(arg("corpus", DEFAULT_CORPUS));
+// The csharp codebases are served from THIS worktree's build until the round is
+// merged, so default to frontend/static/code_sequential when it has them (the
+// shared DEFAULT_CORPUS has no csharp/ yet, and every line would be skipped with
+// "no served file at …"); --corpus= still wins.
+const localCorpus = path.resolve(here, "..", "..", "static", "code_sequential");
+const corpus = path.resolve(
+  arg(
+    "corpus",
+    fs.existsSync(path.join(localCorpus, "csharp"))
+      ? localCorpus
+      : DEFAULT_CORPUS,
+  ),
+);
 const clones = path.resolve(arg("clones", DEFAULT_CLONES));
+// same tools-dir resolution as lang/csharp/{index.ts,deps.sh}: $INTEL_TOOLS, then
+// the corpus tools dir next to this checkout, then a cache dir — never a host path
+const siblingTools = path.resolve(
+  here,
+  "../../../..",
+  "typecoding-ctx-corpus",
+  "tools",
+);
+const xdgCache = process.env.XDG_CACHE_HOME;
+const cacheTools = path.join(
+  xdgCache !== undefined && xdgCache !== ""
+    ? xdgCache
+    : path.join(os.homedir(), ".cache"),
+  "typecode-intel",
+  "tools",
+);
 const tools = path.resolve(
-  arg("tools", process.env.INTEL_TOOLS ?? "/Users/lukasz/Repos/typecoding-ctx-corpus/tools"),
+  arg(
+    "tools",
+    process.env.INTEL_TOOLS ??
+      (fs.existsSync(siblingTools) ? siblingTools : cacheTools),
+  ),
 );
 const cs = path.join(tools, "csharp");
 const dotnet = path.join(cs, "dotnet", "dotnet");

@@ -6,15 +6,26 @@
 #   deps.sh truth-tool                build csquickinfo (the Roslyn QuickInfo truth oracle) — not needed for ingest
 #   deps.sh clone <path> [<sln>]      `dotnet restore` of one clone into the private NuGet cache (locked mode when
 #                                     curation/csharp/<slug>/locks/ exists; `LOCKS=write` records the lock files there)
+#   deps.sh clean <path>              undo what `clone` wrote INTO the clone (the curated packages.lock.json copies
+#                                     that git does not track + the obj/ dirs the restore created) — clones are shared
 #
-# Everything is installed under $INTEL_TOOLS/csharp (default /Users/lukasz/Repos/typecoding-ctx-corpus/tools/csharp):
+# Everything is installed under $INTEL_TOOLS/csharp. $INTEL_TOOLS defaults to the corpus tools dir next to this
+# checkout (<repo>/../typecoding-ctx-corpus/tools) when that exists, else ${XDG_CACHE_HOME:-$HOME/.cache}/typecode-intel/tools
+# — no host path is baked in (lang/csharp/index.ts resolves the same candidates in the same order):
 #   dotnet/   the SDK (dotnet-install.sh, ~650 MB)      nuget/  NUGET_PACKAGES cache        home/  DOTNET_CLI_HOME
 #   csintel/{src,bin}  the extractor built from frontend/scripts/codebases/intel/lang/csharp/csintel
 # No brew / apt inside; nothing touches ~/.nuget, ~/.dotnet or the system dotnet.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-INTEL_TOOLS=${INTEL_TOOLS:-/Users/lukasz/Repos/typecoding-ctx-corpus/tools}
+REPO_ROOT=$(cd "$HERE/../../../../../.." && pwd)
+if [ -z "${INTEL_TOOLS:-}" ]; then
+  if [ -d "$REPO_ROOT/../typecoding-ctx-corpus/tools" ]; then
+    INTEL_TOOLS=$(cd "$REPO_ROOT/../typecoding-ctx-corpus/tools" && pwd)
+  else
+    INTEL_TOOLS=${XDG_CACHE_HOME:-$HOME/.cache}/typecode-intel/tools
+  fi
+fi
 CS=$INTEL_TOOLS/csharp
 SDK_VERSION=$(grep -A1 '"tool": "dotnet-sdk"' "$HERE/tools.lock.json" | sed -n 's/.*"version": "\([^"]*\)".*/\1/p' | head -1)
 [ -n "$SDK_VERSION" ] || { echo "deps.sh: cannot read the dotnet-sdk version from tools.lock.json" >&2; exit 1; }
@@ -36,6 +47,13 @@ case "$os" in
   *) echo "deps.sh: unsupported OS $os" >&2; exit 1 ;;
 esac
 
+# sha256 of stdin — `sha256sum` (coreutils, every Linux) or `shasum -a 256` (macOS, perl); same digest either way
+sha256_stdin() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then shasum -a 256 | cut -d' ' -f1
+  else echo "deps.sh: neither sha256sum nor shasum found" >&2; exit 1; fi
+}
+
 requirements() {
   cat <<EOF
 optional system pre-steps (documented, NOT run by this script):
@@ -54,7 +72,17 @@ toolchain() {
   fi
   local v; v=$("$DOTNET_ROOT/dotnet" --version)
   [ "$v" = "$SDK_VERSION" ] || { echo "deps.sh: SDK $v != pinned $SDK_VERSION" >&2; exit 1; }
-  local refpack; refpack=$(ls "$DOTNET_ROOT/packs/Microsoft.NETCore.App.Ref" | sort | tail -1)
+  # the version number alone does not identify an SDK build; `commit` is the same on every RID of one release,
+  # so a mismatch means this host got a different build than the one the pins/sidecars were produced with
+  local want got
+  want=$(grep -A2 '"tool": "dotnet-sdk"' "$HERE/tools.lock.json" | sed -n 's/.*"commit": "\([^"]*\)".*/\1/p' | head -1)
+  got=$("$DOTNET_ROOT/dotnet" --info 2>/dev/null | sed -n 's/^ *Commit: *\([0-9a-f]*\).*/\1/p' | head -1)
+  if [ -n "$want" ] && [ -n "$got" ] && [ "$want" != "$got" ]; then
+    echo "deps.sh: WARNING sdk commit $got != tools.lock.json $want (same version $SDK_VERSION, different build) — re-verify byte-identity before ingesting" >&2
+  fi
+  # numeric version order (a plain sort puts 9.0.x above 10.0.x) — this string is
+  # what probe() puts into every sidecar's `tool` field
+  local refpack; refpack=$(ls "$DOTNET_ROOT/packs/Microsoft.NETCore.App.Ref" | LC_ALL=C sort -t. -k1,1n -k2,2n -k3,3n | tail -1)
   echo "deps.sh: dotnet-sdk $v, Microsoft.NETCore.App.Ref $refpack"
   build_tool csintel
 }
@@ -64,7 +92,7 @@ build_tool() {
   local name=$1
   local src="$HERE/$name" dst="$CS/$name/src" bin="$CS/$name/bin"
   local hash
-  hash=$( (cd "$src" && for f in $(ls | grep -E '\.(cs|csproj)$' | LC_ALL=C sort); do printf '%s' "$f"; cat "$f"; done) | shasum -a 256 | cut -d' ' -f1)
+  hash=$( (cd "$src" && for f in $(ls | grep -E '\.(cs|csproj)$' | LC_ALL=C sort); do printf '%s' "$f"; cat "$f"; done) | sha256_stdin)
   if [ -f "$bin/$name.dll" ] && [ "$(cat "$bin/source.sha256" 2>/dev/null || true)" = "$hash" ]; then
     echo "deps.sh: $name up to date ($bin)"
     return
@@ -113,8 +141,56 @@ clone() {
     ( cd "$dir" && find . -name packages.lock.json -not -path '*/obj/*' -print0 | while IFS= read -r -d '' f; do mkdir -p "$locks/$(dirname "$f")"; cp "$f" "$locks/$f"; done )
     echo "deps.sh: wrote $(find "$locks" -name packages.lock.json | wc -l | tr -d ' ') lock file(s) to $locks"
   fi
+  check_locks "$dir"
   "$DOTNET_ROOT/dotnet" build-server shutdown >/dev/null 2>&1 || true
   echo "deps.sh: restored $slug ($(find "$dir" -path '*/obj/project.assets.json' | wc -l | tr -d ' ') project(s))"
+}
+
+# check_locks <dir>: the bytes-identical guarantee rests on a package graph that carries NO host runtime identifier.
+# -p:UseCurrentRuntimeIdentifier=false -p:PublishAot=false are global MSBuild properties, so a plain <PropertyGroup>
+# in a repo's Directory.Build.props cannot override them — but an explicit <RuntimeIdentifier> or a
+# TreatAsLocalProperty can, and then the lock file grows a RID-qualified target group ("…,Version=v10.0/osx-arm64")
+# and the host's ILCompiler. Both are visible in the lock files, so fail loudly here instead of shipping sidecars
+# that only reproduce on this OS. (RID-specific package IDS like runtime.win-x64.… are fine: every host resolves the
+# same set — only a RID-qualified TARGET group or an ilcompiler package is host-dependent.)
+check_locks() {
+  local dir=$1 hits=""
+  hits=$( { grep -rlE '"[^"]*Version=v[0-9][^"]*/[^"]+"[[:space:]]*:' --include=packages.lock.json "$dir" || true
+            grep -rliE '"[^"]*microsoft\.dotnet\.ilcompiler[^"]*"[[:space:]]*:' --include=packages.lock.json "$dir" || true
+          } | LC_ALL=C sort -u)
+  if [ -n "$hits" ]; then
+    echo "deps.sh: HOST-SPECIFIC LOCK FILE(S) — the restore picked a runtime identifier, sidecars would not be OS-identical:" >&2
+    echo "$hits" >&2
+    echo "deps.sh: check the repo's Directory.Build.props for <RuntimeIdentifier>/TreatAsLocalProperty and re-record the locks with LOCKS=write after neutralising it" >&2
+    return 1
+  fi
+}
+
+# clean <path>: put a shared clone back the way it was found — remove the curated packages.lock.json copies that
+# `clone` wrote (only files git does not track: a repo that commits its own lock file keeps it) and the obj/ dirs
+# the restore created (identified by their project.assets.json). Nothing else in the clone is touched.
+clean() {
+  local dir=${1:?clean path}
+  dir=$(cd "$dir" && pwd)
+  local slug; slug=$(basename "$dir")
+  local locks="$HERE/../../../../../../curation/csharp/$slug/locks" removed=0 objs=0
+  if [ -d "$locks" ]; then
+    while IFS= read -r -d '' f; do
+      local rel=${f#./} tracked=1
+      [ -f "$dir/$rel" ] || continue
+      if git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+        git -C "$dir" ls-files --error-unmatch "$rel" >/dev/null 2>&1 || tracked=0
+      else
+        tracked=0
+      fi
+      [ "$tracked" = "0" ] || continue
+      rm -f "$dir/$rel"; removed=$((removed + 1))
+    done < <(cd "$locks" && find . -name packages.lock.json -print0)
+  fi
+  while IFS= read -r -d '' assets; do
+    rm -rf "$(dirname "$assets")"; objs=$((objs + 1))
+  done < <(find "$dir" -path '*/obj/project.assets.json' -print0)
+  echo "deps.sh: cleaned $slug ($removed lock file copy/copies, $objs obj/ dir(s))"
 }
 
 case "${1:-}" in
@@ -122,5 +198,6 @@ case "${1:-}" in
   toolchain) toolchain ;;
   truth-tool) build_tool csquickinfo ;;
   clone) shift; clone "$@" ;;
-  *) echo "usage: deps.sh --requirements | toolchain | truth-tool | clone <path> [<sln>]" >&2; exit 2 ;;
+  clean) shift; clean "$@" ;;
+  *) echo "usage: deps.sh --requirements | toolchain | truth-tool | clone <path> [<sln>] | clean <path>" >&2; exit 2 ;;
 esac

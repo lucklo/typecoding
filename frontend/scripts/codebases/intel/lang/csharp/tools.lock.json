@@ -2,7 +2,8 @@
   {
     "tool": "dotnet-sdk",
     "version": "10.0.400",
-    "pin": "https://dot.net/v1/dotnet-install.sh --version 10.0.400 (Microsoft.NETCore.App.Ref 10.0.11 bundled under packs/)",
+    "commit": "14fbf8d527",
+    "pin": "https://dot.net/v1/dotnet-install.sh --version 10.0.400 (Microsoft.NETCore.App.Ref 10.0.11 bundled under packs/); `commit` = the SDK build id from `dotnet --info`, identical on every RID of one release — `deps.sh toolchain` prints a warning when a host installs a different build of the same version number",
     "linux": { "install": "bash dotnet-install.sh --version 10.0.400 --install-dir $INTEL_TOOLS/csharp/dotnet --no-path   # x86_64 and aarch64 tarballs; needs curl, ca-certificates, libicu (or DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1), libssl3, zlib1g" },
     "macos": { "install": "bash dotnet-install.sh --version 10.0.400 --install-dir $INTEL_TOOLS/csharp/dotnet --no-path   # arm64 and x64 tarballs" }
   },
