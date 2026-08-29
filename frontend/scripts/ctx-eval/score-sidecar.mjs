@@ -27,6 +27,27 @@ const lines = JSON.parse(
 const only = arg("only", undefined);
 const showMisses = argv.includes("--misses");
 
+/** `<hash>.intel-shared.json` of a codebase, cached; {} when absent. */
+const sharedCache = new Map();
+function sharedDocOf(cbDir) {
+  if (sharedCache.has(cbDir)) {
+    return sharedCache.get(cbDir);
+  }
+  let out = {};
+  try {
+    const f = fs
+      .readdirSync(cbDir)
+      .find((n) => n.endsWith(".intel-shared.json"));
+    if (f !== undefined) {
+      out = JSON.parse(fs.readFileSync(path.join(cbDir, f), "utf8")).symbols ?? {};
+    }
+  } catch {
+    out = {};
+  }
+  sharedCache.set(cbDir, out);
+  return out;
+}
+
 const norm = (s) =>
   String(s ?? "")
     .replace(/^\s*(func|def|fn|function)\s+/, "")
@@ -81,6 +102,7 @@ for (const L of lines) {
   }
   const dir = path.join(corpus, L.language, L.codebase, "files");
   const intel = load(path.join(dir, `${L.fileId}.intel.json`));
+  const shared = sharedDocOf(path.join(corpus, L.language, L.codebase));
   const rec = intel?.lines.find(
     (r) => r.c === L.chunkIndex && r.l === L.lineIndex,
   );
@@ -89,7 +111,13 @@ for (const L of lines) {
       continue;
     }
     const ref = rec?.refs.find((r) => r[0] === tg.segmentIndex);
-    const sym = ref === undefined ? undefined : intel.symbols[ref[1]];
+    const entry = ref === undefined ? undefined : intel.symbols[ref[1]];
+    // v2 §2: a sidecar may carry `{ id, shared: true }` stubs whose full
+    // record lives in the codebase's shared doc
+    const sym =
+      entry !== undefined && entry.shared === true
+        ? shared[entry.id]
+        : entry;
     const candidate =
       sym === undefined
         ? undefined

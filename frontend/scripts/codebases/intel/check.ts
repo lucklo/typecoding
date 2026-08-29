@@ -396,8 +396,9 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
   if (unquoted === name) {
     return true;
   }
-  // qualifier segment in front of a qualified type: `tea.`, `(tea.`, `[]key.`
-  if (/^[^\w$]*([\w$]+)\.$/.exec(text)?.[1] === name) {
+  // qualifier segment in front of a qualified type, with the glue the
+  // language spells: `tea.`, `(tea.`, `[]key.`, `std::`, `Slim\\`
+  if (/^[^\w$]*([\w$]+)(?:\.|::|\\)$/.exec(text)?.[1] === name) {
     return true;
   }
   if (unquoted.endsWith(name)) {

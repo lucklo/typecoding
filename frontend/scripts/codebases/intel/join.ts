@@ -462,7 +462,9 @@ export function qualifierSegment(
   if (!/^[^\w$]*$/.test(before)) {
     return undefined;
   }
-  if (seg.text.slice(seg.offset) !== `${ident}.`) {
+  // the glue is a dot (Go/Python/JS), `::` (C++/Rust/PHP) or `\\` (PHP)
+  const tail = seg.text.slice(seg.offset);
+  if (tail !== `${ident}.` && tail !== `${ident}::` && tail !== `${ident}\\`) {
     return undefined;
   }
   return { segmentIndex: seg.segmentIndex, text: seg.text };

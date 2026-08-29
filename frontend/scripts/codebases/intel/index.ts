@@ -39,12 +39,29 @@ registerIntelTool("go", "precise", scipGoExtractor);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
 
-// P-fb: the tree-sitter fallback tier for the three languages it was built
-// and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
-// whenever no precise extractor is registered for the language.
-registerIntelTool("go", "fallback", createTreesitterExtractor("go"));
-registerIntelTool("python", "fallback", createTreesitterExtractor("python"));
-registerIntelTool("zig", "fallback", createTreesitterExtractor("zig"));
+// P-fb (v3): the tree-sitter fallback tier for EVERY catalog language, so a
+// failed or unbuilt precise tier can never ship an empty sidecar. Go, Python
+// and Zig keep their hand-tuned branches in treesitter.ts; the other ten
+// grammars are driven by treesitter-profiles.ts. `auto` picks this tier
+// whenever no precise extractor is registered (or its probe fails).
+const FALLBACK_LANGUAGES: readonly LanguageId[] = [
+  "c",
+  "cpp",
+  "csharp",
+  "go",
+  "java",
+  "javascript",
+  "kotlin",
+  "php",
+  "python",
+  "rust",
+  "swift",
+  "typescript",
+  "zig",
+];
+for (const lang of FALLBACK_LANGUAGES) {
+  registerIntelTool(lang, "fallback", createTreesitterExtractor(lang));
+}
 
 export type SelectedExtractor = {
   extractor: IntelExtractor;
