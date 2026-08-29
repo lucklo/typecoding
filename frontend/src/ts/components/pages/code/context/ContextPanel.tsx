@@ -17,6 +17,18 @@ import {
 } from "../../../../states/code-context";
 import { getFocus } from "../../../../states/test";
 import {
+  AlsoChip,
+  FocusCard,
+  alsoOnLine,
+  buildFocusCard,
+  lineFacts,
+} from "../../../../test/code/context/cards";
+import {
+  DRILL_ROOT,
+  DrillState,
+  reduceDrill,
+} from "../../../../test/code/context/drill";
+import {
   chunkContextOf,
   leadInComments,
   lineTextOf,
@@ -33,6 +45,7 @@ import {
 } from "../../../../test/code/context/providers/intel";
 import {
   AsyncState,
+  Candidate,
   LineContext,
   LineRequest,
 } from "../../../../test/code/context/types";
@@ -40,11 +53,13 @@ import { cn } from "../../../../utils/cn";
 import { Fa } from "../../../common/Fa";
 import { Kbd } from "../../../common/Kbd";
 import { CodeEngineState } from "../../../test/code/types";
+import { AlsoOnLine } from "./AlsoOnLine";
+import { Breadcrumb } from "./Breadcrumb";
 import { ChunkCard } from "./ChunkCard";
 import { ElementStrip } from "./ElementStrip";
 import { EmptyCard } from "./EmptyCard";
+import { FocusCardView } from "./FocusCard";
 import { LeadIn } from "./LeadIn";
-import { SymbolCard } from "./SymbolCard";
 
 export type ContextPanelProps = {
   file: CodeFile;
@@ -57,10 +72,30 @@ export type ContextPanelProps = {
 
 type LineTiming = { key: string; tRequest: number; tReady?: number; sync: boolean };
 
+/** The v2 LineContext the DEV hook returns: the line + the resolved focus
+ *  card + the drill state, so the eval can assert structure. */
+export type CodeContextCurrent = LineContext & {
+  selectedElement: number;
+  focus: FocusCard | undefined;
+  drill: DrillState;
+  facts: string;
+};
+
+/**
+ * Harness commands for `window.__codeContext.drill([...])`:
+ *  "up" | "down" | "enter" | "back" | "doc" | "next" | "prev" |
+ *  "select:<drillable label>" | "element:<element text>"
+ */
+export type CodeContextDrillCommand = string;
+
 /** DEV-only hook for the screenshot/eval harnesses (like window.__codeProfiler). */
 type CodeContextHook = {
-  current: () => LineContext | undefined;
+  current: () => CodeContextCurrent | undefined;
   stats: () => ProviderStats & { lines: LineTiming[] };
+  /** drive the drill-down like the keyboard would; returns current() */
+  drill: (commands: CodeContextDrillCommand[]) => CodeContextCurrent | undefined;
+  /** select a line element by its text (first match); returns its index or -1 */
+  selectElement: (text: string) => number;
 };
 declare global {
   // oxlint-disable-next-line typescript/consistent-type-definitions -- global augmentation must be an interface
@@ -77,7 +112,9 @@ const MAX_TIMINGS = 500;
  * enters a different element) and `done`. `contextFor` runs once per line,
  * inside the same synchronous store flush that re-renders the code column.
  * Everything below `selected()` is keyed on `selected()` and `ctx()`, so a
- * mid-token keystroke touches nothing in this DOM. Not inside CodeView's
+ * mid-token keystroke touches nothing in this DOM. The v2 drill-down state
+ * (breadcrumb stack + in-card selection) lives in panel-local signals and is
+ * reset when the line or the selected element changes. Not inside CodeView's
  * subtree (its ResizeObservers must not see panel height changes).
  */
 export function ContextPanel(props: ContextPanelProps): JSXElement {
@@ -214,19 +251,84 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
   const [docExpanded, setDocExpanded] = createSignal(false);
   createEffect(on(lineKey, () => setDocExpanded(false), { defer: true }));
 
+  // ---- v2: drill-down (panel-local) --------------------------------------
+  const [drill, setDrill] = createSignal<DrillState>(DRILL_ROOT);
+  // reset whenever the line or the selected element changes (not on select)
+  createEffect(on([lineKey, selected], () => setDrill(DRILL_ROOT), { defer: true }));
+  // stack identity only changes on enter/back — the focus card is keyed on it,
+  // so Alt+↑/↓ (selection) never rebuilds the card
+  const stack = createMemo(() => drill().stack);
+  const resolve = (i: number): Candidate | undefined => prepared()?.symbol?.(i);
+  const rootCandidate = createMemo(() => selectedElement()?.candidates[0]);
+  const focusCandidate = createMemo(() => {
+    const s = stack();
+    const top = s[s.length - 1];
+    return top === undefined ? rootCandidate() : resolve(top.symbol);
+  });
+  const focusCard = createMemo<FocusCard | undefined>(() => {
+    const cand = focusCandidate();
+    if (cand === undefined) return undefined;
+    const c = ctx();
+    const opts: Parameters<typeof buildFocusCard>[1] = {
+      expanded: docExpanded(),
+      resolve,
+      packageCounts: (pkg) => prepared()?.packageCounts?.(pkg),
+    };
+    opts.currentFileId = props.meta.fileId;
+    if (c?.chunk.name !== undefined) opts.enclosingName = c.chunk.name;
+    const el = selectedElement()?.element.text;
+    if (stack().length === 0 && el !== undefined) opts.elementText = el;
+    return buildFocusCard(cand, opts);
+  });
+  const drillables = (): FocusCard["drillables"] => focusCard()?.drillables ?? [];
+  const selectedKey = createMemo(() => drillables()[drill().selection]?.key);
+  const also = createMemo<AlsoChip[]>(() => {
+    const c = ctx();
+    return c === undefined ? [] : alsoOnLine(c, selected(), props.meta.fileId);
+  });
+  const facts = createMemo(() => {
+    const c = ctx();
+    return c === undefined ? "" : lineFacts(c);
+  });
+  const openKey = (key: string): void => {
+    setDrill((s) => reduceDrill(s, { kind: "open", key }, drillables()));
+  };
+  const openSymbol = (symbol: number, label: string): void => {
+    setDrill((s) => reduceDrill(s, { kind: "push", symbol, label }, drillables()));
+  };
+  const backTo = (depth: number): void => {
+    setDrill((s) => ({
+      stack: s.stack.slice(0, depth),
+      selection: s.stack[depth]?.from ?? 0,
+    }));
+  };
+
   // ---- chords from states/code-context -----------------------------------
   createEffect(
     on(
       contextCommand,
       (cmd) => {
         if (cmd === undefined) return;
-        if (cmd.kind === "toggleDoc") {
-          setDocExpanded((v) => !v);
-          return;
+        switch (cmd.kind) {
+          case "toggleDoc":
+            setDocExpanded((v) => !v);
+            return;
+          case "cycle": {
+            const n = ctx()?.elements.length ?? 0;
+            if (n === 0) return;
+            setOverride((((selected() + cmd.delta) % n) + n) % n);
+            return;
+          }
+          case "select":
+            setDrill((s) => reduceDrill(s, { kind: "select", delta: cmd.delta }, drillables()));
+            return;
+          case "drill":
+            setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
+            return;
+          case "back":
+            setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+            return;
         }
-        const n = ctx()?.elements.length ?? 0;
-        if (n === 0) return;
-        setOverride((((selected() + cmd.delta) % n) + n) % n);
       },
       { defer: true },
     ),
@@ -248,13 +350,55 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
   });
 
   // ---- DEV hook ----------------------------------------------------------
+  const current = (): CodeContextCurrent | undefined => {
+    const c = ctx();
+    if (c === undefined) return undefined;
+    return {
+      ...c,
+      selectedElement: selected(),
+      focus: focusCard(),
+      drill: drill(),
+      facts: facts(),
+    };
+  };
+  const selectElement = (text: string): number => {
+    const i = ctx()?.elements.findIndex((e) => e.element.text === text) ?? -1;
+    if (i >= 0) setOverride(i);
+    return i;
+  };
   if (import.meta.env.DEV) {
     const hook: CodeContextHook = {
-      current: () => ctx(),
+      current,
       stats: () => ({
         ...(prepared()?.stats() ?? { providerId: "intel", prepareMs: 0 }),
         lines: [...timings],
       }),
+      selectElement,
+      drill: (commands) => {
+        for (const cmd of commands) {
+          if (cmd === "up") {
+            setDrill((s) => reduceDrill(s, { kind: "select", delta: -1 }, drillables()));
+          } else if (cmd === "down") {
+            setDrill((s) => reduceDrill(s, { kind: "select", delta: 1 }, drillables()));
+          } else if (cmd === "enter") {
+            setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
+          } else if (cmd === "back") {
+            setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+          } else if (cmd === "doc") {
+            setDocExpanded((v) => !v);
+          } else if (cmd === "next" || cmd === "prev") {
+            const n = ctx()?.elements.length ?? 0;
+            if (n > 0) setOverride((((selected() + (cmd === "next" ? 1 : -1)) % n) + n) % n);
+          } else if (cmd.startsWith("select:")) {
+            const label = cmd.slice("select:".length);
+            const d = drillables().find((x) => x.label === label);
+            if (d !== undefined) setDrill((s) => reduceDrill(s, { kind: "selectKey", key: d.key }, drillables()));
+          } else if (cmd.startsWith("element:")) {
+            selectElement(cmd.slice("element:".length));
+          }
+        }
+        return current();
+      },
     };
     window.__codeContext = hook;
     onCleanup(() => {
@@ -271,6 +415,8 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
       data-line-key={ctx()?.key ?? ""}
       data-selected-element={selectedElement()?.element.index ?? -1}
       data-has-data={ctx()?.hasLineData === true ? "line" : ctx()?.hasFileData === true ? "file" : "none"}
+      data-drill-depth={stack().length}
+      data-drill-selection={selectedKey() ?? ""}
     >
       <div
         class={cn(
@@ -359,27 +505,44 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
                   <Show when={c().hasLineData} fallback={<EmptyCard variant="line" />}>
                     <Show when={selectedElement()}>
                       {(el) => (
-                        <Show
-                          when={el().candidates[0]}
-                          fallback={
-                            <EmptyCard
-                              variant="element"
-                              element={el().element.text}
-                              role={el().element.role}
+                        <>
+                          <Show when={stack().length > 0}>
+                            <Breadcrumb
+                              root={el().candidates[0]?.name ?? el().element.text}
+                              frames={stack()}
+                              onBackTo={backTo}
                             />
-                          }
-                        >
-                          {(cand) => (
-                            <SymbolCard
-                              candidate={cand()}
-                              element={el().element}
-                              currentFileId={props.meta.fileId}
-                              docExpanded={docExpanded()}
-                            />
-                          )}
-                        </Show>
+                          </Show>
+                          <Show
+                            when={focusCard()}
+                            fallback={
+                              <EmptyCard
+                                variant="element"
+                                element={stack()[stack().length - 1]?.label ?? el().element.text}
+                                role={stack().length === 0 ? el().element.role : undefined}
+                              />
+                            }
+                          >
+                            {(card) => (
+                              <FocusCardView
+                                card={card()}
+                                selectedKey={selectedKey()}
+                                onOpen={openKey}
+                                onOpenSymbol={openSymbol}
+                                docExpanded={docExpanded()}
+                                isDefinition={stack().length === 0 && el().element.role === "definition"}
+                              />
+                            )}
+                          </Show>
+                        </>
                       )}
                     </Show>
+                    <AlsoOnLine chips={also()} onPick={(i) => setOverride(i)} />
+                    <div class="px-1 text-[0.7rem] text-text/60" data-line-facts>
+                      <Show when={facts().length > 0} fallback={<span class="text-text/40">no symbol facts for this line</span>}>
+                        {facts()}
+                      </Show>
+                    </div>
                   </Show>
                 </Show>
               </>

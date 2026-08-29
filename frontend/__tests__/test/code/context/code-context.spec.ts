@@ -53,10 +53,9 @@ describe("states/code-context", () => {
     expect(isContextOpen()).toBe(false);
   });
 
-  it("ignores Ctrl+I, plain i, Alt+Enter and Alt+Shift combos it does not own", () => {
+  it("ignores Ctrl+I, plain i and Alt+Meta combos it does not own", () => {
     expect(handleContextHotkey(key({ ctrlKey: true, code: "KeyI", key: "i" }))).toBe(false);
     expect(handleContextHotkey(key({ code: "KeyI", key: "i" }))).toBe(false);
-    expect(handleContextHotkey(key({ altKey: true, code: "Enter", key: "Enter" }))).toBe(false);
     expect(handleContextHotkey(key({ altKey: true, metaKey: true, code: "KeyI", key: "i" }))).toBe(false);
     expect(isContextOpen()).toBe(true);
   });
@@ -74,5 +73,27 @@ describe("states/code-context", () => {
     const before = contextCommand()?.seq;
     expect(handleContextHotkey(key({ altKey: true, code: "ArrowRight", key: "ArrowRight" }))).toBe(false);
     expect(contextCommand()?.seq).toBe(before);
+  });
+
+  it("v2 drill chords: Alt+↑/↓ select, Alt+Enter drill, Alt+Backspace back (code first, key fallback)", () => {
+    expect(handleContextHotkey(key({ altKey: true, code: "ArrowDown" }))).toBe(true);
+    expect(contextCommand()).toMatchObject({ kind: "select", delta: 1 });
+    expect(handleContextHotkey(key({ altKey: true, code: "ArrowUp" }))).toBe(true);
+    expect(contextCommand()).toMatchObject({ kind: "select", delta: -1 });
+    expect(handleContextHotkey(key({ altKey: true, code: "Enter" }))).toBe(true);
+    expect(contextCommand()).toMatchObject({ kind: "drill" });
+    expect(handleContextHotkey(key({ altKey: true, code: "Backspace" }))).toBe(true);
+    expect(contextCommand()).toMatchObject({ kind: "back" });
+    // synthetic events without a code fall back to key
+    expect(handleContextHotkey(key({ altKey: true, key: "Enter" }))).toBe(true);
+    expect(contextCommand()).toMatchObject({ kind: "drill" });
+    // repeats do not re-fire enter/back; plain Enter (no Alt) is never consumed
+    const before = contextCommand()?.seq;
+    expect(handleContextHotkey(key({ altKey: true, code: "Enter", repeat: true }))).toBe(true);
+    expect(contextCommand()?.seq).toBe(before);
+    expect(handleContextHotkey(key({ code: "Enter", key: "Enter" }))).toBe(false);
+    expect(handleContextHotkey(key({ altKey: true, ctrlKey: true, code: "ArrowDown" }))).toBe(false);
+    // closed panel: chords other than Alt+I are not consumed
+    setContextOpen(false);
   });
 });

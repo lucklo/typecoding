@@ -284,6 +284,135 @@ export const CodeIntelRoleSchema = z.enum([
 ]);
 export type CodeIntelRole = z.infer<typeof CodeIntelRoleSchema>;
 
+/* ---- v2: structured signatures, type shapes (intel-spec-v2 §1) ---------- */
+
+/**
+ * A type as written at a definition site, resolvable to a symbol when known.
+ * `symbol` indexes the file's `symbols[]` (the HEAD type of `text`). Records
+ * that live in the shared per-codebase doc (§2) cannot carry per-file indices
+ * and use `symbolId` (the symbol's canonical id) instead; the loader resolves
+ * `symbolId` to a per-file index when materialising the shared doc. A
+ * per-file record may carry either (or both, if consistent).
+ */
+export const CodeIntelTypeRefSchema = z.object({
+  /** "*os.File", "Optional[str]", "Vec<u8>", "Promise<Response>" */
+  text: z.string(),
+  /** index into symbols[] of the HEAD type when resolvable (corpus/stdlib/external) */
+  symbol: z.number().int().nonnegative().optional(),
+  /** shared-doc form of `symbol`: the referenced symbol's id */
+  symbolId: z.string().optional(),
+  /** nested resolvable types inside `text`, e.g. map[string]*Program →
+   *  [{text:"Program", symbol:12, at:[12,19]}] (UTF-16 offsets into text);
+   *  sorted by offset */
+  parts: z
+    .array(
+      z.object({
+        text: z.string(),
+        symbol: z.number().int().nonnegative().optional(),
+        symbolId: z.string().optional(),
+        at: z.tuple([z.number().int(), z.number().int()]),
+      }),
+    )
+    .optional(),
+});
+export type CodeIntelTypeRef = z.infer<typeof CodeIntelTypeRefSchema>;
+
+export const CodeIntelParamSchema = z.object({
+  /** unnamed allowed (Go interface methods, TS callbacks, Rust `_`) */
+  name: z.string().optional(),
+  type: CodeIntelTypeRefSchema.optional(),
+  /** default value text as written */
+  default: z.string().optional(),
+  variadic: z.boolean().optional(),
+  optional: z.boolean().optional(),
+  /** per-parameter doc when the language/doc convention has it (@param,
+   *  Args:, `x` – …) */
+  doc: z.string().optional(),
+});
+export type CodeIntelParam = z.infer<typeof CodeIntelParamSchema>;
+
+export const CodeIntelSignatureSchema = z.object({
+  /** "func" | "def" | "fn" | "function" | "async def" … as written */
+  keyword: z.string().optional(),
+  /** pub, export, static, async, unsafe, const, abstract … */
+  modifiers: z.array(z.string()).optional(),
+  /** Go receiver / Python self,cls / Rust self / TS `this` param */
+  receiver: CodeIntelParamSchema.optional(),
+  /** "T any", "T: Clone + Send", "E extends Env" */
+  typeParams: z.array(z.string()).optional(),
+  params: z.array(CodeIntelParamSchema),
+  /** named returns allowed; [] = none/void */
+  returns: z.array(CodeIntelParamSchema),
+});
+export type CodeIntelSignature = z.infer<typeof CodeIntelSignatureSchema>;
+
+export const CodeIntelMemberKindSchema = z.enum([
+  "field",
+  "method",
+  "variant",
+  "constant",
+  "property",
+  "constructor",
+  "type",
+  "embedded",
+]);
+export type CodeIntelMemberKind = z.infer<typeof CodeIntelMemberKindSchema>;
+
+export const CodeIntelMemberSchema = z.object({
+  name: z.string(),
+  kind: CodeIntelMemberKindSchema,
+  /** field/property/variant payload type */
+  type: CodeIntelTypeRefSchema.optional(),
+  /** methods/constructors */
+  sig: CodeIntelSignatureSchema.optional(),
+  /** one-line fallback */
+  sigText: z.string().max(200).optional(),
+  /** first doc line */
+  doc: z.string().optional(),
+  /** index into symbols[] when the member is itself a symbol (so it can be
+   *  drilled into); `symbolId` in shared-doc records */
+  symbol: z.number().int().nonnegative().optional(),
+  symbolId: z.string().optional(),
+  exported: z.boolean().optional(),
+  static: z.boolean().optional(),
+});
+export type CodeIntelMember = z.infer<typeof CodeIntelMemberSchema>;
+
+export const CodeIntelTypeShapeSchema = z.enum([
+  "struct",
+  "interface",
+  "class",
+  "enum",
+  "alias",
+  "union",
+  "trait",
+  "primitive",
+  "function",
+  "protocol",
+  "record",
+  "other",
+]);
+export type CodeIntelTypeShape = z.infer<typeof CodeIntelTypeShapeSchema>;
+
+/** Members are capped at this many per type; `memberTotal` carries the true count. */
+export const CODE_INTEL_MEMBER_CAP = 60;
+
+export const CodeIntelTypeInfoSchema = z.object({
+  shape: CodeIntelTypeShapeSchema,
+  /** alias/newtype/defined-type target: "int", "map[string]string", "str" */
+  underlying: CodeIntelTypeRefSchema.optional(),
+  /** base classes, embedded interfaces/structs, supertraits */
+  extends: z.array(CodeIntelTypeRefSchema).optional(),
+  /** declared implements (TS/Java/…); Go/Rust only when the indexer says so */
+  implements: z.array(CodeIntelTypeRefSchema).optional(),
+  typeParams: z.array(z.string()).optional(),
+  /** exported first, then by name; grouped by kind in the UI. Capped at
+   *  CODE_INTEL_MEMBER_CAP; memberTotal carries the true count. */
+  members: z.array(CodeIntelMemberSchema).max(CODE_INTEL_MEMBER_CAP),
+  memberTotal: z.number().int().nonnegative().optional(),
+});
+export type CodeIntelTypeInfo = z.infer<typeof CodeIntelTypeInfoSchema>;
+
 export const CodeIntelDefSchema = z.object({
   where: z.enum(["corpus", "stdlib", "external"]),
   /** corpus: repo-relative path; stdlib: "<pkg or module>/<file>" as reported
@@ -304,6 +433,10 @@ export const CodeIntelDefSchema = z.object({
   /** pkg.go.dev / docs.rs / GitHub permalink — deterministic from
    *  (pkg, version, name) */
   url: z.string().optional(),
+  /** the module/package root ("github.com/charmbracelet/x/term", "httpcore",
+   *  "std") so the UI can label origin: corpus → "this codebase", stdlib →
+   *  "standard library · <version>", external → "external · <module>@<version>" */
+  module: z.string().optional(),
 });
 export type CodeIntelDef = z.infer<typeof CodeIntelDefSchema>;
 
@@ -323,8 +456,40 @@ export const CodeIntelSymbolSchema = z.object({
   tier: CodeIntelTierSchema,
   /** fallback tier only: 0..1 confidence of the name-based resolution */
   confidence: z.number().min(0).max(1).optional(),
+  /** v2: structured signature for function/method/constructor symbols */
+  sig: CodeIntelSignatureSchema.optional(),
+  /** v2: shape + members for type/struct/interface/class/enum symbols */
+  type: CodeIntelTypeInfoSchema.optional(),
+  /** v2: declared type for variable/constant/parameter/field symbols */
+  declaredType: CodeIntelTypeRefSchema.optional(),
+  exported: z.boolean().optional(),
 });
 export type CodeIntelSymbol = z.infer<typeof CodeIntelSymbolSchema>;
+
+/**
+ * v2 shared-table stub (intel-spec-v2 §2): a per-file `symbols[i]` entry whose
+ * full record lives in the codebase's shared doc under `id`. All other fields
+ * are absent. The loader materialises stubs before the panel sees the sidecar.
+ */
+export const CodeIntelSymbolStubSchema = z
+  .object({
+    id: z.string(),
+    shared: z.literal(true),
+  })
+  .strict();
+export type CodeIntelSymbolStub = z.infer<typeof CodeIntelSymbolStubSchema>;
+
+export const CodeIntelSymbolEntrySchema = z.union([
+  CodeIntelSymbolStubSchema,
+  CodeIntelSymbolSchema,
+]);
+export type CodeIntelSymbolEntry = z.infer<typeof CodeIntelSymbolEntrySchema>;
+
+export function isCodeIntelSymbolStub(
+  entry: CodeIntelSymbolEntry,
+): entry is CodeIntelSymbolStub {
+  return (entry as CodeIntelSymbolStub).shared === true;
+}
 
 export const CodeIntelLineSchema = z.object({
   /** chunkIndex */
@@ -358,13 +523,38 @@ export const CodeFileIntelSchema = z.object({
   /** file-level tier; a precise file may still contain fallback symbols
    *  (marked per symbol) */
   tier: CodeIntelTierSchema,
-  /** per-file symbol table (dedup), sorted by first use in (c, l, segment) */
-  symbols: z.array(CodeIntelSymbolSchema),
+  /** per-file symbol table (dedup), sorted by first use in (c, l, segment);
+   *  v2: an entry may be a shared-table stub (`{ id, shared: true }`) */
+  symbols: z.array(CodeIntelSymbolEntrySchema),
   /** one record per TYPEABLE line that has ≥1 ref or an enclosing symbol;
    *  sorted by (c, l) */
   lines: z.array(CodeIntelLineSchema),
 });
 export type CodeFileIntel = z.infer<typeof CodeFileIntelSchema>;
+
+/** A sidecar after the loader materialised every shared stub (no stubs, and
+ *  every `symbolId` reference resolved to a per-file `symbol` index). */
+export type CodeFileIntelResolved = Omit<CodeFileIntel, "symbols"> & {
+  symbols: CodeIntelSymbol[];
+};
+
+/**
+ * v2 shared per-codebase symbol table (`<hash>.intel-shared.json`, pointed at
+ * by `index.intelShared`): stdlib/external symbols WITH `type.members` or
+ * `sig`, keyed by symbol id, so they are not duplicated in every file that
+ * references them. Type refs / members inside these records reference other
+ * symbols by `symbolId` (per-file indices are meaningless here). Content-
+ * hashed, immutable, may be sharded later exactly like the v1 symbols design.
+ */
+export const CodeIntelSharedSchema = z.object({
+  version: z.literal(1),
+  language: z.string(),
+  codebase: z.string(),
+  commit: z.string(),
+  tool: z.string(),
+  symbols: z.record(z.string(), CodeIntelSymbolSchema),
+});
+export type CodeIntelShared = z.infer<typeof CodeIntelSharedSchema>;
 
 /**
  * The bootstrap document (`index.json`): tiny + revalidated. Carries codebase
@@ -404,9 +594,14 @@ export const CodebaseIndexSchema = z.object({
       files: z.number().int().nonnegative(),
     })
     .optional(),
+  /**
+   * v2: content-hashed filename of the shared symbol table,
+   * e.g. "a1b2….intel-shared.json" (see {@link CodeIntelSharedSchema}).
+   * Absent when no symbol was moved to the shared doc.
+   */
+  intelShared: z.string().optional(),
 });
 export type CodebaseIndex = z.infer<typeof CodebaseIndexSchema>;
-
 
 /* -------------------------------- bundles --------------------------------- */
 

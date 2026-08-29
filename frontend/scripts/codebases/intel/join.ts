@@ -18,7 +18,7 @@
  *    input (determinism gate: build twice → byte-identical).
  */
 import type {
-  CodeFileIntel,
+  CodeFileIntelResolved,
   CodeIntelDef,
   CodeIntelLine,
   CodeIntelRole,
@@ -205,7 +205,7 @@ type Pending = {
 export function joinIntel(
   records: IntelFileRecords | undefined,
   input: JoinInput,
-): { intel: CodeFileIntel; stats: JoinStats } {
+): { intel: CodeFileIntelResolved; stats: JoinStats } {
   const stats: JoinStats = {
     occurrences: 0,
     refs: 0,
@@ -359,7 +359,7 @@ export function joinIntel(
   stats.symbols = outSymbols.length;
   stats.symbolsWithDoc = outSymbols.filter((s) => s.doc !== undefined).length;
 
-  const intel: CodeFileIntel = {
+  const intel: CodeFileIntelResolved = {
     version: 1,
     fileId: input.fileId,
     language: input.meta.language,
