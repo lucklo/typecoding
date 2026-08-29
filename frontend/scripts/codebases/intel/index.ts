@@ -17,6 +17,7 @@
  * chosen tier in index.intel.tier and the probe string in every sidecar.
  */
 import type { LanguageId } from "../languages";
+import { scipPythonExtractor } from "./adapters/scip-python";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
 export const INTEL_TOOLS: IntelTools = {};
@@ -30,6 +31,9 @@ export function registerIntelTool(
   row[tier] = extractor;
   INTEL_TOOLS[language] = row;
 }
+
+// P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
+registerIntelTool("python", "precise", scipPythonExtractor);
 
 export type SelectedExtractor = {
   extractor: IntelExtractor;
@@ -54,7 +58,9 @@ export async function selectExtractor(
   ): Promise<SelectedExtractor | Error> => {
     const extractor = row[tier];
     if (extractor === undefined) {
-      return new Error(`no ${tier} intel extractor registered for '${language}'`);
+      return new Error(
+        `no ${tier} intel extractor registered for '${language}'`,
+      );
     }
     try {
       const tool = await extractor.probe();
@@ -70,7 +76,9 @@ export async function selectExtractor(
   }
   const precise = await tryTier("precise");
   if (!(precise instanceof Error)) return precise;
-  log(`intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`);
+  log(
+    `intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`,
+  );
   const fallback = await tryTier("fallback");
   if (fallback instanceof Error) {
     throw new Error(

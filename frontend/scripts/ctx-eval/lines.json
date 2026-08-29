@@ -856,5 +856,104 @@
     "text": "        self.status = @intFromEnum(status);",
     "tags": ["field", "builtin", "local"],
     "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0008_default/11:5",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0008_default",
+    "chunkIndex": 11,
+    "lineIndex": 5,
+    "text": "        httpcore.ConnectTimeout: ConnectTimeout,",
+    "tags": ["ext", "xfile", "type"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0008_default/18:2",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0008_default",
+    "chunkIndex": 18,
+    "lineIndex": 2,
+    "text": "        verify: ssl.SSLContext | str | bool = True,",
+    "tags": ["stdlib", "type", "def", "builtin"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0008_default/18:20",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0008_default",
+    "chunkIndex": 18,
+    "lineIndex": 20,
+    "text": "            self._pool = httpcore.ConnectionPool(",
+    "tags": ["ext", "field", "call", "local"],
+    "canonicalShot": true
+  },
+  {
+    "id": "python/httpx/0008_default/22:7",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0008_default",
+    "chunkIndex": 22,
+    "lineIndex": 7,
+    "text": "        req = httpcore.Request(",
+    "tags": ["ext", "call", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0003_config/7:17",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0003_config",
+    "chunkIndex": 7,
+    "lineIndex": 17,
+    "text": "            ctx = ssl.create_default_context(cafile=certifi.where())",
+    "tags": ["stdlib", "ext", "call", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0011_urlparse/16:42",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0011_urlparse",
+    "chunkIndex": 16,
+    "lineIndex": 42,
+    "text": "        return idna.encode(host.lower()).decode(\"ascii\")",
+    "tags": ["ext", "call", "method", "local", "builtin"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0004_auth/32:6",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0004_auth",
+    "chunkIndex": 32,
+    "lineIndex": 6,
+    "text": "        return hashlib.sha1(s).hexdigest()[:16].encode()",
+    "tags": ["stdlib", "call", "method", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0010_main/24:7",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0010_main",
+    "chunkIndex": 24,
+    "lineIndex": 7,
+    "text": "                text = json.dumps(data, indent=4)",
+    "tags": ["stdlib", "call", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0010_main/19:5",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0010_main",
+    "chunkIndex": 19,
+    "lineIndex": 5,
+    "text": "            return typing.cast(",
+    "tags": ["stdlib", "call"],
+    "canonicalShot": false
   }
 ]

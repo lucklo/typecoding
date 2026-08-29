@@ -21,7 +21,10 @@ import { readFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import type { CodeIntelKind, CodeIntelRole } from "@monkeytype/schemas/codebases";
+import type {
+  CodeIntelKind,
+  CodeIntelRole,
+} from "@monkeytype/schemas/codebases";
 import type {
   IntelEnclosing,
   IntelExtractInput,
@@ -345,7 +348,11 @@ export function scipKind(
 ): CodeIntelKind {
   const k = info?.kind;
   const name =
-    typeof k === "number" ? SCIP_KIND_BY_NUMBER[k] : typeof k === "string" ? k : undefined;
+    typeof k === "number"
+      ? SCIP_KIND_BY_NUMBER[k]
+      : typeof k === "string"
+        ? k
+        : undefined;
   if (name !== undefined) {
     const mapped = KIND_MAP[name];
     if (mapped !== undefined) return mapped;
@@ -424,7 +431,9 @@ export function scipSignature(
 
 /** Doc lines: every `documentation` entry that is NOT a fenced code block,
  *  markdown fences stripped, split into lines. */
-export function scipDoc(info: ScipSymbolInformation | undefined): string[] | undefined {
+export function scipDoc(
+  info: ScipSymbolInformation | undefined,
+): string[] | undefined {
   const out: string[] = [];
   for (const d of info?.documentation ?? []) {
     const t = d.trim();
@@ -464,7 +473,15 @@ export function toUtf16Column(
     if (units >= col) break;
     const cp = ch.codePointAt(0) ?? 0;
     units +=
-      enc === "utf32" ? 1 : cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+      enc === "utf32"
+        ? 1
+        : cp < 0x80
+          ? 1
+          : cp < 0x800
+            ? 2
+            : cp < 0x10000
+              ? 3
+              : 4;
     u16 += ch.length;
   }
   return u16;
@@ -505,12 +522,24 @@ export type ScipAdapter = {
    */
   classify(
     sym: Exclude<ParsedScipSymbol, { local: true }>,
-    ctx: { name: string; kind: CodeIntelKind; definedIn?: string; definedLine?: number },
+    ctx: {
+      name: string;
+      kind: CodeIntelKind;
+      definedIn?: string;
+      definedLine?: number;
+    },
   ): ScipDefClass;
   /** override kind inference */
-  kindOf?(info: ScipSymbolInformation | undefined, sym: ParsedScipSymbol): CodeIntelKind | undefined;
+  kindOf?(
+    info: ScipSymbolInformation | undefined,
+    sym: ParsedScipSymbol,
+  ): CodeIntelKind | undefined;
   /** override signature extraction */
-  signatureOf?(info: ScipSymbolInformation | undefined, sym: ParsedScipSymbol, name: string): string | undefined;
+  signatureOf?(
+    info: ScipSymbolInformation | undefined,
+    sym: ParsedScipSymbol,
+    name: string,
+  ): string | undefined;
   /** column unit when the document leaves positionEncoding unspecified (default utf8) */
   defaultPositionEncoding?: PositionEncoding;
   /** scip CLI binary (default "scip") */
@@ -538,11 +567,102 @@ export type ScipImportStats = {
   symbols: number;
 };
 
+/**
+ * The real `scip` CLI (v0.9.0) prints the Go structs with their protobuf
+ * snake_case JSON tags (`relative_path`, `symbol_roles`, `enclosing_range`,
+ * `external_symbols`, …) plus Go-only `TypedRange` fields, NOT the
+ * lowerCamelCase protobuf-JSON names this module was written against. Accept
+ * both spellings so the importer works on either printer. Pure.
+ */
+export function normalizeScipPrintJson(raw: unknown): ScipPrintIndex {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const pick = <T>(
+    o: Record<string, unknown>,
+    camel: string,
+    snake: string,
+  ): T | undefined => (o[camel] ?? o[snake]) as T | undefined;
+  const str = (v: unknown): string => (typeof v === "string" ? v : "");
+  const symInfo = (s: Record<string, unknown>): ScipSymbolInformation => {
+    const out: ScipSymbolInformation = { symbol: str(s["symbol"]) };
+    const doc = s["documentation"];
+    if (Array.isArray(doc)) out.documentation = doc.map(String);
+    const kind = s["kind"];
+    if (typeof kind === "string" || typeof kind === "number") out.kind = kind;
+    const dn = pick<string>(s, "displayName", "display_name");
+    if (dn !== undefined) out.displayName = dn;
+    const sig = pick<{ text?: string; language?: string }>(
+      s,
+      "signatureDocumentation",
+      "signature_documentation",
+    );
+    if (sig !== undefined) out.signatureDocumentation = sig;
+    const enc = pick<string>(s, "enclosingSymbol", "enclosing_symbol");
+    if (enc !== undefined) out.enclosingSymbol = enc;
+    return out;
+  };
+  const occurrence = (o: Record<string, unknown>): ScipOccurrence => {
+    const out: ScipOccurrence = {
+      range: Array.isArray(o["range"]) ? (o["range"] as number[]) : [],
+      symbol: str(o["symbol"]),
+    };
+    const roles = pick<number>(o, "symbolRoles", "symbol_roles");
+    if (typeof roles === "number") out.symbolRoles = roles;
+    const er = pick<number[]>(o, "enclosingRange", "enclosing_range");
+    if (Array.isArray(er)) out.enclosingRange = er;
+    return out;
+  };
+  const documents = (
+    pick<Record<string, unknown>[]>(r, "documents", "documents") ?? []
+  ).map((d) => {
+    const out: ScipDocument = {
+      relativePath: str(pick<string>(d, "relativePath", "relative_path")),
+    };
+    if (typeof d["language"] === "string") out.language = d["language"];
+    const enc = pick<string | number>(
+      d,
+      "positionEncoding",
+      "position_encoding",
+    );
+    if (enc !== undefined) out.positionEncoding = enc;
+    out.occurrences = (
+      Array.isArray(d["occurrences"])
+        ? (d["occurrences"] as Record<string, unknown>[])
+        : []
+    ).map(occurrence);
+    out.symbols = (
+      Array.isArray(d["symbols"])
+        ? (d["symbols"] as Record<string, unknown>[])
+        : []
+    ).map(symInfo);
+    return out;
+  });
+  const externalSymbols = (
+    pick<Record<string, unknown>[]>(r, "externalSymbols", "external_symbols") ??
+    []
+  ).map(symInfo);
+  const md = (r["metadata"] ?? {}) as Record<string, unknown>;
+  const toolInfo = (pick<Record<string, unknown>>(
+    md,
+    "toolInfo",
+    "tool_info",
+  ) ?? {}) as { name?: string; version?: string };
+  const projectRoot = pick<string>(md, "projectRoot", "project_root");
+  return {
+    metadata: {
+      toolInfo,
+      ...(projectRoot === undefined ? {} : { projectRoot }),
+    },
+    documents,
+    externalSymbols,
+  };
+}
+
 /** Turn a parsed `scip print --json` index into per-file records. Pure. */
 export function importScipIndex(
-  index: ScipPrintIndex,
+  rawIndex: ScipPrintIndex,
   opts: ScipImportOptions,
 ): { records: Map<string, IntelFileRecords>; stats: ScipImportStats } {
+  const index = normalizeScipPrintJson(rawIndex);
   const stats: ScipImportStats = {
     documents: 0,
     occurrences: 0,
@@ -551,19 +671,46 @@ export function importScipIndex(
     symbols: 0,
   };
   const docs = [...(index.documents ?? [])].sort((a, b) =>
-    a.relativePath < b.relativePath ? -1 : a.relativePath > b.relativePath ? 1 : 0,
+    a.relativePath < b.relativePath
+      ? -1
+      : a.relativePath > b.relativePath
+        ? 1
+        : 0,
   );
-  // symbol → SymbolInformation (document-level first, then external)
+  const isLocalSymbol = (raw: string): boolean => raw.startsWith("local ");
+  // symbol → SymbolInformation (document-level first, then external). `local N`
+  // symbols are scoped to ONE document by the SCIP spec, so they are looked up
+  // per document below and never enter the global map (scip-python even lists
+  // stray `local N` entries under external_symbols).
   const infos = new Map<string, ScipSymbolInformation>();
-  for (const d of docs) for (const s of d.symbols ?? []) if (!infos.has(s.symbol)) infos.set(s.symbol, s);
-  for (const s of index.externalSymbols ?? []) if (!infos.has(s.symbol)) infos.set(s.symbol, s);
-  // symbol → definition site (first definition occurrence in path order)
+  const docInfos = new Map<string, Map<string, ScipSymbolInformation>>();
+  for (const d of docs) {
+    const mine = new Map<string, ScipSymbolInformation>();
+    for (const s of d.symbols ?? []) {
+      if (isLocalSymbol(s.symbol)) {
+        if (!mine.has(s.symbol)) mine.set(s.symbol, s);
+      } else if (!infos.has(s.symbol)) {
+        infos.set(s.symbol, s);
+      }
+    }
+    docInfos.set(d.relativePath, mine);
+  }
+  for (const s of index.externalSymbols ?? []) {
+    if (!isLocalSymbol(s.symbol) && !infos.has(s.symbol)) {
+      infos.set(s.symbol, s);
+    }
+  }
+  // symbol → definition site (first definition occurrence in path order);
+  // locals are keyed per document for the same reason.
   const defs = new Map<string, { path: string; line: number }>();
+  const defKey = (path: string, raw: string): string =>
+    isLocalSymbol(raw) ? `${path} ${raw}` : raw;
   for (const d of docs) {
     for (const o of d.occurrences ?? []) {
       if (((o.symbolRoles ?? 0) & SCIP_ROLE_DEFINITION) === 0) continue;
-      if (!defs.has(o.symbol) && o.range[0] !== undefined) {
-        defs.set(o.symbol, { path: d.relativePath, line: o.range[0] + 1 });
+      const key = defKey(d.relativePath, o.symbol);
+      if (!defs.has(key) && o.range[0] !== undefined) {
+        defs.set(key, { path: d.relativePath, line: o.range[0] + 1 });
       }
     }
   }
@@ -612,11 +759,23 @@ export function importScipIndex(
       stats.occurrences++;
       const sym = parsed(o.symbol);
       const id = symbolIdOf(o.symbol, sym);
-      const info = infos.get(o.symbol);
+      const info = sym.local
+        ? docInfos.get(d.relativePath)?.get(o.symbol)
+        : infos.get(o.symbol);
       const name = text.slice(c0, c1);
       const roles = o.symbolRoles ?? 0;
       if (!symbols.has(id)) {
-        symbols.set(id, buildSymbol(id, sym, info, name, opts.adapter, defs.get(o.symbol)));
+        symbols.set(
+          id,
+          buildSymbol(
+            id,
+            sym,
+            info,
+            name,
+            opts.adapter,
+            defs.get(defKey(d.relativePath, o.symbol)),
+          ),
+        );
         stats.symbols++;
       }
       const s = symbols.get(id);
@@ -629,7 +788,11 @@ export function importScipIndex(
         role: scipRole(roles, kind, sym),
       });
       const er = o.enclosingRange;
-      if ((roles & SCIP_ROLE_DEFINITION) !== 0 && er !== undefined && er[0] !== undefined) {
+      if (
+        (roles & SCIP_ROLE_DEFINITION) !== 0 &&
+        er !== undefined &&
+        er[0] !== undefined
+      ) {
         const eEndRaw = er.length === 4 ? er[2] : er[0];
         const eEnd = eEndRaw ?? er[0];
         enclosing.push({ line: er[0], endLine: eEnd, symbolId: id });
@@ -661,9 +824,10 @@ function buildSymbol(
   const doc = scipDoc(info);
   let def: IntelSymbol["def"];
   if (sym.local) {
-    def = definedAt === undefined
-      ? { where: "corpus", path: "" }
-      : { where: "corpus", path: definedAt.path, line: definedAt.line };
+    def =
+      definedAt === undefined
+        ? { where: "corpus", path: "" }
+        : { where: "corpus", path: definedAt.path, line: definedAt.line };
   } else {
     const cls = adapter.classify(sym, {
       name,
@@ -698,7 +862,9 @@ export function createScipExtractor(adapter: ScipAdapter): IntelExtractor {
     async extract(input) {
       const cmd = adapter.indexer(input);
       const cwd = cmd.cwd ?? input.inputDir;
-      input.log(`[${adapter.id}] ${cmd.cmd} ${cmd.args.join(" ")} (cwd ${cwd})`);
+      input.log(
+        `[${adapter.id}] ${cmd.cmd} ${cmd.args.join(" ")} (cwd ${cwd})`,
+      );
       const t0 = Date.now();
       await execFile(cmd.cmd, cmd.args, {
         cwd,
@@ -706,7 +872,9 @@ export function createScipExtractor(adapter: ScipAdapter): IntelExtractor {
         timeout: cmd.timeoutMs ?? ONE_HOUR_MS,
         maxBuffer: 256 * 1024 * 1024,
       });
-      input.log(`[${adapter.id}] indexer finished in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+      input.log(
+        `[${adapter.id}] indexer finished in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+      );
       const indexPath = resolve(cwd, cmd.output ?? "index.scip");
       if (!existsSync(indexPath)) {
         throw new Error(`[${adapter.id}] indexer produced no ${indexPath}`);
@@ -736,7 +904,9 @@ export function createScipExtractor(adapter: ScipAdapter): IntelExtractor {
       });
       input.log(
         `[${adapter.id}] imported ${stats.documents} document(s), ${stats.occurrences} occurrence(s), ${stats.symbols} symbol(s)${
-          stats.droppedMultiline > 0 ? `, ${stats.droppedMultiline} multi-line dropped` : ""
+          stats.droppedMultiline > 0
+            ? `, ${stats.droppedMultiline} multi-line dropped`
+            : ""
         }`,
       );
       return records;
@@ -751,9 +921,15 @@ function readFileSyncUtf8(p: string): string {
 }
 
 /** Convenience for adapters' probe(): `cmd --version` → first line. */
-export async function versionOf(cmd: string, args: string[] = ["--version"]): Promise<string> {
+export async function versionOf(
+  cmd: string,
+  args: string[] = ["--version"],
+): Promise<string> {
   const { stdout, stderr } = await execFile(cmd, args, { timeout: 30_000 });
-  const line = `${stdout}\n${stderr}`.split("\n").map((l) => l.trim()).find((l) => l.length > 0);
+  const line = `${stdout}\n${stderr}`
+    .split("\n")
+    .map((l) => l.trim())
+    .find((l) => l.length > 0);
   return line ?? "";
 }
 
