@@ -103,6 +103,9 @@ export class LspClient {
     this.exitPromise = new Promise((resolve) => {
       proc.once("exit", () => resolve());
     });
+    proc.stdin.on("error", () => {
+      this.closed = true;
+    });
     proc.stdout.on("data", (chunk: Buffer) => this.onData(chunk));
     let errBuf = "";
     proc.stderr.on("data", (chunk: Buffer) => {
@@ -192,7 +195,13 @@ export class LspClient {
 
   private send(msg: unknown): void {
     if (this.closed) return;
-    this.proc.stdin.write(frame(msg));
+    // a server that died between our last read and this write turns the pipe
+    // into EPIPE; treat it as "closed" instead of an unhandled 'error' event
+    try {
+      this.proc.stdin.write(frame(msg));
+    } catch {
+      this.closed = true;
+    }
   }
 
   async request<T>(method: string, params: unknown, timeoutMs?: number): Promise<T> {
