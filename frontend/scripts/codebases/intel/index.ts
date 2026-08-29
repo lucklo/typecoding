@@ -18,6 +18,7 @@
  */
 import type { LanguageId } from "../languages";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
+import { scipGoExtractor } from "./adapters/scip-go";
 
 export const INTEL_TOOLS: IntelTools = {};
 
@@ -30,6 +31,9 @@ export function registerIntelTool(
   row[tier] = extractor;
   INTEL_TOOLS[language] = row;
 }
+
+// P-go: scip-go over the clone + GOROOT/src + GOMODCACHE (adapters/scip-go.ts)
+registerIntelTool("go", "precise", scipGoExtractor);
 
 export type SelectedExtractor = {
   extractor: IntelExtractor;
@@ -47,14 +51,18 @@ export async function selectExtractor(
   mode: IntelMode,
   log: (s: string) => void,
 ): Promise<SelectedExtractor | undefined> {
-  if (mode === "off") return undefined;
+  if (mode === "off") {
+    return undefined;
+  }
   const row = INTEL_TOOLS[language] ?? {};
   const tryTier = async (
     tier: "precise" | "fallback",
   ): Promise<SelectedExtractor | Error> => {
     const extractor = row[tier];
     if (extractor === undefined) {
-      return new Error(`no ${tier} intel extractor registered for '${language}'`);
+      return new Error(
+        `no ${tier} intel extractor registered for '${language}'`,
+      );
     }
     try {
       const tool = await extractor.probe();
@@ -65,12 +73,18 @@ export async function selectExtractor(
   };
   if (mode === "precise" || mode === "fallback") {
     const r = await tryTier(mode);
-    if (r instanceof Error) throw r;
+    if (r instanceof Error) {
+      throw r;
+    }
     return r;
   }
   const precise = await tryTier("precise");
-  if (!(precise instanceof Error)) return precise;
-  log(`intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`);
+  if (!(precise instanceof Error)) {
+    return precise;
+  }
+  log(
+    `intel: precise tier unavailable for ${language} (${precise.message}) — trying fallback`,
+  );
   const fallback = await tryTier("fallback");
   if (fallback instanceof Error) {
     throw new Error(

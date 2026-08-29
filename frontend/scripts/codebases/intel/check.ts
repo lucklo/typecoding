@@ -52,7 +52,13 @@ export type IntelCheckReport = {
 };
 
 const IDENT_RE = /^[A-Za-z_$][\w$]*$/;
-const IDENT_TYPES = new Set(["function", "type", "variable", "constant", "plain"]);
+const IDENT_TYPES = new Set([
+  "function",
+  "type",
+  "variable",
+  "constant",
+  "plain",
+]);
 
 function emptyStats(): IntelCheckStats {
   return {
@@ -81,10 +87,20 @@ function bump(rec: Record<string, number>, key: string): void {
 /** Does the served segment text name this symbol? Exact match, or a
  *  qualified/quoted form that ends with the name (`"errors"`, `pkg.Name`). */
 export function segmentNamesSymbol(text: string, name: string): boolean {
-  if (name.length === 0) return false;
-  if (text === name) return true;
+  if (name.length === 0) {
+    return false;
+  }
+  if (text === name) {
+    return true;
+  }
   const unquoted = text.replace(/^["'`]+|["'`]+$/g, "");
-  if (unquoted === name) return true;
+  if (unquoted === name) {
+    return true;
+  }
+  // qualifier segment in front of a qualified type: `tea.`, `(tea.`, `[]key.`
+  if (/^[^\w$]*([\w$]+)\.$/.exec(text)?.[1] === name) {
+    return true;
+  }
   if (unquoted.endsWith(name)) {
     const before = unquoted[unquoted.length - name.length - 1];
     return before === undefined || !/[\w$]/.test(before);
@@ -114,14 +130,20 @@ export function checkFileIntel(
   const ids = new Set<string>();
   intel.symbols.forEach((s, i) => {
     stats.symbols++;
-    if (s.doc !== undefined && s.doc.length > 0) stats.symbolsWithDoc++;
+    if (s.doc !== undefined && s.doc.length > 0) {
+      stats.symbolsWithDoc++;
+    }
     bump(stats.tierMix, s.tier);
     bump(stats.whereMix, s.def.where);
     bump(stats.kindMix, s.kind);
-    if (ids.has(s.id)) problems.push(`${tag}: duplicate symbol id ${s.id}`);
+    if (ids.has(s.id)) {
+      problems.push(`${tag}: duplicate symbol id ${s.id}`);
+    }
     ids.add(s.id);
     if (s.tier === "fallback" && s.confidence === undefined) {
-      ctx.warnings.push(`${tag}: fallback symbol #${i} ${s.name} has no confidence`);
+      ctx.warnings.push(
+        `${tag}: fallback symbol #${i} ${s.name} has no confidence`,
+      );
     }
     if (s.def.where === "corpus") {
       if (s.def.fileId !== undefined) {
@@ -137,14 +159,19 @@ export function checkFileIntel(
             s.def.lineIndex === undefined
               ? undefined
               : chunk?.lines[s.def.lineIndex];
-          if (defFile !== undefined && (chunk === undefined || line === undefined)) {
+          if (
+            defFile !== undefined &&
+            (chunk === undefined || line === undefined)
+          ) {
             problems.push(
               `${tag}: symbol ${s.name} def coordinates ${s.def.fileId}@${s.def.chunkIndex}:${s.def.lineIndex} do not exist`,
             );
           }
         }
       } else {
-        ctx.warnings.push(`${tag}: corpus symbol ${s.name} has no fileId (${s.def.path})`);
+        ctx.warnings.push(
+          `${tag}: corpus symbol ${s.name} has no fileId (${s.def.path})`,
+        );
       }
     }
   });
@@ -153,7 +180,9 @@ export function checkFileIntel(
   const referenced = new Set<string>();
   for (const rec of intel.lines) {
     const key = rec.c * 1_000_000 + rec.l;
-    if (key <= prevKey) problems.push(`${tag}: lines not sorted/unique at ${rec.c}:${rec.l}`);
+    if (key <= prevKey) {
+      problems.push(`${tag}: lines not sorted/unique at ${rec.c}:${rec.l}`);
+    }
     prevKey = key;
     const chunk = file.chunks[rec.c];
     const line = chunk?.lines[rec.l];
@@ -161,30 +190,42 @@ export function checkFileIntel(
       problems.push(`${tag}: line ${rec.c}:${rec.l} does not exist`);
       continue;
     }
-    if (!line.typeable) problems.push(`${tag}: line ${rec.c}:${rec.l} is not typeable`);
+    if (!line.typeable) {
+      problems.push(`${tag}: line ${rec.c}:${rec.l} is not typeable`);
+    }
     if (rec.enclosing !== undefined) {
       stats.linesWithEnclosing++;
       if (intel.symbols[rec.enclosing] === undefined) {
-        problems.push(`${tag}: line ${rec.c}:${rec.l} enclosing #${rec.enclosing} out of range`);
+        problems.push(
+          `${tag}: line ${rec.c}:${rec.l} enclosing #${rec.enclosing} out of range`,
+        );
       }
     }
-    if (rec.refs.length > 0) stats.linesWithRef++;
+    if (rec.refs.length > 0) {
+      stats.linesWithRef++;
+    }
     let prevSeg = -1;
     for (const [segmentIndex, symbolIndex, role] of rec.refs) {
       stats.refs++;
       bump(stats.roleMix, role);
       if (segmentIndex <= prevSeg) {
-        problems.push(`${tag}: line ${rec.c}:${rec.l} refs not sorted/unique at segment ${segmentIndex}`);
+        problems.push(
+          `${tag}: line ${rec.c}:${rec.l} refs not sorted/unique at segment ${segmentIndex}`,
+        );
       }
       prevSeg = segmentIndex;
       const seg = line.segments[segmentIndex];
       const sym = intel.symbols[symbolIndex];
       if (seg === undefined) {
-        problems.push(`${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} does not exist`);
+        problems.push(
+          `${tag}: line ${rec.c}:${rec.l} segment ${segmentIndex} does not exist`,
+        );
         continue;
       }
       if (sym === undefined) {
-        problems.push(`${tag}: line ${rec.c}:${rec.l} symbol #${symbolIndex} out of range`);
+        problems.push(
+          `${tag}: line ${rec.c}:${rec.l} symbol #${symbolIndex} out of range`,
+        );
         continue;
       }
       if (!segmentNamesSymbol(seg.text, sym.name)) {
@@ -199,13 +240,21 @@ export function checkFileIntel(
   // Coverage denominators from the FILE (what a learner could ask about).
   file.chunks.forEach((chunk, c) => {
     chunk.lines.forEach((line, l) => {
-      if (!line.typeable) return;
+      if (!line.typeable) {
+        return;
+      }
       stats.typeableLines++;
       line.segments.forEach((seg, s) => {
-        if (!seg.typeable || !IDENT_TYPES.has(seg.tokenType)) return;
-        if (!IDENT_RE.test(seg.text)) return;
+        if (!seg.typeable || !IDENT_TYPES.has(seg.tokenType)) {
+          return;
+        }
+        if (!IDENT_RE.test(seg.text)) {
+          return;
+        }
         stats.identifierSegments++;
-        if (referenced.has(`${c}:${l}:${s}`)) stats.identifierSegmentsReferenced++;
+        if (referenced.has(`${c}:${l}:${s}`)) {
+          stats.identifierSegmentsReferenced++;
+        }
       });
     });
   });
@@ -244,15 +293,21 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
   const names = (await readdir(filesDir)).sort();
   const intelNames = names.filter((n) => n.endsWith(".intel.json"));
   for (const n of names) {
-    if (!n.endsWith(".json") || n.endsWith(".intel.json")) continue;
+    if (!n.endsWith(".json") || n.endsWith(".intel.json")) {
+      continue;
+    }
     report.stats.files++;
   }
   // Pre-load every file (cheap relative to the sidecars) so cross-file def
   // coordinate checks are synchronous.
   for (const n of names) {
-    if (!n.endsWith(".json") || n.endsWith(".intel.json")) continue;
+    if (!n.endsWith(".json") || n.endsWith(".intel.json")) {
+      continue;
+    }
     try {
-      const f = CodeFileSchema.parse(JSON.parse(await readFile(join(filesDir, n), "utf8")));
+      const f = CodeFileSchema.parse(
+        JSON.parse(await readFile(join(filesDir, n), "utf8")),
+      );
       fileCache.set(f.fileId, f);
     } catch (e) {
       report.problems.push(`${n}: file unreadable (${String(e)})`);
@@ -262,16 +317,22 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
     const fileId = n.slice(0, -".intel.json".length);
     const file = fileCache.get(fileId);
     if (file === undefined) {
-      report.problems.push(`${n}: sidecar without a served file ${fileId}.json`);
+      report.problems.push(
+        `${n}: sidecar without a served file ${fileId}.json`,
+      );
       continue;
     }
     report.stats.filesWithIntel++;
     report.stats.bytes += (await stat(join(filesDir, n))).size;
     let intel: CodeFileIntel;
     try {
-      intel = CodeFileIntelSchema.parse(JSON.parse(await readFile(join(filesDir, n), "utf8")));
+      intel = CodeFileIntelSchema.parse(
+        JSON.parse(await readFile(join(filesDir, n), "utf8")),
+      );
     } catch (e) {
-      report.problems.push(`${n}: schema parse failed (${String(e).slice(0, 300)})`);
+      report.problems.push(
+        `${n}: schema parse failed (${String(e).slice(0, 300)})`,
+      );
       continue;
     }
     checkFileIntel(file, intel, {
@@ -282,7 +343,10 @@ export async function checkIntelDir(dir: string): Promise<IntelCheckReport> {
       spineIds,
     });
   }
-  if (expectedFiles !== undefined && expectedFiles !== report.stats.filesWithIntel) {
+  if (
+    expectedFiles !== undefined &&
+    expectedFiles !== report.stats.filesWithIntel
+  ) {
     report.problems.push(
       `${dir}: index.intel.files=${expectedFiles} but ${report.stats.filesWithIntel} sidecar(s) on disk`,
     );
