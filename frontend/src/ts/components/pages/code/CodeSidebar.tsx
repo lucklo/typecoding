@@ -40,6 +40,9 @@ export type CodeSidebarProps = {
   onTypeBundle: (id: string) => void;
   /** open the full-screen bundle information pane (BundleBrowser) */
   onShowBundleDetails: (id: string) => void;
+  /** context panel (per-line intel) open state + toggle (rail button) */
+  contextOpen?: boolean;
+  onToggleContext?: () => void;
 };
 
 /**
@@ -127,6 +130,24 @@ export function CodeSidebar(props: CodeSidebarProps): JSXElement {
       >
         <Fa icon="fa-thumbtack" fixedWidth />
       </button>
+      <Show when={props.onToggleContext}>
+        {(toggle) => (
+          <button
+            type="button"
+            tabIndex={-1}
+            class={cn(
+              "cursor-pointer bg-transparent text-base hover:text-text",
+              props.contextOpen === true ? "text-main" : "text-sub",
+            )}
+            title="context panel (alt + i)"
+            data-context-toggle
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => toggle()()}
+          >
+            <Fa icon="fa-book-open" fixedWidth />
+          </button>
+        )}
+      </Show>
       <button
         type="button"
         class="cursor-pointer bg-transparent text-base text-sub hover:text-text"

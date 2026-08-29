@@ -8,6 +8,7 @@ import {
 } from "@monkeytype/schemas/codebases";
 import { JSXElement, Show, createSignal } from "solid-js";
 
+import { isContextOpen, setContextOpen } from "../../../states/code-context";
 import { getFocus } from "../../../states/test";
 import { BundleProgress } from "../../../test/code/bundle-progress";
 import { getCodeProjectMeta } from "../../../test/code/project-meta";
@@ -53,6 +54,12 @@ export type CodePageProps = {
   currentFile?: CurrentFileStats;
   /** the teleprompter code view is plugged in here; placeholder shown when empty */
   children?: JSXElement;
+  /**
+   * The context panel, constructed in CodeTrainer (where file/state live) and
+   * rendered in its own grid track while open. A factory so nothing is
+   * created while the panel is closed.
+   */
+  contextPanel?: () => JSXElement;
   selectedFileId?: string;
   queue?: CodeQueueData;
   /** curated bundles ([] / absent when the codebase has none) */
@@ -79,6 +86,11 @@ export type CodePageProps = {
  */
 export function CodePage(props: CodePageProps): JSXElement {
   const [pinned, setPinned] = createSignal(false);
+  // The context panel track exists iff the panel is open AND the host gave us
+  // one (standalone/mock rendering has none). Like `pinned`, it is a layout
+  // input that never depends on focus.
+  const ctxOpen = (): boolean =>
+    isContextOpen() && props.contextPanel !== undefined;
 
   const manifest = (): CodebaseManifest => props.manifest ?? MOCK_MANIFEST;
   const queue = (): CodeQueueData =>
@@ -132,6 +144,8 @@ export function CodePage(props: CodePageProps): JSXElement {
       onSelectBundle={props.onSelectBundle ?? noop}
       onTypeBundle={props.onTypeBundle ?? noop}
       onShowBundleDetails={props.onShowBundleDetails ?? noop}
+      contextOpen={ctxOpen()}
+      onToggleContext={() => setContextOpen(!isContextOpen())}
     />
   );
 
@@ -147,9 +161,27 @@ export function CodePage(props: CodePageProps): JSXElement {
         // editor takes the rest. min-w-[50rem] enforces a sensible minimum page
         // width (≈800px): below it the page scrolls horizontally (#pageCode,
         // code.scss) instead of the sidebar being clipped or the editor crushed.
-        "relative grid h-full min-h-0 min-w-[50rem] grid-cols-1 gap-4",
+        //
+        // The context panel adds a THIRD track ("push", never an overlay: it is
+        // read WHILE typing, so it must not occlude the code's left gutter and
+        // must stay visible in focus mode). Reserved width is a pure function
+        // of (pinned, ctxOpen) — never of focus. Unpinned + open: the track is
+        // 22rem of panel + the 4rem pl-16 inset that clears the floating rail
+        // (the rail overlays the panel's padding exactly as it overlays the
+        // section's inset today). Tailwind needs every template as a literal,
+        // hence the four enumerated combinations. Floors rise with each track
+        // so the worst case is horizontal page scroll, not an unreadable column.
+        "relative grid h-full min-h-0 gap-4",
+        !pinned() && !ctxOpen() && "min-w-[50rem] grid-cols-1",
+        !pinned() &&
+          ctxOpen() &&
+          "min-w-[64rem] grid-cols-[26rem_minmax(0,1fr)] 2xl:grid-cols-[28rem_minmax(0,1fr)]",
         pinned() &&
-          "grid-cols-[26rem_minmax(0,1fr)] lg:grid-cols-[28rem_minmax(0,1fr)] xl:grid-cols-[30rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_minmax(0,1fr)]",
+          !ctxOpen() &&
+          "min-w-[50rem] grid-cols-[26rem_minmax(0,1fr)] lg:grid-cols-[28rem_minmax(0,1fr)] xl:grid-cols-[30rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_minmax(0,1fr)]",
+        pinned() &&
+          ctxOpen() &&
+          "min-w-[80rem] grid-cols-[26rem_22rem_minmax(0,1fr)] lg:grid-cols-[28rem_22rem_minmax(0,1fr)] xl:grid-cols-[30rem_22rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_24rem_minmax(0,1fr)]",
       )}
     >
       <Show
@@ -182,6 +214,22 @@ export function CodePage(props: CodePageProps): JSXElement {
         </div>
       </Show>
 
+      {/* Context panel track. NOT hidden on focus — it is the thing you read
+          while typing. Unpinned: pl-16 clears the floating rail (same inset the
+          section uses today). h-full/min-h-0/overflow-hidden so the panel's
+          content height can never leak into the grid row. */}
+      <Show when={ctxOpen()}>
+        <aside
+          class={cn(
+            "flex h-full min-h-0 min-w-0 flex-col overflow-hidden",
+            !pinned() && "pl-16",
+          )}
+          data-context-track
+        >
+          {props.contextPanel?.()}
+        </aside>
+      </Show>
+
       {/* RIGHT pane — code view slot. Full width, left-aligned; CodeView fills
           it and left-aligns the code. When unpinned, the rail floats over the
           left edge so we inset by ~the rail width (w-14=56px + a small gap) so
@@ -195,7 +243,7 @@ export function CodePage(props: CodePageProps): JSXElement {
       <section
         class={cn(
           "flex h-full min-h-[24rem] min-w-0 flex-col overflow-hidden transition-[padding] duration-200",
-          !pinned() && "pl-16",
+          !pinned() && !ctxOpen() && "pl-16",
         )}
       >
         <Show when={activeFile()}>

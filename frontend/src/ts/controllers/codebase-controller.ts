@@ -8,6 +8,8 @@ import {
   CodebaseSpineSchema,
   CodeBundle,
   CodeFile,
+  CodeFileIntel,
+  CodeFileIntelSchema,
   CodeFileSchema,
   CodebaseProgress,
   CodeCatalog,
@@ -39,6 +41,13 @@ function bundlesUrl(
 }
 function fileUrl(language: string, codebase: string, fileId: string): string {
   return `${BASE}/${language}/${codebase}/files/${fileId}.json`;
+}
+function fileIntelUrl(
+  language: string,
+  codebase: string,
+  fileId: string,
+): string {
+  return `${BASE}/${language}/${codebase}/files/${fileId}.intel.json`;
 }
 /**
  * Fetches + parses JSON from a URL. Mirrors utils/json-data.ts (content-type
@@ -177,6 +186,36 @@ const getFile = memoizeAsync<
 );
 
 /**
+ * Loads the per-file intel sidecar (`files/<fileId>.intel.json`) for the
+ * context panel. An OPTIONAL layer like bundles: gated on `index.intel`
+ * (absent → no request), and a 404 / fetch failure / parse failure all resolve
+ * to `undefined` silently — the panel renders its "no metadata" state. In DEV
+ * the index gate is skipped so a hand-authored sidecar can be served without
+ * an index pointer (the sample corpus has none). Memoized like getFile.
+ */
+const getFileIntel = memoizeAsync<
+  string,
+  [language: string, codebase: string, fileId: string],
+  CodeFileIntel | undefined
+>(
+  async (language, codebase, fileId) => {
+    try {
+      if (!import.meta.env.DEV) {
+        const index = await getIndex(language, codebase);
+        if (index.intel === undefined) return undefined;
+      }
+      const { data } = await fetchJsonRaw(
+        fileIntelUrl(language, codebase, fileId),
+      );
+      return CodeFileIntelSchema.parse(data);
+    } catch {
+      return undefined;
+    }
+  },
+  (language, codebase, fileId) => `${language}/${codebase}/${fileId}`,
+);
+
+/**
  * The next unfinished, openable file in manifest order (logical progression),
  * or the first openable file if there is no progress. Files without a published
  * tokenized json (`tokenized === false`) are skipped — they appear in the tree
@@ -199,4 +238,11 @@ function getNextFile(
   return ordered.find((f) => !isFileFinished(progress.files[f.fileId]));
 }
 
-export { getCatalog, getManifest, getBundles, getFile, getNextFile };
+export {
+  getCatalog,
+  getManifest,
+  getBundles,
+  getFile,
+  getFileIntel,
+  getNextFile,
+};
