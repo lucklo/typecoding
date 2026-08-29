@@ -12,6 +12,10 @@
 #                                    with the repo's pinned zig; hermetic caches) —
 #                                    0.16 extracts them into <clone>/zig-pkg/, older
 #                                    into $ZIG_GLOBAL_CACHE_DIR/p/
+#   deps.sh verify [<target>...]      check every tools.lock.json sha256 WITHOUT
+#                                    writing a tarball (curl | sha256) — pass
+#                                    targets like x86_64-linux to check a host
+#                                    this machine cannot run (default: all four)
 #   deps.sh env <dir>                 print the exports the extractor runs with
 #   deps.sh version <dir>             print "<zig> <zls>" for a clone (repos.json /
 #                                    build.zig.zon minimum_zig_version)
@@ -22,6 +26,9 @@
 #   INTEL_TOOLS       tools dir (default: <repo>/../typecoding-ctx-corpus/tools if it
 #                     exists, else <repo>/.intel-tools — same rule as lang/tools.ts)
 #   INTEL_ZIG_VERSION force a zig version for `clone`/`env` (must be in the lock)
+#   ZIG_GLOBAL_CACHE_DIR / ZIG_LOCAL_CACHE_DIR / INTEL_ZLS_CACHE
+#                     caches (default: $INTEL_TOOLS/zig/cache/<os>-<arch>/… —
+#                     per HOST, so a container never writes the host's cache)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,6 +56,10 @@ case "$(uname -m)" in
   *) echo "deps.sh: unsupported arch $(uname -m)" >&2; exit 1 ;;
 esac
 TARGET="$ZARCH-$ZOS"   # key of the urls/sha256 maps (zig's own naming)
+# zig/zls caches are per HOST (os-arch): a Linux container and the macOS host
+# must never share $ZIG_GLOBAL_CACHE_DIR (results README §9.4). An already-set
+# ZIG_*_CACHE_DIR / INTEL_ZLS_CACHE from the caller always wins.
+CACHE_ROOT="$INTEL_TOOLS/zig/cache/$OS-$ARCH"
 
 command -v node >/dev/null 2>&1 || { echo "deps.sh: node (24) is required on PATH" >&2; exit 1; }
 
@@ -95,6 +106,28 @@ fetch_verified() { # fetch_verified <tool> <dest tarball>
   if [ "$got" != "$want" ]; then
     echo "deps.sh: sha256 mismatch for $url: got $got want $want" >&2; rm -f "$dest"; exit 1
   fi
+}
+
+# verify [<target>...] — sha256 every lock row for the given targets, streaming
+# (no disk write), so an x86_64 lock row can be checked from an arm64 machine.
+verify() {
+  local targets="$*" rc=0 tool target url want got
+  if [ -z "$targets" ]; then targets="x86_64-linux aarch64-linux x86_64-macos aarch64-macos"; fi
+  for target in $targets; do
+    while IFS=' ' read -r tool url want; do
+      [ -n "$tool" ] || continue
+      got="$(curl -fsSL --retry 2 "$url" | { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; } | awk '{print $1}')"
+      if [ "$got" = "$want" ]; then echo "OK   $tool $target $want"
+      else echo "FAIL $tool $target want=$want got=$got url=$url"; rc=1; fi
+    done <<EOF
+$(node -e '
+  const rows = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+  const t = process.argv[2];
+  for (const r of rows) { if (r.urls?.[t] && r.sha256?.[t]) console.log([r.tool, r.urls[t], r.sha256[t]].join(" ")); }
+' "$LOCK" "$target")
+EOF
+  done
+  return $rc
 }
 
 requirements() {
@@ -146,7 +179,7 @@ toolchain() {
   local vers="$*" v zls
   if [ -z "$vers" ]; then vers="0.16.0 0.14.1"; fi
   if [ "$vers" = "all" ]; then vers="$(zig_versions_in_lock)"; fi
-  mkdir -p "$INTEL_TOOLS/zig/cache"
+  mkdir -p "$CACHE_ROOT"
   for v in $vers; do
     install_zig "$v"
     zls="$(zls_for_zig "$v")" || { echo "deps.sh: no zls row paired with zig $v" >&2; exit 1; }
@@ -190,9 +223,9 @@ export INTEL_TOOLS="$INTEL_TOOLS"
 export INTEL_ZIG="$zigdir/zig"
 export INTEL_ZIG_LIB="$zigdir/lib"
 export INTEL_ZLS="$INTEL_TOOLS/zig/zls-$zls/$OS-$ARCH/zls"
-export ZIG_GLOBAL_CACHE_DIR="$INTEL_TOOLS/zig/cache/global-$zig"
-export ZIG_LOCAL_CACHE_DIR="$INTEL_TOOLS/zig/cache/local/$slug"
-export INTEL_ZLS_CACHE="$INTEL_TOOLS/zig/cache/zls-$zls"
+export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$CACHE_ROOT/global-$zig}"
+export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$CACHE_ROOT/local/$slug}"
+export INTEL_ZLS_CACHE="${INTEL_ZLS_CACHE:-$CACHE_ROOT/zls-$zls}"
 EOF
 }
 
@@ -202,8 +235,8 @@ clone() {
   v="$(version_for "$dir")"; zig="${v% *}"; zls="${v#* }"
   zigdir="$INTEL_TOOLS/zig/zig-$zig/$OS-$ARCH"
   [ -x "$zigdir/zig" ] || { echo "deps.sh: run 'deps.sh toolchain $zig' first" >&2; exit 1; }
-  export ZIG_GLOBAL_CACHE_DIR="$INTEL_TOOLS/zig/cache/global-$zig"
-  export ZIG_LOCAL_CACHE_DIR="$INTEL_TOOLS/zig/cache/local/$(basename "$dir")"
+  export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$CACHE_ROOT/global-$zig}"
+  export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$CACHE_ROOT/local/$(basename "$dir")}"
   mkdir -p "$ZIG_GLOBAL_CACHE_DIR" "$ZIG_LOCAL_CACHE_DIR"
   if [ ! -f "$dir/build.zig.zon" ] || ! grep -q '\.dependencies' "$dir/build.zig.zon"; then
     echo "deps: $(basename "$dir") has no build.zig.zon dependencies — nothing to fetch (zig $zig / zls $zls)"
@@ -221,8 +254,9 @@ clone() {
 case "${1:-}" in
   --requirements|requirements) requirements ;;
   toolchain) shift; toolchain "$@" ;;
+  verify) shift; verify "$@" ;;
   clone) clone "${2:-}" ;;
   env) env_print "${2:?clone dir}" ;;
   version) version_for "$(cd "${2:?clone dir}" && pwd)"; echo ;;
-  *) echo "usage: deps.sh --requirements | toolchain [<zig ver>...|all] | clone <dir> | env <dir> | version <dir>" >&2; exit 1 ;;
+  *) echo "usage: deps.sh --requirements | toolchain [<zig ver>...|all] | verify [<target>...] | clone <dir> | env <dir> | version <dir>" >&2; exit 1 ;;
 esac

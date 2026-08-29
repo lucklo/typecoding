@@ -120,12 +120,15 @@ export async function probeZigToolchain(slug: string, clone: string): Promise<Zi
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined) baseEnv[k] = v;
   }
+  // caches are per HOST (os-arch), exactly like deps.sh's CACHE_ROOT: a Linux
+  // container and the macOS host must never share one zig global cache
+  const cacheRoot = join(tools, "zig", "cache", `${os}-${arch}`);
   const env: Record<string, string> = {
     ...baseEnv,
-    ZIG_GLOBAL_CACHE_DIR: process.env["ZIG_GLOBAL_CACHE_DIR"] ?? join(tools, "zig", "cache", `global-${pin.zig}`),
-    ZIG_LOCAL_CACHE_DIR: process.env["ZIG_LOCAL_CACHE_DIR"] ?? join(tools, "zig", "cache", "local", slug),
+    ZIG_GLOBAL_CACHE_DIR: process.env["ZIG_GLOBAL_CACHE_DIR"] ?? join(cacheRoot, `global-${pin.zig}`),
+    ZIG_LOCAL_CACHE_DIR: process.env["ZIG_LOCAL_CACHE_DIR"] ?? join(cacheRoot, "local", slug),
   };
-  const zlsCache = process.env["INTEL_ZLS_CACHE"] ?? join(tools, "zig", "cache", `zls-${pin.zls}`);
+  const zlsCache = process.env["INTEL_ZLS_CACHE"] ?? join(cacheRoot, `zls-${pin.zls}`);
   const zigLine = await firstLine(zig, ["version"], env);
   if (zigLine !== pin.zig) {
     throw new Error(`pinned zig ${pin.zig} not found (${zig}: ${zigLine || "no output"}); ${hint}`);

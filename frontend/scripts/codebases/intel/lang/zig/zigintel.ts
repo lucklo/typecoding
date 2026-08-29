@@ -215,6 +215,102 @@ function stdFqnOf(rel: string): string {
   return noExt.split("/").join(".");
 }
 
+/**
+ * The doc fqn of a std file is NOT always its path: std re-exports some files
+ * member-by-member (`pub const DebugAllocator = @import("heap/debug_allocator.zig").DebugAllocator;`
+ * → `std.heap.DebugAllocator`, never `std.heap.debug_allocator.DebugAllocator`)
+ * and some under a different name (`pub const PriorityDequeue =
+ * @import("priority_dequeue.zig").PriorityDequeue;`). The re-export table is
+ * read once from the PINNED `lib/std` itself (deterministic, same bytes on
+ * every host — only unconditional `pub const X = @import("…")[.M];` counts, so
+ * no host-conditional `switch (native_os)` import can enter it).
+ */
+export type StdReexports = {
+  /** whole-file re-export: `std/json.zig` → `std.json` */
+  file: Map<string, string>;
+  /** member re-export: `std/json/dynamic.zig#Value` → `std.json.Value` */
+  member: Map<string, string>;
+  /** files that appear only as member re-exports (no page of their own) */
+  memberOnly: Set<string>;
+};
+
+const REEXPORT_RE = /\bpub const (\w+)\s*=\s*@import\("([^"]+\.zig)"\)(?:\.(\w+))?\s*;/g;
+
+/** Shorter fqn wins, then lexicographic — never the filesystem's order. */
+function keepShorter(map: Map<string, string>, key: string, fqn: string): void {
+  const cur = map.get(key);
+  if (cur === undefined || fqn.length < cur.length || (fqn.length === cur.length && fqn < cur)) {
+    map.set(key, fqn);
+  }
+}
+
+/** Scan `<zig lib>/std` for the re-export table above (≈ 550 files, ~17 MB). */
+export function readStdReexports(stdRoot: string): StdReexports {
+  const out: StdReexports = { file: new Map(), member: new Map(), memberOnly: new Set() };
+  if (!existsSync(join(stdRoot, "std.zig"))) return out;
+  const files: string[] = [];
+  const walk = (dir: string): void => {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    for (const e of entries) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".zig")) files.push(p);
+    }
+  };
+  walk(stdRoot);
+  const relOf = (abs: string): string => `std/${abs.slice(stdRoot.length + 1).split("\\").join("/")}`;
+  for (const abs of files) {
+    let text: string;
+    try {
+      text = readFileSync(abs, "utf8");
+    } catch {
+      continue;
+    }
+    const ownerFqn = stdFqnOf(relOf(abs));
+    const dir = dirname(abs);
+    REEXPORT_RE.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = REEXPORT_RE.exec(text)) !== null) {
+      const target = resolve(dir, m[2] ?? "");
+      if (!target.startsWith(`${stdRoot}/`)) continue;
+      const rel = relOf(target);
+      const fqn = `${ownerFqn}.${m[1] ?? ""}`;
+      if (m[3] === undefined) {
+        keepShorter(out.file, rel, fqn);
+      } else {
+        keepShorter(out.member, `${rel}#${m[3]}`, fqn);
+        out.memberOnly.add(rel);
+      }
+    }
+  }
+  for (const rel of out.file.keys()) out.memberOnly.delete(rel);
+  return out;
+}
+
+/**
+ * Doc fqn of a std symbol, or undefined when the file is not addressable in
+ * the generated docs at all (a member-re-exported file has no page of its own,
+ * so `std.json.static` must not be linked).
+ */
+export function stdDocFqn(
+  tbl: StdReexports,
+  rel: string,
+  tail: readonly string[],
+): string | undefined {
+  if (rel === "std/std.zig") return ["std", ...tail].join(".");
+  const first = tail[0];
+  if (first !== undefined) {
+    const ma = tbl.member.get(`${rel}#${first}`);
+    if (ma !== undefined) return [ma, ...tail.slice(1)].join(".");
+  }
+  const fa = tbl.file.get(rel);
+  if (fa !== undefined) return [fa, ...tail].join(".");
+  // member-re-exported file (no page of its own) → no url rather than a wrong one
+  if (tbl.memberOnly.has(rel)) return undefined;
+  return [stdFqnOf(rel), ...tail].join(".");
+}
+
 const PKG_DIR = /^([A-Za-z_][\w.]*?)-(\d[\w.+-]*?)-([A-Za-z0-9_-]{16,})$/;
 
 /* ------------------------------ hover parse ------------------------------ */
@@ -244,7 +340,13 @@ function parseHover(md: string): ParsedHover {
   while ((m = goto.exec(rest)) !== null) {
     links.push({ name: m[1] ?? "", abs: uriToPath(m[2] ?? ""), line: Number(m[3]) });
   }
+  // zls' `Go to [Name](file://…#L12)` link LABEL can span several lines (it
+  // inlines the declaration, e.g. a whole `enum(u8) {…}` body), so dropping the
+  // lines that START with "Go to [" leaves the tail — including the absolute
+  // file:// uri — inside `doc`. Remove the whole construct first; `trimDoc`
+  // then drops anything that still carries a host path (portability gate).
   const doc = rest
+    .replace(/Go to \[[\s\S]*?\]\(file:\/\/[^)]*\)/g, "")
     .split("\n")
     .filter((l) => !/^\s*Go to \[/.test(l))
     .map((l) => l.replace(/\s+$/, ""));
@@ -258,7 +360,8 @@ function parseHover(md: string): ParsedHover {
 }
 
 function trimDoc(lines: string[]): string[] {
-  const out = [...lines];
+  // no absolute host path may ever reach a sidecar (spec §3 / portability gate)
+  const out = lines.filter((l) => !l.includes("file://"));
   while (out.length > 0 && (out[0] ?? "").trim() === "") out.shift();
   while (out.length > 0 && (out[out.length - 1] ?? "").trim() === "") out.pop();
   return out.slice(0, MAX_DOC_LINES);
@@ -557,6 +660,10 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
   };
   const root = resolve(opts.root);
   const zigLib = resolve(opts.zigLib);
+  // std's `pub const X = @import(…)[.M];` re-export table — the doc fqn of a
+  // std file is not always its path (see readStdReexports). Read once from the
+  // PINNED lib/std, so it is the same on every host.
+  const stdReexports = readStdReexports(join(zigLib, "std"));
   const files = [...opts.files].filter((f) => f.endsWith(".zig")).sort();
   await initTokenizer("zig");
   const pkgByDir = new Map(opts.packages.map((p) => [p.dir, p]));
@@ -702,11 +809,18 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
     }
     return best;
   };
+  /** doc fqn of a std symbol (re-export aware), undefined = not addressable */
+  const stdFqn = (o: Origin, fqnTail: string[]): string | undefined =>
+    o.where === "stdlib" && o.module === "std"
+      ? stdDocFqn(stdReexports, o.path, fqnTail)
+      : undefined;
   const urlFor = (doc: Doc, fqnTail: string[], line: number): string | undefined => {
     const o = doc.origin;
     if (o.where === "stdlib") {
       if (o.module !== "std") return undefined;
-      return `https://ziglang.org/documentation/${o.version}/std/#${[o.fqn, ...fqnTail].join(".")}`;
+      const fqn = stdFqn(o, fqnTail);
+      if (fqn === undefined) return undefined;
+      return `https://ziglang.org/documentation/${o.version}/std/#${fqn}`;
     }
     if (o.where === "external") {
       if (o.pkg.permalink !== undefined) return `${o.pkg.permalink}/${o.rest}#L${line + 1}`;
@@ -864,7 +978,12 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
       kind,
       name,
       ...(chain !== undefined && (chain.length > 1 || doc.origin.where === "stdlib")
-        ? { qualifiedName: doc.origin.where === "stdlib" && doc.origin.module === "std" ? [doc.origin.fqn, ...fqnTail].join(".") : fqnTail.join(".") }
+        ? {
+            qualifiedName:
+              doc.origin.where === "stdlib" && doc.origin.module === "std"
+                ? (stdFqn(doc.origin, fqnTail) ?? [doc.origin.fqn, ...fqnTail].join("."))
+                : fqnTail.join("."),
+          }
         : {}),
       signature,
       ...(doclines.length > 0 ? { doc: doclines } : {}),
@@ -949,7 +1068,9 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
       id,
       kind: fields.length > 0 ? "struct" : "module",
       name,
-      ...(doc.origin.where === "stdlib" && doc.origin.module === "std" ? { qualifiedName: doc.origin.fqn } : {}),
+      ...(doc.origin.where === "stdlib" && doc.origin.module === "std"
+        ? { qualifiedName: stdFqn(doc.origin, fqnTail) ?? doc.origin.fqn }
+        : {}),
       signature: `${name} = struct {…} (${basename(doc.abs)})`,
       ...(moduleDoc.length > 0 ? { doc: trimDoc(moduleDoc) } : {}),
       def: defOf(doc, 0, fqnTail),
