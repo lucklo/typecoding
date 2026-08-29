@@ -24,7 +24,17 @@ type Handlers = {
   docExpanded: boolean;
   /** the element is the definition being typed */
   isDefinition: boolean;
+  /** member-row expansion (panel-local set keyed by `MemberRow.key`) */
+  isExpanded: (key: string) => boolean;
+  onToggleMember: (key: string) => void;
+  onSetExpanded: (keys: string[], on: boolean) => void;
 };
+
+/** Every interactive element in the panel: never steal the trainer's focus. */
+const keepFocus = (e: MouseEvent): void => e.preventDefault();
+/** Counters the legacy SCSS `button` rule (0.5em padding, sub-alt background,
+ *  inverted hover) so a text/glyph button looks like the text around it. */
+const PLAIN_BUTTON = "cursor-pointer bg-transparent p-0 hover:bg-transparent";
 
 function Header(props: {
   card: FocusCard;
@@ -94,12 +104,15 @@ function Chip(props: {
   );
 }
 
-/** One parameter / return row of the signature table. */
+/** One parameter / return row of the signature table. `nested` = a row of
+ *  a member's detail block: its `drillKey` is not in the card's drillables,
+ *  so the chip must open by symbol (mouse) rather than by key. */
 function ParamRowView(props: {
   row: ParamRow;
   index: number;
   h: Handlers;
   kind: "param" | "return";
+  nested?: boolean;
 }): JSXElement {
   return (
     <Show
@@ -111,6 +124,7 @@ function ParamRowView(props: {
         index={props.index}
         h={props.h}
         kind={props.kind}
+        nested={props.nested === true}
       />
     </Show>
   );
@@ -141,7 +155,10 @@ function ParamRowBody(props: {
   index: number;
   h: Handlers;
   kind: "param" | "return";
+  nested: boolean;
 }): JSXElement {
+  const drillKey = (): string | undefined =>
+    props.nested ? undefined : props.row.drillKey;
   return (
     <div
       class="grid min-w-0 grid-cols-[minmax(4rem,auto)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5 py-0.5"
@@ -178,7 +195,7 @@ function ParamRowBody(props: {
           when={props.row.type}
           fallback={<span class="text-[0.7rem] text-text/50">no type</span>}
         >
-          {(t) => <Chip chip={t()} drillKey={props.row.drillKey} h={props.h} />}
+          {(t) => <Chip chip={t()} drillKey={drillKey()} h={props.h} />}
         </Show>
         <Show when={props.row.default}>
           {(d) => (
@@ -297,29 +314,144 @@ function FunctionCardView(props: {
   );
 }
 
+/** The expanded detail of a member row: full doc, then (for `sig` rows) the
+ *  receiver and a compact parameters / returns table, then "open <name> ↗"
+ *  when the member has its own symbol. Clicks inside never toggle the row. */
+function MemberDetail(props: { row: MemberRow; h: Handlers }): JSXElement {
+  return (
+    <div
+      class="col-[2/-1] grid min-w-0 gap-1 pb-0.5 pl-1"
+      data-member-detail
+      onClick={(e) => e.stopPropagation()}
+    >
+      <Show when={props.row.doc}>
+        {(d) => (
+          <p class="text-[0.72rem] leading-snug whitespace-pre-line text-text/75">
+            {d()}
+          </p>
+        )}
+      </Show>
+      <Show when={props.row.sig}>
+        <Show when={props.row.receiver}>
+          {(r) => (
+            <div
+              class="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.7rem] text-text/70"
+              data-receiver-row
+            >
+              <span>method of</span>
+              <Show when={r().type}>
+                {(t) => <Chip chip={t()} h={props.h} />}
+              </Show>
+              <Show when={r().name}>
+                {(n) => <span class="font-mono text-code-variable">{n()}</span>}
+              </Show>
+            </div>
+          )}
+        </Show>
+        <div class="rounded bg-sub-alt/40 px-1.5 py-0.5">
+          <div class="text-[0.6rem] tracking-wide text-text/50 uppercase">
+            parameters
+            <Show when={props.row.params.length === 0}>
+              <span class="normal-case"> — none</span>
+            </Show>
+          </div>
+          <For each={props.row.params}>
+            {(row, i) => (
+              <ParamRowView row={row} index={i()} h={props.h} kind="param" nested />
+            )}
+          </For>
+        </div>
+        <div class="rounded bg-sub-alt/40 px-1.5 py-0.5">
+          <div class="text-[0.6rem] tracking-wide text-text/50 uppercase">
+            returns
+            <Show when={props.row.returns.length === 0}>
+              <span class="normal-case"> — nothing</span>
+            </Show>
+          </div>
+          <For each={props.row.returns}>
+            {(row, i) => (
+              <ParamRowView row={row} index={i()} h={props.h} kind="return" nested />
+            )}
+          </For>
+        </div>
+      </Show>
+      <Show when={props.row.symbol !== undefined && props.row.drillKey}>
+        {(k) => (
+          <div>
+            <button
+              type="button"
+              tabIndex={-1}
+              class={cn(PLAIN_BUTTON, "text-[0.7rem] text-main hover:text-main hover:underline")}
+              data-member-open
+              title="open (alt + enter)"
+              onMouseDown={keepFocus}
+              onClick={(e) => {
+                e.stopPropagation();
+                props.h.onOpen(k());
+              }}
+            >
+              open {props.row.name} ↗
+            </button>
+          </div>
+        )}
+      </Show>
+    </div>
+  );
+}
+
+/** A member row: chevron cell · name · type chip / signature · one truncated
+ *  doc line — or, when expanded, the detail block in place of the doc line.
+ *  Row click: expandable → toggle; else drillable → open; else nothing. */
 function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
   const selected = (): boolean =>
     props.row.drillKey !== undefined &&
     props.row.drillKey === props.h.selectedKey;
   const drillable = (): boolean => props.row.drillKey !== undefined;
+  const expanded = (): boolean =>
+    props.row.expandable && props.h.isExpanded(props.row.key);
   return (
     <div
       class={cn(
-        "grid min-w-0 grid-cols-[minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-2 rounded px-1 py-0.5",
+        "grid min-w-0 grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)] items-baseline gap-x-2 rounded px-1 py-0.5",
         selected() && "ring-1 ring-main",
-        drillable() && "cursor-pointer hover:bg-sub-alt/60",
+        (props.row.expandable || drillable()) &&
+          "cursor-pointer hover:bg-sub-alt/60",
       )}
       data-member-row={props.row.name}
+      data-member-key={props.row.key}
       data-member-kind={props.row.kind}
       data-drill-key={props.row.drillKey}
       data-selected={selected() ? "true" : "false"}
-      onMouseDown={(e) => e.preventDefault()}
+      data-expanded={expanded() ? "true" : "false"}
+      onMouseDown={keepFocus}
       onClick={() => {
-        if (props.row.drillKey !== undefined) {
+        if (props.row.expandable) {
+          props.h.onToggleMember(props.row.key);
+        } else if (props.row.drillKey !== undefined) {
           props.h.onOpen(props.row.drillKey);
         }
       }}
     >
+      <Show
+        when={props.row.expandable}
+        fallback={<span class="inline-block w-3" aria-hidden="true"></span>}
+      >
+        <button
+          type="button"
+          tabIndex={-1}
+          class={cn(PLAIN_BUTTON, "flex w-3 justify-center self-center text-[0.55rem] text-text/50 hover:text-text")}
+          aria-expanded={expanded()}
+          data-member-toggle
+          title={expanded() ? "collapse" : "expand"}
+          onMouseDown={keepFocus}
+          onClick={(e) => {
+            e.stopPropagation();
+            props.h.onToggleMember(props.row.key);
+          }}
+        >
+          <Fa icon={expanded() ? "fa-chevron-down" : "fa-chevron-right"} />
+        </button>
+      </Show>
       <span class="flex min-w-0 items-center gap-1 font-mono text-[0.8rem]">
         <span
           class={cn(
@@ -334,10 +466,23 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
         <Show when={props.row.static}>
           <span class="text-[0.6rem] text-text/50">static</span>
         </Show>
-        <Show when={drillable()}>
-          <span class="text-[0.6rem] text-text/40" aria-hidden="true">
-            ↗
-          </span>
+        <Show when={props.row.drillKey}>
+          {(k) => (
+            <button
+              type="button"
+              tabIndex={-1}
+              class={cn(PLAIN_BUTTON, "text-[0.6rem] text-text/40 hover:text-text")}
+              data-member-open
+              title={`open ${props.row.name} (alt + enter)`}
+              onMouseDown={keepFocus}
+              onClick={(e) => {
+                e.stopPropagation();
+                props.h.onOpen(k());
+              }}
+            >
+              ↗
+            </button>
+          )}
         </Show>
       </span>
       <span class="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -362,13 +507,62 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
           )}
         </Show>
       </span>
-      <Show when={props.row.doc}>
-        {(d) => (
-          <span class="col-span-2 truncate pl-1 text-[0.7rem] text-text/60">
-            {d()}
-          </span>
-        )}
+      <Show
+        when={expanded()}
+        fallback={
+          <Show when={props.row.doc}>
+            {(d) => (
+              <span class="col-[2/-1] truncate pl-1 text-[0.7rem] text-text/60">
+                {d()}
+              </span>
+            )}
+          </Show>
+        }
+      >
+        <MemberDetail row={props.row} h={props.h} />
       </Show>
+    </div>
+  );
+}
+
+/** One member group of the type card with its `fields (12)` header and, when
+ *  any row is expandable, a right-aligned `expand all` / `collapse all`. */
+function MemberGroupView(props: {
+  group: TypeCard["groups"][number];
+  h: Handlers;
+}): JSXElement {
+  const expandableKeys = (): string[] =>
+    props.group.members.filter((m) => m.expandable).map((m) => m.key);
+  const allOpen = (): boolean =>
+    expandableKeys().every((k) => props.h.isExpanded(k));
+  return (
+    <div class="rounded bg-sub-alt/40 px-1 py-1" data-member-group={props.group.kind}>
+      <div class="flex items-center gap-2 px-1 text-[0.65rem] tracking-wide text-text/50 uppercase">
+        <span>
+          {props.group.label}{" "}
+          <span class="normal-case">({props.group.members.length})</span>
+        </span>
+        <Show when={expandableKeys().length > 0}>
+          <button
+            type="button"
+            tabIndex={-1}
+            class={cn(PLAIN_BUTTON, "ml-auto text-[0.65rem] tracking-normal normal-case text-text/50 hover:text-text")}
+            data-group-toggle={props.group.kind}
+            data-expanded={allOpen() ? "true" : "false"}
+            title={allOpen() ? "collapse every member" : "expand every member"}
+            onMouseDown={keepFocus}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.h.onSetExpanded(expandableKeys(), !allOpen());
+            }}
+          >
+            {allOpen() ? "collapse all" : "expand all"}
+          </button>
+        </Show>
+      </div>
+      <For each={props.group.members}>
+        {(m) => <MemberRowView row={m} h={props.h} />}
+      </For>
     </div>
   );
 }
@@ -458,20 +652,7 @@ function TypeCardView(props: { card: TypeCard; h: Handlers }): JSXElement {
             <div class="text-[0.7rem] text-text/50">no members</div>
           </Show>
           <For each={props.card.groups}>
-            {(g) => (
-              <div
-                class="rounded bg-sub-alt/40 px-1 py-1"
-                data-member-group={g.kind}
-              >
-                <div class="px-1 text-[0.65rem] tracking-wide text-text/50 uppercase">
-                  {g.label}{" "}
-                  <span class="normal-case">({g.members.length})</span>
-                </div>
-                <For each={g.members}>
-                  {(m) => <MemberRowView row={m} h={props.h} />}
-                </For>
-              </div>
-            )}
+            {(g) => <MemberGroupView group={g} h={props.h} />}
           </For>
           <Show when={props.card.hasMoreMembers}>
             <div class="text-[0.7rem] text-text/60" data-members-more>

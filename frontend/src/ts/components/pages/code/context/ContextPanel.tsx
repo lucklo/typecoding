@@ -22,6 +22,7 @@ import {
   alsoOnLine,
   buildFocusCard,
   lineFacts,
+  memberRowsOf,
 } from "../../../../test/code/context/cards";
 import {
   DRILL_ROOT,
@@ -79,12 +80,16 @@ export type CodeContextCurrent = LineContext & {
   focus: FocusCard | undefined;
   drill: DrillState;
   facts: string;
+  /** expanded member rows of the focus card (`MemberRow.key`s) */
+  expanded: string[];
 };
 
 /**
  * Harness commands for `window.__codeContext.drill([...])`:
  *  "up" | "down" | "enter" | "back" | "doc" | "next" | "prev" |
- *  "select:<drillable label>" | "element:<element text>"
+ *  "select:<drillable label>" | "element:<element text>" |
+ *  "expand:<member name>" (toggle the first expandable member row, groups top
+ *  to bottom, with that name) | "expandall" | "collapseall"
  */
 export type CodeContextDrillCommand = string;
 
@@ -104,6 +109,7 @@ declare global {
   }
 }
 const MAX_TIMINGS = 500;
+const NO_EXPANDED: ReadonlySet<string> = new Set();
 
 /**
  * The context panel. Memo discipline (the part that keeps keystrokes cheap):
@@ -113,9 +119,12 @@ const MAX_TIMINGS = 500;
  * inside the same synchronous store flush that re-renders the code column.
  * Everything below `selected()` is keyed on `selected()` and `ctx()`, so a
  * mid-token keystroke touches nothing in this DOM. The v2 drill-down state
- * (breadcrumb stack + in-card selection) lives in panel-local signals and is
- * reset when the line or the selected element changes. Not inside CodeView's
- * subtree (its ResizeObservers must not see panel height changes).
+ * (breadcrumb stack + in-card selection) and the v2.1 expanded-member set
+ * (keyed by `MemberRow.key`, so it survives Alt+D / Alt+↑/↓ rebuilding the
+ * rows) live in panel-local signals: both reset when the line or the selected
+ * element changes, the expanded set also whenever the drill stack changes (a
+ * new card). Neither reads engine state. Not inside CodeView's subtree (its
+ * ResizeObservers must not see panel height changes).
  */
 export function ContextPanel(props: ContextPanelProps): JSXElement {
   // ---- provider lifecycle: one instance per opened file ------------------
@@ -253,11 +262,42 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
 
   // ---- v2: drill-down (panel-local) --------------------------------------
   const [drill, setDrill] = createSignal<DrillState>(DRILL_ROOT);
+  // v2.1: expanded member rows of the focus card (immutable set, copy-on-toggle)
+  const [expanded, setExpanded] = createSignal<ReadonlySet<string>>(NO_EXPANDED);
   // reset whenever the line or the selected element changes (not on select)
-  createEffect(on([lineKey, selected], () => setDrill(DRILL_ROOT), { defer: true }));
+  createEffect(
+    on(
+      [lineKey, selected],
+      () => {
+        setDrill(DRILL_ROOT);
+        setExpanded(NO_EXPANDED);
+      },
+      { defer: true },
+    ),
+  );
   // stack identity only changes on enter/back — the focus card is keyed on it,
   // so Alt+↑/↓ (selection) never rebuilds the card
   const stack = createMemo(() => drill().stack);
+  // a new card (any stack change) starts collapsed
+  createEffect(on(stack, () => setExpanded(NO_EXPANDED), { defer: true }));
+  const isExpanded = (key: string): boolean => expanded().has(key);
+  const toggleMember = (key: string): void => {
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+  };
+  const setExpandedKeys = (keys: string[], on: boolean): void => {
+    setExpanded((s) => {
+      const next = new Set(s);
+      for (const k of keys) {
+        if (on) next.add(k);
+        else next.delete(k);
+      }
+      return next;
+    });
+  };
   const resolve = (i: number): Candidate | undefined => prepared()?.symbol?.(i);
   const rootCandidate = createMemo(() => selectedElement()?.candidates[0]);
   const focusCandidate = createMemo(() => {
@@ -302,6 +342,9 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
       selection: s.stack[depth]?.from ?? 0,
     }));
   };
+  const back = (): void => {
+    setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+  };
 
   // ---- chords from states/code-context -----------------------------------
   createEffect(
@@ -326,7 +369,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
             setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
             return;
           case "back":
-            setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+            back();
             return;
         }
       },
@@ -359,6 +402,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
       focus: focusCard(),
       drill: drill(),
       facts: facts(),
+      expanded: [...expanded()],
     };
   };
   const selectElement = (text: string): number => {
@@ -383,7 +427,18 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
           } else if (cmd === "enter") {
             setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
           } else if (cmd === "back") {
-            setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+            back();
+          } else if (cmd === "expandall") {
+            setExpandedKeys(
+              memberRowsOf(focusCard()).filter((r) => r.expandable).map((r) => r.key),
+              true,
+            );
+          } else if (cmd === "collapseall") {
+            setExpanded(NO_EXPANDED);
+          } else if (cmd.startsWith("expand:")) {
+            const name = cmd.slice("expand:".length);
+            const row = memberRowsOf(focusCard()).find((r) => r.name === name && r.expandable);
+            if (row !== undefined) toggleMember(row.key);
           } else if (cmd === "doc") {
             setDocExpanded((v) => !v);
           } else if (cmd === "next" || cmd === "prev") {
@@ -417,6 +472,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
       data-has-data={ctx()?.hasLineData === true ? "line" : ctx()?.hasFileData === true ? "file" : "none"}
       data-drill-depth={stack().length}
       data-drill-selection={selectedKey() ?? ""}
+      data-expanded-members={[...expanded()].join(" ")}
     >
       <div
         class={cn(
@@ -511,6 +567,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
                               root={el().candidates[0]?.name ?? el().element.text}
                               frames={stack()}
                               onBackTo={backTo}
+                              onBack={back}
                             />
                           </Show>
                           <Show
@@ -531,6 +588,9 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
                                 onOpenSymbol={openSymbol}
                                 docExpanded={docExpanded()}
                                 isDefinition={stack().length === 0 && el().element.role === "definition"}
+                                isExpanded={isExpanded}
+                                onToggleMember={toggleMember}
+                                onSetExpanded={setExpandedKeys}
                               />
                             )}
                           </Show>

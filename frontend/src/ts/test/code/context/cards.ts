@@ -113,6 +113,10 @@ export type ParamRow = {
 };
 
 export type MemberRow = {
+  /** stable within a card: `${kind}:${name}` — the expansion set and
+   *  `data-member-key` are keyed on it, so expansion survives a rebuild of
+   *  the card (Alt+D) */
+  key: string;
   name: string;
   kind: CodeIntelMemberKind;
   type?: TypeChip;
@@ -125,6 +129,15 @@ export type MemberRow = {
   static: boolean;
   /** drillable key (member symbol, else its type's symbol) */
   drillKey?: string;
+  /** the row has a detail block to expand: a doc or a structured `sig` */
+  expandable: boolean;
+  /** `sig` as rows (receiver / parameters / returns), built with a throwaway
+   *  sink: their `drillKey`s (`${key}.recv` / `.p<i>` / `.r<i>`) are NOT in
+   *  the card's keyboard `drillables` — their chips open by mouse through
+   *  `onOpenSymbol`. Empty when there is no `sig`. */
+  receiver?: ParamRow;
+  params: ParamRow[];
+  returns: ParamRow[];
 };
 
 export type MemberGroup = {
@@ -301,7 +314,7 @@ export function sigLine(sig: CodeIntelSignature): string {
   return `(${p})${ret}`;
 }
 
-type DrillSink = { drillables: Drillable[]; used: Set<number> };
+export type DrillSink = { drillables: Drillable[]; used: Set<number> };
 
 function addDrill(
   sink: DrillSink,
@@ -343,21 +356,35 @@ function paramRow(
   return row;
 }
 
-function memberRow(
+/** One member of a type card (or of the variable card's declared-type
+ *  preview). `drillKey` is the card-level key handed to `sink`; the nested
+ *  signature rows use a throwaway sink so they never become drillables. */
+export function memberRow(
   m: CodeIntelMember,
-  key: string,
+  drillKey: string,
   sink: DrillSink | undefined,
 ): MemberRow {
+  const key = `${m.kind}:${m.name}`;
   const row: MemberRow = {
+    key,
     name: m.name,
     kind: m.kind,
     exported: m.exported === true,
     static: m.static === true,
+    expandable: m.doc !== undefined || m.sig !== undefined,
+    params: [],
+    returns: [],
   };
   if (m.type !== undefined) row.type = typeChipOf(m.type);
   if (m.sig !== undefined) {
     row.sig = m.sig;
     row.sigText = sigLine(m.sig);
+    const nested: DrillSink = { drillables: [], used: new Set() };
+    if (m.sig.receiver !== undefined) {
+      row.receiver = paramRow(m.sig.receiver, `${key}.recv`, nested);
+    }
+    row.params = m.sig.params.map((p, i) => paramRow(p, `${key}.p${i}`, nested));
+    row.returns = m.sig.returns.map((p, i) => paramRow(p, `${key}.r${i}`, nested));
   } else if (m.sigText !== undefined) {
     row.sigText = m.sigText;
   }
@@ -365,10 +392,18 @@ function memberRow(
   if (m.symbol !== undefined) row.symbol = m.symbol;
   if (sink !== undefined) {
     const target = m.symbol ?? row.type?.symbol;
-    const k = addDrill(sink, key, target, m.name);
+    const k = addDrill(sink, drillKey, target, m.name);
     if (k !== undefined) row.drillKey = k;
   }
   return row;
+}
+
+/** Every member row of a card, groups top to bottom (the type card's groups,
+ *  or the variable card's declared-type preview). */
+export function memberRowsOf(card: FocusCard | undefined): MemberRow[] {
+  if (card?.card === "type") return card.groups.flatMap((g) => g.members);
+  if (card?.card === "variable") return card.preview?.members ?? [];
+  return [];
 }
 
 export function groupMembers(members: MemberRow[]): MemberGroup[] {

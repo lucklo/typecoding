@@ -5,10 +5,13 @@ import { TypeChip } from "../../../../test/code/context/cards";
 import { cn } from "../../../../utils/cn";
 
 /**
- * A type reference as a chip. Drillable (button) when the head type resolves
- * to a symbol; nested resolvable `parts` are clickable spans inside the text.
- * `selected` = the in-card keyboard selection (ring). tabIndex −1 + mousedown
- * prevented so a click never steals the keyboard focus from the trainer.
+ * A type reference as a chip. Clickable (button) whenever the head type
+ * resolves to a symbol: with a `drillKey` (a keyboard drillable of the card)
+ * the click opens by key, otherwise it pushes the symbol directly — both go
+ * through the same reducer. Nested resolvable `parts` are clickable spans
+ * inside the text. `selected` = the in-card keyboard selection (ring).
+ * tabIndex −1 + mousedown prevented so a click never steals the keyboard
+ * focus from the trainer; clicks stop at the chip (they never toggle a row).
  */
 export function TypeChipView(props: {
   chip: TypeChip;
@@ -18,7 +21,9 @@ export function TypeChipView(props: {
   onOpenSymbol: (symbol: number, label: string) => void;
   class?: string;
 }): JSXElement {
-  const drillable = (): boolean => props.drillKey !== undefined && props.chip.symbol !== undefined;
+  const drillable = (): boolean => props.chip.symbol !== undefined;
+  const title = (): string =>
+    `open ${props.chip.text}${props.drillKey === undefined ? "" : " (alt + enter)"}`;
   const text = (): JSXElement => {
     const parts = props.chip.parts;
     if (parts.length === 0) return props.chip.text;
@@ -32,6 +37,7 @@ export function TypeChipView(props: {
           <span
             class="cursor-pointer underline decoration-dotted underline-offset-2 hover:text-text"
             data-type-part={p.text}
+            title={`open ${p.text}`}
             onClick={(e) => {
               e.stopPropagation();
               if (p.symbol !== undefined) props.onOpenSymbol(p.symbol, p.text);
@@ -53,6 +59,8 @@ export function TypeChipView(props: {
         <span
           class={cn("inline-flex max-w-full rounded bg-sub-alt px-1.5 py-0.5 font-mono text-[0.75rem] break-all text-code-type", props.class)}
           data-type-chip={props.chip.text}
+          data-unresolved
+          title="not in the sidecar's symbol table"
         >
           {text()}
         </span>
@@ -66,13 +74,16 @@ export function TypeChipView(props: {
           props.selected && "ring-1 ring-main",
           props.class,
         )}
-        title="open (alt + enter)"
+        title={title()}
         data-type-chip={props.chip.text}
         data-drill-key={props.drillKey}
         data-selected={props.selected ? "true" : "false"}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation();
+          const symbol = props.chip.symbol;
           if (props.drillKey !== undefined) props.onOpen(props.drillKey);
+          else if (symbol !== undefined) props.onOpenSymbol(symbol, props.chip.text);
         }}
       >
         {text()}

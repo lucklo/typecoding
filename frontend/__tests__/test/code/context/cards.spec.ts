@@ -6,12 +6,15 @@ import {
   CodeIntelSymbol,
 } from "@monkeytype/schemas/codebases";
 import {
+  DrillSink,
   FunctionCard,
   PackageCard,
   TypeCard,
   VariableCard,
   buildFocusCard,
   lineFacts,
+  memberRow,
+  memberRowsOf,
   originOf,
   sigLine,
 } from "../../../../src/ts/test/code/context/cards";
@@ -374,6 +377,135 @@ describe("type card", () => {
       "__enter__",
       "__exit__",
     ]);
+  });
+});
+
+describe("member rows (v2.1: expandable + nested signature rows)", () => {
+  const sink = (): DrillSink => ({ drillables: [], used: new Set() });
+
+  it("memberRow: key, expandable (doc only / sig only / neither), nested receiver/params/returns with chip symbols", () => {
+    const docOnly = memberRow(
+      {
+        name: "input",
+        kind: "field",
+        type: { text: "io.Reader", symbol: 88 },
+        doc: "where to read inputs from",
+      },
+      "m0",
+      sink(),
+    );
+    expect(docOnly.key).toBe("field:input");
+    expect(docOnly.expandable).toBe(true);
+    expect(docOnly.drillKey).toBe("m0");
+    expect(docOnly.params).toEqual([]);
+    expect(docOnly.returns).toEqual([]);
+    expect(docOnly.receiver).toBeUndefined();
+    const sigOnly = memberRow(
+      {
+        name: "checkOptimizedMovements",
+        kind: "method",
+        sig: {
+          params: [{ name: "s", type: { text: "*term.State", symbol: 87 } }],
+          returns: [{ type: { text: "error", symbol: 20 } }],
+          receiver: { name: "p", type: { text: "*Program", symbol: 9 } },
+        },
+      },
+      "m1",
+      sink(),
+    );
+    expect(sigOnly.key).toBe("method:checkOptimizedMovements");
+    expect(sigOnly.expandable).toBe(true);
+    expect(sigOnly.doc).toBeUndefined();
+    expect(sigOnly.sigText).toBe("(s *term.State) → error");
+    expect(sigOnly.params).toEqual([
+      {
+        name: "s",
+        type: { text: "*term.State", symbol: 87, parts: [] },
+        variadic: false,
+        optional: false,
+        drillKey: "method:checkOptimizedMovements.p0",
+      },
+    ]);
+    expect(sigOnly.returns[0]).toMatchObject({
+      type: { text: "error", symbol: 20 },
+      drillKey: "method:checkOptimizedMovements.r0",
+    });
+    expect(sigOnly.receiver).toMatchObject({
+      name: "p",
+      type: { text: "*Program", symbol: 9 },
+      drillKey: "method:checkOptimizedMovements.recv",
+    });
+    const neither = memberRow(
+      { name: "cancel", kind: "field", type: { text: "context.CancelFunc" } },
+      "m2",
+      sink(),
+    );
+    expect(neither.key).toBe("field:cancel");
+    expect(neither.expandable).toBe(false);
+    expect(neither.drillKey).toBeUndefined();
+    // the sidecar's one-line sigText (no structured sig) is not expandable on its own
+    const textOnly = memberRow(
+      { name: "Fd", kind: "method", sigText: "() uintptr" },
+      "m3",
+      sink(),
+    );
+    expect(textOnly.expandable).toBe(false);
+    expect(textOnly.sigText).toBe("() uintptr");
+  });
+
+  it("*Program: nested rows keep their chip symbols, but the card's drillables never include the `${key}.p*` keys", () => {
+    const card = buildFocusCard(goCand(9), {
+      currentFileId: "0026_tty",
+      resolve: GO.resolve,
+      expanded: true,
+    }) as TypeCard;
+    const rows = memberRowsOf(card);
+    expect(rows.length).toBe(60);
+    expect(new Set(rows.map((r) => r.key)).size).toBe(60); // unique within the card
+    const printf = rows.find((m) => m.name === "Printf")!;
+    expect(printf.key).toBe("method:Printf");
+    expect(printf.expandable).toBe(true);
+    expect(printf.symbol).toBeUndefined();
+    expect(
+      printf.params.map((p) => [p.name, p.type?.text, p.variadic]),
+    ).toEqual([
+      ["template", "string", false],
+      ["args", "any", true],
+    ]);
+    expect(printf.returns).toEqual([]);
+    expect(printf.receiver?.type).toMatchObject({ text: "*Program", symbol: 9 });
+    const release = rows.find((m) => m.name === "ReleaseTerminal")!;
+    expect(release.returns[0]?.type).toMatchObject({ text: "error", symbol: 20 });
+    expect(release.returns[0]?.drillKey).toBe("method:ReleaseTerminal.r0");
+    const check = rows.find((m) => m.name === "checkOptimizedMovements")!;
+    expect(check.doc).toBeUndefined();
+    expect(check.expandable).toBe(true);
+    expect(check.params[0]?.type?.symbol).toBe(87);
+    expect(rows.find((m) => m.name === "cancel")?.expandable).toBe(false);
+    expect(rows.filter((r) => r.expandable).length).toBe(47);
+    const keys = card.drillables.map((d) => d.key);
+    expect(keys.every((k) => !k.includes("."))).toBe(true);
+    expect(keys).not.toContain("method:ReleaseTerminal.r0");
+    expect(keys).not.toContain("method:checkOptimizedMovements.p0");
+    expect(keys).not.toContain("method:Printf.recv");
+    // the variable card's declared-type preview rows are member rows too
+    const p = buildFocusCard(goCand(27), {
+      currentFileId: "0026_tty",
+      resolve: GO.resolve,
+    }) as VariableCard;
+    expect(memberRowsOf(p).map((r) => r.key)).toEqual([
+      "method:Kill",
+      "method:Printf",
+      "method:Println",
+      "method:Quit",
+      "method:ReleaseTerminal",
+    ]);
+    expect(memberRowsOf(p).every((r) => r.expandable)).toBe(true);
+    expect(p.drillables.map((d) => d.key)).toEqual(["type"]);
+    expect(memberRowsOf(undefined)).toEqual([]);
+    expect(
+      memberRowsOf(buildFocusCard(goCand(31), { resolve: GO.resolve })),
+    ).toEqual([]);
   });
 });
 

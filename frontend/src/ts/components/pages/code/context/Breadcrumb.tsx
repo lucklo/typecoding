@@ -5,14 +5,16 @@ import { DrillFrame } from "../../../../test/code/context/drill";
 import { cn } from "../../../../utils/cn";
 
 /**
- * Drill-down breadcrumb above the focus card: `restoreInput → *Program →
- * ttyInput`. The root is the selected line element; clicking a crumb pops
- * back to it (tabIndex −1, no focus steal). Rendered only while drilled.
+ * Drill-down breadcrumb above the focus card: `← restoreInput → *Program →
+ * ttyInput`. The root is the selected line element; the leading `←` pops one
+ * frame, clicking a crumb pops back to it (tabIndex −1, no focus steal).
+ * Rendered only while drilled.
  */
 export function Breadcrumb(props: {
   root: string;
   frames: DrillFrame[];
   onBackTo: (depth: number) => void;
+  onBack: () => void;
 }): JSXElement {
   const crumb = (label: string, depth: number, last: boolean): JSXElement => (
     <button
@@ -34,6 +36,18 @@ export function Breadcrumb(props: {
   );
   return (
     <div class="flex min-w-0 flex-wrap items-center gap-0.5 text-xs text-text/50" data-breadcrumb>
+      <button
+        type="button"
+        tabIndex={-1}
+        class="cursor-pointer rounded bg-transparent px-1 py-0 text-text/70 hover:bg-transparent hover:text-text"
+        data-crumb-back
+        title="back (alt + backspace)"
+        aria-label="back"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => props.onBack()}
+      >
+        ←
+      </button>
       {crumb(props.root, 0, props.frames.length === 0)}
       <For each={props.frames}>
         {(f, i) => (
