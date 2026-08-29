@@ -23,6 +23,7 @@ import { rustIntelExtractor } from "./lang/rust";
 import { csharpRoslynExtractor } from "./lang/csharp";
 import { javaIntelExtractor } from "./lang/java";
 import { kotlinIntelExtractor } from "./lang/kotlin";
+import { goIntelExtractor } from "./lang/go";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -38,8 +39,15 @@ export function registerIntelTool(
   INTEL_TOOLS[language] = row;
 }
 
-// P-go: scip-go over the clone + GOROOT/src + GOMODCACHE (adapters/scip-go.ts)
-registerIntelTool("go", "precise", scipGoExtractor);
+// v3 go: the gointel source set (lang/go — go/packages + go/types over the
+// clone with deps; fixed GOOS passes; pinned by lang/go/tools.lock.json).
+// The round-1 scip-go pipeline stays as the documented repo-level fallback:
+// INTEL_GO_ENGINE=scip-go selects it.
+registerIntelTool(
+  "go",
+  "precise",
+  process.env["INTEL_GO_ENGINE"] === "scip-go" ? scipGoExtractor : goIntelExtractor,
+);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
 // v3 rust: rust-analyzer scip + rustdoc JSON + cargo metadata (lang/rust/)
