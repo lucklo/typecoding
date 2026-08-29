@@ -1,0 +1,82 @@
+[
+  {
+    "tool": "cpython",
+    "version": "3.13.15",
+    "pin": "python-build-standalone 20260825 (install_only_stripped)",
+    "role": "pinned interpreter: stdlib sources griffe reads, importlib.metadata for versions, venv host; identical stdlib on every OS",
+    "linux": {
+      "install": "curl -fsSL https://github.com/astral-sh/python-build-standalone/releases/download/20260825/cpython-3.13.15+20260825-<x86_64|aarch64>-unknown-linux-gnu-install_only_stripped.tar.gz | tar -xz -C $INTEL_TOOLS/python/cpython-3.13.15",
+      "sha256": {
+        "x86_64": "8af9a8214c71b2dd698005e39fab87aad02a994330508857da4e6d1ba7e6ddb6",
+        "aarch64": "e5d0df1a6070a8614d808496e5ea28c727480e40ffcce1a94697a067f1690aa8"
+      }
+    },
+    "macos": {
+      "install": "curl -fsSL https://github.com/astral-sh/python-build-standalone/releases/download/20260825/cpython-3.13.15+20260825-<aarch64|x86_64>-apple-darwin-install_only_stripped.tar.gz | tar -xz -C $INTEL_TOOLS/python/cpython-3.13.15",
+      "sha256": {
+        "arm64": "149038dd0c194c25d4616d7e42a35f67f2edee96412788f74115819b6a4c8548",
+        "x86_64": "d33d61f7f4982c94216e14a43599c75657b7d0839277fc72bc6dbac53e8229bc"
+      }
+    }
+  },
+  {
+    "tool": "scip-python",
+    "version": "0.6.6",
+    "pin": "npm @sourcegraph/scip-python@0.6.6 (bundled typeshed commit 8080e491d2fa92b1b1390c87fac23a1a38dcd919, symbols tagged python-stdlib 3.11)",
+    "role": "occurrences + symbol identity (positions, roles, enclosing ranges, hover strings)",
+    "linux": { "install": "npm install --prefix $INTEL_TOOLS/python/npm --ignore-scripts @sourcegraph/scip-python@0.6.6" },
+    "macos": { "install": "npm install --prefix $INTEL_TOOLS/python/npm --ignore-scripts @sourcegraph/scip-python@0.6.6" }
+  },
+  {
+    "tool": "scip",
+    "version": "v0.9.0",
+    "pin": "github scip-code/scip release v0.9.0",
+    "role": "`scip print --json index.scip`",
+    "linux": {
+      "install": "curl -fsSL https://github.com/scip-code/scip/releases/download/v0.9.0/scip-linux-<amd64|arm64>.tar.gz | tar -xz -C $INTEL_TOOLS/python/bin scip",
+      "sha256": {
+        "amd64": "fc2e7273e110be9f35924da1066000183791e8bfdb0391355de6eaaa070fec75",
+        "arm64": "e97aaf597ab6a6b6fbb1bbc43993e6efb596284aaea9c3fa5b20d75186367c5e"
+      }
+    },
+    "macos": {
+      "install": "curl -fsSL https://github.com/scip-code/scip/releases/download/v0.9.0/scip-darwin-<arm64|amd64>.tar.gz | tar -xz -C $INTEL_TOOLS/python/bin scip",
+      "sha256": {
+        "arm64": "3078af4c0a9e809089a0bba8befc618add950cf4e429e92c78392bb5d4c99c9a",
+        "amd64": "39d8b16cafd6b331532d935c230c7a8f3d03d83d50fa972be3ab269f2d8267e8"
+      }
+    }
+  },
+  {
+    "tool": "griffe",
+    "version": "2.2.0",
+    "pin": "PyPI griffe==2.2.0 (griffelib==2.2.0, griffecli==2.2.0, colorama==0.4.6)",
+    "role": "static structure: signatures (kind/default/annotation), docstring sections → per-param docs, bases/MRO, members incl. inherited, typeshed stubs for C classes; allow_inspection=False",
+    "linux": { "install": "$INTEL_TOOLS/python/cpython-3.13.15/python/bin/python3 -m venv $INTEL_TOOLS/python/venv && $INTEL_TOOLS/python/venv/bin/pip install griffe==2.2.0 griffelib==2.2.0 griffecli==2.2.0 colorama==0.4.6" },
+    "macos": { "install": "same as linux" }
+  },
+  {
+    "tool": "pyright",
+    "version": "1.1.411",
+    "pin": "npm pyright@1.1.411 (pyright-langserver; bundled typeshed 289e5d35…)",
+    "role": "textDocument/hover for the inferred type of unannotated locals (`with … as client`) → declaredType",
+    "linux": { "install": "npm install --prefix $INTEL_TOOLS/python/npm --ignore-scripts pyright@1.1.411" },
+    "macos": { "install": "npm install --prefix $INTEL_TOOLS/python/npm --ignore-scripts pyright@1.1.411" }
+  },
+  {
+    "tool": "jedi",
+    "version": "0.20.0",
+    "pin": "PyPI jedi==0.20.0 (parso==0.8.7)",
+    "role": "truth oracle only (ctx-eval/truth.mjs + truth-python.py); never feeds a sidecar",
+    "linux": { "install": "$INTEL_TOOLS/python/venv/bin/pip install jedi==0.20.0 parso==0.8.7" },
+    "macos": { "install": "same as linux" }
+  },
+  {
+    "tool": "node",
+    "version": ">=20 (host node 24.16.0 used)",
+    "pin": "host requirement",
+    "role": "runs scip-python and pyright-langserver",
+    "linux": { "install": "official tarball https://nodejs.org/dist/v24.16.0/ (container) or host node" },
+    "macos": { "install": "host node (nvm v24.16.0)" }
+  }
+]

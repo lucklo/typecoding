@@ -6,7 +6,7 @@ import {
   pyScipId,
   scipNamespaceOf,
   type PyDescribeV2,
-} from "../../../scripts/codebases/intel/adapters/py-structure";
+} from "../../../scripts/codebases/intel/lang/python/structure";
 import type {
   IntelFileRecords,
   IntelSymbol,

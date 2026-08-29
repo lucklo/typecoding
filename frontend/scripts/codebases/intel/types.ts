@@ -154,19 +154,33 @@ export type IntelExtractor = {
    *  table); must be deterministic */
   extract(input: IntelExtractInput): Promise<IntelExtractResult>;
   /**
-   * v3 (plan v3 §"Architecture changes"): how to set the language's toolchain
-   * and one clone's dependencies up — a bash script next to the adapter
-   * (`deps.sh toolchain` / `deps.sh clone <path>`) that `ingest-all.sh` runs
-   * before `extract()`. Descriptive, not executed by the build.
+   * v3 (plan v3 §"Architecture changes" / intel-per-language-sources §2): how
+   * to set the language's toolchain and one clone's dependencies up — a bash
+   * script next to the adapter that `ingest-all.sh` runs before `extract()`.
+   * DESCRIPTIVE: nothing in the build ever executes it.
+   *
+   * `toolchain` / `clone` are the argv the adapter wants those two phases
+   * invoked with; both default to the convention every v3 adapter follows
+   * (`deps.sh toolchain`, `deps.sh clone <abs clone path>`), so an adapter
+   * that follows it may give `script` alone.
    */
   deps?: {
     script: string;
-    toolchain: string[];
-    clone: (clonePath: string) => string[];
+    toolchain?: string[];
+    clone?: (clonePath: string) => string[];
   };
   /** v3: the oracle for the conformance suite's truth-scored eval lines
-   *  (`ctx-eval/truth-<lang>.*`) and the language ids it covers. */
-  truth?: { script: string; languages: string[] };
+   *  (`ctx-eval/truth-<lang>.*`, a path relative to `frontend/scripts/` or an
+   *  absolute one) and the language ids it covers — `languages` defaults to
+   *  the ids the extractor is registered under. */
+  truth?: { script: string; languages?: string[] };
+  /**
+   * v3: run the language's `deps.sh clone` phase for ONE clone. Optional and
+   * separate from the descriptive `deps` above: an adapter provides it only
+   * when it wants the caller to be able to prepare a clone in-process (php
+   * needs Composer's vendor/ before PHPStan can resolve anything).
+   */
+  prepareClone?(clone: string, log: (s: string) => void): Promise<void>;
 };
 
 /** v2 §2: per-file records plus the extractor's shared (stdlib/external)

@@ -18,7 +18,6 @@
  */
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
-import { scipPythonExtractor } from "./adapters/scip-python";
 import { rustIntelExtractor } from "./lang/rust";
 import { csharpRoslynExtractor } from "./lang/csharp";
 import { javaIntelExtractor } from "./lang/java";
@@ -28,6 +27,7 @@ import { zigIntelExtractor } from "./lang/zig";
 import { swiftIntelExtractor } from "./lang/swift";
 import { ccIntelExtractor } from "./lang/cc";
 import { tsApiExtractor } from "./lang/typescript/adapter";
+import { pythonExtractor } from "./lang/python/index";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -52,8 +52,10 @@ registerIntelTool(
   "precise",
   process.env["INTEL_GO_ENGINE"] === "scip-go" ? scipGoExtractor : goIntelExtractor,
 );
-// P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
-registerIntelTool("python", "precise", scipPythonExtractor);
+// v3 python: the python source set (scip-python occurrences + griffe
+// structure + pyright hover for locals + a pinned interpreter) —
+// lang/python/index.ts. adapters/scip-python.ts is gone with it.
+registerIntelTool("python", "precise", pythonExtractor);
 // v3 rust: rust-analyzer scip + rustdoc JSON + cargo metadata (lang/rust/)
 registerIntelTool("rust", "precise", rustIntelExtractor);
 // P-cs (plan v3): Roslyn through the csintel program — see lang/csharp/index.ts.
