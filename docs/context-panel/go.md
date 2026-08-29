@@ -98,6 +98,8 @@ Scratch: `frontend/.cache/intel/go/<slug>/` (gitignored) holds the modfile copie
 
 No change to `context/types.ts`, the `ContextPanel` memo core, the spec'd schema shapes, or any served field of `files/<id>.json`.
 
+Diff-size note: the pre-commit hook (`lint-staged` → `oxfmt` + `oxlint --type-aware`) reformatted the touched base files and its `curly` rule required braces on every single-statement `if`/`for` that the formatter wraps, so `git diff --stat` for `join.ts`/`check.ts`/`scip.ts` is inflated by formatting-only churn; `git diff -w 69aa7471a..HEAD` shows the semantic changes. The build output before and after the reformat was verified byte-identical.
+
 ## 9. Timebox
 
 ≈3 h of the 5 h. The 50 % checkpoint (a real sidecar with a stdlib/external symbol carrying signature + doc visible in the panel) was met at ≈1 h 20 min (`fmt.Errorf` / `term.Restore` on `0026_tty` 5:2–5:3). No environment blocker exceeded a few minutes; nothing was cut.
