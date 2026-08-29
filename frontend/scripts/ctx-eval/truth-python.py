@@ -74,6 +74,16 @@ def main() -> None:
             def_path = mod.replace(stdlib, "$STDLIB")
             rel = os.path.relpath(mod, stdlib)
             pkg = rel.split(os.sep)[0].removesuffix(".py")
+        elif "/typeshed/stdlib/" in mod:
+            # jedi answers builtins / C modules from its bundled typeshed stubs
+            # (jedi/third_party/typeshed/stdlib/builtins.pyi): that is the stdlib,
+            # not an external package; `_hashlib.pyi` is the C half of `hashlib`
+            where = "stdlib"
+            rel = mod.split("/typeshed/stdlib/", 1)[1]
+            def_path = "$STDLIB/" + rel
+            pkg = rel.split("/")[0].removesuffix(".pyi")
+            if pkg.startswith("_") and not pkg.startswith("__"):
+                pkg = pkg[1:]
         elif "site-packages" in mod:
             where = "external"
             def_path = mod.split("site-packages" + os.sep, 1)[-1]

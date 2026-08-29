@@ -620,9 +620,12 @@ export type ScipImportStats = {
 
 /** Turn a parsed `scip print --json` index into per-file records. Pure. */
 export function importScipIndex(
-  index: ScipPrintIndex,
+  rawIndex: ScipPrintIndex,
   opts: ScipImportOptions,
 ): { records: Map<string, IntelFileRecords>; stats: ScipImportStats } {
+  // Accept the raw `scip print --json` shape (snake_case) as well as an
+  // already-normalised index: normalisation is idempotent.
+  const index = normalizeScipJson(rawIndex);
   const stats: ScipImportStats = {
     documents: 0,
     occurrences: 0,
@@ -649,8 +652,10 @@ export function importScipIndex(
       }
     }
   }
+  // scip-python lists stray `local N` entries under external_symbols; they
+  // are document-scoped by the spec and must never enter the global map.
   for (const s of index.externalSymbols ?? []) {
-    if (!infos.has(s.symbol)) {
+    if (!isLocal(s.symbol) && !infos.has(s.symbol)) {
       infos.set(s.symbol, s);
     }
   }
@@ -950,6 +955,9 @@ export function normalizeScipJson(raw: unknown): ScipPrintIndex {
   }
   return out;
 }
+
+/** Alias kept for the scip-python adapter/spec (P-py named it this way). */
+export const normalizeScipPrintJson = normalizeScipJson;
 
 /* ------------------------------ extractor ------------------------------- */
 

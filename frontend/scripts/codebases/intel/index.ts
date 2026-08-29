@@ -17,8 +17,9 @@
  * chosen tier in index.intel.tier and the probe string in every sidecar.
  */
 import type { LanguageId } from "../languages";
-import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 import { scipGoExtractor } from "./adapters/scip-go";
+import { scipPythonExtractor } from "./adapters/scip-python";
+import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
 export const INTEL_TOOLS: IntelTools = {};
 
@@ -34,6 +35,8 @@ export function registerIntelTool(
 
 // P-go: scip-go over the clone + GOROOT/src + GOMODCACHE (adapters/scip-go.ts)
 registerIntelTool("go", "precise", scipGoExtractor);
+// P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
+registerIntelTool("python", "precise", scipPythonExtractor);
 
 export type SelectedExtractor = {
   extractor: IntelExtractor;
