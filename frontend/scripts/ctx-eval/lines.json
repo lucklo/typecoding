@@ -955,5 +955,159 @@
     "text": "            return typing.cast(",
     "tags": ["stdlib", "call"],
     "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0062_Context/8:115",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0062_Context",
+    "chunkIndex": 8,
+    "lineIndex": 115,
+    "text": "    val invokedSubcommand: BaseCliktCommand<*>? get() = invokedSubcommands.firstOrNull()",
+    "tags": ["field", "stdlib", "call", "type", "xfile", "def"],
+    "canonicalShot": true
+  },
+  {
+    "id": "kotlin/clikt/0062_Context/19:47",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0062_Context",
+    "chunkIndex": 19,
+    "lineIndex": 47,
+    "text": "        val data: MutableMap<String, Any?> = parent?.data ?: mutableMapOf()",
+    "tags": ["field", "stdlib", "type", "call", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0062_Context/28:1",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0062_Context",
+    "chunkIndex": 28,
+    "lineIndex": 1,
+    "text": "    possibleValues.map { it to jaroWinklerSimilarity(enteredValue, it) }.filter { it.second > 0.8 }",
+    "tags": ["local", "stdlib", "call", "xfile", "field"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0062_Context/18:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0062_Context",
+    "chunkIndex": 18,
+    "lineIndex": 0,
+    "text": "    class Builder(command: BaseCliktCommand<*>, val parent: Context? = null) {",
+    "tags": ["def", "type", "xfile"],
+    "canonicalShot": true
+  },
+  {
+    "id": "kotlin/clikt/0001_MordantContext/7:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0001_MordantContext",
+    "chunkIndex": 7,
+    "lineIndex": 0,
+    "text": "val Context.theme: Theme get() = terminal.theme",
+    "tags": ["def", "ext", "type", "field", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0001_MordantContext/11:11",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0001_MordantContext",
+    "chunkIndex": 11,
+    "lineIndex": 11,
+    "text": "                context.terminal.println(message, stderr = err)",
+    "tags": ["ext", "method", "field", "local", "call"],
+    "canonicalShot": true
+  },
+  {
+    "id": "kotlin/clikt/0001_MordantContext/5:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0001_MordantContext",
+    "chunkIndex": 5,
+    "lineIndex": 0,
+    "text": "import com.github.ajalt.mordant.terminal.Terminal",
+    "tags": ["import", "ext"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0044_MordantHelpFormatter/14:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0044_MordantHelpFormatter",
+    "chunkIndex": 14,
+    "lineIndex": 0,
+    "text": "    override fun renderError(parameters: List<ParameterHelp>, error: UsageError): Widget {",
+    "tags": ["def", "type", "stdlib", "ext", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0044_MordantHelpFormatter/15:4",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0044_MordantHelpFormatter",
+    "chunkIndex": 15,
+    "lineIndex": 4,
+    "text": "        val title = styleUsageTitle(localization.usageTitle())",
+    "tags": ["local", "method", "field", "xfile", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0060_BaseCliktCommand/9:12",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0060_BaseCliktCommand",
+    "chunkIndex": 9,
+    "lineIndex": 12,
+    "text": "    val commandName: String = name?.takeIf { it.isNotBlank() } ?: inferCommandName()",
+    "tags": ["field", "stdlib", "call", "local", "method", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0060_BaseCliktCommand/13:45",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0060_BaseCliktCommand",
+    "chunkIndex": 13,
+    "lineIndex": 45,
+    "text": "    internal val _options: MutableList<Option> = mutableListOf()",
+    "tags": ["field", "stdlib", "type", "xfile", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0127_main/5:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0127_main",
+    "chunkIndex": 5,
+    "lineIndex": 0,
+    "text": "class AliasedCli(private val configFile: File) : CoreNoOpCliktCommand() {",
+    "tags": ["def", "stdlib", "type", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0127_main/4:0",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0127_main",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "import java.io.File",
+    "tags": ["import", "stdlib"],
+    "canonicalShot": false
+  },
+  {
+    "id": "kotlin/clikt/0123_main/10:1",
+    "language": "kotlin",
+    "codebase": "clikt",
+    "fileId": "0123_main",
+    "chunkIndex": 10,
+    "lineIndex": 1,
+    "text": "        val repo = Repo(repoHome, HashMap(), verbose)",
+    "tags": ["local", "call", "stdlib", "xfile", "def"],
+    "canonicalShot": false
   }
 ]

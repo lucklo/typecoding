@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Gradle init script: describe every JVM Kotlin compilation of a clone WITHOUT
+// building it — source roots + the resolved compile classpath (Maven
+// coordinates + jar path, project dependencies by path). One JSON line per
+// compilation is appended to the file named by -PintelOut. Used ONCE per repo
+// by deps.sh to write curation/kotlin/<slug>/intel-modules.json (the lock);
+// extraction never runs Gradle again.
+import groovy.json.JsonOutput
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+
+allprojects { p ->
+  p.tasks.register("intelModules") { t ->
+    t.notCompatibleWithConfigurationCache("resolves configurations at execution time")
+    t.doLast {
+      def kext = p.extensions.findByName("kotlin")
+      if (kext == null) return
+      def targets = kext.hasProperty("targets") ? kext.targets.toList() : (kext.hasProperty("target") ? [kext.target] : [])
+      def outPath = p.gradle.startParameter.projectProperties["intelOut"]
+      if (outPath == null) throw new GradleException("-PintelOut=<file> is required")
+      def outFile = new File(outPath)
+      def root = p.rootDir.toPath()
+      def rel = { File f -> root.relativize(f.toPath()).toString().replace(File.separatorChar, (char) '/') }
+      targets.each { target ->
+        def pt = target.platformType.name
+        if (pt != "jvm" && pt != "androidJvm") return
+        target.compilations.each { comp ->
+          def deps = []
+          def errors = []
+          def confName = comp.compileDependencyConfigurationName
+          def conf = p.configurations.findByName(confName)
+          if (conf == null) {
+            errors << "no configuration ${confName}".toString()
+          } else {
+            try {
+              conf.incoming.artifacts.artifacts.each { a ->
+                def cid = a.id.componentIdentifier
+                def rec = [file: a.file.absolutePath]
+                if (cid instanceof ModuleComponentIdentifier) {
+                  rec.group = cid.group; rec.name = cid.module; rec.version = cid.version
+                } else if (cid instanceof ProjectComponentIdentifier) {
+                  rec.project = cid.projectPath
+                } else {
+                  rec.other = cid.displayName
+                }
+                deps << rec
+              }
+            } catch (Exception e) {
+              errors << e.toString()
+            }
+          }
+          def roots = []
+          comp.allKotlinSourceSets.each { ss -> ss.kotlin.srcDirs.each { d -> roots << rel(d) } }
+          def javaSets = p.extensions.findByName("sourceSets")
+          if (javaSets != null) {
+            def js = javaSets.findByName(comp.name)
+            if (js != null) js.java.srcDirs.each { d -> roots << rel(d) }
+          }
+          def rec = [
+            project: p.path, target: target.name, platform: pt, compilation: comp.name,
+            configuration: confName, sourceRoots: roots.unique(), deps: deps, errors: errors,
+            kotlinVersion: kext.hasProperty("coreLibrariesVersion") ? kext.coreLibrariesVersion : null,
+          ]
+          outFile << JsonOutput.toJson(rec) + "\n"
+        }
+      }
+    }
+  }
+}
