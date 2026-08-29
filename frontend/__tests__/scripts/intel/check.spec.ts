@@ -4,9 +4,12 @@ import {
   CodeFile,
   CodeFileIntel,
   CodeFileIntelResolved,
+  type CodeIntelShared,
+  type CodeIntelSymbol,
 } from "@monkeytype/schemas/codebases";
 import {
   checkFileIntel,
+  checkSharedDoc,
   emptyIntelStats,
   formatIntelReport,
   segmentNamesSymbol,
@@ -118,6 +121,98 @@ describe("intel/check", () => {
       problems.some((p) => p.includes("def.fileId 0042_nope not in spine")),
     ).toBe(true);
     expect(warnings.some((w) => w.includes("has no confidence"))).toBe(true);
+  });
+
+  it("v2: validates structure indices, parts offsets, member order, stubs and the shared table", () => {
+    const base = structuredClone(INTEL);
+    const fn = base.symbols.find((s) => s.kind === "function")!;
+    fn.sig = {
+      keyword: "func",
+      params: [{ name: "err", type: { text: "error", symbol: 999 } }],
+      returns: [],
+    };
+    const ty = base.symbols.find(
+      (s) => s.kind === "type" || s.kind === "interface",
+    )!;
+    ty.type = {
+      shape: "interface",
+      members: [
+        { name: "b", kind: "method", exported: false },
+        { name: "A", kind: "method", exported: true, symbol: 0 },
+      ],
+      memberTotal: 1,
+    };
+    const v = base.symbols.find(
+      (s) => s.kind === "parameter" || s.kind === "variable",
+    )!;
+    v.declaredType = {
+      text: "map[string]*Program",
+      parts: [{ text: "Program", symbol: 0, at: [11, 18] }],
+    };
+    const { problems, stats } = run(base);
+    expect(problems.some((p) => p.includes("symbol #999 out of range"))).toBe(
+      true,
+    );
+    expect(problems.some((p) => p.includes("members not sorted"))).toBe(true);
+    expect(problems.some((p) => p.includes("memberTotal 1 < 2"))).toBe(true);
+    expect(
+      problems.some((p) => p.includes('part "Program" != text slice')),
+    ).toBe(true);
+    expect(stats.functionSymbols).toBeGreaterThan(0);
+    expect(stats.functionSymbolsWithSig).toBe(1);
+    expect(stats.typeSymbolsWithMembers).toBe(1);
+    // a stub without a shared table is a hard problem; with one it resolves
+    const stubbed = structuredClone(INTEL);
+    const target = stubbed.symbols[0]!;
+    (stubbed.symbols as unknown[])[0] = { id: target.id, shared: true };
+    const noShared = run(stubbed);
+    expect(
+      noShared.problems.some((p) =>
+        p.includes("has no record in the shared doc"),
+      ),
+    ).toBe(true);
+    const shared: CodeIntelShared = {
+      version: 1,
+      language: "go",
+      codebase: "bubbletea",
+      commit: stubbed.commit,
+      tool: stubbed.tool,
+      symbols: {
+        [target.id]: {
+          ...target,
+          sig: {
+            params: [{ name: "x", type: { text: "T", symbolId: "nope" } }],
+            returns: [],
+          },
+        } as CodeIntelSymbol,
+      },
+    };
+    const stats2 = { ...emptyIntelStats(), sharedTargets: new Set<string>() };
+    const problems2: string[] = [];
+    const warnings2: string[] = [];
+    checkFileIntel(FILE, stubbed, {
+      stats: stats2,
+      problems: problems2,
+      warnings: warnings2,
+      loadFile: () => undefined,
+      shared,
+    });
+    expect(problems2).toEqual([]);
+    expect(stats2.sharedStubs).toBe(1);
+    checkSharedDoc(shared, {
+      stats: stats2,
+      problems: problems2,
+      warnings: warnings2,
+    });
+    expect(
+      problems2.some((p) => p.includes("symbolId nope resolves to nothing")),
+    ).toBe(true);
+    expect(stats2.sharedSymbols).toBe(1);
+    // a symbolId that some sidecar carries inline is resolvable
+    const stats3 = { ...emptyIntelStats(), sharedTargets: new Set(["nope"]) };
+    const problems3: string[] = [];
+    checkSharedDoc(shared, { stats: stats3, problems: problems3, warnings: [] });
+    expect(problems3).toEqual([]);
   });
 
   it("segmentNamesSymbol: exact, quoted import paths, qualified tails", () => {

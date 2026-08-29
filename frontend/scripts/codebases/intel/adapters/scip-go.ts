@@ -46,6 +46,9 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { parseFile } from "../../tokenize";
+import { enrichGoRecords } from "./go-enrich";
+import { GO_PREDECLARED_TYPES } from "./go-structure";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import type {
@@ -71,6 +74,21 @@ import type {
   IntelOccurrence,
   IntelSymbol,
 } from "../types";
+
+/** SCIP symbol id of a predeclared identifier (kind decides the suffix). */
+export function builtinSymbolId(
+  goVersion: string,
+  name: string,
+  kind: CodeIntelKind,
+): string {
+  const suffix =
+    kind === "function"
+      ? "()."
+      : kind === "type" || kind === "interface"
+        ? "#"
+        : ".";
+  return `${SCIP_GO_SCHEME} ${GO_STD_PACKAGE} ${goVersion} ${BUILTIN_PKG}/${name}${suffix}`;
+}
 
 const execFile = promisify(execFileCb);
 
@@ -445,7 +463,7 @@ async function run(
 ): Promise<{ stdout: string; stderr: string }> {
   return execFile(cmd, args, {
     cwd: opts.cwd,
-    env: { ...process.env, ...(opts.env ?? {}) },
+    env: { ...process.env, ...opts.env },
     timeout: opts.timeoutMs ?? TEN_MINUTES,
     maxBuffer: opts.maxBuffer ?? MAX_BUFFER,
   });
@@ -563,6 +581,29 @@ export type ScipGoExtractStats = {
 
 /** Last run's timings/coverage (for the README / results json). */
 export let lastScipGoStats: ScipGoExtractStats | undefined;
+/** Last run's v2 enrichment coverage. */
+export let lastScipGoV2Stats: import("./go-enrich").GoEnrichStats | undefined;
+
+/** `(b []byte) (n int, err error)` — the parameter/return part of a sig. */
+function sigTextOf(sig: import("../types").IntelSignature): string {
+  const one = (p: import("../types").IntelParam): string =>
+    [
+      p.name,
+      p.type === undefined
+        ? undefined
+        : `${p.variadic === true ? "..." : ""}${p.type.text}`,
+    ]
+      .filter((x) => x !== undefined)
+      .join(" ");
+  const params = `(${sig.params.map(one).join(", ")})`;
+  if (sig.returns.length === 0) {
+    return params;
+  }
+  if (sig.returns.length === 1 && sig.returns[0]?.name === undefined) {
+    return `${params} ${one(sig.returns[0] ?? {})}`;
+  }
+  return `${params} (${sig.returns.map(one).join(", ")})`;
+}
 
 async function probeVersions(): Promise<{ tool: string; goVersion: string }> {
   const scipGo = (await versionOf("scip-go")).trim();
@@ -661,7 +702,7 @@ export const scipGoExtractor: IntelExtractor = {
       }
       const env = {
         ...goEnvBase,
-        ...(args.env ?? {}),
+        ...args.env,
         GOFLAGS: `-mod=mod -modfile=${join(work, "go.mod")}`,
       };
       const t0 = Date.now();
@@ -697,6 +738,21 @@ export const scipGoExtractor: IntelExtractor = {
     }
     const corpusDocs: ScipDocument[] = [];
     const externalSymbols: ScipSymbolInformation[] = [];
+    /** document relativePath → absolute source path (v2 definition sites) */
+    const absPathByDoc = new Map<string, string>();
+    const registerDocs = (
+      docs: ScipDocument[],
+      baseDir: string,
+      prefix: string,
+    ): void => {
+      for (const d of docs) {
+        const rel =
+          prefix === ""
+            ? d.relativePath
+            : d.relativePath.slice(prefix.length + 1);
+        absPathByDoc.set(d.relativePath, join(baseDir, rel));
+      }
+    };
     const goListByModule = new Map<string, GoModule[]>();
     for (const dir of moduleDirs) {
       const rel = relative(inputDir, dir).split("\\").join("/");
@@ -710,6 +766,7 @@ export const scipGoExtractor: IntelExtractor = {
         download: true,
       });
       const docs = prefixDocs(index, rel);
+      registerDocs(docs, inputDir, "");
       corpusDocs.push(...docs);
       externalSymbols.push(...(index.externalSymbols ?? []));
       stats.modules.push({
@@ -780,6 +837,7 @@ export const scipGoExtractor: IntelExtractor = {
         for (const d of docs) {
           covered.add(d.relativePath);
         }
+        registerDocs(docs, inputDir, "");
         corpusDocs.push(...docs);
         stats.modules.push({
           dir: `${rel === "" ? "." : rel} (GOOS=${goos})`,
@@ -865,6 +923,7 @@ export const scipGoExtractor: IntelExtractor = {
       stats.stdlibSeconds = (Date.now() - t0) / 1000;
       const index = await printIndex(out);
       const docs = prefixDocs(index, "");
+      registerDocs(docs, stdSrc, "");
       stats.stdlibDocuments = docs.length;
       extDocs.push(...docs);
       log(
@@ -933,6 +992,7 @@ export const scipGoExtractor: IntelExtractor = {
           },
         );
         const docs = prefixDocs(index, `${dep.path}@${dep.version}`);
+        registerDocs(docs, dep.dir, `${dep.path}@${dep.version}`);
         extDocs.push(...docs);
         stats.deps.push({
           module: dep.path,
@@ -1014,7 +1074,7 @@ export const scipGoExtractor: IntelExtractor = {
       classify(sym, ctx) {
         const ns = scipNamespace(sym);
         if (sym.version === commit) {
-          return { where: "corpus", pkg: ns };
+          return { where: "corpus", pkg: ns, module: sym.packageName };
         }
         const q = scipQualifiedName(sym);
         if (sym.packageName === GO_STD_PACKAGE) {
@@ -1024,6 +1084,7 @@ export const scipGoExtractor: IntelExtractor = {
             pkg: ns,
             version: sym.version,
             url: pkgGoDevUrl(ns, undefined, ctx.kind, ctx.name, q),
+            module: "std",
           };
         }
         const full =
@@ -1035,6 +1096,7 @@ export const scipGoExtractor: IntelExtractor = {
           pkg: ns,
           version: full,
           url: pkgGoDevUrl(ns, full, ctx.kind, ctx.name, q),
+          module: sym.packageName,
         };
       },
       defaultPositionEncoding: "utf8",
@@ -1064,11 +1126,13 @@ export const scipGoExtractor: IntelExtractor = {
       }
       const lines = source.split("\n");
       refineRecords(rec, lines);
-      const covered = new Set(rec.occurrences.map((o) => `${o.line}:${o.col}`));
+      const coveredCols = new Set(
+        rec.occurrences.map((o) => `${o.line}:${o.col}`),
+      );
       for (const id of scanIdentifiers(source)) {
         if (
           !GO_PREDECLARED.has(id.text) ||
-          covered.has(`${id.line}:${id.col}`)
+          coveredCols.has(`${id.line}:${id.col}`)
         ) {
           continue;
         }
@@ -1076,6 +1140,27 @@ export const scipGoExtractor: IntelExtractor = {
         pendingBuiltins.push({ rel, ...id });
       }
     }
+    // 5. v2 structure: signatures / type shapes / members / declared types
+    //    from the definition sites + the merged symbol table (go-enrich.ts)
+    const builtinSource = readFileSync(
+      join(goroot, "src", BUILTIN_PKG, "builtin.go"),
+      "utf8",
+    );
+    const enriched = enrichGoRecords({
+      index: merged,
+      records,
+      absPathOf: (rel) => absPathByDoc.get(rel),
+      adapter,
+      builtinId: (name) => builtinSymbolId(goVersion, name, "type"),
+      parse: (src) => parseFile("go", src),
+      builtinSource,
+      log,
+    });
+    lastScipGoV2Stats = enriched.stats;
+    for (const name of enriched.stats.builtinTypes) {
+      builtinNames.add(name);
+    }
+
     // builtins: signature + doc from the pinned toolchain's `go doc`
     const builtinSymbols = new Map<string, IntelSymbol>();
     for (const name of [...builtinNames].sort()) {
@@ -1088,14 +1173,8 @@ export const scipGoExtractor: IntelExtractor = {
         log(`[scip-go] go doc builtin.${name}: unparsable — skipped`);
         continue;
       }
-      const suffix =
-        parsed.kind === "function"
-          ? "()."
-          : parsed.kind === "type" || parsed.kind === "interface"
-            ? "#"
-            : ".";
-      const id = `${SCIP_GO_SCHEME} ${GO_STD_PACKAGE} ${goVersion} ${BUILTIN_PKG}/${name}${suffix}`;
-      builtinSymbols.set(name, {
+      const id = builtinSymbolId(goVersion, name, parsed.kind);
+      const sym: IntelSymbol = {
         id,
         kind: parsed.kind,
         name,
@@ -1108,9 +1187,40 @@ export const scipGoExtractor: IntelExtractor = {
           pkg: BUILTIN_PKG,
           version: goVersion,
           url: `https://pkg.go.dev/${BUILTIN_PKG}#${name}`,
+          module: "std",
         },
         tier: "precise",
-      });
+        exported: true,
+      };
+      const typeInfo = GO_PREDECLARED_TYPES.has(name)
+        ? enriched.builtinTypeInfos.get(name)
+        : undefined;
+      if (typeInfo !== undefined) {
+        // interface methods of a builtin (error.Error) get a synthetic,
+        // drillable method symbol of their own
+        const members = typeInfo.members.map((m) => {
+          if (m.kind !== "method" || m.sig === undefined) {
+            return m;
+          }
+          const mid = `${SCIP_GO_SCHEME} ${GO_STD_PACKAGE} ${goVersion} ${BUILTIN_PKG}/${name}#${m.name}().`;
+          const recv = { type: { text: name, symbol: id } };
+          enriched.canonical.set(mid, {
+            id: mid,
+            kind: "method",
+            name: m.name,
+            qualifiedName: `${name}.${m.name}`,
+            signature: `func (${name}).${m.name}${sigTextOf(m.sig)}`,
+            def: { ...sym.def },
+            tier: "precise",
+            sig: { ...m.sig, receiver: recv },
+            exported: true,
+          });
+          return { ...m, symbol: mid };
+        });
+        sym.type = { ...typeInfo, members };
+      }
+      builtinSymbols.set(name, sym);
+      enriched.canonical.set(id, sym);
     }
     stats.builtins = [...builtinSymbols.keys()];
     for (const b of pendingBuiltins) {

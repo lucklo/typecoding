@@ -14,16 +14,80 @@
  */
 import type {
   CodeIntelDef,
+  CodeIntelMemberKind,
   CodeIntelRole,
   CodeIntelSymbol,
   CodeIntelTier,
+  CodeIntelTypeShape,
 } from "@monkeytype/schemas/codebases";
 import type { LanguageId } from "../languages";
 
+/* ------------------------------ v2 structure ---------------------------- */
+/* Build-side twins of the served v2 schemas (spec v2 §1) with SYMBOL IDS
+ * (strings) where the served documents carry indices. The join resolves ids
+ * to per-file indices (adding referenced type symbols one level deep, see
+ * join.ts) or to shared-table indices (shared.ts). */
+
+export type IntelTypeRef = {
+  text: string;
+  /** symbol id of the HEAD type when resolvable */
+  symbol?: string;
+  /** nested resolvable types inside `text`, sorted by offset */
+  parts?: { text: string; symbol: string; at: [number, number] }[];
+};
+
+export type IntelParam = {
+  name?: string;
+  type?: IntelTypeRef;
+  default?: string;
+  variadic?: boolean;
+  optional?: boolean;
+  doc?: string;
+};
+
+export type IntelSignature = {
+  keyword?: string;
+  modifiers?: string[];
+  receiver?: IntelParam;
+  typeParams?: string[];
+  params: IntelParam[];
+  returns: IntelParam[];
+};
+
+export type IntelMember = {
+  name: string;
+  kind: CodeIntelMemberKind;
+  type?: IntelTypeRef;
+  sig?: IntelSignature;
+  sigText?: string;
+  doc?: string;
+  /** symbol id when the member is itself a symbol */
+  symbol?: string;
+  exported?: boolean;
+  static?: boolean;
+};
+
+export type IntelTypeInfo = {
+  shape: CodeIntelTypeShape;
+  underlying?: IntelTypeRef;
+  extends?: IntelTypeRef[];
+  implements?: IntelTypeRef[];
+  typeParams?: string[];
+  members: IntelMember[];
+  memberTotal?: number;
+};
+
 /** A symbol as the extractor knows it: served coordinates of a corpus
- *  definition (fileId/chunkIndex/lineIndex) are filled in by the join. */
-export type IntelSymbol = Omit<CodeIntelSymbol, "def"> & {
+ *  definition (fileId/chunkIndex/lineIndex) are filled in by the join; the
+ *  v2 structure carries symbol IDS that the join turns into indices. */
+export type IntelSymbol = Omit<
+  CodeIntelSymbol,
+  "def" | "sig" | "type" | "declaredType"
+> & {
   def: Omit<CodeIntelDef, "fileId" | "chunkIndex" | "lineIndex">;
+  sig?: IntelSignature;
+  type?: IntelTypeInfo;
+  declaredType?: IntelTypeRef;
 };
 
 export type IntelOccurrence = {
@@ -53,6 +117,14 @@ export type IntelFileRecords = {
   symbols: Map<string, IntelSymbol>;
   occurrences: IntelOccurrence[];
   enclosing?: IntelEnclosing[];
+  /**
+   * v2: the extractor's WHOLE symbol table (shared by every file's records),
+   * so the join can add the type symbols a shown signature / member list
+   * points at (one level deep, bounded) even when this file never references
+   * them directly. Absent for v1 extractors: ids not in `symbols` stay
+   * unresolved (the `symbol` field is simply omitted).
+   */
+  lookup?: (id: string) => IntelSymbol | undefined;
 };
 
 export type IntelExtractInput = {

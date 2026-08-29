@@ -50,21 +50,21 @@ describe("intel/check v2 (sig / type / members / shared table)", () => {
     p.declaredType = { text: "*Program", symbolId: "not-a-symbol" };
     const { problems } = run({ ...INTEL, symbols });
     expect(problems.some((x) => x.includes("shared stub #31 nowhere has no record"))).toBe(true);
-    expect(problems.some((x) => x.includes("memberTotal 3 < members"))).toBe(true);
+    expect(problems.some((x) => x.includes("memberTotal 3 <"))).toBe(true);
     expect(problems.some((x) => x.includes("symbol #9999 out of range"))).toBe(true);
     expect(problems.some((x) => x.includes("parts not sorted"))).toBe(true);
     expect(problems.some((x) => x.includes("part") && x.includes("!= text slice"))).toBe(true);
     expect(problems.some((x) => x.includes("symbolId not-a-symbol resolves to nothing"))).toBe(true);
   });
 
-  it("warns on unsorted members and structure on the wrong kind; forbids per-file indices in the shared doc", () => {
+  it("flags unsorted members, warns on structure on the wrong kind; forbids per-file indices in the shared doc", () => {
     const symbols = INTEL.symbols.map((s) => structuredClone(s)) as CodeFileIntel["symbols"];
     const program = symbols[9] as CodeIntelSymbol;
     program.type!.members.reverse();
     (symbols[27] as CodeIntelSymbol).sig = { params: [], returns: [] }; // a parameter with a sig
     const { warnings, problems } = run({ ...INTEL, symbols });
-    expect(problems).toEqual([]);
-    expect(warnings.some((w) => w.includes("members not sorted"))).toBe(true);
+    expect(problems.every((p) => p.includes("members not sorted"))).toBe(true);
+    expect(problems.some((p) => p.includes("members not sorted"))).toBe(true);
     expect(warnings.some((w) => w.includes("has sig but kind parameter"))).toBe(true);
     const shared = structuredClone(SHARED);
     const first = Object.values(shared.symbols)[0]!;

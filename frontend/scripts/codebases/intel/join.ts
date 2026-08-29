@@ -18,16 +18,315 @@
  *    input (determinism gate: build twice → byte-identical).
  */
 import type {
+  CodeFileIntel,
   CodeFileIntelResolved,
   CodeIntelDef,
   CodeIntelLine,
+  CodeIntelMember,
+  CodeIntelParam,
   CodeIntelRole,
+  CodeIntelSignature,
   CodeIntelSymbol,
   CodeIntelTier,
+  CodeIntelTypeInfo,
+  CodeIntelTypeRef,
   CodeLine,
 } from "@monkeytype/schemas/codebases";
+import { CODE_INTEL_MEMBER_CAP } from "@monkeytype/schemas/codebases";
 import type { CurationChunk } from "../chunk";
-import type { IntelFileRecords, IntelSymbol } from "./types";
+import type {
+  IntelFileRecords,
+  IntelMember,
+  IntelParam,
+  IntelSignature,
+  IntelSymbol,
+  IntelTypeInfo,
+  IntelTypeRef,
+} from "./types";
+
+/* ------------------------------ v2 structure ---------------------------- */
+
+/**
+ * Which symbols leave the per-file sidecar for the codebase's shared table
+ * (spec v2 §2). `share` decides per (non-local) symbol; `addMembers` decides
+ * whether the MEMBERS of a directly referenced type are added to the file's
+ * table (as stubs/records) so the type card's rows are drillable — the
+ * per-file cost is one stub per member, which only the shared policies can
+ * afford.
+ */
+export type SharePolicy = {
+  id: string;
+  share: (sym: IntelSymbol) => boolean;
+  addMembers: boolean;
+};
+
+const isLocal = (sym: IntelSymbol): boolean => sym.id.startsWith("local:");
+const hasStructure = (sym: IntelSymbol): boolean =>
+  sym.sig !== undefined ||
+  sym.type !== undefined ||
+  sym.declaredType !== undefined;
+
+export const SHARE_POLICIES: Record<
+  "typed" | "external" | "none",
+  SharePolicy
+> = {
+  /** every non-local symbol that carries sig/type/declaredType (default):
+   *  the file keeps locals, packages, occurrence-only symbols and stubs */
+  typed: {
+    id: "typed",
+    share: (sym) => !isLocal(sym) && hasStructure(sym),
+    addMembers: true,
+  },
+  /** the spec's rule of thumb: corpus inline, stdlib/external with sig/type
+   *  shared; members are not added (no drill into members) */
+  external: {
+    id: "external",
+    share: (sym) =>
+      !isLocal(sym) && sym.def.where !== "corpus" && hasStructure(sym),
+    addMembers: false,
+  },
+  /** v1 layout: everything inline, no shared doc */
+  none: { id: "none", share: () => false, addMembers: false },
+};
+
+export function sharePolicyOf(name: string | undefined): SharePolicy {
+  if (name === undefined || name === "") {
+    return SHARE_POLICIES.typed;
+  }
+  const p = (SHARE_POLICIES as Record<string, SharePolicy | undefined>)[name];
+  if (p === undefined) {
+    throw new Error(
+      `unknown intel share policy '${name}' (expected ${Object.keys(SHARE_POLICIES).join("|")})`,
+    );
+  }
+  return p;
+}
+
+/** Every symbol id a symbol's structure names (types, members). */
+export function structureTargets(sym: IntelSymbol): string[] {
+  const out: string[] = [];
+  const ref = (r: IntelTypeRef | undefined): void => {
+    if (r === undefined) {
+      return;
+    }
+    if (r.symbol !== undefined) {
+      out.push(r.symbol);
+    }
+    for (const p of r.parts ?? []) {
+      out.push(p.symbol);
+    }
+  };
+  const sig = (g: IntelSignature | undefined): void => {
+    if (g === undefined) {
+      return;
+    }
+    ref(g.receiver?.type);
+    for (const p of g.params) {
+      ref(p.type);
+    }
+    for (const p of g.returns) {
+      ref(p.type);
+    }
+  };
+  ref(sym.declaredType);
+  sig(sym.sig);
+  const t = sym.type;
+  if (t !== undefined) {
+    ref(t.underlying);
+    for (const e of t.extends ?? []) {
+      ref(e);
+    }
+    for (const e of t.implements ?? []) {
+      ref(e);
+    }
+    for (const m of t.members) {
+      ref(m.type);
+      sig(m.sig);
+      if (m.symbol !== undefined) {
+        out.push(m.symbol);
+      }
+    }
+  }
+  return out;
+}
+
+/** id → reference resolver: a number is a per-file index (`symbol`), a
+ *  string the canonical id kept as `symbolId` (shared-doc records);
+ *  `member` marks a member link (policy-gated adds). */
+export type StructureResolver = (
+  id: string,
+  member: boolean,
+) => number | string | undefined;
+
+function refFields(r: number | string | undefined): {
+  symbol?: number;
+  symbolId?: string;
+} {
+  if (typeof r === "number") {
+    return { symbol: r };
+  }
+  if (typeof r === "string") {
+    return { symbolId: r };
+  }
+  return {};
+}
+
+function servedTypeRef(
+  r: IntelTypeRef,
+  resolve: StructureResolver,
+): CodeIntelTypeRef {
+  const out: CodeIntelTypeRef = { text: r.text };
+  if (r.symbol !== undefined) {
+    Object.assign(out, refFields(resolve(r.symbol, false)));
+  }
+  const parts: NonNullable<CodeIntelTypeRef["parts"]> = [];
+  for (const p of r.parts ?? []) {
+    const ref = refFields(resolve(p.symbol, false));
+    if (ref.symbol !== undefined || ref.symbolId !== undefined) {
+      parts.push({ text: p.text, ...ref, at: p.at });
+    }
+  }
+  if (parts.length > 0) {
+    out.parts = parts;
+  }
+  return out;
+}
+
+function servedParam(
+  p: IntelParam,
+  resolve: StructureResolver,
+): CodeIntelParam {
+  return {
+    ...(p.name === undefined ? {} : { name: p.name }),
+    ...(p.type === undefined ? {} : { type: servedTypeRef(p.type, resolve) }),
+    ...(p.default === undefined ? {} : { default: p.default }),
+    ...(p.variadic === undefined ? {} : { variadic: p.variadic }),
+    ...(p.optional === undefined ? {} : { optional: p.optional }),
+    ...(p.doc === undefined ? {} : { doc: p.doc }),
+  };
+}
+
+function servedSignature(
+  g: IntelSignature,
+  resolve: StructureResolver,
+): CodeIntelSignature {
+  return {
+    ...(g.keyword === undefined ? {} : { keyword: g.keyword }),
+    ...(g.modifiers === undefined || g.modifiers.length === 0
+      ? {}
+      : { modifiers: [...g.modifiers] }),
+    ...(g.receiver === undefined
+      ? {}
+      : { receiver: servedParam(g.receiver, resolve) }),
+    ...(g.typeParams === undefined || g.typeParams.length === 0
+      ? {}
+      : { typeParams: [...g.typeParams] }),
+    params: g.params.map((p) => servedParam(p, resolve)),
+    returns: g.returns.map((p) => servedParam(p, resolve)),
+  };
+}
+
+function servedMember(
+  m: IntelMember,
+  resolve: StructureResolver,
+): CodeIntelMember {
+  const sym = refFields(
+    m.symbol === undefined ? undefined : resolve(m.symbol, true),
+  );
+  const sigText =
+    m.sigText === undefined
+      ? undefined
+      : m.sigText.length > MAX_SIGNATURE_CHARS
+        ? `${m.sigText.slice(0, MAX_SIGNATURE_CHARS - 1)}…`
+        : m.sigText;
+  return {
+    name: m.name,
+    kind: m.kind,
+    ...(m.type === undefined ? {} : { type: servedTypeRef(m.type, resolve) }),
+    ...(m.sig === undefined ? {} : { sig: servedSignature(m.sig, resolve) }),
+    ...(sigText === undefined ? {} : { sigText }),
+    ...(m.doc === undefined ? {} : { doc: m.doc }),
+    ...sym,
+    ...(m.exported === undefined ? {} : { exported: m.exported }),
+    ...(m.static === undefined ? {} : { static: m.static }),
+  };
+}
+
+/** Members: exported first, then by name (spec v2 §1). Stable for equal keys. */
+export function sortMembers<T extends { name: string; exported?: boolean }>(
+  members: readonly T[],
+): T[] {
+  return [...members].sort(
+    (a, b) =>
+      Number(b.exported === true) - Number(a.exported === true) ||
+      (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+  );
+}
+
+function servedTypeInfo(
+  t: IntelTypeInfo,
+  resolve: StructureResolver,
+): CodeIntelTypeInfo {
+  // every extractor's members are sorted + capped here (idempotent), and
+  // `memberTotal` carries the TRUE count whenever the list was cut
+  const sorted = sortMembers(t.members);
+  const total = Math.max(t.memberTotal ?? 0, sorted.length);
+  const members = sorted
+    .slice(0, CODE_INTEL_MEMBER_CAP)
+    .map((m) => servedMember(m, resolve));
+  return {
+    shape: t.shape,
+    ...(t.underlying === undefined
+      ? {}
+      : { underlying: servedTypeRef(t.underlying, resolve) }),
+    ...(t.extends === undefined || t.extends.length === 0
+      ? {}
+      : { extends: t.extends.map((e) => servedTypeRef(e, resolve)) }),
+    ...(t.implements === undefined || t.implements.length === 0
+      ? {}
+      : { implements: t.implements.map((e) => servedTypeRef(e, resolve)) }),
+    ...(t.typeParams === undefined || t.typeParams.length === 0
+      ? {}
+      : { typeParams: [...t.typeParams] }),
+    members,
+    ...(total > members.length || t.memberTotal !== undefined
+      ? { memberTotal: total }
+      : {}),
+  };
+}
+
+/** The served v2 fields of a symbol with every symbol id resolved through
+ *  `resolve` (file indices in the join, `ids` indices in the shared doc). */
+export function servedStructure(
+  sym: IntelSymbol,
+  resolve: StructureResolver,
+): Pick<CodeIntelSymbol, "exported" | "declaredType" | "sig" | "type"> {
+  return {
+    ...(sym.exported === undefined ? {} : { exported: sym.exported }),
+    ...(sym.declaredType === undefined
+      ? {}
+      : { declaredType: servedTypeRef(sym.declaredType, resolve) }),
+    ...(sym.sig === undefined
+      ? {}
+      : { sig: servedSignature(sym.sig, resolve) }),
+    ...(sym.type === undefined
+      ? {}
+      : { type: servedTypeInfo(sym.type, resolve) }),
+  };
+}
+
+/** The sidecar as written: shared symbols replaced by stubs. */
+export function toServedIntel(
+  intel: CodeFileIntelResolved,
+  sharedIds: ReadonlySet<string>,
+): CodeFileIntel {
+  return {
+    ...intel,
+    symbols: intel.symbols.map((s) =>
+      sharedIds.has(s.id) ? { id: s.id, shared: true as const } : s,
+    ),
+  };
+}
 
 /** Hard caps from the schema (`signature.max(200)`, `doc.max(12)`). */
 export const MAX_SIGNATURE_CHARS = 200;
@@ -61,6 +360,8 @@ export type JoinInput = {
   fileId: string;
   meta: JoinMeta;
   corpus: CorpusIndex;
+  /** v2 share policy (default SHARE_POLICIES.typed) */
+  policy?: SharePolicy;
 };
 
 export type JoinStats = {
@@ -75,6 +376,10 @@ export type JoinStats = {
   droppedDuplicate: number;
   droppedUnknownSymbol: number;
   droppedMultiline: number;
+  /** v2: symbols added because a shown signature/member list names them */
+  addedSymbols: number;
+  /** v2: symbols written as stubs into the shared table */
+  sharedSymbols: number;
 };
 
 /** 1-based source line → served (chunkIndex, lineIndex), or undefined when the
@@ -205,7 +510,15 @@ type Pending = {
 export function joinIntel(
   records: IntelFileRecords | undefined,
   input: JoinInput,
-): { intel: CodeFileIntelResolved; stats: JoinStats } {
+): {
+  /** fully materialised (no stubs) */
+  intel: CodeFileIntelResolved;
+  stats: JoinStats;
+  /** ids of this file's symbols whose record lives in the shared table */
+  sharedIds: Set<string>;
+  /** their build-side records (for the shared doc builder) */
+  sharedSymbols: Map<string, IntelSymbol>;
+} {
   const stats: JoinStats = {
     occurrences: 0,
     refs: 0,
@@ -218,7 +531,10 @@ export function joinIntel(
     droppedDuplicate: 0,
     droppedUnknownSymbol: 0,
     droppedMultiline: 0,
+    addedSymbols: 0,
+    sharedSymbols: 0,
   };
+  const policy = input.policy ?? SHARE_POLICIES.typed;
   const sourceLines = input.source.split("\n");
   const symbols = records?.symbols ?? new Map<string, IntelSymbol>();
   const pending = new Map<string, Pending>();
@@ -328,6 +644,8 @@ export function joinIntel(
     .sort((a, b) => a.c - b.c || a.l - b.l);
   const symbolIndex = new Map<string, number>();
   const outSymbols: CodeIntelSymbol[] = [];
+  /** build-side record per output index */
+  const outSources: IntelSymbol[] = [];
   const indexOf = (id: string): number => {
     const known = symbolIndex.get(id);
     if (known !== undefined) {
@@ -340,6 +658,7 @@ export function joinIntel(
     const idx = outSymbols.length;
     symbolIndex.set(id, idx);
     outSymbols.push(finalizeSymbol(sym, input.corpus));
+    outSources.push(sym);
     return idx;
   };
   const outLines: CodeIntelLine[] = [];
@@ -355,6 +674,51 @@ export function joinIntel(
     stats.refs += rec.refs.length;
     outLines.push(rec);
   }
+  // v2: resolve the structure's symbol ids to file indices. A DIRECTLY
+  // referenced symbol (level 0) may add the types its signature / members
+  // name (level 1, via the extractor's global `lookup`); a level-1 symbol
+  // resolves only against what the table already holds — bounded growth.
+  const level: number[] = outSymbols.map(() => 0);
+  const lookup = records?.lookup;
+  const resolveFor =
+    (allowAdd: boolean): StructureResolver =>
+    (id, member) => {
+      const known = symbolIndex.get(id);
+      if (known !== undefined) {
+        return known;
+      }
+      if (!allowAdd || (member && !policy.addMembers)) {
+        return undefined;
+      }
+      const src = symbols.get(id) ?? lookup?.(id);
+      if (src === undefined) {
+        return undefined;
+      }
+      const idx = outSymbols.length;
+      symbolIndex.set(id, idx);
+      outSymbols.push(finalizeSymbol(src, input.corpus));
+      outSources.push(src);
+      level.push(1);
+      stats.addedSymbols++;
+      return idx;
+    };
+  for (let i = 0; i < outSymbols.length; i++) {
+    const src = outSources[i];
+    const out = outSymbols[i];
+    if (src === undefined || out === undefined) {
+      continue;
+    }
+    Object.assign(out, servedStructure(src, resolveFor(level[i] === 0)));
+  }
+  const sharedIds = new Set<string>();
+  const sharedSymbols = new Map<string, IntelSymbol>();
+  outSources.forEach((src) => {
+    if (policy.share(src)) {
+      sharedIds.add(src.id);
+      sharedSymbols.set(src.id, src);
+    }
+  });
+  stats.sharedSymbols = sharedIds.size;
   stats.lines = outLines.length;
   stats.symbols = outSymbols.length;
   stats.symbolsWithDoc = outSymbols.filter((s) => s.doc !== undefined).length;
@@ -370,11 +734,11 @@ export function joinIntel(
     symbols: outSymbols,
     lines: outLines,
   };
-  return { intel, stats };
+  return { intel, stats, sharedIds, sharedSymbols };
 }
 
 /** Fixed key order + schema caps + served coordinates for corpus defs. */
-function finalizeSymbol(
+export function finalizeSymbol(
   sym: IntelSymbol,
   corpus: CorpusIndex,
 ): CodeIntelSymbol {
@@ -404,6 +768,9 @@ function finalizeSymbol(
   }
   if (sym.def.url !== undefined) {
     def.url = sym.def.url;
+  }
+  if (sym.def.module !== undefined) {
+    def.module = sym.def.module;
   }
   const out: CodeIntelSymbol = {
     id: sym.id,
