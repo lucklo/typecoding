@@ -22,6 +22,7 @@ import { scipPythonExtractor } from "./adapters/scip-python";
 import { rustIntelExtractor } from "./lang/rust";
 import { csharpRoslynExtractor } from "./lang/csharp";
 import { javaIntelExtractor } from "./lang/java";
+import { kotlinIntelExtractor } from "./lang/kotlin";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -49,6 +50,9 @@ registerIntelTool("csharp", "precise", csharpRoslynExtractor);
 // Maven module with its printed classpath; stdlib/external docs from src.zip
 // and -sources.jar (lang/java/index.ts).
 registerIntelTool("java", "precise", javaIntelExtractor);
+// P-kotlin (v3): kintel — Kotlin Analysis API (K2) standalone over the locked
+// JVM compilations of the clone + dependency -sources.jar KDoc (lang/kotlin/).
+registerIntelTool("kotlin", "precise", kotlinIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

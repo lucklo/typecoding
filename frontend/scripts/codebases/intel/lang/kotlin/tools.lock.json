@@ -1,0 +1,66 @@
+[
+  {
+    "tool": "jdk",
+    "version": "21.0.12.1+1",
+    "pin": "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_<arch>_<os>_hotspot_21.0.12.1_1.tar.gz",
+    "sha256": {
+      "linux-amd64": "ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94",
+      "linux-arm64": "23e37e026f12f3e706f18938ff611db3032d075b09d0879a25d06718c773e223",
+      "darwin-amd64": "44db0f08196daf19a47f90d13388b0c943b67663cb537f998fe29e836fa842ce",
+      "darwin-arm64": "3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
+    },
+    "linux": { "install": "deps.sh toolchain (Temurin tarball via the adoptium release URL, sha256 verified → $INTEL_TOOLS/kotlin/jdk/linux-<arch>/jdk-21.0.12.1+1)" },
+    "macos": { "install": "deps.sh toolchain (Temurin tarball → $INTEL_TOOLS/kotlin/jdk/darwin-<arch>/jdk-21.0.12.1+1/Contents/Home)" },
+    "role": "runs kintel and the Gradle lock step; its jrt modules are the JDK classes every Kotlin module sees; JAVA_VERSION is every JDK symbol's def.version"
+  },
+  {
+    "tool": "analysis-kotlin-symbols",
+    "version": "2.2.0",
+    "pin": "https://repo1.maven.org/maven2/org/jetbrains/dokka/analysis-kotlin-symbols/2.2.0/analysis-kotlin-symbols-2.2.0.jar",
+    "sha256": { "jar": "31b4eabf7436083ae33200da6be7203675fb1fcdcd34d2f394f55e822dac8f0f" },
+    "linux": { "install": "deps.sh toolchain (curl from Maven Central, sha256 verified → $INTEL_TOOLS/kotlin/lib/)" },
+    "macos": { "install": "deps.sh toolchain (same)" },
+    "role": "Dokka's fat jar of the Kotlin Analysis API (K2) standalone — the analysis engine kintel runs on; bundles Kotlin compiler 2.3.20-dev-706445749 (META-INF/compiler.version)"
+  },
+  {
+    "tool": "kotlin-compiler-embeddable",
+    "version": "2.3.20",
+    "pin": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.3.20/kotlin-compiler-embeddable-2.3.20.jar (+ kotlin-stdlib 2.3.20, kotlin-script-runtime 2.3.20, kotlin-reflect 1.6.10, kotlin-daemon-embeddable 2.3.20, kotlinx-coroutines-core-jvm 1.8.0, annotations 13.0)",
+    "sha256": {
+      "kotlin-compiler-embeddable-2.3.20.jar": "976f989d0b5f5d80e8e8a8ad4b73da0bfc27fdd965b9fa38362b2be79ecc1337",
+      "kotlin-stdlib-2.3.20.jar": "0ae12504a5040ebaf37703908483420d1a5624dd1d93f357665f8c77c848a01e",
+      "kotlin-script-runtime-2.3.20.jar": "6fcdb7da6e65cf8cc43e5aabab94bdcc48825e7933686f8a1bf694eb88f8e00e",
+      "kotlin-reflect-1.6.10.jar": "3277ac102ae17aad10a55abec75ff5696c8d109790396434b496e75087854203",
+      "kotlin-daemon-embeddable-2.3.20.jar": "8870bab840b8087c96c4ddc06088b4aedf5131c408af3674306304f1f96af3f4",
+      "kotlinx-coroutines-core-jvm-1.8.0.jar": "9860906a1937490bf5f3b06d2f0e10ef451e65b95b269f22daf68a3d1f5065c5",
+      "annotations-13.0.jar": "ace2a10dc8e2d5fd34925ecac03e4988b2c0f851650c94b8cef49ba1bd111478"
+    },
+    "linux": { "install": "deps.sh toolchain (curl the 7 jars from Maven Central, sha256 verified → $INTEL_TOOLS/kotlin/lib/)" },
+    "macos": { "install": "deps.sh toolchain (same)" },
+    "role": "compiles kintel/Kintel.kt once per host (-Xskip-prerelease-check -Xallow-unstable-dependencies against the analysis jar); never used at extraction time"
+  },
+  {
+    "tool": "kintel",
+    "version": "0.1.0",
+    "pin": "lang/kotlin/kintel/Kintel.kt (compiled by deps.sh toolchain → $INTEL_TOOLS/kotlin/kintel/kintel.jar)",
+    "linux": { "install": "deps.sh toolchain" },
+    "macos": { "install": "deps.sh toolchain" },
+    "role": "the extractor: Analysis API session over every JVM compilation of the clone + PSI index of the dependency -sources.jars"
+  },
+  {
+    "tool": "gradle",
+    "version": "repo wrapper (clikt 9.2.1, okhttp 9.5.1, …)",
+    "pin": "each clone's gradle/wrapper/gradle-wrapper.properties (distributionSha256Sum when the repo sets it)",
+    "linux": { "install": "deps.sh clone <dir> runs ./gradlew --init-script intel-modules.init.gradle ONCE per repo when curation/kotlin/<slug>/intel-modules.json is missing (network; GRADLE_USER_HOME=$INTEL_TOOLS/kotlin/gradle-home)" },
+    "macos": { "install": "same" },
+    "role": "lock generator only: prints every JVM compilation's source roots + resolved compile classpath (Maven coordinates + sha1); extraction never runs Gradle"
+  },
+  {
+    "tool": "kotlin-language-server",
+    "version": "1.3.13",
+    "pin": "https://github.com/fwcd/kotlin-language-server/releases/download/1.3.13/server.zip",
+    "linux": { "install": "unzip into $INTEL_TOOLS/kotlin/kls (oracle only, not needed for ingest)" },
+    "macos": { "install": "same" },
+    "role": "truth oracle for the conformance suite (ctx-eval/truth-kotlin.mjs; independent K1-based engine) — JetBrains kotlin-lsp release assets were 404 on 2026-08-29"
+  }
+]

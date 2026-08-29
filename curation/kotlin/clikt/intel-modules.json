@@ -1,0 +1,725 @@
+{
+  "generator": "intel-modules.init.gradle",
+  "gradle": "9.2.1",
+  "kotlin": "2.3.0",
+  "compilations": [
+    {
+      "id": ":clikt-mordant-markdown/main",
+      "project": ":clikt-mordant-markdown",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt-mordant-markdown/src/commonMain/kotlin",
+        "clikt-mordant-markdown/src/jvmMain/java",
+        "clikt-mordant-markdown/src/jvmMain/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-markdown-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":clikt-mordant-markdown/test",
+      "project": ":clikt-mordant-markdown",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt-mordant-markdown/src/commonTest/kotlin",
+        "clikt-mordant-markdown/src/jvmTest/java",
+        "clikt-mordant-markdown/src/jvmTest/kotlin"
+      ],
+      "friends": [
+        ":clikt-mordant-markdown/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-markdown-jvm:3.0.2",
+        "com.github.stefanbirkner:system-rules:1.19.0",
+        "com.google.errorprone:error_prone_annotations:2.36.0",
+        "com.google.guava:failureaccess:1.0.3",
+        "com.google.guava:guava:33.4.8-jre",
+        "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+        "com.google.j2objc:j2objc-annotations:3.0.0",
+        "com.google.jimfs:jimfs:1.3.1",
+        "io.kotest:kotest-assertions-api-jvm:5.9.1",
+        "io.kotest:kotest-assertions-core-jvm:5.9.1",
+        "io.kotest:kotest-assertions-shared-jvm:5.9.1",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.3.0",
+        "org.jetbrains.kotlin:kotlin-test:2.3.0",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.10.2",
+        "org.jetbrains:annotations:23.0.0",
+        "org.jspecify:jspecify:1.0.0"
+      ]
+    },
+    {
+      "id": ":clikt-mordant/main",
+      "project": ":clikt-mordant",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt-mordant/src/commonMain/kotlin",
+        "clikt-mordant/src/jvmMain/java",
+        "clikt-mordant/src/jvmMain/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":clikt-mordant/test",
+      "project": ":clikt-mordant",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt-mordant/src/commonTest/kotlin",
+        "clikt-mordant/src/jvmTest/java",
+        "clikt-mordant/src/jvmTest/kotlin"
+      ],
+      "friends": [
+        ":clikt-mordant/main"
+      ],
+      "projects": [
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":clikt/main",
+      "project": ":clikt",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt/src/commonMain/kotlin",
+        "clikt/src/jvmMain/java",
+        "clikt/src/jvmMain/kotlin"
+      ],
+      "friends": [],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":clikt/test",
+      "project": ":clikt",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "clikt/src/commonTest/kotlin",
+        "clikt/src/jvmTest/java",
+        "clikt/src/jvmTest/kotlin"
+      ],
+      "friends": [
+        ":clikt/main"
+      ],
+      "projects": [],
+      "libs": [
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:aliases/main",
+      "project": ":samples:aliases",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/aliases/src/main/java",
+        "samples/aliases/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:aliases/test",
+      "project": ":samples:aliases",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/aliases/src/test/java",
+        "samples/aliases/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:aliases/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:copy/main",
+      "project": ":samples:copy",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/copy/src/main/java",
+        "samples/copy/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:copy/test",
+      "project": ":samples:copy",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/copy/src/test/java",
+        "samples/copy/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:copy/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:helpformat/main",
+      "project": ":samples:helpformat",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/helpformat/src/main/java",
+        "samples/helpformat/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:helpformat/test",
+      "project": ":samples:helpformat",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/helpformat/src/test/java",
+        "samples/helpformat/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:helpformat/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:json/main",
+      "project": ":samples:json",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/json/src/main/java",
+        "samples/json/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.9.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:json/test",
+      "project": ":samples:json",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/json/src/test/java",
+        "samples/json/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:json/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0",
+        "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.9.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:plugins/main",
+      "project": ":samples:plugins",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/plugins/src/main/java",
+        "samples/plugins/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0",
+        "org.kodein.di:kodein-di-core-jvm:6.5.5",
+        "org.kodein.di:kodein-di-generic-jvm:6.5.5"
+      ]
+    },
+    {
+      "id": ":samples:plugins/test",
+      "project": ":samples:plugins",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/plugins/src/test/java",
+        "samples/plugins/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:plugins/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0",
+        "org.kodein.di:kodein-di-core-jvm:6.5.5",
+        "org.kodein.di:kodein-di-generic-jvm:6.5.5"
+      ]
+    },
+    {
+      "id": ":samples:repo/main",
+      "project": ":samples:repo",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/repo/src/main/java",
+        "samples/repo/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:repo/test",
+      "project": ":samples:repo",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/repo/src/test/java",
+        "samples/repo/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:repo/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:validation/main",
+      "project": ":samples:validation",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/validation/src/main/java",
+        "samples/validation/src/main/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":samples:validation/test",
+      "project": ":samples:validation",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "samples/validation/src/test/java",
+        "samples/validation/src/test/kotlin"
+      ],
+      "friends": [
+        ":samples:validation/main"
+      ],
+      "projects": [
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":test/main",
+      "project": ":test",
+      "compilation": "main",
+      "platform": "jvm",
+      "sourceRoots": [
+        "test/src/commonMain/kotlin",
+        "test/src/jvmMain/java",
+        "test/src/jvmMain/kotlin"
+      ],
+      "friends": [],
+      "projects": [
+        ":clikt-mordant-markdown/main",
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-markdown-jvm:3.0.2",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains:annotations:13.0"
+      ]
+    },
+    {
+      "id": ":test/test",
+      "project": ":test",
+      "compilation": "test",
+      "platform": "jvm",
+      "sourceRoots": [
+        "test/src/commonTest/kotlin",
+        "test/src/jvmTest/java",
+        "test/src/jvmTest/kotlin"
+      ],
+      "friends": [
+        ":test/main"
+      ],
+      "projects": [
+        ":clikt-mordant-markdown/main",
+        ":clikt-mordant/main",
+        ":clikt/main"
+      ],
+      "libs": [
+        "com.github.ajalt.colormath:colormath-jvm:3.6.0",
+        "com.github.ajalt.mordant:mordant-core-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-jvm:3.0.2",
+        "com.github.ajalt.mordant:mordant-markdown-jvm:3.0.2",
+        "com.github.stefanbirkner:system-rules:1.19.0",
+        "com.google.errorprone:error_prone_annotations:2.36.0",
+        "com.google.guava:failureaccess:1.0.3",
+        "com.google.guava:guava:33.4.8-jre",
+        "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava",
+        "com.google.j2objc:j2objc-annotations:3.0.0",
+        "com.google.jimfs:jimfs:1.3.1",
+        "io.kotest:kotest-assertions-api-jvm:5.9.1",
+        "io.kotest:kotest-assertions-core-jvm:5.9.1",
+        "io.kotest:kotest-assertions-shared-jvm:5.9.1",
+        "junit:junit:4.13.2",
+        "org.hamcrest:hamcrest-core:1.3",
+        "org.jetbrains.kotlin:kotlin-stdlib:2.3.0",
+        "org.jetbrains.kotlin:kotlin-test-junit:2.3.0",
+        "org.jetbrains.kotlin:kotlin-test:2.3.0",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2",
+        "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.10.2",
+        "org.jetbrains:annotations:23.0.0",
+        "org.jspecify:jspecify:1.0.0"
+      ]
+    }
+  ],
+  "artifacts": {
+    "com.github.ajalt.colormath:colormath-jvm:3.6.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/colormath/colormath-jvm/3.6.0/colormath-jvm-3.6.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/colormath/colormath-jvm/3.6.0/colormath-jvm-3.6.0-sources.jar",
+      "sha1": "d5593e3f07b2447bec0b17f5cb7141a0f0de9688",
+      "cachedName": "colormath-jvm.jar"
+    },
+    "com.github.ajalt.mordant:mordant-core-jvm:3.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-core-jvm/3.0.2/mordant-core-jvm-3.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-core-jvm/3.0.2/mordant-core-jvm-3.0.2-sources.jar",
+      "sha1": "9969171c4236b6df161370bd454e523c94961af1",
+      "cachedName": "mordant-jvm.jar"
+    },
+    "com.github.ajalt.mordant:mordant-jvm:3.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-jvm/3.0.2/mordant-jvm-3.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-jvm/3.0.2/mordant-jvm-3.0.2-sources.jar",
+      "sha1": "ce34373aa2e8f4ab8c3f229615676e7da88de2ad",
+      "cachedName": "mordant-omnibus-jvm.jar"
+    },
+    "com.github.ajalt.mordant:mordant-markdown-jvm:3.0.2": {
+      "url": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-markdown-jvm/3.0.2/mordant-markdown-jvm-3.0.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/ajalt/mordant/mordant-markdown-jvm/3.0.2/mordant-markdown-jvm-3.0.2-sources.jar",
+      "sha1": "d2f3343834935e494d1be433e2e6c0ce6481e7c9",
+      "cachedName": "mordant-markdown-jvm.jar"
+    },
+    "com.github.stefanbirkner:system-rules:1.19.0": {
+      "url": "https://repo1.maven.org/maven2/com/github/stefanbirkner/system-rules/1.19.0/system-rules-1.19.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/github/stefanbirkner/system-rules/1.19.0/system-rules-1.19.0-sources.jar",
+      "sha1": "d541c9a1cff0dda32e2436c74562e2e4aa6c88cd",
+      "cachedName": "system-rules-1.19.0.jar"
+    },
+    "com.google.errorprone:error_prone_annotations:2.36.0": {
+      "url": "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_annotations/2.36.0/error_prone_annotations-2.36.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/errorprone/error_prone_annotations/2.36.0/error_prone_annotations-2.36.0-sources.jar",
+      "sha1": "227d4d4957ccc3dc5761bd897e3a0ee587e750a7",
+      "cachedName": "error_prone_annotations-2.36.0.jar"
+    },
+    "com.google.guava:failureaccess:1.0.3": {
+      "url": "https://repo1.maven.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/guava/failureaccess/1.0.3/failureaccess-1.0.3-sources.jar",
+      "sha1": "aeaffd00d57023a2c947393ed251f0354f0985fc",
+      "cachedName": "failureaccess-1.0.3.jar"
+    },
+    "com.google.guava:guava:33.4.8-jre": {
+      "url": "https://repo1.maven.org/maven2/com/google/guava/guava/33.4.8-jre/guava-33.4.8-jre.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/guava/guava/33.4.8-jre/guava-33.4.8-jre-sources.jar",
+      "sha1": "e70a3268e6cd3e7d458aa15787ce6811c34e96ae",
+      "cachedName": "guava-33.4.8-jre.jar"
+    },
+    "com.google.guava:listenablefuture:9999.0-empty-to-avoid-conflict-with-guava": {
+      "url": "https://repo1.maven.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/guava/listenablefuture/9999.0-empty-to-avoid-conflict-with-guava/listenablefuture-9999.0-empty-to-avoid-conflict-with-guava-sources.jar",
+      "sha1": "b421526c5f297295adef1c886e5246c39d4ac629",
+      "cachedName": "listenablefuture-9999.0-empty-to-avoid-conflict-with-guava.jar"
+    },
+    "com.google.j2objc:j2objc-annotations:3.0.0": {
+      "url": "https://repo1.maven.org/maven2/com/google/j2objc/j2objc-annotations/3.0.0/j2objc-annotations-3.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/j2objc/j2objc-annotations/3.0.0/j2objc-annotations-3.0.0-sources.jar",
+      "sha1": "7399e65dd7e9ff3404f4535b2f017093bdb134c7",
+      "cachedName": "j2objc-annotations-3.0.0.jar"
+    },
+    "com.google.jimfs:jimfs:1.3.1": {
+      "url": "https://repo1.maven.org/maven2/com/google/jimfs/jimfs/1.3.1/jimfs-1.3.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/com/google/jimfs/jimfs/1.3.1/jimfs-1.3.1-sources.jar",
+      "sha1": "48d16aea64e2859574dbc00d805c2688045aea08",
+      "cachedName": "jimfs-1.3.1.jar"
+    },
+    "io.kotest:kotest-assertions-api-jvm:5.9.1": {
+      "url": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-api-jvm/5.9.1/kotest-assertions-api-jvm-5.9.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-api-jvm/5.9.1/kotest-assertions-api-jvm-5.9.1-sources.jar",
+      "sha1": "79acfe59cf527b1299f634bfe9e904dde7fd16ec",
+      "cachedName": "kotest-assertions-api-jvm-5.9.1.jar"
+    },
+    "io.kotest:kotest-assertions-core-jvm:5.9.1": {
+      "url": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-core-jvm/5.9.1/kotest-assertions-core-jvm-5.9.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-core-jvm/5.9.1/kotest-assertions-core-jvm-5.9.1-sources.jar",
+      "sha1": "d6f96b394f62aca42516da97f7d1c63927d8331e",
+      "cachedName": "kotest-assertions-core-jvm-5.9.1.jar"
+    },
+    "io.kotest:kotest-assertions-shared-jvm:5.9.1": {
+      "url": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-shared-jvm/5.9.1/kotest-assertions-shared-jvm-5.9.1.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/io/kotest/kotest-assertions-shared-jvm/5.9.1/kotest-assertions-shared-jvm-5.9.1-sources.jar",
+      "sha1": "58621dfd37d40668def8919b603528d54c1b1bd7",
+      "cachedName": "kotest-assertions-shared-jvm-5.9.1.jar"
+    },
+    "junit:junit:4.13.2": {
+      "url": "https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/junit/junit/4.13.2/junit-4.13.2-sources.jar",
+      "sha1": "8ac9e16d933b6fb43bc7f576336b8f4d7eb5ba12",
+      "cachedName": "junit-4.13.2.jar"
+    },
+    "org.hamcrest:hamcrest-core:1.3": {
+      "url": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3-sources.jar",
+      "sha1": "42a25dc3219429f0e5d060061f71acb49bf010a0",
+      "cachedName": "hamcrest-core-1.3.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-stdlib:2.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.0/kotlin-stdlib-2.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.3.0/kotlin-stdlib-2.3.0-sources.jar",
+      "sha1": "ebc4eb2b6e6c91b6c844c1e3183920d86f2ef656",
+      "cachedName": "kotlin-stdlib-2.3.0.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-test-junit:2.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit/2.3.0/kotlin-test-junit-2.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test-junit/2.3.0/kotlin-test-junit-2.3.0-sources.jar",
+      "sha1": "68fb686af9841aee76f847aae82ac9909e02cb8e",
+      "cachedName": "kotlin-test-junit-2.3.0.jar"
+    },
+    "org.jetbrains.kotlin:kotlin-test:2.3.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test/2.3.0/kotlin-test-2.3.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-test/2.3.0/kotlin-test-2.3.0-sources.jar",
+      "sha1": "9fcfeb336ceece33673ae00bbe04ebe34480146d",
+      "cachedName": "kotlin-test-2.3.0.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.10.2": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-core-jvm/1.10.2/kotlinx-coroutines-core-jvm-1.10.2-sources.jar",
+      "sha1": "4a9f78ef49483748e2c129f3d124b8fa249dafbf",
+      "cachedName": "kotlinx-coroutines-core-jvm-1.10.2.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm:1.10.2": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test-jvm/1.10.2/kotlinx-coroutines-test-jvm-1.10.2.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test-jvm/1.10.2/kotlinx-coroutines-test-jvm-1.10.2-sources.jar",
+      "sha1": "deb87732ba15dc455f08af4b120fca0d96d6cb5f",
+      "cachedName": "kotlinx-coroutines-test-jvm-1.10.2.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.9.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-core-jvm/1.9.0/kotlinx-serialization-core-jvm-1.9.0-sources.jar",
+      "sha1": "91448df39c558f7c6147b8bd8db01debe16e0cc1",
+      "cachedName": "kotlinx-serialization-core-jvm-1.9.0.jar"
+    },
+    "org.jetbrains.kotlinx:kotlinx-serialization-json-jvm:1.9.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-serialization-json-jvm/1.9.0/kotlinx-serialization-json-jvm-1.9.0-sources.jar",
+      "sha1": "aea6f7d49fe5c458f8963ee6d4bdaf4a459ab3e7",
+      "cachedName": "kotlinx-serialization-json-jvm-1.9.0.jar"
+    },
+    "org.jetbrains:annotations:13.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0-sources.jar",
+      "sha1": "919f0dfe192fb4e063e7dacadee7f8bb9a2672a9",
+      "cachedName": "annotations-13.0.jar"
+    },
+    "org.jetbrains:annotations:23.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jetbrains/annotations/23.0.0/annotations-23.0.0-sources.jar",
+      "sha1": "8cc20c07506ec18e0834947b84a864bfc094484e",
+      "cachedName": "annotations-23.0.0.jar"
+    },
+    "org.jspecify:jspecify:1.0.0": {
+      "url": "https://repo1.maven.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/jspecify/jspecify/1.0.0/jspecify-1.0.0-sources.jar",
+      "sha1": "7425a601c1c7ec76645a78d22b8c6a627edee507",
+      "cachedName": "jspecify-1.0.0.jar"
+    },
+    "org.kodein.di:kodein-di-core-jvm:6.5.5": {
+      "url": "https://repo1.maven.org/maven2/org/kodein/di/kodein-di-core-jvm/6.5.5/kodein-di-core-jvm-6.5.5.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/kodein/di/kodein-di-core-jvm/6.5.5/kodein-di-core-jvm-6.5.5-sources.jar",
+      "sha1": "140913bb69be1519a7306e699b39a33b7b8d753a",
+      "cachedName": "kodein-di-core-jvm-6.5.5.jar"
+    },
+    "org.kodein.di:kodein-di-generic-jvm:6.5.5": {
+      "url": "https://repo1.maven.org/maven2/org/kodein/di/kodein-di-generic-jvm/6.5.5/kodein-di-generic-jvm-6.5.5.jar",
+      "sourcesUrl": "https://repo1.maven.org/maven2/org/kodein/di/kodein-di-generic-jvm/6.5.5/kodein-di-generic-jvm-6.5.5-sources.jar",
+      "sha1": "51dd843a51a029e190e2501d068ab4444ccc51c0",
+      "cachedName": "kodein-di-generic-jvm-6.5.5.jar"
+    }
+  }
+}
