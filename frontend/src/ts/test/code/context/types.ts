@@ -86,6 +86,10 @@ export type ElementContext = {
   element: LineElement;
   /** best first; [] = the sidecar has nothing for this segment */
   candidates: Candidate[];
+  /** index (into the provider's symbol table) of `candidates[0]` — the
+   *  drill-down's root, so a chip naming the root's own type never pushes a
+   *  duplicate frame */
+  symbol?: number;
   state: AsyncState;
   error?: string;
 };

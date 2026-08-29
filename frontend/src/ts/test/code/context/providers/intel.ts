@@ -172,7 +172,7 @@ export class IntelProvider implements ContextProvider {
         continue;
       }
       const refined: LineElement = { ...element, role: roleOf(hit[1], sym, element) };
-      elements.push({ element: refined, candidates: [cand], state: "ready" });
+      elements.push({ element: refined, candidates: [cand], symbol: hit[0], state: "ready" });
     }
     ctx.elements = elements;
     if (rec.enclosing !== undefined) {

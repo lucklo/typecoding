@@ -21,11 +21,13 @@ import {
   FocusCard,
   alsoOnLine,
   buildFocusCard,
+  frameLabel,
   lineFacts,
   memberRowsOf,
 } from "../../../../test/code/context/cards";
 import {
   DRILL_ROOT,
+  DrillCommand,
   DrillState,
   reduceDrill,
 } from "../../../../test/code/context/drill";
@@ -330,11 +332,19 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
     const c = ctx();
     return c === undefined ? "" : lineFacts(c);
   });
+  // the depth-0 card's symbol: a chip that names it (the receiver of a method
+  // on the root type card) is "already there", not a new frame
+  const rootSymbol = (): number | undefined => selectedElement()?.symbol;
+  const step = (s: DrillState, cmd: DrillCommand): DrillState =>
+    reduceDrill(s, cmd, drillables(), rootSymbol());
   const openKey = (key: string): void => {
-    setDrill((s) => reduceDrill(s, { kind: "open", key }, drillables()));
+    setDrill((s) => step(s, { kind: "open", key }));
   };
   const openSymbol = (symbol: number, label: string): void => {
-    setDrill((s) => reduceDrill(s, { kind: "push", symbol, label }, drillables()));
+    // a union chip (`URL | str`) opens its head type: name the frame like the
+    // card header, as the keyboard drillables already do (cards.ts)
+    const frame = frameLabel(label, symbol, resolve);
+    setDrill((s) => step(s, { kind: "push", symbol, label: frame }));
   };
   const backTo = (depth: number): void => {
     setDrill((s) => ({
@@ -343,7 +353,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
     }));
   };
   const back = (): void => {
-    setDrill((s) => reduceDrill(s, { kind: "back" }, drillables()));
+    setDrill((s) => step(s, { kind: "back" }));
   };
 
   // ---- chords from states/code-context -----------------------------------
@@ -363,10 +373,10 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
             return;
           }
           case "select":
-            setDrill((s) => reduceDrill(s, { kind: "select", delta: cmd.delta }, drillables()));
+            setDrill((s) => step(s, { kind: "select", delta: cmd.delta }));
             return;
           case "drill":
-            setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
+            setDrill((s) => step(s, { kind: "enter" }));
             return;
           case "back":
             back();
@@ -421,11 +431,11 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
       drill: (commands) => {
         for (const cmd of commands) {
           if (cmd === "up") {
-            setDrill((s) => reduceDrill(s, { kind: "select", delta: -1 }, drillables()));
+            setDrill((s) => step(s, { kind: "select", delta: -1 }));
           } else if (cmd === "down") {
-            setDrill((s) => reduceDrill(s, { kind: "select", delta: 1 }, drillables()));
+            setDrill((s) => step(s, { kind: "select", delta: 1 }));
           } else if (cmd === "enter") {
-            setDrill((s) => reduceDrill(s, { kind: "enter" }, drillables()));
+            setDrill((s) => step(s, { kind: "enter" }));
           } else if (cmd === "back") {
             back();
           } else if (cmd === "expandall") {
@@ -447,7 +457,7 @@ export function ContextPanel(props: ContextPanelProps): JSXElement {
           } else if (cmd.startsWith("select:")) {
             const label = cmd.slice("select:".length);
             const d = drillables().find((x) => x.label === label);
-            if (d !== undefined) setDrill((s) => reduceDrill(s, { kind: "selectKey", key: d.key }, drillables()));
+            if (d !== undefined) setDrill((s) => step(s, { kind: "selectKey", key: d.key }));
           } else if (cmd.startsWith("element:")) {
             selectElement(cmd.slice("element:".length));
           }

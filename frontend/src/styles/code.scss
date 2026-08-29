@@ -113,9 +113,29 @@
 // page to scroll vertically. overscroll-behavior-x:contain stops a horizontal
 // trackpad fling from triggering the browser back-gesture; thin scrollbar to
 // match the app chrome (.ffscroll).
+//
+// height: the page is pinned to the #app main-row FLOOR (same formula as
+// core.scss). #app's row is `minmax(floor, 1fr)` and main's row is `auto`, so
+// without a definite height here the page's content height flowed back up
+// that chain: the CodePage grid's `h-full` resolved to auto, every track
+// stretched to the tallest one, and expanding the context panel grew the
+// document (788 → 7,000 px) and the code viewport with it — CodeView's fit
+// re-ran, the font shrank and the caret moved without a keystroke. With a
+// definite height the CodePage grid's `h-full` is a real number, its
+// `minmax(0,1fr)` row is bounded and the panel scrolls INSIDE its track. The
+// min-height matches the editor section's floor (min-h-[24rem]) so a tiny
+// window still grows the page instead of clipping the editor.
 #pageCode {
+  height: calc(100dvh - var(--header-height) - var(--app-pad-top) - 2rem);
+  min-height: 24rem;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
   scrollbar-width: thin;
+}
+
+@supports not (height: 100dvh) {
+  #pageCode {
+    height: calc(100vh - var(--header-height) - var(--app-pad-top) - 2rem);
+  }
 }

@@ -66,6 +66,33 @@ const tick = async (): Promise<void> => {
 const panel = (c: HTMLElement): HTMLElement => c.querySelector("[data-context-panel]") as HTMLElement;
 const card = (p: HTMLElement): HTMLElement => p.querySelector("[data-symbol-card]") as HTMLElement;
 
+/** Does the control cancel its OWN mousedown? Dispatched with the element
+ *  moved out of its row for the duration: Solid runs delegated handlers up
+ *  the ancestor chain in one walk, so in place the row's `keepFocus` would
+ *  mask a control that lost its handler. jsdom never moves focus on
+ *  mousedown, so `defaultPrevented` is the assertion that can fail. */
+function cancelsMouseDown(el: HTMLElement): boolean {
+  const parent = el.parentNode as Node;
+  const next = el.nextSibling;
+  document.body.appendChild(el);
+  const cancelled = !fireEvent.mouseDown(el);
+  parent.insertBefore(el, next);
+  return cancelled;
+}
+
+/** A real pointer click — mousedown, mouseup, click — on a panel control.
+ *  The trainer listens on `window`, so the panel must never take the focus:
+ *  every control is tabIndex −1 and prevents its mousedown (asserted on the
+ *  control alone AND in place), and the body keeps the focus afterwards. */
+function press(el: HTMLElement): void {
+  if (el.tagName === "BUTTON" || el.tagName === "A") expect(el.getAttribute("tabindex")).toBe("-1");
+  expect(cancelsMouseDown(el)).toBe(true);
+  expect(fireEvent.mouseDown(el)).toBe(false);
+  fireEvent.mouseUp(el);
+  fireEvent.click(el);
+  expect(document.activeElement).toBe(document.body);
+}
+
 describe("ContextPanel v2", () => {
   afterEach(() => {
     cleanup();
@@ -178,10 +205,8 @@ describe("ContextPanel v2", () => {
     expect(c.querySelector("[data-members-more]")?.textContent).toContain("15 more in the source");
     // the `input io.Reader` field row is documented → a row click expands it (v2.1);
     // its ↗ button drills into the field symbol (a variable card)
-    const active = document.activeElement;
-    (c.querySelector('[data-member-row="input"] [data-member-open]') as HTMLElement).click();
+    press(c.querySelector('[data-member-row="input"] [data-member-open]') as HTMLElement);
     await tick();
-    expect(document.activeElement).toBe(active);
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(p.querySelector("[data-breadcrumb]")?.textContent).toContain("p→*Program→input");
     c = card(p);
@@ -190,13 +215,13 @@ describe("ContextPanel v2", () => {
     expect(c.querySelector("[data-declared-type-row] [data-type-chip]")?.getAttribute("data-type-chip")).toBe("io.Reader");
     expect(c.querySelector("[data-type-preview] [data-member-row]")?.textContent).toContain("Read");
     // chip click → the stdlib interface card (appended from the shared doc)
-    (c.querySelector("[data-declared-type-row] button[data-drill-key]") as HTMLElement).click();
+    press(c.querySelector("[data-declared-type-row] button[data-drill-key]") as HTMLElement);
     await tick();
     c = card(p);
     expect(c.querySelector("[data-origin-label]")?.textContent).toBe("standard library · go1.27.0 · io");
     expect(c.querySelector('[data-member-row="Read"]')?.textContent).toContain("(p []byte) → (n int, err error)");
     // breadcrumb click pops back to the root
-    (p.querySelector('[data-crumb="0"]') as HTMLElement).click();
+    press(p.querySelector('[data-crumb="0"]') as HTMLElement);
     await tick();
     expect(p.getAttribute("data-drill-depth")).toBe("0");
     expect(window.__codeContext?.current()?.focus?.card).toBe("variable");
@@ -236,14 +261,19 @@ describe("ContextPanel v2", () => {
     expect(row("Printf").getAttribute("data-expanded")).toBe("false");
     expect(row("Printf").querySelector("[data-member-detail]")).toBeNull();
     expect(row("Printf").textContent).toContain("Printf prints above the Program");
+    // the summary signature of an expandable row is ONE truncated line (the
+    // detail block carries the full table); the whole text sits in the title
+    const sig = row("Printf").querySelector("[data-member-sig]") as HTMLElement;
+    expect(sig.classList.contains("truncate")).toBe(true);
+    expect(sig.classList.contains("break-all")).toBe(false);
+    expect(sig.getAttribute("title")).toBe(sig.textContent);
     const toggle = row("Printf").querySelector("[data-member-toggle]") as HTMLElement;
     expect(toggle.tagName).toBe("BUTTON");
     expect(toggle.getAttribute("tabindex")).toBe("-1");
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.getAttribute("title")).toBe("expand");
-    fireEvent.click(toggle);
+    press(toggle);
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(row("Printf").getAttribute("data-expanded")).toBe("true");
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(toggle.getAttribute("title")).toBe("collapse");
@@ -258,7 +288,7 @@ describe("ContextPanel v2", () => {
     expect(row("cancel").querySelector("[data-member-toggle]")).toBeNull();
     expect(row("cancel").getAttribute("data-expanded")).toBe("false");
     // the summary row itself toggles (expandable rows never drill on a row click)
-    fireEvent.click(row("Printf"));
+    press(row("Printf"));
     await tick();
     expect(row("Printf").getAttribute("data-expanded")).toBe("false");
     expect(p.getAttribute("data-drill-depth")).toBe("1");
@@ -267,9 +297,8 @@ describe("ContextPanel v2", () => {
     expect(card(p).querySelector('[data-group-toggle="field"]')).toBeNull();
     const groupToggle = (): HTMLElement => card(p).querySelector('[data-group-toggle="method"]') as HTMLElement;
     expect(groupToggle().textContent).toBe("expand all");
-    fireEvent.click(groupToggle());
+    press(groupToggle());
     await tick();
-    expect(document.activeElement).toBe(document.body);
     const methodRows = (): Element[] => [...card(p).querySelectorAll('[data-member-group="method"] [data-member-row]')];
     expect(methodRows().length).toBe(10);
     expect(methodRows().every((r) => r.getAttribute("data-expanded") === "true")).toBe(true);
@@ -287,10 +316,10 @@ describe("ContextPanel v2", () => {
     expect(row("render").getAttribute("data-expanded")).toBe("false"); // newly listed rows start collapsed
     expect(groupToggle().textContent).toBe("expand all");
     expect(card(p).querySelector('[data-group-toggle="field"]')).not.toBeNull(); // documented fields are listed now
-    fireEvent.click(groupToggle());
+    press(groupToggle());
     await tick();
     expect(methodRows().every((r) => r.getAttribute("data-expanded") === "true")).toBe(true);
-    fireEvent.click(groupToggle());
+    press(groupToggle());
     await tick();
     expect(methodRows().every((r) => r.getAttribute("data-expanded") === "false")).toBe(true);
     expect(p.getAttribute("data-expanded-members")).toBe("");
@@ -333,73 +362,153 @@ describe("ContextPanel v2", () => {
     const unresolved = row("cancel").querySelector("[data-type-chip]") as HTMLElement;
     expect(unresolved.tagName).toBe("SPAN");
     expect(unresolved.hasAttribute("data-unresolved")).toBe(true);
-    fireEvent.click(chip);
+    press(chip);
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(p.querySelector("[data-breadcrumb]")?.textContent).toContain("p→*Program→cancelreader.CancelReader");
     expect(card(p).getAttribute("data-card")).toBe("type");
     expect(card(p).querySelector("[data-card-name]")?.textContent).toContain("CancelReader");
     // ← pops one frame
     expect(back().getAttribute("title")).toBe("back (alt + backspace)");
-    fireEvent.click(back());
+    press(back());
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(p.getAttribute("data-drill-depth")).toBe("1");
     expect(card(p).querySelector("[data-card-name]")?.textContent).toBe("Program");
     // ↗ drills into the member itself (the field's variable card)
     const open = row("cancelReader").querySelector("[data-member-open]") as HTMLElement;
     expect(open.tagName).toBe("BUTTON");
-    fireEvent.click(open);
+    press(open);
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(p.querySelector("[data-breadcrumb]")?.textContent).toContain("p→*Program→cancelReader");
     expect(card(p).getAttribute("data-card")).toBe("variable");
     expect(card(p).querySelector("[data-card-badge]")?.textContent).toBe("field");
-    fireEvent.click(back());
+    press(back());
     await tick();
     // a NON-expandable drillable row still opens the member on a row click (today's behaviour)
-    fireEvent.click(row("cancelReader"));
+    press(row("cancelReader"));
     await tick();
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(card(p).querySelector("[data-card-badge]")?.textContent).toBe("field");
-    fireEvent.click(back());
+    press(back());
     await tick();
     // an expanded row's nested return chip opens by symbol (it is not a keyboard drillable)
-    fireEvent.click(row("ReleaseTerminal").querySelector("[data-member-toggle]") as HTMLElement);
+    press(row("ReleaseTerminal").querySelector("[data-member-toggle]") as HTMLElement);
     await tick();
     expect(p.getAttribute("data-expanded-members")).toBe("method:ReleaseTerminal");
     const ret = row("ReleaseTerminal").querySelector('[data-member-detail] [data-row-kind="return"] [data-type-chip]') as HTMLElement;
     expect(ret.getAttribute("data-type-chip")).toBe("error");
     expect(ret.getAttribute("data-drill-key")).toBeNull();
-    fireEvent.click(ret);
+    press(ret);
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(p.querySelector("[data-breadcrumb]")?.textContent).toContain("p→*Program→error");
     expect(card(p).querySelector("[data-card-badge]")?.textContent).toBe("interface");
     // a new card starts collapsed, and so does the card we come back to (reset on every stack change)
     expect(p.getAttribute("data-expanded-members")).toBe("");
-    fireEvent.click(back());
+    press(back());
     await tick();
     expect(p.getAttribute("data-expanded-members")).toBe("");
     expect(row("ReleaseTerminal").getAttribute("data-expanded")).toBe("false");
     // drillable + expandable (RestoreTerminal): both actions; the row click toggles, the detail's "open … ↗" drills
     expect(row("RestoreTerminal").querySelector("[data-member-toggle]")).not.toBeNull();
     expect(row("RestoreTerminal").querySelector("[data-member-open]")?.getAttribute("title")).toBe("open RestoreTerminal (alt + enter)");
-    fireEvent.click(row("RestoreTerminal"));
+    press(row("RestoreTerminal"));
     await tick();
     expect(p.getAttribute("data-drill-depth")).toBe("1");
     expect(row("RestoreTerminal").getAttribute("data-expanded")).toBe("true");
     const action = row("RestoreTerminal").querySelector("[data-member-detail] [data-member-open]") as HTMLElement;
     expect(action.textContent).toBe("open RestoreTerminal ↗");
     expect(action.getAttribute("title")).toBe("open (alt + enter)");
-    fireEvent.click(action);
+    press(action);
     await tick();
-    expect(document.activeElement).toBe(document.body);
     expect(p.getAttribute("data-drill-depth")).toBe("2");
     expect(card(p).getAttribute("data-card")).toBe("function");
     expect(card(p).querySelector("[data-card-name]")?.textContent).toContain("RestoreTerminal");
+  });
+  it("v2.1 review: an unresolved chip never toggles its row; the crumbs are left-aligned so a long label ellipsises", async () => {
+    const [st] = createStore<CodeEngineState>(state({ caretSegmentIndex: 11 })); // p
+    const { container } = render(() => <ContextPanel file={FILE} state={st} meta={META} />);
+    await tick();
+    const p = panel(container);
+    window.__codeContext!.drill(["enter", "doc"]); // p → *Program, every member
+    await tick();
+    const row = (name: string): HTMLElement => card(p).querySelector(`[data-member-row="${name}"]`) as HTMLElement;
+    // disableCatchPanics: documented (expandable) field whose `bool` chip is unresolved (a span)
+    const chip = row("disableCatchPanics").querySelector("[data-type-chip]") as HTMLElement;
+    expect(chip.tagName).toBe("SPAN");
+    expect(chip.hasAttribute("data-unresolved")).toBe(true);
+    expect(row("disableCatchPanics").querySelector("[data-member-toggle]")).not.toBeNull();
+    fireEvent.click(chip);
+    await tick();
+    expect(row("disableCatchPanics").getAttribute("data-expanded")).toBe("false");
+    expect(p.getAttribute("data-expanded-members")).toBe("");
+    // the row itself still toggles
+    press(row("disableCatchPanics"));
+    await tick();
+    expect(row("disableCatchPanics").getAttribute("data-expanded")).toBe("true");
+    // ctx: documented + drillable field with an unresolved chip — the chip click opens nothing either
+    const ctxChip = row("ctx").querySelector("[data-type-chip]") as HTMLElement;
+    expect(ctxChip.hasAttribute("data-unresolved")).toBe(true);
+    fireEvent.click(ctxChip);
+    await tick();
+    expect(p.getAttribute("data-drill-depth")).toBe("1");
+    expect(row("ctx").getAttribute("data-expanded")).toBe("false");
+    // crumbs: a left-aligned BLOCK (the legacy button rule is a centred flex box, which clips both
+    // ends of an overflowing label and never shows the ellipsis)
+    for (const crumb of p.querySelectorAll("[data-crumb]")) {
+      expect(crumb.classList.contains("truncate")).toBe(true);
+      expect(crumb.classList.contains("block")).toBe(true);
+      expect(crumb.classList.contains("text-left")).toBe(true);
+    }
+  });
+
+  it("v2.1 review: a chip naming the root card's own type is 'already there' — no duplicate frame at depth 0", async () => {
+    // chunk 5 line 0 = `func (p *Program) restoreInput() error {`, segment 6 = Program (type ref → symbol 9)
+    const [st] = createStore<CodeEngineState>(state({ activeLineIndex: 0, caretSegmentIndex: 6 }));
+    const { container } = render(() => <ContextPanel file={FILE} state={st} meta={META} />);
+    await tick();
+    const p = panel(container);
+    expect(card(p).getAttribute("data-card")).toBe("type");
+    expect(card(p).querySelector("[data-card-name]")?.textContent).toBe("Program");
+    expect(window.__codeContext?.current()?.elements[Number(p.getAttribute("data-selected-element"))]?.symbol).toBe(9);
+    const row = (name: string): HTMLElement => card(p).querySelector(`[data-member-row="${name}"]`) as HTMLElement;
+    press(row("Printf").querySelector("[data-member-toggle]") as HTMLElement);
+    await tick();
+    const recv = row("Printf").querySelector("[data-member-detail] [data-receiver-row] [data-type-chip]") as HTMLElement;
+    expect(recv.tagName).toBe("BUTTON");
+    expect(recv.getAttribute("data-type-chip")).toBe("*Program");
+    press(recv);
+    await tick();
+    expect(p.getAttribute("data-drill-depth")).toBe("0");
+    expect(p.querySelector("[data-breadcrumb]")).toBeNull();
+    expect(row("Printf").getAttribute("data-expanded")).toBe("true"); // nothing was reset either
+    // a different type still opens (and from there `Program` is a new frame again)
+    press(row("checkOptimizedMovements").querySelector("[data-member-toggle]") as HTMLElement);
+    await tick();
+    // (two-step query: jsdom's selector engine drops the 3-deep `[detail] [param-row="s"] [chip]` form)
+    const check = row("checkOptimizedMovements").querySelector("[data-member-detail]") as HTMLElement;
+    press(check.querySelector('[data-param-row="s"] [data-type-chip]') as HTMLElement);
+    await tick();
+    expect(p.getAttribute("data-drill-depth")).toBe("1");
+    expect(p.querySelector("[data-breadcrumb]")?.textContent).toContain("Program→*term.State");
+  });
+
+  it("v2.1 review: every control of a fully expanded card is tabIndex −1 and cancels its own mousedown (no focus steal)", async () => {
+    const [st] = createStore<CodeEngineState>(state({ caretSegmentIndex: 11 })); // p
+    const { container } = render(() => <ContextPanel file={FILE} state={st} meta={META} />);
+    await tick();
+    const p = panel(container);
+    window.__codeContext!.drill(["enter", "doc", "expandall"]); // p → *Program, all 60 members, 47 open
+    await tick();
+    expect(p.getAttribute("data-drill-depth")).toBe("1");
+    const controls = [...p.querySelectorAll<HTMLElement>("button, a, [tabindex]")];
+    expect(controls.length).toBeGreaterThan(100); // chevrons, chips, ↗, open …, expand all, crumbs, ←, close
+    const bad = controls.filter((el) => el.getAttribute("tabindex") !== "-1" || !cancelsMouseDown(el)).map((el) => el.outerHTML.slice(0, 80));
+    expect(bad).toEqual([]);
+    // the rows themselves cancel too (a click on the row body toggles without focusing anything)
+    const rows = [...p.querySelectorAll<HTMLElement>("[data-member-row]")];
+    expect(rows.filter((r) => !cancelsMouseDown(r))).toEqual([]);
+    expect(document.activeElement).toBe(document.body);
   });
 });

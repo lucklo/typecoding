@@ -61,6 +61,7 @@ export function TypeChipView(props: {
           data-type-chip={props.chip.text}
           data-unresolved
           title="not in the sidecar's symbol table"
+          onClick={(e) => e.stopPropagation()}
         >
           {text()}
         </span>

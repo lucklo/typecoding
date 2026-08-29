@@ -172,7 +172,16 @@ export function CodePage(props: CodePageProps): JSXElement {
         // section's inset today). Tailwind needs every template as a literal,
         // hence the four enumerated combinations. Floors rise with each track
         // so the worst case is horizontal page scroll, not an unreadable column.
-        "relative grid h-full min-h-0 gap-4",
+        //
+        // The single row is `minmax(0,1fr)`, NOT the implicit `auto`: an auto
+        // row is sized by its tallest item, so the context panel's content
+        // height (a drilled card, `expand all`, Alt+D) stretched every track —
+        // the code viewport grew with the panel and the page scrolled. The fr
+        // row fills the grid's definite height (#pageCode pins it to the
+        // viewport, code.scss) and no further; the tracks' `min-h-0` +
+        // `overflow-hidden` let them shrink to it, so the panel scrolls
+        // internally and the editor never resizes on a panel click.
+        "relative grid h-full min-h-0 grid-rows-[minmax(0,1fr)] gap-4",
         !pinned() && !ctxOpen() && "min-w-[50rem] grid-cols-1",
         !pinned() &&
           ctxOpen() &&
@@ -217,8 +226,9 @@ export function CodePage(props: CodePageProps): JSXElement {
 
       {/* Context panel track. NOT hidden on focus — it is the thing you read
           while typing. Unpinned: pl-16 clears the floating rail (same inset the
-          section uses today). h-full/min-h-0/overflow-hidden so the panel's
-          content height can never leak into the grid row. */}
+          section uses today). h-full/min-h-0/overflow-hidden so the track
+          shrinks to the (viewport-bounded) grid row and the panel's own
+          scroller takes the overflow. */}
       <Show when={ctxOpen()}>
         <aside
           class={cn(

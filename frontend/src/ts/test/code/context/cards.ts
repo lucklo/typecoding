@@ -314,7 +314,28 @@ export function sigLine(sig: CodeIntelSignature): string {
   return `(${p})${ret}`;
 }
 
-export type DrillSink = { drillables: Drillable[]; used: Set<number> };
+export type DrillSink = {
+  drillables: Drillable[];
+  used: Set<number>;
+  /** names the frames (see `frameLabel`); absent = the chip text verbatim */
+  resolve?: (index: number) => Candidate | undefined;
+};
+
+const UNION_TEXT = /\s\|\s/;
+
+/** Breadcrumb label of a frame opened from a type chip: the chip text —
+ *  except a union (`URL | str`, `AuthTypes | UseClientDefault | None`) opens
+ *  its HEAD type only, so the frame is named like that card's header
+ *  (`URL`) rather than as if a `URL | str` card existed. */
+export function frameLabel(
+  text: string,
+  symbol: number,
+  resolve: ((index: number) => Candidate | undefined) | undefined,
+): string {
+  if (resolve === undefined || !UNION_TEXT.test(text)) return text;
+  const c = resolve(symbol);
+  return c === undefined ? text : (c.qualifiedName ?? c.name);
+}
 
 function addDrill(
   sink: DrillSink,
@@ -323,7 +344,11 @@ function addDrill(
   label: string,
 ): string | undefined {
   if (symbol === undefined) return undefined;
-  sink.drillables.push({ key, symbol, label });
+  sink.drillables.push({
+    key,
+    symbol,
+    label: frameLabel(label, symbol, sink.resolve),
+  });
   sink.used.add(symbol);
   return key;
 }
@@ -449,7 +474,7 @@ export function buildFunctionCard(
   cand: Candidate,
   opts: BuildOptions,
 ): FunctionCard {
-  const sink: DrillSink = { drillables: [], used: new Set() };
+  const sink: DrillSink = { drillables: [], used: new Set(), resolve: opts.resolve };
   const sig = cand.sig;
   const card: FunctionCard = {
     ...base(cand, opts.currentFileId),
@@ -472,7 +497,7 @@ export function buildFunctionCard(
 }
 
 export function buildTypeCard(cand: Candidate, opts: BuildOptions): TypeCard {
-  const sink: DrillSink = { drillables: [], used: new Set() };
+  const sink: DrillSink = { drillables: [], used: new Set(), resolve: opts.resolve };
   const t = cand.type;
   const card: TypeCard = {
     ...base(cand, opts.currentFileId),
@@ -539,7 +564,7 @@ export function buildVariableCard(
   cand: Candidate,
   opts: BuildOptions,
 ): VariableCard {
-  const sink: DrillSink = { drillables: [], used: new Set() };
+  const sink: DrillSink = { drillables: [], used: new Set(), resolve: opts.resolve };
   const def = cand.def;
   let declaredAt: string;
   if (

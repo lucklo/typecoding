@@ -35,16 +35,22 @@ export type DrillCommand =
   /** open a symbol directly (a chip that is not in the drillables list) */
   | { kind: "push"; symbol: number; label: string };
 
+/** `root` = the symbol the depth-0 card shows (the selected element's), so
+ *  opening it from one of its own chips (a method's `*Program` receiver on
+ *  the `Program` card) is "already there", exactly like re-opening the top
+ *  frame. */
 export function reduceDrill(
   state: DrillState,
   cmd: DrillCommand,
   drillables: Drillable[],
+  root?: number,
 ): DrillState {
   const n = drillables.length;
   const top = state.stack[state.stack.length - 1];
+  const current = top === undefined ? root : top.symbol;
   const push = (symbol: number, label: string): DrillState => {
     if (state.stack.length >= DRILL_MAX_DEPTH) return state;
-    if (top !== undefined && top.symbol === symbol) return state; // already there
+    if (current === symbol) return state; // already there
     return {
       stack: [...state.stack, { symbol, label, from: state.selection }],
       selection: 0,

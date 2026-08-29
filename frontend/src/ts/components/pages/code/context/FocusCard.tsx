@@ -436,10 +436,13 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
         when={props.row.expandable}
         fallback={<span class="inline-block w-3" aria-hidden="true"></span>}
       >
+        {/* baseline-aligned (the row grid's items-baseline), not self-center:
+            a tall summary (a wrapped signature) would otherwise float the
+            chevron far below the name it toggles */}
         <button
           type="button"
           tabIndex={-1}
-          class={cn(PLAIN_BUTTON, "flex w-3 justify-center self-center text-[0.55rem] text-text/50 hover:text-text")}
+          class={cn(PLAIN_BUTTON, "flex w-3 justify-center text-[0.55rem] text-text/50 hover:text-text")}
           aria-expanded={expanded()}
           data-member-toggle
           title={expanded() ? "collapse" : "expand"}
@@ -501,7 +504,18 @@ function MemberRowView(props: { row: MemberRow; h: Handlers }): JSXElement {
         </Show>
         <Show when={props.row.sigText}>
           {(s) => (
-            <span class="font-mono text-[0.75rem] break-all text-code-plain">
+            // an expandable row carries the full parameter table in its
+            // detail block, so the summary keeps to ONE truncated line (the
+            // whole signature on hover); a row with nothing to expand shows
+            // it all, wrapped
+            <span
+              class={cn(
+                "font-mono text-[0.75rem] text-code-plain",
+                props.row.expandable ? "min-w-0 truncate" : "break-all",
+              )}
+              title={props.row.expandable ? s() : undefined}
+              data-member-sig
+            >
               {s()}
             </span>
           )}

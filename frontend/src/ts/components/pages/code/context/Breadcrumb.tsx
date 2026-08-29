@@ -21,7 +21,10 @@ export function Breadcrumb(props: {
       type="button"
       tabIndex={-1}
       class={cn(
-        "max-w-[10rem] cursor-pointer truncate rounded px-1 font-mono text-xs",
+        // block + text-left: the legacy SCSS `button` rule is a centred flex
+        // box, which clips an overflowing label on BOTH sides and never shows
+        // the ellipsis (text-overflow needs a block container)
+        "block max-w-[10rem] cursor-pointer truncate rounded px-1 text-left font-mono text-xs",
         last ? "bg-bg text-main" : "text-text/70 hover:text-text",
       )}
       data-crumb={depth}

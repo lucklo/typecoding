@@ -12,6 +12,7 @@ import {
   TypeCard,
   VariableCard,
   buildFocusCard,
+  frameLabel,
   lineFacts,
   memberRow,
   memberRowsOf,
@@ -189,6 +190,30 @@ describe("function card", () => {
     expect(sigLine(req.candidate.sig!)).toContain(
       "method str, url URL | str, content? RequestContent | None = None",
     );
+    // a union chip opens its HEAD type: the frame is named like that card's
+    // header (`URL`), never as if a `URL | str` card existed. (The fixture's
+    // own `url` ref carries no head symbol — resolve it to URL = 22 here.)
+    expect(req.params[1]?.type?.text).toBe("URL | str");
+    expect(req.params[1]?.drillKey).toBeUndefined();
+    expect(API.resolve(22)?.name).toBe("URL");
+    const sig = structuredClone(req.candidate.sig!);
+    sig.params[1]!.type!.symbol = 22;
+    const resolved = buildFocusCard(
+      { ...req.candidate, sig },
+      { resolve: API.resolve },
+    ) as FunctionCard;
+    expect(resolved.params[1]?.drillKey).toBe("p1");
+    expect(resolved.drillables.find((d) => d.key === "p1")).toEqual({
+      key: "p1",
+      symbol: 22,
+      label: "URL",
+    });
+    expect(frameLabel("URL | str", 22, API.resolve)).toBe("URL");
+    expect(frameLabel("AuthTypes | UseClientDefault | None", 22, API.resolve)).toBe("URL");
+    // non-union chips keep their text (pointer/qualifier and all)
+    expect(frameLabel("*Program", 9, GO.resolve)).toBe("*Program");
+    expect(frameLabel("URL | str", 999_999, API.resolve)).toBe("URL | str"); // unresolvable head
+    expect(frameLabel("URL | str", 22, undefined)).toBe("URL | str"); // no table to name it from
   });
 
   it("python: the real extractor's bare `*` / `/` pseudo-params become marker rows, never 'no type' parameters", () => {

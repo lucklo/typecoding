@@ -54,4 +54,17 @@ describe("drill reducer", () => {
     }
     expect(s.stack.length).toBe(DRILL_MAX_DEPTH);
   });
+
+  it("treats the root card's own symbol as 'already there' at depth 0, but not deeper", () => {
+    // the root type card `Program` (symbol 9): a method's `*Program` receiver chip / the m3 drillable
+    expect(reduceDrill(DRILL_ROOT, { kind: "push", symbol: 9, label: "*Program" }, D, 9)).toBe(DRILL_ROOT);
+    expect(reduceDrill(DRILL_ROOT, { kind: "open", key: "m3" }, D, 9)).toBe(DRILL_ROOT);
+    expect(reduceDrill(DRILL_ROOT, { kind: "enter" }, D, 40)).toBe(DRILL_ROOT); // selection 0 = p1 (*State = 40)
+    // other symbols still open, and from a deeper card the root is a different frame again
+    const s = reduceDrill(DRILL_ROOT, { kind: "open", key: "r0" }, D, 9);
+    expect(s.stack.map((f) => f.symbol)).toEqual([20]);
+    expect(reduceDrill(s, { kind: "push", symbol: 9, label: "Program" }, D, 9).stack.map((f) => f.symbol)).toEqual([20, 9]);
+    // no root known (a card without a symbol table index): the old top-only rule
+    expect(reduceDrill(DRILL_ROOT, { kind: "push", symbol: 9, label: "Program" }, D).stack.length).toBe(1);
+  });
 });
