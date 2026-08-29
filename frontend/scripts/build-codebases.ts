@@ -76,6 +76,7 @@ import {
 } from "./codebases/intel/join";
 import { buildSharedDoc } from "./codebases/intel/shared";
 import {
+  normalizeExtractResult,
   parseIntelMode,
   type IntelFileRecords,
   type IntelMode,
@@ -950,15 +951,17 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       const { extractor, tool } = selectedIntel;
       console.log(`intel: ${extractor.id} (${extractor.tier}) — ${tool}`);
       const t0 = Date.now();
-      const records = await extractor.extract({
-        inputDir,
-        language: langId,
-        slug,
-        files: tokenizedFiles.map((t) => t.rel),
-        log: (m) => console.log(`  ${m}`),
-      });
+      const { records, shared: extractorShared } = normalizeExtractResult(
+        await extractor.extract({
+          inputDir,
+          language: langId,
+          slug,
+          files: tokenizedFiles.map((t) => t.rel),
+          log: (m) => console.log(`  ${m}`),
+        }),
+      );
       console.log(
-        `intel: extracted ${records.size} file record(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+        `intel: extracted ${records.size} file record(s) (${extractorShared.size} pre-shared symbol(s)) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
       const fileIdByPath = new Map<string, string>();
       const chunkDefsByPath = new Map<string, CurationChunk[]>();

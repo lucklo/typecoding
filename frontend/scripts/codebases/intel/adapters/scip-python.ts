@@ -61,9 +61,15 @@ import {
 import type {
   IntelExtractInput,
   IntelExtractor,
+  IntelExtractResult,
   IntelFileRecords,
   IntelSymbol,
 } from "../types";
+import {
+  buildStructure,
+  type PyDescribeEntry,
+  type PyDescribeV2,
+} from "./py-structure";
 
 const execFile = promisify(execFileCb);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -510,17 +516,6 @@ export function resolveModuleFile(
   }
 }
 
-type PyDescribe = {
-  kind?: CodeIntelKind;
-  signature?: string;
-  doc?: string[];
-  file?: string;
-  line?: number;
-  dist?: string;
-  version?: string;
-  error?: string;
-};
-
 /** Parameter line of a fenced `def` hover: `  method: str,` → `method: str`. */
 function paramFromSignature(
   body: string | undefined,
@@ -540,9 +535,7 @@ export const scipPythonExtractor: IntelExtractor = {
   id: "scip-python",
   tier: "precise",
   probe: probeTools,
-  async extract(
-    input: IntelExtractInput,
-  ): Promise<Map<string, IntelFileRecords>> {
+  async extract(input: IntelExtractInput): Promise<IntelExtractResult> {
     const venv = venvDir(input.inputDir);
     const python = venvPython(venv);
     const env = readPyEnv(python);
@@ -675,10 +668,7 @@ export const scipPythonExtractor: IntelExtractor = {
     const allKnown = new Set([...files, ...knownDocs]);
 
     // 3. per-record refinement
-    const needDescribe = new Map<
-      string,
-      { id: string; module: string; qualname: string; param?: string }
-    >();
+    const needDescribe = new Map<string, PyDescribeEntry>();
     let misresolved = 0;
     let rebound = 0;
     // top-level corpus definitions by name (for repairing `pkg.Name` references
@@ -1045,6 +1035,28 @@ export const scipPythonExtractor: IntelExtractor = {
               ...(py.param === undefined ? {} : { param: py.param }),
             });
           }
+        } else if (
+          !sym.local &&
+          s.def.where === "corpus" &&
+          kind !== "module" &&
+          s.def.path !== "" &&
+          files.has(s.def.path)
+        ) {
+          // v2: corpus definitions are parsed (never imported) — AST mode
+          const py = pyNameOf(sym);
+          if (
+            py !== undefined &&
+            py.qualname !== "" &&
+            !needDescribe.has(baseId)
+          ) {
+            needDescribe.set(baseId, {
+              id: baseId,
+              module: py.module,
+              qualname: py.qualname,
+              ...(py.param === undefined ? {} : { param: py.param }),
+              file: join(input.inputDir, s.def.path),
+            });
+          }
         }
       }
       for (const [from, to] of remap) {
@@ -1082,26 +1094,30 @@ export const scipPythonExtractor: IntelExtractor = {
       );
     }
 
-    // 4. dependency reprocessing under the pinned interpreter
-    if (needDescribe.size > 0) {
-      const entries = [...needDescribe.values()].sort((a, b) =>
-        a.id < b.id ? -1 : 1,
-      );
-      const inPath = join(work, "pyintel-in.json");
-      writeFileSync(inPath, JSON.stringify(entries));
+    // 4. dependency reprocessing under the pinned interpreter (import mode)
+    //    + corpus definitions parsed in AST mode (v2 structure)
+    const runPyintel = (
+      entries: PyDescribeEntry[],
+      tag: string,
+    ): Record<string, PyDescribeV2> => {
+      const sorted = [...entries].sort((a, b) => (a.id < b.id ? -1 : 1));
+      const inPath = join(work, `pyintel-in${tag}.json`);
+      writeFileSync(inPath, JSON.stringify(sorted));
       const t1 = Date.now();
       const out = execFileSync(python, [HELPER, "inspect"], {
         input: readFileSync(inPath, "utf8"),
         encoding: "utf8",
-        maxBuffer: 256 * 1024 * 1024,
+        maxBuffer: 1024 * 1024 * 1024,
         timeout: 10 * 60 * 1000,
       });
-      writeFileSync(join(work, "pyintel-out.json"), out);
-      const described = JSON.parse(out) as Record<string, PyDescribe>;
+      writeFileSync(join(work, `pyintel-out${tag}.json`), out);
+      const described = JSON.parse(out) as Record<string, PyDescribeV2>;
       let ok = 0;
       let sig = 0;
       let doc = 0;
       let errors = 0;
+      let ssig = 0;
+      let stype = 0;
       for (const d of Object.values(described)) {
         if (d.error !== undefined) {
           errors++;
@@ -1110,16 +1126,22 @@ export const scipPythonExtractor: IntelExtractor = {
         ok++;
         if (d.signature !== undefined) sig++;
         if (d.doc !== undefined && d.doc.length > 0) doc++;
+        if (d.sig !== undefined) ssig++;
+        if (d.type !== undefined) stype++;
       }
       input.log(
-        `[pyintel] described ${ok}/${needDescribe.size} dependency symbol(s) in ${((Date.now() - t1) / 1000).toFixed(1)}s (${sig} signatures, ${doc} docstrings, ${errors} unresolved)`,
+        `[pyintel${tag}] described ${ok}/${sorted.length} symbol(s) in ${((Date.now() - t1) / 1000).toFixed(1)}s (${sig} signatures, ${doc} docstrings, ${ssig} structured sigs, ${stype} type shapes, ${errors} unresolved)`,
       );
-      for (const rec of records.values()) {
-        for (const [id, s] of rec.symbols) {
-          const d = described[id.replace(/ as [A-Za-z_]\w*$/, "")];
-          if (d === undefined || d.error !== undefined) continue;
-          applyDescribe(s, d);
-        }
+      return described;
+    };
+    const described: Record<string, PyDescribeV2> =
+      needDescribe.size > 0 ? runPyintel([...needDescribe.values()], "") : {};
+    for (const rec of records.values()) {
+      for (const [id, s] of rec.symbols) {
+        if (s.def.where === "corpus") continue; // AST mode: v2 structure only
+        const d = described[id.replace(/ as [A-Za-z_]\w*$/, "")];
+        if (d === undefined || d.error !== undefined) continue;
+        applyDescribe(s, d);
       }
     }
     // 5. a non-corpus `…/Class#method().` id IS a method whatever the hover or
@@ -1136,7 +1158,80 @@ export const scipPythonExtractor: IntelExtractor = {
         }
       }
     }
-    return records;
+
+    // 6. v2 structure (spec v2 §1–§3): structured signatures, type shapes,
+    //    members, declared types, resolved type refs; the shared table.
+    const moduleOf = (def: IntelSymbol["def"]): string | undefined => {
+      const pkg = def.pkg;
+      if (pkg === undefined || pkg === "") return undefined;
+      return def.where === "stdlib" ? pkg : (pkg.split(".")[0] ?? pkg);
+    };
+    const { shared, stats: v2 } = buildStructure({
+      records,
+      described,
+      env,
+      index,
+      nameOf: (id) => {
+        const sym = parseScipSymbol(id);
+        if (sym.local) return undefined;
+        const py = pyNameOf(sym);
+        if (py === undefined || py.param !== undefined) return undefined;
+        return { module: py.module, qualname: py.qualname };
+      },
+      describeMore: (entries) => runPyintel(entries, "-2"),
+      makeSymbol: (id, module, qualname, d) => {
+        const top = module.split(".")[0] ?? "";
+        const name = qualname.split(".").pop() ?? module;
+        const kind: CodeIntelKind = d.kind ?? "unknown";
+        let def: IntelSymbol["def"];
+        if (module === "builtins" || env.stdlibModules.includes(top)) {
+          def = {
+            where: "stdlib",
+            path: module,
+            pkg: module,
+            version: `python${env.python}`,
+            url: stdlibUrl(module, qualname, kind),
+          };
+        } else {
+          const dist = env.dists[top]?.[0];
+          if (dist === undefined) return undefined;
+          const version = env.versions[dist] ?? "";
+          def = {
+            where: "external",
+            path: `${dist}@${version}/${module.replace(/\./g, "/")}.py`,
+            pkg: module,
+            version,
+            url: `https://pypi.org/project/${dist}/${version}/`,
+          };
+        }
+        const sym: IntelSymbol = {
+          id,
+          kind,
+          name,
+          qualifiedName: `${module}.${qualname}`,
+          signature: d.signature ?? name,
+          def,
+          tier: "precise",
+        };
+        applyDescribe(sym, d);
+        return sym;
+      },
+      log: input.log,
+    });
+    for (const rec of records.values()) {
+      for (const s of rec.symbols.values()) {
+        const m = moduleOf(s.def);
+        if (m !== undefined) s.def.module = m;
+      }
+    }
+    for (const s of shared.values()) {
+      const m = moduleOf(s.def);
+      if (m !== undefined) s.def.module = m;
+    }
+    input.log(
+      `[py-structure] ${v2.withSig} sig, ${v2.withType} type (${v2.members} members, ${v2.membersLinked} linked), ${v2.withDeclaredType} declaredType; type refs ${v2.refsResolved}/${v2.refs} resolved; second pass ${v2.secondPass}; shared ${v2.shared}; cloned ${v2.cloned}`,
+    );
+    return { records, shared };
   },
 };
 
@@ -1190,11 +1285,19 @@ function refineRole(
 /** Merge the inspect result into a stdlib/external symbol: the typeshed hover
  *  signature wins when it is a real def/class signature; docstring, file/line
  *  and dist version come from the interpreter. */
-function applyDescribe(s: IntelSymbol, d: PyDescribe): void {
+function applyDescribe(s: IntelSymbol, d: PyDescribeV2): void {
   const hoverIsReal =
     /^(async def|def|class|@property|module)\b/.test(s.signature) ||
     (/^[\w*]+\s*:/.test(s.signature) && s.kind !== "parameter");
   if (d.signature !== undefined && (!hoverIsReal || s.signature === s.name)) {
+    s.signature = d.signature;
+  } else if (
+    d.signature !== undefined &&
+    d.kind === "class" &&
+    /^class\b/.test(d.signature) &&
+    /^[\w.]+: [\w.]+$/.test(s.signature)
+  ) {
+    // a class referenced only from annotations hovers as `str: str`
     s.signature = d.signature;
   }
   if ((s.kind === "unknown" || s.kind === "variable") && d.kind !== undefined) {

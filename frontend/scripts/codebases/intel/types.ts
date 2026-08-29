@@ -88,6 +88,10 @@ export type IntelSymbol = Omit<
   sig?: IntelSignature;
   type?: IntelTypeInfo;
   declaredType?: IntelTypeRef;
+  /** v2 §2: the extractor asks for this record to live in the codebase's
+   *  shared doc (every file referencing it gets a `{ id, shared: true }`
+   *  stub) regardless of the share policy's own rule. */
+  shared?: boolean;
 };
 
 export type IntelOccurrence = {
@@ -145,9 +149,29 @@ export type IntelExtractor = {
    *  throw with a clear message if missing */
   probe(): Promise<string>;
   /** run once per codebase over the whole clone (deps already installed);
-   *  returns records keyed by repo-relative path; must be deterministic */
-  extract(input: IntelExtractInput): Promise<Map<string, IntelFileRecords>>;
+   *  returns records keyed by repo-relative path (v1 form) or
+   *  `{ records, shared }` (v2 §2: plus the extractor's own shared symbol
+   *  table); must be deterministic */
+  extract(input: IntelExtractInput): Promise<IntelExtractResult>;
 };
+
+/** v2 §2: per-file records plus the extractor's shared (stdlib/external)
+ *  symbol table. The join decides what is actually stubbed (share policy +
+ *  `IntelSymbol.shared`); `shared` here is informational for extractors
+ *  that pre-compute it (scip-python). */
+export type IntelExtractOutput = {
+  records: Map<string, IntelFileRecords>;
+  shared: Map<string, IntelSymbol>;
+};
+export type IntelExtractResult =
+  | Map<string, IntelFileRecords>
+  | IntelExtractOutput;
+
+export function normalizeExtractResult(
+  r: IntelExtractResult,
+): IntelExtractOutput {
+  return r instanceof Map ? { records: r, shared: new Map() } : r;
+}
 
 export type IntelMode = "precise" | "fallback" | "auto" | "off";
 
