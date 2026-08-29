@@ -26,6 +26,7 @@ import { kotlinIntelExtractor } from "./lang/kotlin";
 import { goIntelExtractor } from "./lang/go";
 import { zigIntelExtractor } from "./lang/zig";
 import { swiftIntelExtractor } from "./lang/swift";
+import { ccIntelExtractor } from "./lang/cc";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -70,6 +71,12 @@ registerIntelTool("zig", "precise", zigIntelExtractor);
 // P-swift: the Swift toolchain source set (symbol graphs + sourcekit-lsp +
 // SwiftPM metadata) — see lang/swift/{swiftintel.ts,deps.sh,tools.lock.json}
 registerIntelTool("swift", "precise", swiftIntelExtractor);
+
+// v3 c + cpp: ONE source-set adapter for both languages (lang/cc — libclang
+// through the pinned clang python bindings, one TU per compile command +
+// synthesised commands; stdlib records from the committed stdlib table).
+registerIntelTool("c", "precise", ccIntelExtractor);
+registerIntelTool("cpp", "precise", ccIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

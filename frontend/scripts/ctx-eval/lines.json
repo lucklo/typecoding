@@ -1689,7 +1689,14 @@
     "chunkIndex": 8,
     "lineIndex": 115,
     "text": "    val invokedSubcommand: BaseCliktCommand<*>? get() = invokedSubcommands.firstOrNull()",
-    "tags": ["field", "stdlib", "call", "type", "xfile", "def"],
+    "tags": [
+      "field",
+      "stdlib",
+      "call",
+      "type",
+      "xfile",
+      "def"
+    ],
     "canonicalShot": true
   },
   {
@@ -1700,7 +1707,13 @@
     "chunkIndex": 19,
     "lineIndex": 47,
     "text": "        val data: MutableMap<String, Any?> = parent?.data ?: mutableMapOf()",
-    "tags": ["field", "stdlib", "type", "call", "def"],
+    "tags": [
+      "field",
+      "stdlib",
+      "type",
+      "call",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1711,7 +1724,13 @@
     "chunkIndex": 28,
     "lineIndex": 1,
     "text": "    possibleValues.map { it to jaroWinklerSimilarity(enteredValue, it) }.filter { it.second > 0.8 }",
-    "tags": ["local", "stdlib", "call", "xfile", "field"],
+    "tags": [
+      "local",
+      "stdlib",
+      "call",
+      "xfile",
+      "field"
+    ],
     "canonicalShot": false
   },
   {
@@ -1722,7 +1741,11 @@
     "chunkIndex": 18,
     "lineIndex": 0,
     "text": "    class Builder(command: BaseCliktCommand<*>, val parent: Context? = null) {",
-    "tags": ["def", "type", "xfile"],
+    "tags": [
+      "def",
+      "type",
+      "xfile"
+    ],
     "canonicalShot": true
   },
   {
@@ -1733,7 +1756,13 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "val Context.theme: Theme get() = terminal.theme",
-    "tags": ["def", "ext", "type", "field", "xfile"],
+    "tags": [
+      "def",
+      "ext",
+      "type",
+      "field",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -1744,7 +1773,13 @@
     "chunkIndex": 11,
     "lineIndex": 11,
     "text": "                context.terminal.println(message, stderr = err)",
-    "tags": ["ext", "method", "field", "local", "call"],
+    "tags": [
+      "ext",
+      "method",
+      "field",
+      "local",
+      "call"
+    ],
     "canonicalShot": true
   },
   {
@@ -1755,7 +1790,10 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "import com.github.ajalt.mordant.terminal.Terminal",
-    "tags": ["import", "ext"],
+    "tags": [
+      "import",
+      "ext"
+    ],
     "canonicalShot": false
   },
   {
@@ -1766,7 +1804,13 @@
     "chunkIndex": 14,
     "lineIndex": 0,
     "text": "    override fun renderError(parameters: List<ParameterHelp>, error: UsageError): Widget {",
-    "tags": ["def", "type", "stdlib", "ext", "xfile"],
+    "tags": [
+      "def",
+      "type",
+      "stdlib",
+      "ext",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -1777,7 +1821,13 @@
     "chunkIndex": 15,
     "lineIndex": 4,
     "text": "        val title = styleUsageTitle(localization.usageTitle())",
-    "tags": ["local", "method", "field", "xfile", "def"],
+    "tags": [
+      "local",
+      "method",
+      "field",
+      "xfile",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1788,7 +1838,14 @@
     "chunkIndex": 9,
     "lineIndex": 12,
     "text": "    val commandName: String = name?.takeIf { it.isNotBlank() } ?: inferCommandName()",
-    "tags": ["field", "stdlib", "call", "local", "method", "def"],
+    "tags": [
+      "field",
+      "stdlib",
+      "call",
+      "local",
+      "method",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1799,7 +1856,13 @@
     "chunkIndex": 13,
     "lineIndex": 45,
     "text": "    internal val _options: MutableList<Option> = mutableListOf()",
-    "tags": ["field", "stdlib", "type", "xfile", "def"],
+    "tags": [
+      "field",
+      "stdlib",
+      "type",
+      "xfile",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1810,7 +1873,12 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "class AliasedCli(private val configFile: File) : CoreNoOpCliktCommand() {",
-    "tags": ["def", "stdlib", "type", "xfile"],
+    "tags": [
+      "def",
+      "stdlib",
+      "type",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -1821,7 +1889,10 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import java.io.File",
-    "tags": ["import", "stdlib"],
+    "tags": [
+      "import",
+      "stdlib"
+    ],
     "canonicalShot": false
   },
   {
@@ -1832,10 +1903,15 @@
     "chunkIndex": 10,
     "lineIndex": 1,
     "text": "        val repo = Repo(repoHome, HashMap(), verbose)",
-    "tags": ["local", "call", "stdlib", "xfile", "def"],
+    "tags": [
+      "local",
+      "call",
+      "stdlib",
+      "xfile",
+      "def"
+    ],
     "canonicalShot": false
-  }
-,
+  },
   {
     "id": "swift/swift-algorithms/0022_Chunked/1:0",
     "language": "swift",
@@ -1844,7 +1920,11 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "public struct ChunkedByCollection<Base: Collection, Subject> {",
-    "tags": ["def", "type", "stdlib"],
+    "tags": [
+      "def",
+      "type",
+      "stdlib"
+    ],
     "canonicalShot": false
   },
   {
@@ -1855,7 +1935,11 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "  public func index(after i: Index) -> Index {",
-    "tags": ["def", "type", "method"],
+    "tags": [
+      "def",
+      "type",
+      "method"
+    ],
     "canonicalShot": false
   },
   {
@@ -1866,7 +1950,12 @@
     "chunkIndex": 7,
     "lineIndex": 1,
     "text": "    precondition(i != endIndex, \"Can't advance past endIndex\")",
-    "tags": ["stdlib", "call", "local", "field"],
+    "tags": [
+      "stdlib",
+      "call",
+      "local",
+      "field"
+    ],
     "canonicalShot": true
   },
   {
@@ -1877,7 +1966,11 @@
     "chunkIndex": 7,
     "lineIndex": 2,
     "text": "    let upperBound = i.baseRange.upperBound",
-    "tags": ["local", "field", "def"],
+    "tags": [
+      "local",
+      "field",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1888,7 +1981,12 @@
     "chunkIndex": 7,
     "lineIndex": 4,
     "text": "    let end = endOfChunk(startingAt: upperBound)",
-    "tags": ["method", "call", "local", "def"],
+    "tags": [
+      "method",
+      "call",
+      "local",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1899,7 +1997,12 @@
     "chunkIndex": 1,
     "lineIndex": 29,
     "text": "      endOfFirstChunk = endOfChunk(startingAt: base.startIndex)",
-    "tags": ["field", "call", "method", "stdlib"],
+    "tags": [
+      "field",
+      "call",
+      "method",
+      "stdlib"
+    ],
     "canonicalShot": false
   },
   {
@@ -1910,7 +2013,12 @@
     "chunkIndex": 12,
     "lineIndex": 4,
     "text": "  Double.root(.random(in: 0..<1, using: &rng), k)",
-    "tags": ["ext", "stdlib", "call", "local"],
+    "tags": [
+      "ext",
+      "stdlib",
+      "call",
+      "local"
+    ],
     "canonicalShot": false
   },
   {
@@ -1921,7 +2029,12 @@
     "chunkIndex": 13,
     "lineIndex": 4,
     "text": "  let offset = Double.log(.random(in: 0..<1, using: &rng)) / .log(onePlus: -w)",
-    "tags": ["ext", "stdlib", "local", "def"],
+    "tags": [
+      "ext",
+      "stdlib",
+      "local",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1932,7 +2045,12 @@
     "chunkIndex": 10,
     "lineIndex": 15,
     "text": "      let r = Int.random(in: 0..<remainingCount, using: &rng)",
-    "tags": ["stdlib", "call", "local", "def"],
+    "tags": [
+      "stdlib",
+      "call",
+      "local",
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -1943,7 +2061,10 @@
     "chunkIndex": 7,
     "lineIndex": 0,
     "text": "import RealModule",
-    "tags": ["import", "ext"],
+    "tags": [
+      "import",
+      "ext"
+    ],
     "canonicalShot": false
   },
   {
@@ -1954,7 +2075,10 @@
     "chunkIndex": 1,
     "lineIndex": 0,
     "text": "import Algorithms",
-    "tags": ["import", "xfile"],
+    "tags": [
+      "import",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -1965,7 +2089,299 @@
     "chunkIndex": 17,
     "lineIndex": 3,
     "text": "    _ = nextOffset(w: 1, using: &zero)  // must not crash",
-    "tags": ["xfile", "call", "local"],
+    "tags": [
+      "xfile",
+      "call",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/0:30",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 0,
+    "lineIndex": 30,
+    "text": "extern inline void* _mi_page_malloc_zero(mi_heap_t* heap, mi_page_t* page, size_t size, bool zero, size_t* usable) mi_attr_noexcept",
+    "tags": [
+      "def",
+      "type",
+      "stdlib",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/0:33",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 0,
+    "lineIndex": 33,
+    "text": "  mi_assert_internal(page->block_size == 0 /* empty heap */ || mi_page_block_size(page) >= size);",
+    "tags": [
+      "call",
+      "field",
+      "local",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/0:41",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 0,
+    "lineIndex": 41,
+    "text": "  if (usable != NULL) { *usable = mi_page_usable_block_size(page); };",
+    "tags": [
+      "local",
+      "call",
+      "xfile",
+      "stdlib"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/0:46",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 0,
+    "lineIndex": 46,
+    "text": "  mi_assert_internal(page->block_size < MI_MAX_ALIGN_SIZE || _mi_is_aligned(block, MI_MAX_ALIGN_SIZE));",
+    "tags": [
+      "field",
+      "call",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/0:66",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 0,
+    "lineIndex": 66,
+    "text": "      block->next = 0;",
+    "tags": [
+      "field",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/1:10",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 1,
+    "lineIndex": 10,
+    "text": "  const size_t bsize = mi_page_usable_block_size(page);",
+    "tags": [
+      "stdlib",
+      "local",
+      "call",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/2:22",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 2,
+    "lineIndex": 22,
+    "text": "  mi_page_t* page = _mi_heap_get_free_small_page(heap, size + MI_PADDING_SIZE);",
+    "tags": [
+      "type",
+      "xfile",
+      "call",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/2:23",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 2,
+    "lineIndex": 23,
+    "text": "  void* const p = _mi_page_malloc_zero(heap, page, size + MI_PADDING_SIZE, zero, usable);",
+    "tags": [
+      "call",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/3:53",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 3,
+    "lineIndex": 53,
+    "text": "  return mi_heap_malloc_small_zero(mi_prim_get_default_heap(), size, false, usable);",
+    "tags": [
+      "call",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/5:11",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 5,
+    "lineIndex": 11,
+    "text": "      _mi_memzero((uint8_t*)newp + start, newsize - start);",
+    "tags": [
+      "call",
+      "stdlib",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/6:34",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 6,
+    "lineIndex": 34,
+    "text": "mi_decl_nodiscard mi_decl_restrict char* mi_heap_strdup(mi_heap_t* heap, const char* s) mi_attr_noexcept {",
+    "tags": [
+      "def",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "c/mimalloc/0014_alloc/10:23",
+    "language": "c",
+    "codebase": "mimalloc",
+    "fileId": "0014_alloc",
+    "chunkIndex": 10,
+    "lineIndex": 23,
+    "text": "  void* p = mi_malloc(size);",
+    "tags": [
+      "call",
+      "local",
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/8:51",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 8,
+    "lineIndex": 51,
+    "text": "  FMT_RETRY_VAL(file_, FMT_SYSTEM(fopen(filename.c_str(), mode.c_str())),",
+    "tags": [
+      "stdlib",
+      "call",
+      "field",
+      "method",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/9:1",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 9,
+    "lineIndex": 1,
+    "text": "void buffered_file::close() {",
+    "tags": [
+      "def",
+      "method",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/11:40",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 11,
+    "lineIndex": 40,
+    "text": "  if (result == -1) ec = std::error_code(errno, std::generic_category());",
+    "tags": [
+      "stdlib",
+      "local",
+      "call"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "cpp/fmt/0001_os/8:47",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 8,
+    "lineIndex": 47,
+    "text": "    report_system_error(errno, \"cannot close file\");",
+    "tags": [
+      "call",
+      "stdlib",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/11:37",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 11,
+    "lineIndex": 37,
+    "text": "void file::dup2(int fd, std::error_code& ec) noexcept {",
+    "tags": [
+      "def",
+      "method",
+      "stdlib",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/11:51",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 11,
+    "lineIndex": 51,
+    "text": "    FMT_THROW(system_error(",
+    "tags": [
+      "call",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "cpp/fmt/0001_os/11:54",
+    "language": "cpp",
+    "codebase": "fmt",
+    "fileId": "0001_os",
+    "chunkIndex": 11,
+    "lineIndex": 54,
+    "text": "  buffered_file bf(f);",
+    "tags": [
+      "type",
+      "local",
+      "def"
+    ],
     "canonicalShot": false
   }
 ]

@@ -1,0 +1,50 @@
+[
+  {
+    "tool": "libclang",
+    "version": "21",
+    "pin": "macOS: Apple clang 21.0.0 (Xcode 26, clang-2100.x) libclang.dylib; Linux: apt.llvm.org llvm-toolchain-noble-21 (clang-21 + libclang-21-dev, 21.1.x)",
+    "linux": { "install": "system pre-step (deps.sh --requirements): apt.llvm.org llvm.sh 21 → clang-21 libclang-21-dev; deps.sh toolchain probes /usr/lib/llvm-21/lib/libclang-21.so.1 (falls back to libclang.so.1 / libclang.so)" },
+    "macos": { "install": "system pre-step (deps.sh --requirements): Xcode 26 / Command Line Tools with Apple clang 21; deps.sh toolchain probes `xcrun --find clang` → ../lib/libclang.dylib" },
+    "role": "the parser: one TranslationUnit per compile command (+ synthesised commands for headers/tests); USRs are the symbol ids"
+  },
+  {
+    "tool": "clang-python",
+    "version": "21.1.7",
+    "pin": "https://pypi.org/project/clang/21.1.7/ (clang.cindex bindings; must match the libclang major)",
+    "linux": { "install": "deps.sh toolchain (python3 -m venv $INTEL_TOOLS/cc/venv && pip install clang==21.1.7)" },
+    "macos": { "install": "deps.sh toolchain (python3 -m venv $INTEL_TOOLS/cc/venv && pip install clang==21.1.7)" },
+    "role": "ccintel.py runs on these bindings (python3 >= 3.12)"
+  },
+  {
+    "tool": "ccintel",
+    "version": "0.1.0",
+    "pin": "frontend/scripts/codebases/intel/lang/cc/ccintel.py (this repo)",
+    "linux": { "install": "nothing (script)" },
+    "macos": { "install": "nothing (script)" },
+    "role": "the extractor: libclang cursor walk → IntelRecords JSON (occurrences, structured sigs, type members, docs, origin)"
+  },
+  {
+    "tool": "cmake",
+    "version": ">=3.20",
+    "pin": "host cmake (only produces compile_commands.json; its version does not reach the sidecar)",
+    "linux": { "install": "system pre-step: apt-get install cmake make (Ubuntu 24.04: 3.28)" },
+    "macos": { "install": "system pre-step: brew install cmake (or cmake.org)" },
+    "role": "compile-database producer for the CMake repos (deps.sh clone <dir>)"
+  },
+  {
+    "tool": "cc-stdlib-table",
+    "version": "ubuntu-24.04/clang-21/libstdc++-13/glibc-2.39",
+    "pin": "frontend/scripts/codebases/intel/lang/cc/stdlib/*.json — produced ONCE by `ccintel.py extract --write-stdlib-table` inside the Linux container; every host (macOS included) replaces its own stdlib records by the table's so sidecars are OS-independent",
+    "linux": { "install": "committed data file (regenerate in the container when the pin changes)" },
+    "macos": { "install": "committed data file" },
+    "role": "single pinned source of stdlib signatures/members/def paths (libc, libstdc++, clang builtin headers)"
+  },
+  {
+    "tool": "clangd",
+    "version": "21",
+    "pin": "macOS: Apple clangd 21.0.0 (Xcode); Linux: clangd-21 from apt.llvm.org (oracle only)",
+    "linux": { "install": "system pre-step: apt-get install clangd-21 (oracle only, not needed for ingest)" },
+    "macos": { "install": "ships with Xcode (xcrun --find clangd)" },
+    "role": "truth oracle for the conformance suite (ctx-eval/truth-cc.mjs); never an extractor"
+  }
+]
