@@ -20,6 +20,7 @@ import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
 import { scipPythonExtractor } from "./adapters/scip-python";
 import { rustIntelExtractor } from "./lang/rust";
+import { csharpRoslynExtractor } from "./lang/csharp";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -41,6 +42,8 @@ registerIntelTool("go", "precise", scipGoExtractor);
 registerIntelTool("python", "precise", scipPythonExtractor);
 // v3 rust: rust-analyzer scip + rustdoc JSON + cargo metadata (lang/rust/)
 registerIntelTool("rust", "precise", rustIntelExtractor);
+// P-cs (plan v3): Roslyn through the csintel program — see lang/csharp/index.ts.
+registerIntelTool("csharp", "precise", csharpRoslynExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
