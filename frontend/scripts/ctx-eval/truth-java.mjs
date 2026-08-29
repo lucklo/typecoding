@@ -76,6 +76,41 @@ const guessJdk = () => {
 const JDK = arg("jdk", guessJdk());
 if (JDK === undefined) throw new Error(`no pinned JDK under ${jdkRoot} (run lang/java/deps.sh toolchain)`);
 const JAVA = path.join(JDK, "bin/java");
+/** execution-environment name of the pinned JDK ("JavaSE-21"), the id jdtls
+ *  matches a project's required runtime against */
+const JDK_RUNTIME = `JavaSE-${/(?:^|\/)(\d+)\./.exec(path.relative(jdkRoot, JDK))?.[1] ?? "21"}`;
+
+/** every `.project` / `.classpath` / `.settings` / `.factorypath` under a clone
+ *  (module dirs included) — what an Eclipse/Maven import leaves behind */
+const ECLIPSE = new Set([".project", ".classpath", ".settings", ".factorypath"]);
+const eclipseArtefacts = (root, depth = 3) => {
+  const out = [];
+  const walk = (dir, d) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (e.name === ".git" || e.name === "node_modules") continue;
+      const p = path.join(dir, e.name);
+      if (ECLIPSE.has(e.name)) out.push(p);
+      else if (e.isDirectory() && d > 0) walk(p, d - 1);
+    }
+  };
+  walk(root, depth);
+  return out;
+};
+
+/** jdtls hover markdown embeds absolute `file://` links into the host's clone
+ *  and tools dirs; the truth file is handed to the next round, so keep it
+ *  host-free the way the sidecars are. */
+const portableDoc = (s, clone) =>
+  (s ?? "")
+    .replaceAll(`file://${clone}/`, "$CLONE/")
+    .replaceAll(`file://${TOOLS}/`, "$TOOLS/")
+    .replace(/file:\/\/\/[^\s)]*/g, "$ABS");
 
 const CONFIG =
   os.platform() === "darwin"
@@ -262,6 +297,11 @@ for (const [slug, Ls] of byClone) {
     arg("workspace", path.join(TOOLS, "java/jdtls-ws", slug)),
   );
   fs.mkdirSync(workspace, { recursive: true });
+  // jdtls's Maven import writes Eclipse project metadata (.project, .classpath,
+  // .settings/, .factorypath) into the clone — a build input shared by every
+  // agent and every later ingest. Record what was there so the clone can be
+  // restored exactly, whatever happens below.
+  const preExisting = new Set(eclipseArtefacts(clone));
   let ready = false;
   const client = await LspClient.spawn({
     cmd: JAVA,
@@ -285,15 +325,33 @@ for (const [slug, Ls] of byClone) {
       workspace,
     ],
     cwd: clone,
+    // hermetic: jdtls must import the project against the PINNED JDK, not
+    // against whatever JDK the host happens to have. gson's pom targets Java 8,
+    // and jdtls scans the host (/usr/libexec/java_home, ~/.sdkman/…) for a
+    // JavaSE-1.8 VM to satisfy it — so the oracle silently answered from a host
+    // JDK 8 rt.jar. `detectJdksAtStart:false` + one declared runtime + JAVA_HOME
+    // leave the pinned JDK as the only VM jdtls knows.
+    env: {
+      JAVA_HOME: JDK,
+      JDK_HOME: JDK,
+      // a minimal PATH on purpose: Eclipse registers VMs it finds on the PATH,
+      // and this host's PATH carries ~/.sdkman/candidates/java/current/bin
+      PATH: `${path.join(JDK, "bin")}${path.delimiter}/usr/bin${path.delimiter}/bin${path.delimiter}/usr/sbin${path.delimiter}/sbin`,
+    },
     rootUri: fileUri(clone),
     initializationOptions: {
       workspaceFolders: [fileUri(clone)],
       settings: {
         java: {
+          home: JDK,
           autobuild: { enabled: false },
           maven: { downloadSources: true, updateSnapshots: false },
           import: { maven: { enabled: true }, gradle: { enabled: false } },
-          configuration: { maven: { globalSettings: null, userSettings: null } },
+          configuration: {
+            maven: { globalSettings: null, userSettings: null },
+            detectJdksAtStart: false,
+            runtimes: [{ name: JDK_RUNTIME, path: JDK, default: true }],
+          },
           errors: { incompleteClasspath: { severity: "ignore" } },
           signatureHelp: { enabled: false },
           contentProvider: { preferred: "fernflower" },
@@ -384,7 +442,7 @@ for (const [slug, Ls] of byClone) {
             defPath: cls.defPath,
             ...(defRange && defAbs ? { defLine: defRange.start.line + 1 } : {}),
             signature: parsed.signature,
-            doc: parsed.doc,
+            doc: portableDoc(parsed.doc, clone),
             kind: parsed.kind,
             ...(parsed.container ? { container: parsed.container } : {}),
             ...(cls.pkg !== undefined ? { pkg: cls.pkg } : {}),
@@ -403,6 +461,13 @@ for (const [slug, Ls] of byClone) {
     );
   }
   await client.close();
+  const left = eclipseArtefacts(clone).filter((p) => !preExisting.has(p));
+  for (const p of left) fs.rmSync(p, { recursive: true, force: true });
+  if (left.length > 0) {
+    process.stdout.write(
+      `[jdtls] restored ${slug}: removed ${left.length} Eclipse artefact(s) the import wrote into the clone\n`,
+    );
+  }
 }
 saveTruth(outPath, out);
 console.log(`wrote ${outPath} (${processed} line(s) processed this run)`);

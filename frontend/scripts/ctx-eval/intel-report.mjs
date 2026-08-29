@@ -53,7 +53,9 @@ const FN = new Set(["function", "method"]);
 const TY = new Set(["type", "struct", "interface", "class", "enum"]);
 const VAR = new Set(["variable", "constant", "parameter", "field"]);
 const origins = { corpus: 0, stdlib: 0, external: 0 };
-const mk = () => ({ symbols: 0, functions: 0, functionsWithSig: 0, types: 0, typesWithMembers: 0, typesWithType: 0, vars: 0, varsWithDeclaredType: 0, withDoc: 0, members: 0, membersWithDoc: 0, membersWithSymbol: 0, typeRefs: 0, typeRefsResolved: 0, paramDocs: 0, params: 0 });
+/** a package/module is a directory: it has no declaration line to jump to */
+const DIRLIKE = new Set(["package", "module"]);
+const mk = () => ({ symbols: 0, functions: 0, functionsWithSig: 0, types: 0, typesWithMembers: 0, typesWithType: 0, vars: 0, varsWithDeclaredType: 0, withDoc: 0, members: 0, membersWithDoc: 0, membersWithSymbol: 0, typeRefs: 0, typeRefsResolved: 0, paramDocs: 0, params: 0, fileBacked: 0, fileBackedWithLine: 0, paramsUnnamed: 0 });
 const byOrigin = { corpus: mk(), stdlib: mk(), external: mk(), all: mk() };
 const seen = new Set();
 let unresolvedRefs = 0;
@@ -68,7 +70,7 @@ const walkRefs = (s, acc, resolvable) => {
   const sig = (g) => {
     if (!g) return;
     ref(g.receiver?.type);
-    for (const p of g.params) { acc.params++; if (p.doc) acc.paramDocs++; ref(p.type); }
+    for (const p of g.params) { acc.params++; if (p.doc) acc.paramDocs++; if (!p.name) acc.paramsUnnamed++; ref(p.type); }
     for (const p of g.returns) ref(p.type);
   };
   ref(s.declaredType);
@@ -90,6 +92,7 @@ const tally = (s, resolvable) => {
     if (TY.has(s.kind)) { acc.types++; if (s.type) acc.typesWithType++; if (s.type && s.type.members.length > 0) acc.typesWithMembers++; }
     if (VAR.has(s.kind)) { acc.vars++; if (s.declaredType) acc.varsWithDeclaredType++; }
     if (s.doc && s.doc.length > 0) acc.withDoc++;
+    if (!DIRLIKE.has(s.kind)) { acc.fileBacked++; if (s.def.line !== undefined) acc.fileBackedWithLine++; }
     walkRefs(s, acc, resolvable);
   }
 };
@@ -136,7 +139,10 @@ const coverage = {
     docPct: pct(a.withDoc, a.symbols),
     members: a.members, membersWithDocPct: pct(a.membersWithDoc, a.members), membersDrillablePct: pct(a.membersWithSymbol, a.members),
     typeRefs: a.typeRefs, typeRefsResolvedPct: pct(a.typeRefsResolved, a.typeRefs),
-    params: a.params, paramDocs: a.paramDocs,
+    params: a.params, paramDocs: a.paramDocs, paramsUnnamed: a.paramsUnnamed,
+    // "can the panel jump to the declaration?" — package/module symbols are
+    // directories and are excluded from the denominator
+    fileBacked: a.fileBacked, defLinePct: pct(a.fileBackedWithLine, a.fileBacked), defLineMissing: a.fileBacked - a.fileBackedWithLine,
   }])),
   unresolvedNamedTypeRefs: unresolvedRefs,
   perParamDocs: byOrigin.all.paramDocs,

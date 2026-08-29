@@ -89,7 +89,21 @@ Java intel extractor — system requirements (optional pre-steps; everything els
   network: once, for the Temurin JDK tarball (~200 MB), Maven (~10 MB), and Maven's dependency + plugin resolution per clone (gson ≈ 60 MB into \$INTEL_TOOLS/java/m2)
   disk:    JDK ~330 MB + extracted src.zip ~220 MB per os-arch, Maven 10 MB, m2 cache per corpus (gson 60 MB), work dir < 1 MB per clone
   no system JDK/Maven is used or required; the repo's own mvnw/gradlew are never run
+  in a container (portability leg / CI): point INTEL_TOOLS at a CONTAINER-LOCAL dir (INTEL_TOOLS=/tmp/intel-tools) — installing into a
+        bind-mounted tools dir as root leaves root-owned files the host user cannot rewrite; if the container must write into a mounted
+        clone or out dir, run it with -u \$(id -u):\$(id -g) or chown those paths back afterwards
 EOF
+}
+
+# Installing as root into a bind-mounted tools dir that a non-root host user also
+# writes: the host cannot rewrite what root leaves behind. Warn, do not block —
+# a genuinely root-owned ingest host is legitimate.
+warn_if_root_in_shared_tools() {
+  [ "$(id -u)" = 0 ] || return 0
+  owner="$(ls -ld "$INTEL_TOOLS" 2>/dev/null | awk '{print $3}')"
+  [ -n "$owner" ] && [ "$owner" != root ] || return 0
+  echo "deps.sh: WARNING running as root but $INTEL_TOOLS is owned by '$owner' — installs will be root-owned." >&2
+  echo "deps.sh:          use a container-local INTEL_TOOLS (see deps.sh --requirements) or chown back afterwards." >&2
 }
 
 toolchain() {
@@ -200,10 +214,18 @@ truth_tool() {
     echo "jdtls: already at $JAVA_DIR/jdtls"; return
   fi
   base="https://download.eclipse.org/jdtls/milestones/$JDTLS_VERSION"
-  file="$(curl -fsSL "$base/latest.txt" | tr -d '\r\n')"
+  # pinned by build stamp AND sha256: the milestone's latest.txt moves, and the
+  # oracle has to answer with the same jdtls build every time it is re-run.
+  file="$(lock_field jdtls file)"
+  want="$(lock_field jdtls sha256)"
+  [ -n "$file" ] && [ -n "$want" ] || { echo "deps.sh: no jdtls file/sha256 row in $LOCK" >&2; exit 1; }
   echo "jdtls: downloading $base/$file"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/jdtls.XXXXXX")"
   curl -fsSL "$base/$file" -o "$tmp/$file"
+  got="$(sha256 "$tmp/$file")"
+  if [ "$got" != "$want" ]; then
+    echo "deps.sh: sha256 mismatch for $file: got $got want $want" >&2; rm -rf "$tmp"; exit 1
+  fi
   tar -C "$JAVA_DIR/jdtls" -xzf "$tmp/$file"
   rm -rf "$tmp"
   echo "jdtls: installed $JDTLS_VERSION ($file) at $JAVA_DIR/jdtls"
@@ -222,10 +244,10 @@ EOF
 
 case "${1:-}" in
   --requirements|requirements) requirements ;;
-  toolchain) toolchain ;;
-  clone) clone "${2:-}" ;;
+  toolchain) warn_if_root_in_shared_tools; toolchain ;;
+  clone) warn_if_root_in_shared_tools; clone "${2:-}" ;;
   clean) clean "${2:-}" ;;
-  truth-tool) truth_tool ;;
+  truth-tool) warn_if_root_in_shared_tools; truth_tool ;;
   env) env_print ;;
   *) echo "usage: deps.sh --requirements | toolchain | clone <dir> | clean <dir> | truth-tool | env" >&2; exit 1 ;;
 esac

@@ -585,6 +585,7 @@ export const javaIntelExtractor: IntelExtractor & {
         lookup,
       });
     }
+    assertCorpusPathsExist(records, root, log);
     return { records, shared: new Map<string, IntelSymbol>() };
   },
   async deps(clone, log = (s) => console.log(s)) {
@@ -605,6 +606,41 @@ export const javaIntelExtractor: IntelExtractor & {
     console.log(stdout.trim().split("\n").slice(-3).join("\n"));
   },
 };
+
+/**
+ * `def.where === "corpus"` means "declared in a file (or a package directory)
+ * of this clone", so the path must exist in the clone. The rule that used to
+ * break it: an intermediate segment of a foreign package name (`com.google.common`)
+ * attributed to the repo with a jar-internal directory as its path. `check.ts`
+ * cannot see this class (a package legitimately has no `fileId`), so the
+ * extractor asserts it itself — deterministic, and it costs one stat per symbol.
+ */
+function assertCorpusPathsExist(
+  records: Map<string, IntelFileRecords>,
+  root: string,
+  log: (s: string) => void,
+): void {
+  const bad = new Set<string>();
+  let checked = 0;
+  for (const rec of records.values()) {
+    for (const sym of rec.symbols.values()) {
+      if (sym.def.where !== "corpus") {
+        continue;
+      }
+      checked += 1;
+      if (!existsSync(join(root, sym.def.path))) {
+        bad.add(`${sym.kind} ${sym.id} → ${sym.def.path}`);
+      }
+    }
+  }
+  if (bad.size > 0) {
+    const list = [...bad].sort();
+    throw new Error(
+      `javaintel: ${list.length} corpus symbol(s) name a path that does not exist in the clone:\n    ${list.slice(0, 10).join("\n    ")}${list.length > 10 ? `\n    … ${list.length - 10} more` : ""}`,
+    );
+  }
+  log(`[javaintel] corpus def.path exists in the clone for all ${checked} corpus symbol record(s)`);
+}
 
 /** Pinned rows for reports. */
 export function javaToolsLock(): ToolLockRow[] {

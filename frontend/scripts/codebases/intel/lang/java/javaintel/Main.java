@@ -119,6 +119,9 @@ public final class Main {
   final List<String> firstErrors = new ArrayList<>();
   final List<String> mismatches = new ArrayList<>();
   final List<String> unknownOrigins = new ArrayList<>();
+  /** package name → its single verifiable declaring location, or null. Valid for the
+   *  whole run: source roots, classpath and jdkSrc are the module's, not the task's. */
+  final Map<String, Model.Def> pkgOrigins = new HashMap<>();
   String jdkVersion;
   List<DepJar> classpath = new ArrayList<>();
   Map<String, DepJar> jarByPath = new HashMap<>();
@@ -727,6 +730,7 @@ public final class Main {
           return id;
         }
         default: {
+          if (e.getKind() == ElementKind.PACKAGE && packageOrigin((PackageElement) e) == null) return null;
           String id;
           try {
             id = Model.idOf(elements, types, e);
@@ -951,7 +955,16 @@ public final class Main {
 
   Model.Def originOf(Element e, boolean hasSource) {
     Model.Def d = new Model.Def();
-    if (e.getKind() == ElementKind.PACKAGE) return packageOrigin((PackageElement) e, d);
+    if (e.getKind() == ElementKind.PACKAGE) {
+      Model.Def pd = packageOrigin((PackageElement) e, d);
+      if (pd != null) return pd;
+      // unreachable: idFor drops the occurrence, so no symbol is ever built for
+      // an unattributable package. Kept total, and counted so the claim is measured.
+      bump("packageUnattributedEmitted");
+      d.where = "corpus";
+      d.path = ((PackageElement) e).getQualifiedName().toString().replace('.', '/');
+      return d;
+    }
     if (e.getKind() == ElementKind.MODULE) {
       d.where = "stdlib";
       d.module = e.getSimpleName().toString();
@@ -1091,10 +1104,44 @@ public final class Main {
     }
   }
 
-  Model.Def packageOrigin(PackageElement pe, Model.Def d) {
+  /**
+   * Origin of a package, or null when the package has no single verifiable
+   * declaring location. A package is a directory, and the only honest answers
+   * are: a directory that exists in the clone, a JDK module that owns it, or
+   * exactly one dependency jar that owns it. Intermediate segments of a
+   * foreign package name (`com`, `org`, `java`, `com.google.common`) own no
+   * such directory — attributing them to the clone would put a repo-relative
+   * path in `def.path` that does not exist, so they get no symbol at all
+   * (`idFor` drops the occurrence). Cached per package name: the recursive
+   * classpath listing is the expensive part.
+   */
+  Model.Def packageOrigin(PackageElement pe) {
     String q = pe.getQualifiedName().toString();
+    if (pkgOrigins.containsKey(q)) return pkgOrigins.get(q);
+    Model.Def d = computePackageOrigin(pe, q);
+    pkgOrigins.put(q, d);
+    return d;
+  }
+
+  /** copy of the cached origin (callers own their Def), or null */
+  Model.Def packageOrigin(PackageElement pe, Model.Def d) {
+    Model.Def c = packageOrigin(pe);
+    if (c == null) return null;
+    d.where = c.where;
+    d.path = c.path;
+    d.line = c.line;
+    d.pkg = c.pkg;
+    d.module = c.module;
+    d.version = c.version;
+    d.url = c.url;
+    return d;
+  }
+
+  Model.Def computePackageOrigin(PackageElement pe, String q) {
+    Model.Def d = new Model.Def();
     String pkgPath = q.replace('.', '/');
     d.pkg = q;
+    if (q.isEmpty()) return null; // unnamed package: no declaring directory
     for (String r : sourceRoots) {
       Path dir = root.resolve(r).resolve(pkgPath);
       if (Files.isDirectory(dir)) {
@@ -1141,10 +1188,65 @@ public final class Main {
     } catch (IOException ex) {
       // ignore
     }
-    d.where = "corpus";
-    d.path = pkgPath;
-    return d;
+    // An intermediate segment of a foreign package name. Attribute it only when
+    // exactly one owner claims it — one JDK module, or one dependency jar, never
+    // both (`javax` lives in java.sql AND in jsr250-api; `org` in two jars).
+    List<String> jdkMods = jdkModulesUnder(pkgPath);
+    DepJar only = uniqueJarUnder(q);
+    if (jdkMods.size() == 1 && only == null) {
+      d.where = "stdlib";
+      d.module = jdkMods.get(0);
+      d.version = "jdk " + jdkVersion;
+      d.path = d.module + "/" + pkgPath;
+      return d;
+    }
+    if (only != null && jdkMods.isEmpty()) {
+      d.where = "external";
+      d.module = only.group() + ":" + only.artifact();
+      d.version = only.version();
+      d.path = d.module + "@" + only.version() + "/" + pkgPath;
+      return d;
+    }
+    bump("packageUnattributed");
+    return null;
   }
+
+  /** JDK modules whose extracted src.zip tree contains this package directory (sorted). */
+  List<String> jdkModulesUnder(String pkgPath) {
+    List<String> mods = new ArrayList<>();
+    if (jdkSrc == null || !Files.isDirectory(jdkSrc)) return mods;
+    try (Stream<Path> s = Files.list(jdkSrc)) {
+      for (Path m : (Iterable<Path>) s.sorted()::iterator) {
+        if (Files.isDirectory(m.resolve(pkgPath))) mods.add(m.getFileName().toString());
+      }
+    } catch (IOException ex) {
+      return mods;
+    }
+    return mods;
+  }
+
+  /** the single dependency jar holding classes under `q` (recursively), or null for none/several */
+  DepJar uniqueJarUnder(String q) {
+    DepJar found = null;
+    try {
+      for (JavaFileObject jfo : fm.list(StandardLocation.CLASS_PATH, q, Set.of(JavaFileObject.Kind.CLASS), true)) {
+        String s = jfo.toUri().toString();
+        if (!s.startsWith("jar:")) continue;
+        int bang = s.indexOf("!/");
+        if (bang < 0) continue;
+        Path jar = Path.of(URI.create(s.substring(4, bang))).toAbsolutePath().normalize();
+        DepJar dj = jarByPath.get(jar.toString());
+        if (dj == null) continue;
+        if (found == null) found = dj;
+        else if (!coord(found).equals(coord(dj))) return null;
+      }
+    } catch (IOException ex) {
+      return null;
+    }
+    return found;
+  }
+
+  static String coord(DepJar j) { return j.group() + ":" + j.artifact() + ":" + j.version(); }
 
   /* ---------------------------- source passes ---------------------------- */
 
