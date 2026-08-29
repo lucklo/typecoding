@@ -1,0 +1,54 @@
+[
+  {
+    "tool": "rustup",
+    "version": "1.29.0",
+    "pin": "https://sh.rustup.rs (rustup-init; installed with --no-modify-path --default-toolchain none --profile minimal into $CARGO_HOME, default $INTEL_TOOLS/rust/cargo)",
+    "linux": {
+      "install": "curl -sSf https://sh.rustup.rs | RUSTUP_HOME=$INTEL_TOOLS/rust/rustup CARGO_HOME=$INTEL_TOOLS/rust/cargo sh -s -- -y --no-modify-path --default-toolchain none --profile minimal"
+    },
+    "macos": {
+      "install": "curl -sSf https://sh.rustup.rs | RUSTUP_HOME=$INTEL_TOOLS/rust/rustup CARGO_HOME=$INTEL_TOOLS/rust/cargo sh -s -- -y --no-modify-path --default-toolchain none --profile minimal"
+    }
+  },
+  {
+    "tool": "rust-toolchain",
+    "version": "nightly-2026-08-29",
+    "pin": "rustc 1.100.0-nightly (17fd5b8a3 2026-08-28)",
+    "gitCommit": "17fd5b8a37b6667b6cc137f3cc35f09759768a3b",
+    "components": ["rust-src", "rust-docs-json", "rust-analyzer"],
+    "targets": ["x86_64-unknown-linux-gnu"],
+    "linux": {
+      "install": "rustup toolchain install nightly-2026-08-29 --profile minimal --component rust-src,rust-docs-json,rust-analyzer && rustup target add x86_64-unknown-linux-gnu --toolchain nightly-2026-08-29"
+    },
+    "macos": {
+      "install": "rustup toolchain install nightly-2026-08-29 --profile minimal --component rust-src,rust-docs-json,rust-analyzer && rustup target add x86_64-unknown-linux-gnu --toolchain nightly-2026-08-29"
+    }
+  },
+  {
+    "tool": "rust-analyzer",
+    "version": "rust-analyzer 1.100.0-nightly (17fd5b8a3 2026-08-28)",
+    "pin": "rustup component `rust-analyzer` of nightly-2026-08-29 (ABI-matched proc-macro server in the same sysroot)",
+    "linux": { "install": "(part of the rust-toolchain row)" },
+    "macos": { "install": "(part of the rust-toolchain row)" }
+  },
+  {
+    "tool": "rust-docs-json",
+    "version": "2026-08-29-x86_64-unknown-linux-gnu",
+    "pin": "https://static.rust-lang.org/dist/2026-08-29/rust-docs-json-nightly-x86_64-unknown-linux-gnu.tar.xz",
+    "sha256": "f5a4fca71feb6c0de287f8ea57bab5dbf5532fb8eabc870bb9c58c6617c00047",
+    "formatVersion": 61,
+    "linux": {
+      "install": "curl -sSL <pin> | tar -xJ --strip-components=6 -C $INTEL_TOOLS/rust/rust-docs-json/2026-08-29-x86_64-unknown-linux-gnu 'rust-docs-json-nightly-x86_64-unknown-linux-gnu/rust-docs-json-preview/share/doc/rust/json'"
+    },
+    "macos": {
+      "install": "same tarball (the std/core/alloc JSON of the canonical analysis target is used on every host; on an x86_64 Linux host the toolchain's own rust-docs-json component is equivalent)"
+    }
+  },
+  {
+    "tool": "cargo",
+    "version": "cargo 1.100.0-nightly (e8cb624d5 2026-08-22)",
+    "pin": "(part of the rust-toolchain row)",
+    "linux": { "install": "(part of the rust-toolchain row)" },
+    "macos": { "install": "(part of the rust-toolchain row)" }
+  }
+]
