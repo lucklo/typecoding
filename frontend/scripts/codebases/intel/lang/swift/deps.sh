@@ -118,6 +118,17 @@ toolchain() {
   for t in swift sourcekit-lsp swift-symbolgraph-extract; do
     [ -x "$bin/$t" ] || { echo "deps.sh: $bin/$t missing" >&2; exit 1; }
   done
+  # the macOS SDK version is EMITTED (def.version of every SDK-module symbol),
+  # so it is pinned exactly like the compiler
+  if [ "$OS" = darwin ]; then
+    local sdk_pin sdk_have
+    sdk_pin="$(lock_field macos-sdk version)"
+    sdk_have="$(xcrun --show-sdk-version)"
+    if [ -n "$sdk_pin" ] && [ "$sdk_pin" != "$sdk_have" ]; then
+      echo "deps.sh: selected SDK is macOS $sdk_have, tools.lock.json pins $sdk_pin (SDK symbols carry it as def.version)" >&2
+      exit 1
+    fi
+  fi
   {
     echo "SWIFT_TOOLCHAIN_BIN=$bin"
     echo "SWIFT_TOOLCHAIN_VERSION=$SWIFT_VERSION"

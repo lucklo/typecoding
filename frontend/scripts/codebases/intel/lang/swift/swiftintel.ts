@@ -65,7 +65,7 @@ import type {
   IntelTypeInfo,
   IntelTypeRef,
 } from "../../types";
-import { readToolsLock } from "../tools";
+import { readToolsLock, type ToolLockRow } from "../tools";
 
 const execFile = promisify(execFileCb);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -289,6 +289,21 @@ const SEGMENT_TOKEN_TYPES = new Set(["variable", "type", "function", "constant"]
 /** A local/parameter/generic USR (`…F1iL_AHvp`, `…10upperBoundL_AFQzvp`). */
 export function isLocalUsr(usr: string): boolean {
   return /L_[A-Za-z0-9_]*$/.test(usr);
+}
+
+/**
+ * An LSP call fails for two very different reasons: the server ANSWERED with
+ * an error (deterministic — the same build always answers the same way), or
+ * the transport died (a crash, a wedged server, a timeout — a property of the
+ * machine, not of the code). Only the first may be swallowed; the second must
+ * abort the file so `runLsp` retries it on a fresh server, otherwise the
+ * artefact silently depends on how loaded the host was.
+ */
+function rethrowIfServerGone(e: unknown): void {
+  const msg = String(e);
+  if (/exited|client closed|timed out|EPIPE|ECONNRESET|write after end/i.test(msg)) {
+    throw e instanceof Error ? e : new Error(msg);
+  }
 }
 
 function sortedKeys<T>(o: Map<string, T>): string[] {
@@ -779,6 +794,10 @@ export class SwiftIntel {
   private describe: PackageDescribe = { name: "", targets: [] };
   private moduleOfPath = new Map<string, string>();
   private corpusModules: string[] = [];
+  /** corpus module → its repo-relative source directory (`Sources/Algorithms`) */
+  private readonly corpusModuleDir = new Map<string, string>();
+  /** dependency module → its `.build/checkouts/<subpath>` (the `deps` key) */
+  private readonly depSubOfModule = new Map<string, string>();
   private readonly buildFlags = new Map<string, { target?: string; xcc: string[] }>();
   private defaultTarget = "";
   private readonly allCcFlags: string[] = [];
@@ -797,6 +816,7 @@ export class SwiftIntel {
   private readonly extractedSystem = new Set<string>();
   private readonly files = new Map<string, SwiftIntelFile>();
   private readonly sourceOf = new Map<string, string>();
+  private lock: ToolLockRow[] = [];
   readonly stats: Record<string, number> = {};
 
   constructor(opts: Options, log: (s: string) => void) {
@@ -816,6 +836,7 @@ export class SwiftIntel {
   /* ------------------------------ toolchain ----------------------------- */
 
   async setup(): Promise<void> {
+    this.lock = await readToolsLock(LOCK);
     const envFile = join(intelToolsSwiftDir(), "toolchain.env");
     let bin = process.env["SWIFT_TOOLCHAIN_BIN"];
     if ((bin === undefined || bin === "") && existsSync(envFile)) {
@@ -860,8 +881,29 @@ export class SwiftIntel {
         encoding: "utf8",
       }).trim();
       this.platformDev ??= `${execFileSync("xcrun", ["--show-sdk-platform-path"], { encoding: "utf8" }).trim()}/Developer`;
+      // the SDK version is EMITTED (def.version of every SDK-module symbol),
+      // so it is a pin like the compiler, not a host reading (audit fix F2)
+      const pinned = this.lockVersion("macos-sdk");
+      if (pinned !== undefined && pinned !== this.sdkVersion) {
+        throw new Error(
+          `swiftintel: the selected SDK is macOS ${this.sdkVersion}, tools.lock.json pins ${pinned} — a different SDK is a different ingest (def.version, USRs and availability all move with it)`,
+        );
+      }
     }
     mkdirSync(this.opts.work, { recursive: true });
+  }
+
+  private lockVersion(tool: string): string | undefined {
+    return this.lock.find((r) => r.tool === tool)?.version;
+  }
+
+  /** `def.version` of a non-toolchain binary module: the PINNED platform SDK
+   *  on macOS, the toolchain itself where there is no separate SDK (Linux). */
+  private sdkLabel(): string {
+    if (this.sdk === undefined) {
+      return `Swift ${this.swiftVersion}`;
+    }
+    return `macOS ${this.lockVersion("macos-sdk") ?? this.sdkVersion ?? "?"} SDK`;
   }
 
   /* ------------------------------- package ------------------------------ */
@@ -878,6 +920,10 @@ export class SwiftIntel {
         continue;
       }
       this.corpusModules.push(t.name);
+      const dir = relativeTo(this.opts.clone, resolve(this.opts.clone, t.path));
+      if (dir !== undefined) {
+        this.corpusModuleDir.set(t.name, dir);
+      }
       for (const s of t.sources) {
         this.moduleOfPath.set(`${t.path}/${s}`.replace(/\\/g, "/"), t.name);
       }
@@ -1121,6 +1167,19 @@ export class SwiftIntel {
         if (prev === undefined || richness(s) > richness(prev.sym)) {
           this.graph.set(id, { sym: s, module });
         }
+        // module → SwiftPM checkout, so that a symbol of that module with no
+        // location of its own (a MODULE symbol, a macro-expanded decl) is
+        // still labelled `external · <identity>@<version>` and not stdlib
+        if (!this.depSubOfModule.has(module) && s.location?.uri !== undefined) {
+          const p = uriToLocalPath(s.location.uri);
+          const sub =
+            p === undefined
+              ? null
+              : /(?:^|\/)\.build\/checkouts\/([^/]+)\//.exec(p);
+          if (sub?.[1] !== undefined) {
+            this.depSubOfModule.set(module, sub[1]);
+          }
+        }
       }
       // relationships come back in a run-dependent order (research §2.1)
       const rels = [...doc.relationships].sort(
@@ -1186,17 +1245,26 @@ export class SwiftIntel {
     );
   }
 
-  /** Toolchain/SDK graphs, cached per (toolchain, sdk) across codebases. */
+  /**
+   * Toolchain/SDK graphs, cached per (toolchain, sdk, TARGET) across
+   * codebases. The target must be in the key: `-target` carries the
+   * deployment version, availability-gated stdlib/SDK declarations differ
+   * between deployment targets, and the cache is shared by every Swift
+   * codebase — without it the sidecars of codebase B would depend on which
+   * codebase was ingested first (audit fix F3).
+   */
   async loadSystemGraph(module: string): Promise<void> {
     if (this.extractedSystem.has(module)) {
       return;
     }
     this.extractedSystem.add(module);
+    const target = this.buildFlags.get(module)?.target ?? this.defaultTarget;
     const cache = join(
       intelToolsSwiftDir(),
       "symbolgraphs",
       `swift-${this.swiftVersion}`,
       this.sdkVersion === undefined ? "nosdk" : `sdk-${this.sdkVersion}`,
+      target === "" ? this.triple : target,
       module,
     );
     if (await this.extractGraph(module, "public", cache)) {
@@ -1211,9 +1279,19 @@ export class SwiftIntel {
    * sourcekit-lsp holds one AST per open document and its memory grows with
    * the session; a long run wedges or dies (EPIPE) on a loaded machine. The
    * server is therefore restarted every `INTEL_SWIFT_FILES_PER_SERVER` files
-   * (default 8) and a file that fails is retried once on a fresh server —
-   * neither changes an answer (responses are a pure function of the build
-   * state), so the output stays byte-identical.
+   * (default 8) and a file that fails is retried once on a fresh server.
+   *
+   * A restart never changes an ANSWER — a reply is a pure function of the
+   * build state — but a *missing* answer used to: a hover/documentSymbol
+   * whose transport died was swallowed, and the empty result was cached for
+   * the whole run, so the artefact depended on how loaded the machine was
+   * (measured on grdb: two crash-free runs differed by 9 symbols / 6,288
+   * sidecar bytes / two shared-doc hashes). Every LSP call therefore now
+   * distinguishes "the server answered with an error" (deterministic, may be
+   * swallowed) from "the transport died" (`rethrowIfServerGone` → the file is
+   * retried on a fresh server, and a second failure aborts the ingest unless
+   * `INTEL_SWIFT_ALLOW_FILE_FAILURES=1`). With that, the output is
+   * byte-identical across runs.
    */
   async runLsp(files: string[]): Promise<void> {
     await initTokenizer("swift");
@@ -1246,6 +1324,17 @@ export class SwiftIntel {
         } catch (e2) {
           this.log(`swiftintel: ${rel} failed again (${String(e2).slice(0, 120)})`);
           this.bump("lspFileFailures");
+          // An empty record for a file the server could not answer for is a
+          // WRONG sidecar that depends on how loaded the host was. Abort the
+          // ingest by default; the operator can opt into the lossy behaviour.
+          if (process.env["INTEL_SWIFT_ALLOW_FILE_FAILURES"] !== "1") {
+            await client.close().catch(() => undefined);
+            throw new Error(
+              `swiftintel: ${rel} could not be indexed on two servers (${String(e2).slice(0, 160)}). ` +
+                `The sidecar would be empty for this file, which is not reproducible — rerun on a less loaded machine, ` +
+                `lower INTEL_SWIFT_FILES_PER_SERVER, or set INTEL_SWIFT_ALLOW_FILE_FAILURES=1 to accept the gap.`,
+            );
+          }
           this.files.set(rel, { occurrences: [], enclosing: [] });
         }
       }
@@ -1333,12 +1422,9 @@ export class SwiftIntel {
               },
             ));
           } catch (e) {
-            const msg = String(e);
             // a dead/wedged server must abort the file (runLsp respawns and
             // retries it) instead of silently emitting an empty sidecar
-            if (/exited|client closed|timed out/i.test(msg)) {
-              throw e instanceof Error ? e : new Error(msg);
-            }
+            rethrowIfServerGone(e);
             this.bump("symbolInfoErrors");
             return null;
           }
@@ -1373,7 +1459,10 @@ export class SwiftIntel {
                 "textDocument/definition",
                 { textDocument: { uri }, position: { line: q.line, character: q.col } },
               )
-              .catch(() => null);
+              .catch((e: unknown) => {
+                rethrowIfServerGone(e);
+                return null;
+              });
             const first = Array.isArray(loc) ? loc[0] : undefined;
             if (first?.uri !== undefined) {
               const id = `${MODULE_ID_PREFIX}${q.text}`;
@@ -1423,7 +1512,6 @@ export class SwiftIntel {
           symbolId: usr,
           role,
         });
-        this.bump("occurrences");
       }
     }
     // hover for everything no symbol graph describes (locals, params, generic
@@ -1439,7 +1527,12 @@ export class SwiftIntel {
         });
         this.hovers.set(occ.symbolId, hoverText(h));
         this.bump("hovers");
-      } catch {
+      } catch (e) {
+        // A dead/wedged server must abort the FILE (runLsp respawns and
+        // retries it). Caching "" here instead poisoned the hover cache for
+        // the whole RUN — the symbol then lost its declared type in every
+        // later file too, and the artefact stopped being reproducible.
+        rethrowIfServerGone(e);
         this.hovers.set(occ.symbolId, "");
         this.bump("hoverErrors");
       }
@@ -1468,7 +1561,12 @@ export class SwiftIntel {
         }
       };
       walk(doc ?? []);
-    } catch {
+    } catch (e) {
+      // Same rule as hover/symbolInfo: a transport failure is NOT an answer.
+      // Swallowing it silently dropped every `enclosing` range of the file
+      // (observed on Sources/Algorithms/EitherSequence.swift: 58 of the
+      // pilot's line records disappeared and the build stopped reproducing).
+      rethrowIfServerGone(e);
       this.bump("documentSymbolErrors");
     }
     closeDocument(client, abs);
@@ -1477,6 +1575,11 @@ export class SwiftIntel {
       (a, b) => a.line - b.line || a.endLine - b.endLine ||
         (a.symbolId < b.symbolId ? -1 : 1),
     );
+    // count only what is COMMITTED: counting every occurrence pushed made the
+    // progress log grow with every retry (grdb run 3 reported +10,042
+    // phantom occurrences), so the counters could not be used as a
+    // reproducibility signal at all
+    this.bump("occurrences", occurrences.length);
     this.files.set(rel, { occurrences, enclosing });
   }
 
@@ -1600,20 +1703,40 @@ export class SwiftIntel {
         return def;
       }
     }
-    // no usable location: a binary module (stdlib/SDK) or an unlocated decl
+    // No usable location. The MODULE decides the origin — a module symbol
+    // (`import Algorithms`) and a macro-expanded/unlocated decl never carry
+    // one, and calling them all "stdlib" invents both the origin and the
+    // developer.apple.com URL (audit fix F1).
     if (module !== undefined) {
-      const toolchain = TOOLCHAIN_MODULES.has(module);
-      const version = toolchain
-        ? `Swift ${this.swiftVersion}`
-        : this.sdkVersion === undefined
-          ? `Swift ${this.swiftVersion}`
-          : `macOS ${this.sdkVersion} SDK`;
+      const corpusDir = this.corpusModuleDir.get(module);
+      if (corpusDir !== undefined) {
+        return { where: "corpus", path: corpusDir, pkg: module, module };
+      }
+      const pin = this.deps.get(this.depSubOfModule.get(module) ?? " ");
+      if (pin !== undefined) {
+        const version = pin.version ?? pin.revision?.slice(0, 12) ?? "unpinned";
+        const def: IntelSymbol["def"] = {
+          where: "external",
+          path: `${pin.identity}@${version}`,
+          pkg: module,
+          module: pin.identity,
+          version,
+        };
+        const base = pin.location?.replace(/\.git$/, "");
+        if (base !== undefined && /^https?:\/\//.test(base) && pin.revision !== undefined) {
+          def.url = `${base}/tree/${pin.revision}`;
+        }
+        return def;
+      }
+      // a binary module of the toolchain or the SDK
       const def: IntelSymbol["def"] = {
         where: "stdlib",
         path: module,
         pkg: module,
         module,
-        version,
+        version: TOOLCHAIN_MODULES.has(module)
+          ? `Swift ${this.swiftVersion}`
+          : this.sdkLabel(),
       };
       const url = appleDocUrl(module, sym?.pathComponents);
       if (url !== undefined) {
@@ -2109,7 +2232,7 @@ export class SwiftIntel {
     this.stats["level1"] = level1.size;
     return {
       version: 1,
-      tool: await this.toolString(),
+      tool: this.toolString(),
       toolchain: {
         swift: this.swiftVersion,
         triple: this.triple,
@@ -2215,16 +2338,18 @@ export class SwiftIntel {
     }
   }
 
-  async toolString(): Promise<string> {
-    const rows = await readToolsLock(LOCK);
-    const v = (t: string): string =>
-      rows.find((r) => r.tool === t)?.version ?? "?";
+  /** Every component comes from tools.lock.json — the emitted `tool` string
+   *  must be a function of the PINS, not of the host (audit fix F4): the
+   *  toolchain is Apple's on macOS and swift.org's on Linux, so it is named
+   *  "Swift <version>", and the tokenizer's pin now has a lock row. */
+  toolString(): string {
+    const v = (t: string): string => this.lockVersion(t) ?? "?";
     return [
       `swift-symbolgraph-extract ${v("swift-symbolgraph-extract")}`,
-      `sourcekit-lsp ${this.swiftVersion}`,
+      `sourcekit-lsp ${v("sourcekit-lsp")}`,
       `swiftintel ${v("swiftintel")}`,
-      `Apple Swift ${this.swiftVersion}`,
-      `tree-sitter-swift 0.7.1`,
+      `Swift ${v("swift")}`,
+      `tree-sitter-swift ${v("tree-sitter-swift")}`,
     ].join(" / ");
   }
 }

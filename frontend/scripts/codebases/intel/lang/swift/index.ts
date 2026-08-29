@@ -81,14 +81,29 @@ async function probe(): Promise<string> {
       `swift intel: toolchain is Swift ${found}, tools.lock.json pins ${pinned} (symbol graphs and USRs are toolchain-specific)`,
     );
   }
-  const sgVersion = rows.find((r) => r.tool === "swift-symbolgraph-extract")?.version ?? "?";
-  const driver = rows.find((r) => r.tool === "swiftintel")?.version ?? "?";
+  // macOS: the SDK version is EMITTED (def.version of every SDK-module
+  // symbol), so it is a pin like the compiler, not a host reading (fix F2)
+  const sdkPin = rows.find((r) => r.tool === "macos-sdk")?.version;
+  if (sdkPin !== undefined && process.platform === "darwin") {
+    const sdk = execFileSync("xcrun", ["--show-sdk-version"], {
+      encoding: "utf8",
+    }).trim();
+    if (sdk !== sdkPin) {
+      throw new Error(
+        `swift intel: the selected SDK is macOS ${sdk}, tools.lock.json pins ${sdkPin} (SDK symbols carry it as def.version)`,
+      );
+    }
+  }
+  // Every component of the emitted tool string comes from the LOCK, never
+  // from the host: the toolchain is Apple's on macOS and swift.org's on
+  // Linux, so it is named "Swift <version>" on both (fix F4).
+  const v = (t: string): string => rows.find((r) => r.tool === t)?.version ?? "?";
   return [
-    `swift-symbolgraph-extract ${sgVersion}`,
-    `sourcekit-lsp ${found}`,
-    `swiftintel ${driver}`,
-    `Apple Swift ${found}`,
-    "tree-sitter-swift 0.7.1",
+    `swift-symbolgraph-extract ${v("swift-symbolgraph-extract")}`,
+    `sourcekit-lsp ${v("sourcekit-lsp")}`,
+    `swiftintel ${v("swiftintel")}`,
+    `Swift ${v("swift")}`,
+    `tree-sitter-swift ${v("tree-sitter-swift")}`,
   ].join(" / ");
 }
 
