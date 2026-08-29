@@ -274,10 +274,13 @@ export function checkSymbolV2(
     t.members.forEach((m, i) => {
       stats.members++;
       const mat = `${at} member ${m.name}`;
-      if (names.has(`${m.kind}:${m.name}`)) {
+      // overloads share a name (Swift/Java/C#/C++): the identity of a member
+      // is (kind, name, one-line signature)
+      const key = `${m.kind}:${m.name}:${m.sigText ?? ""}`;
+      if (names.has(key)) {
         problems.push(`${where}: ${mat} duplicated`);
       }
-      names.add(`${m.kind}:${m.name}`);
+      names.add(key);
       ref(m.type, mat);
       sig(m.sig, mat);
       if (m.symbol !== undefined) {
@@ -384,7 +387,11 @@ function bump(rec: Record<string, number>, key: string): void {
 }
 
 /** Does the served segment text name this symbol? Exact match, or a
- *  qualified/quoted form that ends with the name (`"errors"`, `pkg.Name`). */
+ *  qualified/quoted form that ends with the name (`"errors"`, `pkg.Name`), or
+ *  a piece of a SELECTOR-STYLE name — languages whose symbol names embed the
+ *  parameter labels (Swift `index(after:)`, `min(count:sortedBy:)`;
+ *  Objective-C `initWithFrame:`) put the base name and each label on their own
+ *  segment, so both name the symbol. */
 export function segmentNamesSymbol(text: string, name: string): boolean {
   if (name.length === 0) {
     return false;
@@ -403,6 +410,18 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
   if (unquoted.endsWith(name)) {
     const before = unquoted[unquoted.length - name.length - 1];
     return before === undefined || !/[\w$]/.test(before);
+  }
+  const compound = /^([^(]*)\((.*)\)$/.exec(name);
+  if (compound !== null) {
+    const base = compound[1] ?? "";
+    if (base !== "" && segmentNamesSymbol(text, base)) {
+      return true;
+    }
+    for (const label of (compound[2] ?? "").split(":")) {
+      if (label !== "" && label !== "_" && unquoted === label) {
+        return true;
+      }
+    }
   }
   return false;
 }

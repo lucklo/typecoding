@@ -956,4 +956,137 @@
     "tags": ["stdlib", "call"],
     "canonicalShot": false
   }
+,
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/1:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "public struct ChunkedByCollection<Base: Collection, Subject> {",
+    "tags": ["def", "type", "stdlib"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/7:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 7,
+    "lineIndex": 0,
+    "text": "  public func index(after i: Index) -> Index {",
+    "tags": ["def", "type", "method"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/7:1",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 7,
+    "lineIndex": 1,
+    "text": "    precondition(i != endIndex, \"Can't advance past endIndex\")",
+    "tags": ["stdlib", "call", "local", "field"],
+    "canonicalShot": true
+  },
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/7:2",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 7,
+    "lineIndex": 2,
+    "text": "    let upperBound = i.baseRange.upperBound",
+    "tags": ["local", "field", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/7:4",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 7,
+    "lineIndex": 4,
+    "text": "    let end = endOfChunk(startingAt: upperBound)",
+    "tags": ["method", "call", "local", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0022_Chunked/1:29",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0022_Chunked",
+    "chunkIndex": 1,
+    "lineIndex": 29,
+    "text": "      endOfFirstChunk = endOfChunk(startingAt: base.startIndex)",
+    "tags": ["field", "call", "method", "stdlib"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/12:4",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 12,
+    "lineIndex": 4,
+    "text": "  Double.root(.random(in: 0..<1, using: &rng), k)",
+    "tags": ["ext", "stdlib", "call", "local"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/13:4",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 13,
+    "lineIndex": 4,
+    "text": "  let offset = Double.log(.random(in: 0..<1, using: &rng)) / .log(onePlus: -w)",
+    "tags": ["ext", "stdlib", "local", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/10:15",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 10,
+    "lineIndex": 15,
+    "text": "      let r = Int.random(in: 0..<remainingCount, using: &rng)",
+    "tags": ["stdlib", "call", "local", "def"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0003_RandomSample/7:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0003_RandomSample",
+    "chunkIndex": 7,
+    "lineIndex": 0,
+    "text": "import RealModule",
+    "tags": ["import", "ext"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0049_ChunkedTests/1:0",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0049_ChunkedTests",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "import Algorithms",
+    "tags": ["import", "xfile"],
+    "canonicalShot": false
+  },
+  {
+    "id": "swift/swift-algorithms/0034_RandomSampleTests/17:3",
+    "language": "swift",
+    "codebase": "swift-algorithms",
+    "fileId": "0034_RandomSampleTests",
+    "chunkIndex": 17,
+    "lineIndex": 3,
+    "text": "    _ = nextOffset(w: 1, using: &zero)  // must not crash",
+    "tags": ["xfile", "call", "local"],
+    "canonicalShot": false
+  }
 ]

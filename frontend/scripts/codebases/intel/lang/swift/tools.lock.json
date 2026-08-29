@@ -1,0 +1,42 @@
+[
+  {
+    "tool": "swift",
+    "version": "6.3.3",
+    "pin": "macOS: Xcode 26.6 (17F113) toolchain `Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)`; Linux: swift.org `swift-6.3.3-RELEASE` (https://download.swift.org/swift-6.3.3-release/ubuntu2404/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE-ubuntu24.04.tar.gz | …/ubuntu2404-aarch64/swift-6.3.3-RELEASE/swift-6.3.3-RELEASE-ubuntu24.04-aarch64.tar.gz, 1.07 GB / 1.05 GB, ~2 GB installed; .sig alongside, no sha256 published)",
+    "linux": { "install": "deps.sh toolchain (swift.org tarball → $INTEL_TOOLS/swift/swift-6.3.3-RELEASE-ubuntu24.04[-aarch64]/usr/bin; system packages: deps.sh --requirements)" },
+    "macos": { "install": "system requirement: Xcode 26.6 (xcode-select); deps.sh toolchain only verifies `xcrun swift --version` == 6.3.3 and records the toolchain dir in $INTEL_TOOLS/swift/toolchain.env" },
+    "role": "compiler + SwiftPM (`swift build --build-tests` per clone: .swiftmodule/.swiftsourceinfo of every target and dependency, the index store) — its version is every stdlib/SDK symbol's def.version"
+  },
+  {
+    "tool": "swift-symbolgraph-extract",
+    "version": "0.6.0",
+    "pin": "SymbolKit symbol-graph formatVersion 0.6.0 as emitted by the swift 6.3.3 toolchain binary (no separate pin: part of the toolchain)",
+    "linux": { "install": "bundled: <toolchain>/usr/bin/swift-symbolgraph-extract" },
+    "macos": { "install": "bundled: `xcrun --find swift-symbolgraph-extract`" },
+    "role": "structured signatures (declarationFragments/functionSignature/swiftGenerics), docs (docComment incl. inherited), kinds, access levels, memberOf/conformsTo/inheritsFrom relationships and def locations for corpus modules (private), dependency modules (public) and toolchain/SDK modules (public, cached per toolchain)"
+  },
+  {
+    "tool": "sourcekit-lsp",
+    "version": "6.3.3",
+    "pin": "part of the swift 6.3.3 toolchain (no separate pin); spawned with initializationOptions { backgroundIndexing: false } so it reads the clone's own `.build` products",
+    "linux": { "install": "bundled: <toolchain>/usr/bin/sourcekit-lsp" },
+    "macos": { "install": "bundled: `xcrun --find sourcekit-lsp`" },
+    "role": "occurrences + resolution: textDocument/symbolInfo (USR, LSP kind, systemModule, bestLocalDeclaration) at every identifier token, textDocument/hover for locals/parameters/unlisted symbols (declared type + signature + doc), textDocument/documentSymbol for enclosing ranges; ALSO the truth oracle (ctx-eval/truth-swift.mjs)"
+  },
+  {
+    "tool": "swiftintel",
+    "version": "1",
+    "pin": "frontend/scripts/codebases/intel/lang/swift/swiftintel.ts (this branch)",
+    "linux": { "install": "none (node 24 host script, run through tsx)" },
+    "macos": { "install": "none (node 24 host script, run through tsx)" },
+    "role": "the language-native driver: SwiftPM metadata (Package.resolved / workspace-state.json / description.json) + symbol graphs + sourcekit-lsp → IntelRecords JSON"
+  },
+  {
+    "tool": "node",
+    "version": "24.16.0",
+    "pin": "https://nodejs.org/dist/v24.16.0/",
+    "linux": { "install": "official tarball node-v24.16.0-linux-{x64,arm64}.tar.xz (deps.sh --requirements)" },
+    "macos": { "install": "nvm / official pkg v24.16.0 (deps.sh --requirements)" },
+    "role": "host runtime of swiftintel + the shared join"
+  }
+]

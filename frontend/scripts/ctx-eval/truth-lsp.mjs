@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Rust + Zig ground truth over LSP, using the base `LspClient`
+// Rust + Zig + Swift ground truth over LSP, using the base `LspClient`
 // (scripts/codebases/intel/lsp.ts): textDocument/hover + textDocument/definition
 // per target position. rust-analyzer needs the clone's dependencies fetched
 // (cargo fetch --locked) and the rust-src component; zls needs a zig
 // toolchain of the matching version (results/env.json tools.zig / --zig).
 // Merges into truth.json.
 //
-//   node --import tsx scripts/ctx-eval/truth-lsp.mjs --only=rust|zig [--lines=…] [--out=…]
+// Swift: sourcekit-lsp from the pinned toolchain over a clone that `deps.sh
+// clone` already built; hover carries the declaration + doc, definition the
+// location (stdlib definitions land in a per-machine generated interface —
+// only the module name is kept), and one extra `textDocument/symbolInfo`
+// request supplies the authoritative LSP kind. It is an independent oracle for
+// the sidecar: the sidecar's signatures/docs/definitions come from
+// swift-symbolgraph-extract, not from sourcekit-lsp.
+//
+//   node --import tsx scripts/ctx-eval/truth-lsp.mjs --only=rust|zig|swift [--lines=…] [--out=…]
 //        [--corpus=<dir>] [--clones=<dir>] [--env=<results/env.json>]
 //        [--rust-analyzer=<path>] [--zls=<path>] [--zig=<path to zig exe>]
+//        [--sourcekit-lsp=<path>] [--swift=<path to swift exe>]
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -56,6 +65,20 @@ const ZIG = arg(
   "zig",
   env.tools?.zig?.path ?? `${TOOLS}/zig/zig-aarch64-macos-0.16.0/zig`,
 );
+const swiftBin = () => {
+  const fromEnv = process.env.SWIFT_TOOLCHAIN_BIN;
+  if (fromEnv) return fromEnv;
+  const envFile = `${TOOLS}/swift/toolchain.env`;
+  if (fs.existsSync(envFile)) {
+    const m = /^SWIFT_TOOLCHAIN_BIN=(.*)$/m.exec(fs.readFileSync(envFile, "utf8"));
+    if (m) return m[1];
+  }
+  return path.dirname(
+    execFileSync("xcrun", ["--find", "swift"], { encoding: "utf8" }).trim(),
+  );
+};
+const SOURCEKIT_LSP = arg("sourcekit-lsp", path.join(swiftBin(), "sourcekit-lsp"));
+const SWIFT = arg("swift", path.join(swiftBin(), "swift"));
 
 const versionOf = (cmd, args = ["--version"]) => {
   try {
@@ -288,12 +311,126 @@ const LANGS = {
       return truth;
     },
   },
+  swift: {
+    languageId: "swift",
+    spawn: (clone) => ({
+      cmd: SOURCEKIT_LSP,
+      args: [],
+      cwd: clone,
+      rootUri: fileUri(clone),
+      // the clone is already built by deps.sh; no background index build
+      initializationOptions: { backgroundIndexing: false },
+    }),
+    waitReady: false,
+    // the LSP kind is authoritative (hover text cannot tell a method from a
+    // free function); symbolInfo is a sourcekit-lsp extension
+    extraRequest: "textDocument/symbolInfo",
+    fallbackLocation: (info) => {
+      const best = (Array.isArray(info) ? info : []).find(
+        (x) => x?.bestLocalDeclaration?.uri,
+      )?.bestLocalDeclaration;
+      return best === undefined ? undefined : { uri: best.uri, range: best.range };
+    },
+    tool: () => `sourcekit-lsp ${versionOf(SWIFT).replace(/^Apple /, "")}`,
+    classify(defAbs, clone) {
+      if (defAbs.startsWith(`${clone}/`) && !defAbs.includes("/.build/")) {
+        return { where: "corpus", defPath: path.relative(clone, defAbs) };
+      }
+      const co = /\/\.build\/(?:index-build\/)?checkouts\/([^/]+)\/(.*)$/.exec(defAbs);
+      if (co) {
+        return {
+          where: "external",
+          defPath: `$CHECKOUTS/${co[1]}/${co[2]}`,
+          pkg: co[1],
+        };
+      }
+      // stdlib/SDK: a per-machine temp generated interface — keep the module
+      const gi = /\/GeneratedInterfaces\/[^/]+\/([^/]+)\.swiftinterface$/.exec(defAbs);
+      if (gi) {
+        return {
+          where: "stdlib",
+          defPath: `$TOOLCHAIN/${gi[1]}.swiftinterface`,
+          pkg: gi[1].split(".")[0],
+        };
+      }
+      const sdk = /\/(?:SDKs|Toolchains)\/(.*)$/.exec(defAbs);
+      if (sdk) {
+        return { where: "stdlib", defPath: `$SDK/${sdk[1]}` };
+      }
+      return { where: "other", defPath: defAbs };
+    },
+    parseHover(md, info, ctx) {
+      // sourcekit-lsp: ```swift\n<declaration>\n```\n\n<doc>
+      const blocks = [...md.matchAll(/```swift\n([\s\S]*?)\n?```/g)].map((m) => m[1]);
+      const sig = (blocks[0] ?? "").trim().replace(/\s+/g, " ");
+      const doc = md
+        .replace(/```swift\n[\s\S]*?```/g, "")
+        .replace(/^## Multiple results\s*/m, "")
+        .replace(/^\s*---\s*$/gm, "")
+        .trim();
+      // LSP SymbolKind → the contract's kinds
+      const byLsp = {
+        5: "class",
+        6: "method",
+        7: "field",
+        8: "field",
+        9: "method",
+        10: "enum",
+        11: "interface",
+        12: "function",
+        13: "variable",
+        14: "constant",
+        22: "constant",
+        23: "struct",
+        26: "type",
+      };
+      const lspKind = Array.isArray(info) ? info.find((x) => x?.kind)?.kind : undefined;
+      // a module has neither hover nor USR nor LSP kind; the import line says it
+      // an identifier ON an import line is the module being imported
+      const isImport = /^\s*(?:@\w+\s+)?(?:\w+\s+)?import\s/.test(ctx?.line ?? "");
+      const kind = isImport
+        ? "module"
+        : byLsp[lspKind] ??
+        (/\bstruct\b/.test(sig)
+          ? "struct"
+          : /\b(class|actor)\b/.test(sig)
+            ? "class"
+            : /\benum\b/.test(sig)
+              ? "enum"
+              : /\bprotocol\b/.test(sig)
+                ? "interface"
+                : /\b(typealias|associatedtype)\b/.test(sig)
+                  ? "type"
+                  : /\bfunc\b|\binit\b|\bsubscript\b/.test(sig)
+                    ? "function"
+                    : /^\s*(let|var)\b/.test(sig)
+                      ? "variable"
+                      : "unknown");
+      return { kind, signature: sig.slice(0, 400), doc: capDoc(doc) };
+    },
+    /** a local `let`/`var` declared on a `func` line is a parameter */
+    refine(truth, defAbs) {
+      if (truth.kind !== "variable" || defAbs === undefined || truth.defLine === undefined) {
+        return truth;
+      }
+      const decl = fs.readFileSync(defAbs, "utf8").split("\n")[truth.defLine - 1] ?? "";
+      const name = /^\s*(?:let|var)\s+([A-Za-z_]\w*)/.exec(truth.signature)?.[1];
+      if (
+        name &&
+        /\bfunc\b|\binit\b|\bsubscript\b/.test(decl) &&
+        new RegExp(`[(,]\\s*(?:\\w+\\s+)?${name}\\s*:`).test(decl)
+      ) {
+        return { ...truth, kind: "parameter" };
+      }
+      return truth;
+    },
+  },
 };
 
 /* -------------------------------- main -------------------------------- */
 
 if (only === undefined || LANGS[only] === undefined) {
-  console.error("usage: --only=rust|zig");
+  console.error("usage: --only=rust|zig|swift");
   process.exit(2);
 }
 const cfg = LANGS[only];
@@ -375,15 +512,27 @@ for (const [slug, Ls] of byClone) {
           .request("textDocument/definition", params)
           .catch(() => null);
         if (Array.isArray(def)) def = def[0];
+        // a language may need one more request for what hover cannot give
+        // (Swift: the authoritative LSP kind and a fallback location)
+        const extra =
+          cfg.extraRequest === undefined
+            ? undefined
+            : await client.request(cfg.extraRequest, params).catch(() => undefined);
         const defUri = def?.uri ?? def?.targetUri;
         const defRange =
           def?.range ?? def?.targetSelectionRange ?? def?.targetRange;
-        if (md === "" && defUri === undefined) {
+        // sourcekit-lsp answers `symbolInfo` for symbols it will not hover
+        // (extension members of an internally imported module): its
+        // `bestLocalDeclaration` is still a definition location
+        const fb = cfg.fallbackLocation?.(extra);
+        const uri2 = defUri ?? fb?.uri;
+        const range2 = defRange ?? fb?.range;
+        if (md === "" && uri2 === undefined) {
           targets.push({ ...t, truth: null, error: "no hover, no definition" });
           continue;
         }
-        const parsed = cfg.parseHover(md);
-        const defAbs = defUri ? uriToPath(defUri) : undefined;
+        const parsed = cfg.parseHover(md, extra, { text: t.text, line: r.text });
+        const defAbs = uri2 ? uriToPath(uri2) : undefined;
         const cls = defAbs
           ? cfg.classify(defAbs, clone)
           : {
@@ -394,7 +543,7 @@ for (const [slug, Ls] of byClone) {
         let truth = {
           where: cls.where,
           defPath: cls.defPath,
-          ...(defRange ? { defLine: defRange.start.line + 1 } : {}),
+          ...(range2 ? { defLine: range2.start.line + 1 } : {}),
           signature: parsed.signature,
           doc: parsed.doc,
           kind: parsed.kind,
