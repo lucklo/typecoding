@@ -57,13 +57,15 @@ const mk = () => ({ symbols: 0, functions: 0, functionsWithSig: 0, types: 0, typ
 const byOrigin = { corpus: mk(), stdlib: mk(), external: mk(), all: mk() };
 const seen = new Set();
 let unresolvedRefs = 0;
-const walkRefs = (s, acc, resolvable) => {
+// `countUnresolved` is true for exactly one of the two accumulator passes below,
+// so `unresolvedRefs` stays a per-symbol total instead of being counted twice.
+const walkRefs = (s, acc, resolvable, countUnresolved) => {
   const ref = (r) => {
     if (!r) return;
     acc.typeRefs++;
     const ok = (r.symbol !== undefined) || (r.symbolId !== undefined && resolvable(r.symbolId));
     if (ok) acc.typeRefsResolved++;
-    else if (/[A-Za-z]/.test(r.text) && !/^(\.\.\.)?(\*|\[\]|map\[|chan |<-chan |chan<- |func\(|\[\d*\])*(bool|byte|rune|string|error|any|u?int(8|16|32|64)?|uintptr|float(32|64)|complex(64|128)|struct\{\}|interface\{\}|comparable)$/.test(r.text)) unresolvedRefs++;
+    else if (countUnresolved && /[A-Za-z]/.test(r.text) && !/^(\.\.\.)?(\*|\[\]|map\[|chan |<-chan |chan<- |func\(|\[\d*\])*(bool|byte|rune|string|error|any|u?int(8|16|32|64)?|uintptr|float(32|64)|complex(64|128)|struct\{\}|interface\{\}|comparable)$/.test(r.text)) unresolvedRefs++;
   };
   const sig = (g) => {
     if (!g) return;
@@ -76,6 +78,7 @@ const walkRefs = (s, acc, resolvable) => {
   if (s.type) {
     ref(s.type.underlying);
     for (const e of s.type.extends ?? []) ref(e);
+    for (const e of s.type.implements ?? []) ref(e);
     for (const m of s.type.members) { acc.members++; if (m.doc) acc.membersWithDoc++; if (m.symbol !== undefined || m.symbolId !== undefined) acc.membersWithSymbol++; ref(m.type); sig(m.sig); }
   }
 };
@@ -84,13 +87,14 @@ const tally = (s, resolvable) => {
   seen.add(s.id);
   const o = s.def.where;
   origins[o] = (origins[o] ?? 0) + 1;
-  for (const acc of [byOrigin[o] ?? byOrigin.all, byOrigin.all]) {
+  const accs = [byOrigin[o] ?? byOrigin.all, byOrigin.all];
+  for (const [i, acc] of accs.entries()) {
     acc.symbols++;
     if (FN.has(s.kind)) { acc.functions++; if (s.sig) acc.functionsWithSig++; }
     if (TY.has(s.kind)) { acc.types++; if (s.type) acc.typesWithType++; if (s.type && s.type.members.length > 0) acc.typesWithMembers++; }
     if (VAR.has(s.kind)) { acc.vars++; if (s.declaredType) acc.varsWithDeclaredType++; }
     if (s.doc && s.doc.length > 0) acc.withDoc++;
-    walkRefs(s, acc, resolvable);
+    walkRefs(s, acc, resolvable, i === 0);
   }
 };
 

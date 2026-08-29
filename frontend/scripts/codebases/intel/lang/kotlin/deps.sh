@@ -14,7 +14,11 @@
 #                               $INTEL_TOOLS/kotlin/m2/<g>/<a>/<v>/ (jar copied from the
 #                               Gradle cache or downloaded from Maven Central, sha1
 #                               verified; -sources.jar downloaded + unpacked when
-#                               published). The clone itself is never written.
+#                               published — a non-404 failure aborts instead of
+#                               caching "no sources"). The clone is left exactly as
+#                               it was found: the one Gradle run creates
+#                               .gradle/.kotlin/build dirs inside it and this script
+#                               deletes the ones it created before returning.
 #   deps.sh env                 print the exports the extractor runs with
 #
 # Idempotent; Linux (x86_64 + aarch64) and macOS (arm64 + x86_64); no brew/apt.
@@ -69,7 +73,7 @@ LIB="$KT/lib"
 KINTEL_JAR="${KINTEL_JAR:-$KT/kintel/kintel.jar}"
 export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$KT/gradle-home}"
 M2="$KT/m2"
-MAVEN=https://repo1.maven.org/maven2
+MAVEN="${INTEL_MAVEN:-https://repo1.maven.org/maven2}"   # overridable for an internal mirror / tests
 
 sha256() {
   if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
@@ -97,7 +101,7 @@ fetch() {
 requirements() {
   cat <<EOF
 Kotlin intel extractor — system requirements (optional pre-steps; everything else is installed by this script into \$INTEL_TOOLS)
-  linux (Ubuntu 24.04 / Debian; x86_64 or aarch64):  apt-get install -y ca-certificates curl unzip   (tar + gzip are in the base image; node 24 for lock-from-gradle.mjs)
+  linux (Ubuntu 24.04 / Debian; x86_64 or aarch64):  apt-get install -y ca-certificates curl unzip   (tar + gzip are in the base image; add xz-utils only if you unpack the official node 24 .tar.xz — node is needed for lock-from-gradle.mjs)
   macOS (arm64 or x86_64):                           nothing (curl, tar, unzip, shasum ship with the OS)
   network: once, for the Temurin JDK tarball (~200 MB), 8 jars from Maven Central (~150 MB), the repo's Gradle wrapper + plugins
            (~500 MB per Gradle major, lock step only) and the locked artifacts (+ -sources.jar) per clone
@@ -180,17 +184,38 @@ mirror_artifact() {
     mv "$jar.part" "$jar"
   fi
   if [ ! -d "$dir/$a-$v-sources" ] && [ ! -f "$dir/$a-$v.nosources" ]; then
-    local sj="$dir/$a-$v-sources.jar"
-    if curl -fsSL "$MAVEN/${g//.//}/$a/$v/$a-$v-sources.jar" -o "$sj.part" 2>/dev/null; then
-      mv "$sj.part" "$sj"
-      mkdir -p "$dir/$a-$v-sources.part"
-      unzip -qo "$sj" -d "$dir/$a-$v-sources.part" -x 'META-INF/*' || true
-      mv "$dir/$a-$v-sources.part" "$dir/$a-$v-sources"
-      rm -f "$sj"
-    else
-      rm -f "$sj.part"; : > "$dir/$a-$v.nosources"
-    fi
+    # Whether an artifact has sources decides whether its symbols carry KDoc,
+    # so "no sources" must mean "Maven Central has none" and never "the network
+    # hiccuped": a cached transient failure would silently drop docs from every
+    # sidecar on this host and break byte-identity against the other OS.
+    local sj="$dir/$a-$v-sources.jar" code
+    code="$(curl -sL "$MAVEN/${g//.//}/$a/$v/$a-$v-sources.jar" -o "$sj.part" -w '%{http_code}')" || code=000
+    case "$code" in
+      200)
+        mv "$sj.part" "$sj"
+        rm -rf "$dir/$a-$v-sources.part"
+        mkdir -p "$dir/$a-$v-sources.part"
+        unzip -qo "$sj" -d "$dir/$a-$v-sources.part" -x 'META-INF/*' || true
+        mv "$dir/$a-$v-sources.part" "$dir/$a-$v-sources"
+        rm -f "$sj"
+        ;;
+      404|403|410)  # definitively not published
+        rm -f "$sj.part"; : > "$dir/$a-$v.nosources"
+        ;;
+      *)
+        rm -f "$sj.part"
+        echo "deps.sh: $coord -sources.jar fetch returned HTTP $code — refusing to record 'no sources' for a transient failure (it would silently remove this artifact's docs from every sidecar). Fix the network and re-run 'deps.sh clone'." >&2
+        exit 1
+        ;;
+    esac
   fi
+}
+
+# The clones are SHARED between agents/rounds: list the scratch dirs a Gradle
+# run creates inside one so `clone` can delete exactly the ones it introduced.
+scratch_dirs() {
+  find "$1" -type d \( -name .gradle -o -name .kotlin -o -name build \) \
+    -not -path '*/.git/*' -prune -print 2>/dev/null | LC_ALL=C sort
 }
 
 clone() {
@@ -205,10 +230,20 @@ clone() {
     [ -x "$gw" ] || { echo "deps.sh: $dir has no gradlew and no lock at $lock" >&2; exit 1; }
     local tmp; tmp="$(mktemp -d "${TMPDIR:-/tmp}/kintel-lock.XXXXXX")"
     echo "deps: $slug — Gradle lock step (GRADLE_USER_HOME=$GRADLE_USER_HOME, network)"
+    scratch_dirs "$dir" > "$tmp/pre.txt"
     ( cd "$dir" && JAVA_HOME="$JDK_HOME" "$gw" --init-script "$HERE/intel-modules.init.gradle" intelModules "-PintelOut=$tmp/modules.jsonl" \
         --no-daemon --no-configuration-cache --console=plain -q -Pkotlin.native.ignoreDisabledTargets=true -Dorg.gradle.jvmargs=-Xmx2g )
     local gv; gv="$(sed -n 's#.*distributions/gradle-\([0-9.]*\)-.*#\1#p' "$dir/gradle/wrapper/gradle-wrapper.properties" 2>/dev/null | head -1)"
     node "$HERE/lock-from-gradle.mjs" "$tmp/modules.jsonl" "$lock" "--gradle=$gv"
+    # restore the shared clone: delete only the .gradle/.kotlin/build dirs this
+    # Gradle run created (anything that was already there is left alone)
+    scratch_dirs "$dir" > "$tmp/post.txt"
+    local n=0 d
+    while IFS= read -r d; do
+      [ -n "$d" ] || continue
+      rm -rf "$d"; n=$((n + 1))
+    done < <(comm -13 "$tmp/pre.txt" "$tmp/post.txt")
+    [ "$n" -eq 0 ] || echo "deps: removed $n Gradle scratch dir(s) from the clone"
     rm -rf "$tmp"
   else
     echo "deps: $slug — lock present at $lock"
