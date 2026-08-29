@@ -1,0 +1,170 @@
+[
+  {
+    "tool": "zig-0.16.0",
+    "version": "0.16.0",
+    "pin": "https://ziglang.org/download/0.16.0/zig-<arch>-<os>-0.16.0.tar.xz (released 2026-04-13)",
+    "urls": {
+      "x86_64-linux": "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz",
+      "aarch64-linux": "https://ziglang.org/download/0.16.0/zig-aarch64-linux-0.16.0.tar.xz",
+      "x86_64-macos": "https://ziglang.org/download/0.16.0/zig-x86_64-macos-0.16.0.tar.xz",
+      "aarch64-macos": "https://ziglang.org/download/0.16.0/zig-aarch64-macos-0.16.0.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00",
+      "aarch64-linux": "ea4b09bfb22ec6f6c6ceac57ab63efb6b46e17ab08d21f69f3a48b38e1534f17",
+      "x86_64-macos": "0387557ed1877bc6a2e1802c8391953baddba76081876301c522f52977b52ba7",
+      "aarch64-macos": "b23d70deaa879b5c2d486ed3316f7eaa53e84acf6fc9cc747de152450d401489"
+    },
+    "linux": { "install": "deps.sh toolchain 0.16.0 (official tarball, sha256 verified, into $INTEL_TOOLS/zig/zig-0.16.0/linux-<arch>/)" },
+    "macos": { "install": "deps.sh toolchain 0.16.0 (official tarball, sha256 verified, into $INTEL_TOOLS/zig/zig-0.16.0/darwin-<arch>/)" },
+    "role": "toolchain for repos pinned to 0.16 (http.zig, zig-clap, zls, libxev): lib/std is every stdlib symbol's source, `zig env`/`zig build --fetch=all` fetch packages, its version is stdlib def.version"
+  },
+  {
+    "tool": "zls-0.16.0",
+    "version": "0.16.0",
+    "pin": "https://builds.zigtools.org/zls-<arch>-<os>-0.16.0.tar.xz (releases.zigtools.org select-version?zig_version=0.16.0, 2026-04-16)",
+    "urls": {
+      "x86_64-linux": "https://builds.zigtools.org/zls-x86_64-linux-0.16.0.tar.xz",
+      "aarch64-linux": "https://builds.zigtools.org/zls-aarch64-linux-0.16.0.tar.xz",
+      "x86_64-macos": "https://builds.zigtools.org/zls-x86_64-macos-0.16.0.tar.xz",
+      "aarch64-macos": "https://builds.zigtools.org/zls-aarch64-macos-0.16.0.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "ded6d562a0b86ee878b1ddf70ffab2797ce3cdca3b02d6077548f9d56dff96b6",
+      "aarch64-linux": "430cd293d201eb70ae2519dbc96c854bf8791b8df7fc9392e8d2dc9680a2bed7",
+      "x86_64-macos": "49f716ea96c1aadaecaa5d9c0a50874cbcf443dc42b825f1e7ee35499ad3eb96",
+      "aarch64-macos": "b93ec549f8558a7e85984a840e9276d274f1059b54ade4254296ef4982958359"
+    },
+    "linux": { "install": "deps.sh toolchain 0.16.0 (prebuilt tarball into $INTEL_TOOLS/zig/zls-0.16.0/linux-<arch>/zls)" },
+    "macos": { "install": "deps.sh toolchain 0.16.0 (prebuilt tarball into $INTEL_TOOLS/zig/zls-0.16.0/darwin-<arch>/zls)" },
+    "role": "headless language server (semanticTokens/full, definition, typeDefinition, hover, documentSymbol) = the resolver for zig 0.16 repos; also the truth oracle (ctx-eval/truth-lsp.mjs --only=zig)"
+  },
+  {
+    "tool": "zig-0.14.1",
+    "version": "0.14.1",
+    "pin": "https://ziglang.org/download/0.14.1/zig-<arch>-<os>-0.14.1.tar.xz (released 2025-05-21)",
+    "urls": {
+      "x86_64-linux": "https://ziglang.org/download/0.14.1/zig-x86_64-linux-0.14.1.tar.xz",
+      "aarch64-linux": "https://ziglang.org/download/0.14.1/zig-aarch64-linux-0.14.1.tar.xz",
+      "x86_64-macos": "https://ziglang.org/download/0.14.1/zig-x86_64-macos-0.14.1.tar.xz",
+      "aarch64-macos": "https://ziglang.org/download/0.14.1/zig-aarch64-macos-0.14.1.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "24aeeec8af16c381934a6cd7d95c807a8cb2cf7df9fa40d359aa884195c4716c",
+      "aarch64-linux": "f7a654acc967864f7a050ddacfaa778c7504a0eca8d2b678839c21eea47c992b",
+      "x86_64-macos": "b0f8bdfb9035783db58dd6c19d7dea89892acc3814421853e5752fe4573e5f43",
+      "aarch64-macos": "39f3dc5e79c22088ce878edc821dedb4ca5a1cd9f5ef915e9b3cc3053e8faefa"
+    },
+    "linux": { "install": "deps.sh toolchain 0.14.1" },
+    "macos": { "install": "deps.sh toolchain 0.14.1" },
+    "role": "toolchain for tigerbeetle (build.zig hard-fails on any other version)"
+  },
+  {
+    "tool": "zls-0.14.0",
+    "version": "0.14.0",
+    "pin": "https://builds.zigtools.org/zls-<os>-<arch>-0.14.0.tar.xz (select-version?zig_version=0.14.1 → 0.14.0, 2025-03-06)",
+    "urls": {
+      "x86_64-linux": "https://builds.zigtools.org/zls-linux-x86_64-0.14.0.tar.xz",
+      "aarch64-linux": "https://builds.zigtools.org/zls-linux-aarch64-0.14.0.tar.xz",
+      "x86_64-macos": "https://builds.zigtools.org/zls-macos-x86_64-0.14.0.tar.xz",
+      "aarch64-macos": "https://builds.zigtools.org/zls-macos-aarch64-0.14.0.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "661f8d402ba3dc9b04b6e9bc3026495be7b838d2f18d148db2bd98bd699c1360",
+      "aarch64-linux": "d85f4679af3961db149ead8a355eab4652c3e738eecaad69174cab5f1a1196cc",
+      "x86_64-macos": "baee69e4645deeccb42970b4a01f573592209dc1cf72e32893c59ca06af511dc",
+      "aarch64-macos": "dfb627e1f9603583678f552d8035a12dce878215c0a507b32d6f1b9d074d6c4d"
+    },
+    "linux": { "install": "deps.sh toolchain 0.14.1" },
+    "macos": { "install": "deps.sh toolchain 0.14.1" },
+    "role": "zls matching zig 0.14.1 (tigerbeetle)"
+  },
+  {
+    "tool": "zig-0.15.2",
+    "version": "0.15.2",
+    "pin": "https://ziglang.org/download/0.15.2/zig-<arch>-<os>-0.15.2.tar.xz (released 2025-10-11)",
+    "urls": {
+      "x86_64-linux": "https://ziglang.org/download/0.15.2/zig-x86_64-linux-0.15.2.tar.xz",
+      "aarch64-linux": "https://ziglang.org/download/0.15.2/zig-aarch64-linux-0.15.2.tar.xz",
+      "x86_64-macos": "https://ziglang.org/download/0.15.2/zig-x86_64-macos-0.15.2.tar.xz",
+      "aarch64-macos": "https://ziglang.org/download/0.15.2/zig-aarch64-macos-0.15.2.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "02aa270f183da276e5b5920b1dac44a63f1a49e55050ebde3aecc9eb82f93239",
+      "aarch64-linux": "958ed7d1e00d0ea76590d27666efbf7a932281b3d7ba0c6b01b0ff26498f667f",
+      "x86_64-macos": "375b6909fc1495d16fc2c7db9538f707456bfc3373b14ee83fdd3e22b3d43f7f",
+      "aarch64-macos": "3cc2bab367e185cdfb27501c4b30b1b0653c28d9f73df8dc91488e66ece5fa6b"
+    },
+    "linux": { "install": "deps.sh toolchain 0.15.2 (not installed by default — full-corpus rows: zig, ghostty, dvui)" },
+    "macos": { "install": "deps.sh toolchain 0.15.2" },
+    "role": "toolchain for repos pinned to 0.15 (zig, ghostty, dvui) — NOT exercised in Phase 1"
+  },
+  {
+    "tool": "zls-0.15.1",
+    "version": "0.15.1",
+    "pin": "https://builds.zigtools.org/zls-<arch>-<os>-0.15.1.tar.xz (select-version?zig_version=0.15.2 → 0.15.1)",
+    "urls": {
+      "x86_64-linux": "https://builds.zigtools.org/zls-x86_64-linux-0.15.1.tar.xz",
+      "aarch64-linux": "https://builds.zigtools.org/zls-aarch64-linux-0.15.1.tar.xz",
+      "x86_64-macos": "https://builds.zigtools.org/zls-x86_64-macos-0.15.1.tar.xz",
+      "aarch64-macos": "https://builds.zigtools.org/zls-aarch64-macos-0.15.1.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "3bb38f522cb23213e8c075ac6b170273fe49b4274b8c12b034cc496407400067",
+      "aarch64-linux": "a2daa860a0e0cd1410491ff9703c6aaca96defd833b88af6a9811d6ff04fc13b",
+      "x86_64-macos": "b76aa724be3f69799f08063f84e93b8b5925f6bf6007f251a2fbea4f9fc244dd",
+      "aarch64-macos": "a6b3f1b10d77f37f3b9d962093f030334b083f48eb2607a4b3ccb72de2958133"
+    },
+    "linux": { "install": "deps.sh toolchain 0.15.2" },
+    "macos": { "install": "deps.sh toolchain 0.15.2" },
+    "role": "zls matching zig 0.15.2 — NOT exercised in Phase 1"
+  },
+  {
+    "tool": "zig-0.13.0",
+    "version": "0.13.0",
+    "pin": "https://ziglang.org/download/0.13.0/zig-<os>-<arch>-0.13.0.tar.xz (released 2024-06-07; old name order)",
+    "urls": {
+      "x86_64-linux": "https://ziglang.org/download/0.13.0/zig-linux-x86_64-0.13.0.tar.xz",
+      "aarch64-linux": "https://ziglang.org/download/0.13.0/zig-linux-aarch64-0.13.0.tar.xz",
+      "x86_64-macos": "https://ziglang.org/download/0.13.0/zig-macos-x86_64-0.13.0.tar.xz",
+      "aarch64-macos": "https://ziglang.org/download/0.13.0/zig-macos-aarch64-0.13.0.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "d45312e61ebcc48032b77bc4cf7fd6915c11fa16e4aad116b66c9468211230ea",
+      "aarch64-linux": "041ac42323837eb5624068acd8b00cd5777dac4cf91179e8dad7a7e90dd0c556",
+      "x86_64-macos": "8b06ed1091b2269b700b3b07f8e3be3b833000841bae5aa6a09b1a8b4773effd",
+      "aarch64-macos": "46fae219656545dfaf4dce12fb4e8685cec5b51d721beee9389ab4194d43394c"
+    },
+    "linux": { "install": "deps.sh toolchain 0.13.0 (not installed by default — full-corpus row: libvaxis)" },
+    "macos": { "install": "deps.sh toolchain 0.13.0" },
+    "role": "toolchain for libvaxis — NOT exercised in Phase 1 (0.13 keeps packages in $ZIG_GLOBAL_CACHE_DIR/p/<hash>/, hash has no name/version)"
+  },
+  {
+    "tool": "zls-0.13.0",
+    "version": "0.13.0",
+    "pin": "https://builds.zigtools.org/zls-<os>-<arch>-0.13.0.tar.xz (select-version?zig_version=0.13.0)",
+    "urls": {
+      "x86_64-linux": "https://builds.zigtools.org/zls-linux-x86_64-0.13.0.tar.xz",
+      "aarch64-linux": "https://builds.zigtools.org/zls-linux-aarch64-0.13.0.tar.xz",
+      "x86_64-macos": "https://builds.zigtools.org/zls-macos-x86_64-0.13.0.tar.xz",
+      "aarch64-macos": "https://builds.zigtools.org/zls-macos-aarch64-0.13.0.tar.xz"
+    },
+    "sha256": {
+      "x86_64-linux": "ec4c1b45caf88e2bcb9ebb16c670603cc596e4f621b96184dfbe837b39cd8410",
+      "aarch64-linux": "8e258711168c2e3e7e81d6074663cfe291309b779928aaa4c66aed1affeba1aa",
+      "x86_64-macos": "4b63854d6b76810abd2563706e7d768efc7111e44dd8b371d49198e627697a13",
+      "aarch64-macos": "9848514524f5e5d33997ac280b7d92388407209d4b8d4be3866dc3cf30ca6ca8"
+    },
+    "linux": { "install": "deps.sh toolchain 0.13.0" },
+    "macos": { "install": "deps.sh toolchain 0.13.0" },
+    "role": "zls matching zig 0.13.0 — NOT exercised in Phase 1"
+  },
+  {
+    "tool": "tree-sitter-zig",
+    "version": "1.1.2",
+    "pin": "tree-sitter-grammars/tree-sitter-zig 6479aa1 (vendored frontend/scripts/codebases/wasm/zig.wasm, web-tree-sitter 0.25.10)",
+    "linux": { "install": "nothing (vendored in the repo)" },
+    "macos": { "install": "nothing (vendored in the repo)" },
+    "role": "structural parser at definition sites (structured sig, container fields, /// docs incl. per-param docs); also the round-1 fallback tier"
+  }
+]

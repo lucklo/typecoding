@@ -90,6 +90,9 @@ export class LspClient {
   private exitPromise: Promise<void>;
   private readonly proc: ChildProcessWithoutNullStreams;
   private readonly opts: LspClientOptions;
+  /** the server's `initialize` result (capabilities, e.g. the semantic-token
+   *  legend zls advertises); set by `spawn` before `initialized` is sent */
+  initializeResult: unknown = undefined;
 
   private constructor(
     proc: ChildProcessWithoutNullStreams,
@@ -144,7 +147,7 @@ export class LspClient {
       },
       initializationOptions: opts.initializationOptions ?? {},
     });
-    await Promise.race([init, spawnError]);
+    client.initializeResult = await Promise.race([init, spawnError]);
     client.notify("initialized", {});
     return client;
   }

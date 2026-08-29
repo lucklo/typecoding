@@ -51,10 +51,22 @@ const RUST_ANALYZER = arg(
   "rust-analyzer",
   env.tools?.["rust-analyzer"]?.path ?? `${TOOLS}/bin/rust-analyzer`,
 );
-const ZLS = arg("zls", env.tools?.zls?.path ?? `${TOOLS}/zig/zls/zls`);
+// pinned layout of lang/zig/deps.sh (zig-<ver>/<os>-<arch>/zig, zls-<ver>/<os>-<arch>/zls) first,
+// the round-1 research layout as the fallback
+const HOST = `${process.platform}-${process.arch}`;
+const ZLS = arg(
+  "zls",
+  env.tools?.zls?.path ??
+    (fs.existsSync(`${TOOLS}/zig/zls-0.16.0/${HOST}/zls`)
+      ? `${TOOLS}/zig/zls-0.16.0/${HOST}/zls`
+      : `${TOOLS}/zig/zls/zls`),
+);
 const ZIG = arg(
   "zig",
-  env.tools?.zig?.path ?? `${TOOLS}/zig/zig-aarch64-macos-0.16.0/zig`,
+  env.tools?.zig?.path ??
+    (fs.existsSync(`${TOOLS}/zig/zig-0.16.0/${HOST}/zig`)
+      ? `${TOOLS}/zig/zig-0.16.0/${HOST}/zig`
+      : `${TOOLS}/zig/zig-aarch64-macos-0.16.0/zig`),
 );
 
 const versionOf = (cmd, args = ["--version"]) => {
