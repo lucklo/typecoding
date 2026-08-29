@@ -28,6 +28,7 @@ import { swiftIntelExtractor } from "./lang/swift";
 import { ccIntelExtractor } from "./lang/cc";
 import { tsApiExtractor } from "./lang/typescript/adapter";
 import { pythonExtractor } from "./lang/python/index";
+import { phpIntelExtractor } from "./lang/php/phpintel";
 import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
@@ -84,6 +85,9 @@ registerIntelTool("cpp", "precise", ccIntelExtractor);
 // for both language ids — "javascript" repos are JSDoc-typed JS or TS source.
 registerIntelTool("typescript", "precise", tsApiExtractor);
 registerIntelTool("javascript", "precise", tsApiExtractor);
+// v3 php: PHPStan 2.2.9 + IntelRule.php (lang/php/) — phpstorm-stubs for the
+// stdlib, Composer vendor/ for externals, phpdoc-parser for per-param docs.
+registerIntelTool("php", "precise", phpIntelExtractor);
 
 // P-fb: the tree-sitter fallback tier for the three languages it was built
 // and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it

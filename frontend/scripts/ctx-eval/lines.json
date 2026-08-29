@@ -2392,7 +2392,10 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import { assign } from './util';",
-    "tags": ["import", "xfile"],
+    "tags": [
+      "import",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -2403,7 +2406,9 @@
     "chunkIndex": 5,
     "lineIndex": 0,
     "text": "export function BaseComponent(props, context) {",
-    "tags": ["def"],
+    "tags": [
+      "def"
+    ],
     "canonicalShot": false
   },
   {
@@ -2414,7 +2419,12 @@
     "chunkIndex": 5,
     "lineIndex": 21,
     "text": "\t\ts = this._nextState = assign({}, this.state);",
-    "tags": ["call", "xfile", "local", "field"],
+    "tags": [
+      "call",
+      "xfile",
+      "local",
+      "field"
+    ],
     "canonicalShot": false
   },
   {
@@ -2425,7 +2435,12 @@
     "chunkIndex": 5,
     "lineIndex": 38,
     "text": "\t\t\tthis._stateCallbacks.push(callback);",
-    "tags": ["field", "stdlib", "method", "local"],
+    "tags": [
+      "field",
+      "stdlib",
+      "method",
+      "local"
+    ],
     "canonicalShot": true
   },
   {
@@ -2436,7 +2451,12 @@
     "chunkIndex": 5,
     "lineIndex": 71,
     "text": "BaseComponent.prototype.render = Fragment;",
-    "tags": ["field", "stdlib", "import", "xfile"],
+    "tags": [
+      "field",
+      "stdlib",
+      "import",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -2447,7 +2467,11 @@
     "chunkIndex": 6,
     "lineIndex": 9,
     "text": "\tfor (; childIndex < vnode._children.length; childIndex++) {",
-    "tags": ["local", "field", "stdlib"],
+    "tags": [
+      "local",
+      "field",
+      "stdlib"
+    ],
     "canonicalShot": false
   },
   {
@@ -2458,7 +2482,13 @@
     "chunkIndex": 7,
     "lineIndex": 10,
     "text": "\t\tif (options.vnode) options.vnode(newVNode);",
-    "tags": ["import", "field", "call", "local", "xfile"],
+    "tags": [
+      "import",
+      "field",
+      "call",
+      "local",
+      "xfile"
+    ],
     "canonicalShot": false
   },
   {
@@ -2469,7 +2499,11 @@
     "chunkIndex": 7,
     "lineIndex": 28,
     "text": "\t\tcommitRoot(commitQueue, newVNode, refQueue);",
-    "tags": ["call", "xfile", "local"],
+    "tags": [
+      "call",
+      "xfile",
+      "local"
+    ],
     "canonicalShot": false
   },
   {
@@ -2480,7 +2514,10 @@
     "chunkIndex": 12,
     "lineIndex": 9,
     "text": "\t\t(prevDebounce || queueMicrotask)(process);",
-    "tags": ["stdlib", "call"],
+    "tags": [
+      "stdlib",
+      "call"
+    ],
     "canonicalShot": false
   },
   {
@@ -2491,7 +2528,11 @@
     "chunkIndex": 14,
     "lineIndex": 15,
     "text": "\t\t\t\trerenderQueue.sort(depthSort);",
-    "tags": ["stdlib", "method", "call"],
+    "tags": [
+      "stdlib",
+      "method",
+      "call"
+    ],
     "canonicalShot": false
   },
   {
@@ -2502,7 +2543,10 @@
     "chunkIndex": 4,
     "lineIndex": 0,
     "text": "import * as PropTypes from 'prop-types';",
-    "tags": ["import", "ext"],
+    "tags": [
+      "import",
+      "ext"
+    ],
     "canonicalShot": false
   },
   {
@@ -2513,7 +2557,10 @@
     "chunkIndex": 7,
     "lineIndex": 5,
     "text": "\t\t\ttext: PropTypes.string.isRequired",
-    "tags": ["ext", "field"],
+    "tags": [
+      "ext",
+      "field"
+    ],
     "canonicalShot": false
   },
   {
@@ -2524,7 +2571,216 @@
     "chunkIndex": 7,
     "lineIndex": 23,
     "text": "\t\texpect(console.error).toHaveBeenCalledOnce();",
-    "tags": ["ext", "stdlib", "call", "method", "field"],
+    "tags": [
+      "ext",
+      "stdlib",
+      "call",
+      "method",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/2:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 2,
+    "lineIndex": 0,
+    "text": "use Psr\\Container\\ContainerInterface;",
+    "tags": [
+      "import",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/20:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 20,
+    "lineIndex": 0,
+    "text": "use function strtoupper;",
+    "tags": [
+      "import",
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/21:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 21,
+    "lineIndex": 0,
+    "text": "class App extends RouteCollectorProxy implements RequestHandlerInterface",
+    "tags": [
+      "def",
+      "type",
+      "xfile",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/23:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 23,
+    "lineIndex": 0,
+    "text": "    protected RouteResolverInterface $routeResolver;",
+    "tags": [
+      "def",
+      "field",
+      "type",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/25:15",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 25,
+    "lineIndex": 15,
+    "text": "        $this->routeResolver = $routeResolver ?? new RouteResolver($this->routeCollector);",
+    "tags": [
+      "field",
+      "local",
+      "type",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/25:16",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 25,
+    "lineIndex": 16,
+    "text": "        $routeRunner = new RouteRunner($this->routeResolver, $this->routeCollector->getRouteParser(), $this);",
+    "tags": [
+      "local",
+      "type",
+      "field",
+      "method",
+      "xfile"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "php/slim/0062_App/28:2",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 28,
+    "lineIndex": 2,
+    "text": "        $this->middlewareDispatcher->add($middleware);",
+    "tags": [
+      "field",
+      "method",
+      "xfile",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/34:0",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 34,
+    "lineIndex": 0,
+    "text": "    public function handle(ServerRequestInterface $request): ResponseInterface",
+    "tags": [
+      "def",
+      "type",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/34:2",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 34,
+    "lineIndex": 2,
+    "text": "        $response = $this->middlewareDispatcher->handle($request);",
+    "tags": [
+      "local",
+      "field",
+      "method",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0062_App/34:11",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0062_App",
+    "chunkIndex": 34,
+    "lineIndex": 11,
+    "text": "        $method = strtoupper($request->getMethod());",
+    "tags": [
+      "local",
+      "stdlib",
+      "call",
+      "method",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0070_MiddlewareDispatcher/25:10",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0070_MiddlewareDispatcher",
+    "chunkIndex": 25,
+    "lineIndex": 10,
+    "text": "        if (is_callable($middleware)) {",
+    "tags": [
+      "stdlib",
+      "call",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0070_MiddlewareDispatcher/37:37",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0070_MiddlewareDispatcher",
+    "chunkIndex": 37,
+    "lineIndex": 37,
+    "text": "                            throw new RuntimeException(sprintf('Middleware %s does not exist', $resolved));",
+    "tags": [
+      "stdlib",
+      "type",
+      "call",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "php/slim/0061_ResponseEmitter/16:5",
+    "language": "php",
+    "codebase": "slim",
+    "fileId": "0061_ResponseEmitter",
+    "chunkIndex": 16,
+    "lineIndex": 5,
+    "text": "                $header = sprintf('%s: %s', $name, $value);",
+    "tags": [
+      "stdlib",
+      "call",
+      "local"
+    ],
     "canonicalShot": false
   }
 ]

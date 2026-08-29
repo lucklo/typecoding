@@ -419,14 +419,24 @@ export function segmentNamesSymbol(text: string, name: string): boolean {
   if (unquoted === name) {
     return true;
   }
-  // qualifier segment in front of a qualified type: `tea.`, `(tea.`, `[]key.`
-  // (`#` = JS private names: `this.#routes.push` tokenizes as `.#routes.`)
-  if (/^[^\w$#]*([\w$#]+)\.$/.exec(text)?.[1] === name) {
+  // glued segment (join.ts qualifierSegment): a qualifier in front of a
+  // qualified type (`tea.`, `(tea.`, `[]key.`, `std::`, `Slim\\`) or a name
+  // the highlight query never captured, fused with the punctuation around
+  // it (`RouteRunner(`, `HttpException)`, `static::`). `#` counts as part
+  // of the identifier: a JS private name IS `#routes`, and `this.#routes.`
+  // tokenizes as one segment `.#routes.`.
+  if (/^[^\w$#]*([\w$#]+)[^\w$]*$/.exec(text)?.[1] === name) {
     return true;
   }
   if (unquoted.endsWith(name)) {
     const before = unquoted[unquoted.length - name.length - 1];
-    return before === undefined || !/[\w$]/.test(before);
+    if (before === undefined || !/[\w$]/.test(before)) {
+      return true;
+    }
+  }
+  // sigil: a PHP variable/property segment `$name` names the symbol `name`
+  if (text.startsWith("$") && text.length > 1) {
+    return segmentNamesSymbol(text.slice(1), name);
   }
   const compound = /^([^(]*)\((.*)\)$/.exec(name);
   if (compound !== null) {

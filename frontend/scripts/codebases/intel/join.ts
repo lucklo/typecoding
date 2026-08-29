@@ -444,11 +444,14 @@ export function segmentContaining(
   return undefined;
 }
 
-/** A qualifier segment: the tokenizer glues a package qualifier and its
- *  leading punctuation to one segment in front of a qualified type
- *  (`tea.Model` → `tea.` + `Model`; `(tea.`, `[]key.`). An occurrence of the
- *  qualifier lands on that segment when the segment text from the occurrence
- *  offset is exactly `<ident>.` and only punctuation precedes it. */
+/** A glued segment: the tokenizer sometimes fuses an identifier with the
+ *  punctuation around it into ONE segment — a package qualifier in front of
+ *  a qualified type (`tea.Model` → `tea.` + `Model`; `(tea.`, `[]key.`), or a
+ *  name the highlight query does not capture (PHP `new RouteRunner(`,
+ *  `instanceof HttpException)`, `static::`). An occurrence of the identifier
+ *  lands on that segment when only punctuation precedes it inside the segment
+ *  and only punctuation follows it (`segmentNamesSymbol` in check.ts accepts
+ *  the same shape). */
 export function qualifierSegment(
   line: CodeLine,
   col: number,
@@ -462,7 +465,12 @@ export function qualifierSegment(
   if (!/^[^\w$]*$/.test(before)) {
     return undefined;
   }
-  if (seg.text.slice(seg.offset) !== `${ident}.`) {
+  const rest = seg.text.slice(seg.offset);
+  if (!rest.startsWith(ident) || !/^[^\w$]*$/.test(rest.slice(ident.length))) {
+    return undefined;
+  }
+  // an exact segment is not glued — `segmentAtColumn` owns that case
+  if (seg.text === ident) {
     return undefined;
   }
   return { segmentIndex: seg.segmentIndex, text: seg.text };

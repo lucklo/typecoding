@@ -1,0 +1,17 @@
+# typecode intel — base PHPStan configuration for the IntelRule extractor.
+# The adapter generates a per-run neon that `includes` this file and adds
+# `paths` (the served files) + `tmpDir` (inside the work dir, so every build is
+# cold). phpVersion is pinned so stub signatures/`@since` gating do not depend
+# on the host's PHP patch level; one process keeps the JSONL append order stable.
+parameters:
+    level: 0
+    phpVersion: 80500
+    parallel:
+        maximumNumberOfProcesses: 1
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        - '#.*#'
+services:
+    -
+        class: TypecodeIntel\IntelRule
+        tags: [phpstan.rules.rule]
