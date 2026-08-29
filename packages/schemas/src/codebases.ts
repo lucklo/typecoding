@@ -76,6 +76,12 @@ export const CodeChunkSchema = z.object({
   lineCount: z.number().int().nonnegative(),
   /** doc/leading comment lines rendered dim above the chunk (never typed) */
   docComment: z.array(z.string()).optional(),
+  /**
+   * 1-based source line of `lines[0]` (emitted by buildChunks for every chunk;
+   * absent on files built before the field existed — auto-chunked files are
+   * contiguous, so Σ previous chunk line counts + 1 reconstructs it exactly).
+   */
+  startLine: z.number().int().positive().optional(),
   lines: z.array(CodeLineSchema).min(1),
 });
 export type CodeChunk = z.infer<typeof CodeChunkSchema>;
@@ -234,6 +240,132 @@ export function isTestFile(language: string, path: string): boolean {
 export const CodebaseSpineSchema = z.array(CodeIndexEntrySchema);
 export type CodebaseSpine = z.infer<typeof CodebaseSpineSchema>;
 
+/* --------------------------------- intel ---------------------------------- */
+
+/**
+ * Per-file "intel" sidecar (`files/<fileId>.intel.json`): deterministic,
+ * ingest-time, per-line contextual metadata (what each identifier is, its
+ * signature + doc, where it is defined). Produced in the SAME build pass as
+ * `files/<fileId>.json` so the (chunkIndex, lineIndex, segmentIndex)
+ * coordinates are authoritative. Lazily fetched by the context panel; an
+ * absent sidecar simply means "no metadata" — the UI never guesses.
+ */
+export const CodeIntelKindSchema = z.enum([
+  "function",
+  "method",
+  "type",
+  "struct",
+  "interface",
+  "class",
+  "enum",
+  "field",
+  "variable",
+  "constant",
+  "parameter",
+  "package",
+  "module",
+  "unknown",
+]);
+export type CodeIntelKind = z.infer<typeof CodeIntelKindSchema>;
+
+/** `precise` = a real indexer (SCIP/LSP) with dependencies resolved;
+ *  `fallback` = build-time tree-sitter name resolution (always marked). */
+export const CodeIntelTierSchema = z.enum(["precise", "fallback"]);
+export type CodeIntelTier = z.infer<typeof CodeIntelTierSchema>;
+
+export const CodeIntelRoleSchema = z.enum([
+  "def",
+  "call",
+  "ref",
+  "type",
+  "field",
+  "import",
+  "local",
+]);
+export type CodeIntelRole = z.infer<typeof CodeIntelRoleSchema>;
+
+export const CodeIntelDefSchema = z.object({
+  where: z.enum(["corpus", "stdlib", "external"]),
+  /** corpus: repo-relative path; stdlib: "<pkg or module>/<file>" as reported
+   *  by the indexer; external: "<module>@<version>/<path>" */
+  path: z.string(),
+  /** 1-based source line at the definition */
+  line: z.number().int().positive().optional(),
+  /** corpus only: served file id of the defining file */
+  fileId: z.string().optional(),
+  /** corpus only, when the defining line is inside a served chunk */
+  chunkIndex: z.number().int().nonnegative().optional(),
+  lineIndex: z.number().int().nonnegative().optional(),
+  /** "fmt", "github.com/charmbracelet/x/term", "httpx._client", "npm:hono" */
+  pkg: z.string().optional(),
+  /** external module version ("v0.2.1", "3.22.4"), or the toolchain for
+   *  stdlib ("go1.27.0") */
+  version: z.string().optional(),
+  /** pkg.go.dev / docs.rs / GitHub permalink — deterministic from
+   *  (pkg, version, name) */
+  url: z.string().optional(),
+});
+export type CodeIntelDef = z.infer<typeof CodeIntelDefSchema>;
+
+export const CodeIntelSymbolSchema = z.object({
+  /** canonical, stable across builds: SCIP symbol string, or
+   *  "ts:<path>#<container>.<name>" for the fallback tier */
+  id: z.string(),
+  kind: CodeIntelKindSchema,
+  name: z.string(),
+  /** "fmt.Errorf", "(*Program).releaseTerminal", "Client.request" */
+  qualifiedName: z.string().optional(),
+  /** one line, whitespace-collapsed, language-idiomatic (as an IDE hover) */
+  signature: z.string().max(200),
+  /** marker-stripped lines; first paragraph first */
+  doc: z.array(z.string()).max(12).optional(),
+  def: CodeIntelDefSchema,
+  tier: CodeIntelTierSchema,
+  /** fallback tier only: 0..1 confidence of the name-based resolution */
+  confidence: z.number().min(0).max(1).optional(),
+});
+export type CodeIntelSymbol = z.infer<typeof CodeIntelSymbolSchema>;
+
+export const CodeIntelLineSchema = z.object({
+  /** chunkIndex */
+  c: z.number().int().nonnegative(),
+  /** lineIndex (raw index into chunk.lines) */
+  l: z.number().int().nonnegative(),
+  /** index into symbols: function/method/type containing this line */
+  enclosing: z.number().int().nonnegative().optional(),
+  /** [segmentIndex, symbolIndex, role]; sorted by segmentIndex; at most one
+   *  entry per segment */
+  refs: z.array(
+    z.tuple([
+      z.number().int().nonnegative(),
+      z.number().int().nonnegative(),
+      CodeIntelRoleSchema,
+    ]),
+  ),
+});
+export type CodeIntelLine = z.infer<typeof CodeIntelLineSchema>;
+
+export const CodeFileIntelSchema = z.object({
+  version: z.literal(1),
+  fileId: z.string(),
+  language: z.string(),
+  codebase: z.string(),
+  commit: z.string(),
+  /** exact tool + versions that produced this file, e.g.
+   *  "scip-go v0.1.24 / go1.27.0 / scip 0.5.2" or
+   *  "tree-sitter-go 0.25.0 tags (web-tree-sitter 0.25.10)" */
+  tool: z.string(),
+  /** file-level tier; a precise file may still contain fallback symbols
+   *  (marked per symbol) */
+  tier: CodeIntelTierSchema,
+  /** per-file symbol table (dedup), sorted by first use in (c, l, segment) */
+  symbols: z.array(CodeIntelSymbolSchema),
+  /** one record per TYPEABLE line that has ≥1 ref or an enclosing symbol;
+   *  sorted by (c, l) */
+  lines: z.array(CodeIntelLineSchema),
+});
+export type CodeFileIntel = z.infer<typeof CodeFileIntelSchema>;
+
 /**
  * The bootstrap document (`index.json`): tiny + revalidated. Carries codebase
  * meta + totals and points at the content-hashed `spine` file. Splitting the
@@ -260,8 +392,21 @@ export const CodebaseIndexSchema = z.object({
    * Absent when the codebase has no curated bundles (or a sample build).
    */
   bundles: z.string().optional(),
+  /**
+   * Present when the build produced per-file intel sidecars
+   * (`files/<fileId>.intel.json`, see {@link CodeFileIntelSchema}). `tool`
+   * records the pinned indexer versions; `tier` is the codebase-level tier.
+   */
+  intel: z
+    .object({
+      tool: z.string(),
+      tier: CodeIntelTierSchema,
+      files: z.number().int().nonnegative(),
+    })
+    .optional(),
 });
 export type CodebaseIndex = z.infer<typeof CodebaseIndexSchema>;
+
 
 /* -------------------------------- bundles --------------------------------- */
 
