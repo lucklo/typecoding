@@ -335,6 +335,47 @@ export function signatureNode(st: StructureRule, node: Node): Node {
  * declared type / parameter list sits on the nearest node between the name
  * and that wrapper which actually carries it.
  */
+/**
+ * Re-anchor a definition capture that upstream hung on the CONTAINER.
+ *
+ * `tree-sitter-swift`'s own `tags.scm` carries
+ * `(class_declaration (class_body (property_declaration (pattern
+ * (simple_identifier) @name)))) @definition.property` — the captured
+ * definition node is the whole class, so the property would inherit the
+ * class's signature, def line and container (`ChunkedTests.fruits` came out as
+ * `final class ChunkedTests: XCTestCase` at the class's line). When the
+ * captured node is a type SHAPE and the captured name sits deeper than the
+ * shape's own name, the real declaration is the last node on the path from the
+ * name up to the shape's direct child: return that instead. A capture that
+ * names the shape itself (`(class_declaration name: (user_type (type_identifier)
+ * @name)) @definition.extension`) is left untouched.
+ */
+export function reanchorCapture(
+  st: StructureRule,
+  node: Node,
+  nameNode: Node,
+): Node {
+  if (st.shapes[node.type] === undefined && st.shapeOf?.(node) === undefined) {
+    return node;
+  }
+  let n: Node = nameNode;
+  let prev: Node = nameNode;
+  for (let guard = 0; guard < 12; guard++) {
+    const parent: Node | null = n.parent;
+    if (parent === null) break;
+    if (
+      parent.startIndex === node.startIndex &&
+      parent.endIndex === node.endIndex &&
+      parent.type === node.type
+    ) {
+      return prev === nameNode ? node : prev;
+    }
+    prev = n;
+    n = parent;
+  }
+  return node;
+}
+
 export function detailNode(st: StructureRule, node: Node, nameNode: Node): Node {
   const same = (a: Node, b: Node): boolean =>
     a.startIndex === b.startIndex && a.endIndex === b.endIndex && a.type === b.type;

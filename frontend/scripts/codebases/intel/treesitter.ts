@@ -53,6 +53,7 @@ import {
   buildTypeInfo,
   declaredTypeOf,
   detailNode,
+  reanchorCapture,
   genericDoc,
   genericRefShape,
   genericSignature,
@@ -654,8 +655,11 @@ function analyseFile(
     if (defCap === undefined || nameCap === undefined) continue;
     let kind = spec.kinds[defCap.name];
     if (kind === undefined) continue;
-    const node = defCap.node;
     const nameNode = nameCap.node;
+    const node =
+      profile === undefined
+        ? defCap.node
+        : reanchorCapture(profile.structure, defCap.node, nameNode);
     const name = nameNode.text;
     if (name.length === 0) continue;
     const dedupe = `${nameNode.startIndex}:${defCap.name}`;
@@ -906,7 +910,21 @@ function analyseFile(
         if (fn !== undefined) {
           scopeNode = fn;
           isLocal = true;
-          kind = kw.type === "const" ? "constant" : "variable";
+          // a `const X = struct {…}` inside a comptime type function (zig's
+          // generics: `pub fn Server(comptime H: type) type { const Executor =
+          // struct {…} }`) is a TYPE declaration, not a constant — it is what
+          // the member pass hangs a member list on, and `check-intel` flags the
+          // mismatch. Scope stays local; only the label follows the value.
+          const vt = value?.type;
+          kind =
+            vt === "struct_declaration" ||
+            vt === "opaque_declaration" ||
+            vt === "enum_declaration" ||
+            vt === "union_declaration"
+              ? zigTopLevelDecl(value, true, name).kind
+              : kw.type === "const"
+                ? "constant"
+                : "variable";
         } else {
           const decl = zigTopLevelDecl(value, kw.type === "const", name);
           kind = decl.kind;
@@ -1143,6 +1161,9 @@ function initializerType(
   return {};
 }
 
+/** How close to the reference the ranked corpus candidate was found. */
+type RankScope = "file" | "pkg" | "corpus";
+
 /** Kinds a written type name may legitimately resolve to. */
 const TYPE_KINDS: ReadonlySet<string> = new Set([
   "type",
@@ -1151,6 +1172,43 @@ const TYPE_KINDS: ReadonlySet<string> = new Set([
   "interface",
   "enum",
 ]);
+
+/**
+ * Narrow the corpus-wide candidates of a BARE (unqualified) identifier before
+ * ranking them.
+ *
+ * `byName` holds top-level definitions AND members, so a bare `Override` sees
+ * both the top-level `pub struct Override` and the enum variant
+ * `IgnoreMatchInner::Override` declared in another file — and path order alone
+ * picked the variant. A bare identifier can only denote a member if the member
+ * was imported by name, which the import branch has already tried, so a
+ * top-level definition always wins; and a name written in TYPE position can
+ * only denote a type. Each filter is applied only when it leaves something
+ * behind, so this can never turn a hit into a miss — it only removes candidates
+ * that the language forbids at this occurrence.
+ */
+/** Every directory / file-name segment of a corpus path, with and without the
+ *  extension (`crates/ignore/src/overrides.rs` → …, `overrides.rs`,
+ *  `overrides`), so a written module segment can be matched against it. */
+function pathSegments(p: string): Set<string> {
+  const out = new Set<string>();
+  for (const s of p.split("/")) {
+    out.add(s);
+    out.add(s.replace(/\.[^.]+$/, ""));
+  }
+  return out;
+}
+
+function narrowBare(cands: Def[], ref: RawRef): Def[] {
+  let out = cands;
+  const keep = (f: (d: Def) => boolean): void => {
+    const next = out.filter(f);
+    if (next.length > 0 && next.length < out.length) out = next;
+  };
+  if (ref.isType) keep((d) => TYPE_KINDS.has(d.kind));
+  keep((d) => d.container === undefined);
+  return out;
+}
 
 /** Every type reference a served symbol shows (v2 structure), in a fixed
  *  order so the linking pass is deterministic. */
@@ -1784,20 +1842,31 @@ function detectVersions(
 }
 
 /**
- * HERMETIC mode (`INTEL_FALLBACK_HERMETIC=1`).
+ * HERMETIC mode — the DEFAULT since the audit-fix pass.
  *
- * Three of the thirteen fallback rows — go, python, zig — read the HOST
+ * Three of the thirteen fallback rows — go, python, zig — can read the HOST
  * toolchain (`go env GOROOT/GOMODCACHE`, the venv interpreter, `zig env`) to
  * index stdlib and dependency SOURCE. That is strictly better data, but it
  * makes the sidecar bytes a function of the machine: a box with a different
- * Go, or none at all, produces different bytes for the same clone, which
- * breaks the round's byte-identical portability gate. Hermetic mode skips
- * those three lookups so every language in this tier is a pure function of
- * (clone bytes, grammar version, extractor version). The measured quality
- * cost of turning it on is in §5 of the row README.
+ * Go, or none at all, produces different bytes for the same clone (measured:
+ * 109 of 111 go/bubbletea sidecars differ), and the content it selects is
+ * platform-flavoured (`zerrors_darwin_amd64.go`). That breaks the round's
+ * byte-identical portability gate, so the tier defaults to skipping those
+ * lookups: every language is then a pure function of (clone bytes, grammar
+ * version, extractor version) on any host.
+ *
+ * `INTEL_FALLBACK_COUPLED=1` (equivalently `INTEL_FALLBACK_HERMETIC=0`) opts
+ * back into the host lookups for a single-machine ingest that wants the richer
+ * data and accepts host-dependent bytes; the host toolchain is then stamped
+ * into the sidecar `tool` string. The measured A/B price of each mode is in §5
+ * of the row README.
  */
 function isHermetic(): boolean {
-  return process.env["INTEL_FALLBACK_HERMETIC"] === "1";
+  if (process.env["INTEL_FALLBACK_HERMETIC"] === "1") return true;
+  return (
+    process.env["INTEL_FALLBACK_COUPLED"] !== "1" &&
+    process.env["INTEL_FALLBACK_HERMETIC"] !== "0"
+  );
 }
 
 /**
@@ -1853,7 +1922,7 @@ async function detectToolchain(
     (language === "go" || language === "python" || language === "zig")
   ) {
     tc.note.push(
-      `${language}: INTEL_FALLBACK_HERMETIC=1 — host toolchain not consulted, stdlib/external symbols are occurrence-only`,
+      `${language}: hermetic (default) — host toolchain not consulted, stdlib/external symbols are occurrence-only; INTEL_FALLBACK_COUPLED=1 turns the lookup on`,
     );
     log(
       `treesitter: hermetic mode — no ${language} toolchain lookup (portable bytes, no stdlib source)`,
@@ -3118,10 +3187,21 @@ class TreesitterExtractor implements IntelExtractor {
     return best;
   }
 
+  /** Every non-local corpus definition of `name`, in parse order. */
+  private corpusDefs(name: string, keep?: (d: Def) => boolean): Def[] {
+    const out: Def[] = [];
+    for (const f of this.parsed.values()) {
+      for (const d of f.byName.get(name) ?? []) {
+        if (keep === undefined || keep(d)) out.push(d);
+      }
+    }
+    return out;
+  }
+
   private rankCorpus(
     cands: Def[],
     pf: ParsedFile,
-  ): { def: Def; confidence: number } | undefined {
+  ): { def: Def; confidence: number; scope: RankScope } | undefined {
     if (cands.length === 0) return undefined;
     const dir = posix.dirname(pf.path);
     const paths = orderGoFiles([...new Set(cands.map((d) => d.path))]);
@@ -3131,7 +3211,9 @@ class TreesitterExtractor implements IntelExtractor {
         (rank.get(a.path) ?? 0) - (rank.get(b.path) ?? 0) || a.line - b.line,
     );
     const sameFile = sorted.find((d) => d.path === pf.path);
-    if (sameFile !== undefined) return { def: sameFile, confidence: 0.85 };
+    if (sameFile !== undefined) {
+      return { def: sameFile, confidence: 0.85, scope: "file" };
+    }
     const samePkg = sorted.filter(
       (d) =>
         posix.dirname(d.path) === dir &&
@@ -3150,6 +3232,7 @@ class TreesitterExtractor implements IntelExtractor {
         def: firstInPkg,
         confidence:
           samePkg.length === 1 ? 0.75 : variants.size === 1 ? 0.7 : 0.5,
+        scope: "pkg",
       };
     }
     const distinct = new Set(sorted.map((d) => d.path)).size;
@@ -3158,6 +3241,7 @@ class TreesitterExtractor implements IntelExtractor {
     return {
       def,
       confidence: distinct === 1 ? 0.5 : distinct <= 3 ? 0.35 : 0.25,
+      scope: "corpus",
     };
   }
 
@@ -3210,15 +3294,16 @@ class TreesitterExtractor implements IntelExtractor {
     ).size;
     const r = this.rankCorpus(cands, pf);
     if (r === undefined) return undefined;
-    return {
-      def: r.def,
-      confidence:
-        distinctContainers === 1
-          ? Math.min(r.confidence, 0.55)
-          : distinctContainers <= 3
-            ? 0.35
-            : 0.25,
-    };
+    // The qualifier's type is UNKNOWN here: `x.foo()` where nothing in the file
+    // says what `x` is. One container in the whole corpus declaring `foo`, or a
+    // declaration in THIS file, forces the pick; several containers in other
+    // files is a coin flip between same-named members of unrelated types, and
+    // that is how a reference lands on a real but WRONG symbol
+    // (`command_builder.async_stderr()` → `DecompressionReaderBuilder` instead
+    // of `CommandReaderBuilder`). Decline instead of guessing: an uncovered
+    // segment is a smaller lie than a confident wrong answer.
+    if (distinctContainers > 1 && r.scope !== "file") return undefined;
+    return { def: r.def, confidence: Math.min(r.confidence, 0.55) };
   }
 
   private async resolveRef(
@@ -3345,6 +3430,41 @@ class TreesitterExtractor implements IntelExtractor {
           confidence: 0.55,
         });
       }
+      // (d2) a QUALIFIED PATH written out in full into the CORPUS:
+      //      `ignore::overrides::Override::empty()`, `com.foo.Bar.baz()`. The
+      //      head names no import, no local and no same-file symbol, so the
+      //      chain is a module path that may end in a type name. Both shapes
+      //      are checked against something the source states — the container
+      //      name, or the file path the module segment names — never a bare
+      //      same-name guess.
+      if (
+        imp === undefined &&
+        headLocal === undefined &&
+        pf.byName.get(head) === undefined
+      ) {
+        const last = chain[chain.length - 1];
+        if (last !== undefined) {
+          // (i) the tail is a member of a corpus type NAMED by the last segment
+          const byType = this.memberByType(pf, last, name);
+          if (byType !== undefined) return done(byType);
+          // (ii) the last segment names the module: keep only definitions
+          //      whose file path carries that segment
+          const cands = narrowBare(
+            this.corpusDefs(name, (d) => pathSegments(d.path).has(last)),
+            ref,
+          );
+          // the written path must single one file out: two files under a
+          // `searcher/` directory both carrying a `BinaryDetection` is a coin
+          // flip again, and this branch exists to stop those
+          const r =
+            new Set(cands.map((d) => d.path)).size === 1
+              ? this.rankCorpus(cands, pf)
+              : undefined;
+          if (r !== undefined) {
+            return done({ def: r.def, confidence: Math.max(r.confidence, 0.7) });
+          }
+        }
+      }
       // (e) member by name only
       return done(this.memberByName(pf, name, ref.isCall));
     }
@@ -3441,11 +3561,7 @@ class TreesitterExtractor implements IntelExtractor {
       }
     }
     // same package / corpus-wide
-    const cands: Def[] = [];
-    for (const f of this.parsed.values()) {
-      for (const d of f.byName.get(name) ?? []) cands.push(d);
-    }
-    let r = this.rankCorpus(cands, pf);
+    let r = this.rankCorpus(narrowBare(this.corpusDefs(name), ref), pf);
     if (r !== undefined && r.def.alias !== undefined) {
       const owner = await this.corpusPackage(
         this.language === "go" ? posix.dirname(r.def.path) : r.def.path,
@@ -3455,7 +3571,7 @@ class TreesitterExtractor implements IntelExtractor {
           ? undefined
           : await this.followAlias(owner, r.def, 0);
       if (followed !== undefined) {
-        r = { def: followed.def, confidence: r.confidence };
+        r = { def: followed.def, confidence: r.confidence, scope: r.scope };
       }
     }
     if (r !== undefined && (this.language !== "go" || r.confidence >= 0.75)) {

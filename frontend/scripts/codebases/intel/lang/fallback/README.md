@@ -36,47 +36,53 @@ Records carry the v2 structure (`sig` with typed parameters and per-parameter do
 members, `declaredType`), a `def` with `where`/`path`/`line`/`pkg`/`version`/`url`, and a
 `confidence` in 0..1 that says how the name was resolved. Tier is always `"fallback"`.
 
-Dependencies are NOT indexed for the ten profile-driven grammars (no toolchain to find them):
-stdlib/external symbols become `pkg` + `version` (from `package.json` / `Cargo.lock` /
-`composer.json`) + a deterministic documentation URL. Go, Python and Zig keep the round-1 behaviour
-of indexing GOROOT/GOMODCACHE, the venv and `zig env`'s lib dir, because locating those costs one
-`go env` / `python -c` / `zig env` call.
+Dependencies are NOT indexed (no toolchain to find them): stdlib/external symbols become `pkg` +
+`version` (from `package.json` / `Cargo.lock` / `composer.json` / `go.mod`) + a deterministic
+documentation URL. Go, Python and Zig CAN additionally index GOROOT/GOMODCACHE, the venv and
+`zig env`'s lib dir — one `go env` / `python -c` / `zig env` call — but that is **off by default**;
+see the next section.
 
-## `INTEL_FALLBACK_HERMETIC=1` — the portability switch
+## Hermetic by default · `INTEL_FALLBACK_COUPLED=1` — the portability switch
 
 Those three lookups are the ONE thing in this tier that reads the machine, and they make the
 sidecar bytes a function of it: a box with a different Go — or none — produces different bytes for
-the same clone. Two mechanisms keep that honest.
+the same clone (measured: **109 of 111** go/bubbletea sidecars differ), and the content they select
+is platform-flavoured (`zerrors_darwin_amd64.go`, `syscall_darwin.go`). The round's portability
+gate says nothing OS- or host-specific may reach a sidecar, so:
 
-1. **The host toolchain is stamped into the sidecar `tool` string** (`…, go1.27.0`,
-   `…, python 3.13.15`, `…, zig 0.16.0`, or `…, hermetic`), so a sidecar always declares what
-   produced it and two hosts are distinguishable instead of silently different. The other ten
-   languages get no stamp because they consult nothing.
-2. **`INTEL_FALLBACK_HERMETIC=1` skips the three lookups entirely.** Every language is then a pure
-   function of (clone bytes, grammar version, extractor version) and all 13 are byte-identical on
-   any host. Measured on the round's pilots (`diff -r` of a macOS build against an
-   ubuntu:24.04 arm64 container with no go/python3/zig installed): **0 diff lines on 13/13**.
+1. **The default is hermetic**: the three lookups are skipped, every language is a pure function of
+   (clone bytes, grammar version, extractor version), and all 13 are byte-identical on any host.
+   Measured on the round's pilots (`diff -r` of a macOS build against an ubuntu:24.04 arm64
+   container with no go/python3/zig installed): **0 diff lines on 13/13**.
+2. **`INTEL_FALLBACK_COUPLED=1` opts back in** for a single-machine ingest that wants stdlib and
+   dependency SOURCE and accepts host-dependent bytes. The host toolchain is then **stamped into
+   the sidecar `tool` string** (`…, go1.27.0`, `…, python 3.13.15`, `…, zig 0.16.0`; hermetic
+   stamps `…, hermetic`), so a sidecar always declares what produced it and two hosts are
+   distinguishable instead of silently different. The other ten languages get no stamp because they
+   consult nothing, in either mode.
 
 The price of hermetic mode is stdlib/dependency SOURCE — signatures and docs for symbols that live
 outside the clone. Measured against `ctx-eval` truth (301 targets, gopls/jedi/tsserver/
-rust-analyzer/zls oracles):
+rust-analyzer/zls oracles), same extractor, both modes:
 
-| | coupled (default) | hermetic |
+| | hermetic (default) | coupled (`INTEL_FALLBACK_COUPLED=1`) |
 |---|---|---|
-| go | cov 0.980 · prec 1.000 · rec 0.980 · kind 1.000 | 0.953 · 0.993 · 0.947 · 0.818 |
-| python | 0.885 · 1.000 · 0.885 · 0.804 | 0.885 · 1.000 · 0.885 · 0.696 |
-| zig | 1.000 · 1.000 · 1.000 · 0.978 | 0.822 · 0.919 · 0.756 · 0.892 |
-| overall (5 langs) | 0.947 · 0.979 · 0.927 · 0.951 | 0.907 · 0.963 · 0.874 · 0.824 |
+| go | cov 0.953 · prec 0.993 · rec 0.947 · kind 0.818 | 0.980 · 1.000 · 0.980 · 1.000 |
+| python | 0.885 · 1.000 · 0.885 · 0.696 | 0.885 · 1.000 · 0.885 · 0.804 |
+| zig | 0.822 · 0.919 · 0.756 · 0.892 | 1.000 · 1.000 · 1.000 · 0.978 |
+| overall (5 langs) | 0.900 · 0.978 · 0.880 · 0.834 | 0.940 · 0.993 · 0.934 · 0.961 |
 
 rust and typescript are unchanged by the switch (they never had a toolchain in this tier).
 
-**Which to use.** A single-machine ingest should leave it off — the data is better. A reproducible
-or multi-machine ingest, or any run that must diff against another box, should set it, or pin
-go/python/zig from `tools.lock.json` and accept that the pin is now part of the build inputs.
+**Which to use.** A reproducible, re-runnable or multi-machine ingest — and any run that must diff
+against another box — uses the default. A single-machine ingest that wants the richer data sets
+`INTEL_FALLBACK_COUPLED=1`, pins go/python/zig from `tools.lock.json` rows 18–20 and treats the pin
+as a build input.
 
 ## Pins
 
 `tools.lock.json` — 20 rows: 12 npm grammars, `web-tree-sitter`, node, the 3 vendored WASM
-grammars with their sha256, and the 3 OPTIONAL host toolchains (go / python / zig) that only the
-corresponding language consults and that `INTEL_FALLBACK_HERMETIC=1` turns off. Every row carries the same `linux`/`macos` install line
+grammars with their sha256 (verified by `deps.sh toolchain`, not merely looked for), and the 3
+OPTIONAL host toolchains (go / python / zig) that only the corresponding language consults and only
+under `INTEL_FALLBACK_COUPLED=1`. Every row carries the same `linux`/`macos` install line
 (`pnpm install --frozen-lockfile`), which is the whole install story for this tier.

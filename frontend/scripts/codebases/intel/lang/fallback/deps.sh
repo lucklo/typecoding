@@ -12,9 +12,10 @@
 #
 #   deps.sh --requirements   what each OS needs (nothing but node)
 #
-# INTEL_FALLBACK_HERMETIC=1 additionally disables the go/python/zig stdlib
-# lookups, making all 13 languages byte-identical on any host (see README.md).
-#   deps.sh toolchain        verify node + grammar assets (idempotent)
+# The tier is HERMETIC by default: the go/python/zig stdlib lookups are off, so
+# all 13 languages are byte-identical on any host. INTEL_FALLBACK_COUPLED=1
+# turns them back on for a single-machine ingest (see README.md).
+#   deps.sh toolchain        verify node + grammar assets + wasm sha256
 #   deps.sh clone <path>     verify a clone can be indexed (no install)
 set -euo pipefail
 
@@ -32,10 +33,11 @@ requirements() {
     *)      echo "unsupported OS $(uname -s): node >= ${NODE_MIN} is the only requirement" ;;
   esac
   echo "both: pnpm install --frozen-lockfile in the repo root (grammar packages come from pnpm-lock.yaml)"
-  echo "optional, 3 languages only: go / python3 / zig on PATH make go, python and zig index their"
-  echo "  stdlib SOURCE. They are NOT required and NOT installed here -- absent is a supported state."
-  echo "  They DO change the sidecar bytes, so they are stamped into the sidecar tool string;"
-  echo "  export INTEL_FALLBACK_HERMETIC=1 to skip the lookup and get host-independent bytes on all 13."
+  echo "optional, 3 languages only, OFF by default: INTEL_FALLBACK_COUPLED=1 makes go, python and"
+  echo "  zig index their stdlib SOURCE from go / python3 / zig on PATH. They are NOT required and NOT"
+  echo "  installed here -- absent is the default and a supported state. They DO change the sidecar"
+  echo "  bytes, so the host toolchain is stamped into the sidecar tool string; without the flag the"
+  echo "  stamp reads \`hermetic\` and all 13 languages are byte-identical on any host."
 }
 
 toolchain() {
@@ -44,16 +46,30 @@ toolchain() {
   major="$(node -p 'process.versions.node.split(".")[0]')"
   [ "$major" -ge "$NODE_MIN" ] || { echo "deps.sh: node $major < $NODE_MIN" >&2; exit 1; }
   local missing=0
-  for w in "$CODEBASES/wasm/swift.wasm" "$CODEBASES/wasm/kotlin.wasm" "$CODEBASES/wasm/zig.wasm"; do
-    [ -f "$w" ] || { echo "deps.sh: missing vendored grammar $w" >&2; missing=1; }
-  done
+  # the 3 vendored grammars are the only binary build inputs of this tier: they
+  # are pinned by sha256 in tools.lock.json, so CHECK them, do not just look.
+  local sha=""
+  if command -v sha256sum >/dev/null 2>&1; then sha="sha256sum"
+  elif command -v shasum >/dev/null 2>&1; then sha="shasum -a 256"; fi
+  while read -r rel want; do
+    local w="$FRONTEND/../$rel"
+    [ -f "$w" ] || { echo "deps.sh: missing vendored grammar $rel" >&2; missing=1; continue; }
+    if [ -n "$sha" ]; then
+      local got
+      got="$($sha "$w" | cut -d' ' -f1)"
+      [ "$got" = "$want" ] || {
+        echo "deps.sh: $rel sha256 $got != tools.lock.json $want" >&2; missing=1; }
+    else
+      echo "deps.sh: no sha256sum/shasum, $rel checked for existence only" >&2
+    fi
+  done < <(node -e 'for (const r of require(process.argv[1])) if (r.sha256) console.log(r.pin, r.sha256)' "$HERE/tools.lock.json")
   for p in tree-sitter-c tree-sitter-cpp tree-sitter-c-sharp tree-sitter-go tree-sitter-java \
            tree-sitter-javascript tree-sitter-typescript tree-sitter-php tree-sitter-python \
            tree-sitter-rust tree-sitter-kotlin tree-sitter-swift web-tree-sitter; do
     [ -d "$FRONTEND/node_modules/$p" ] || { echo "deps.sh: missing $p (run pnpm install --frozen-lockfile)" >&2; missing=1; }
   done
   [ "$missing" -eq 0 ] || exit 1
-  echo "fallback toolchain ok: node $(node -p 'process.versions.node'), 12 npm grammars + 3 vendored wasm"
+  echo "fallback toolchain ok: node $(node -p 'process.versions.node'), 12 npm grammars + 3 vendored wasm (sha256 verified)"
 }
 
 clone() {
