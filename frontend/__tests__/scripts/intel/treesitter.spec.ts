@@ -195,8 +195,9 @@ function symbolAt(
   for (let i = 0; i <= nth; i++) col = lines[line]!.indexOf(ident, col + 1);
   if (col < 0) throw new Error(`no ${ident} in ${lineText}`);
   const occ = rec.occurrences.find((o) => o.line === line && o.col === col);
-  if (occ === undefined)
+  if (occ === undefined) {
     throw new Error(`no occurrence at ${line + 1}:${col} (${ident})`);
+  }
   const sym = rec.symbols.get(occ.symbolId);
   if (sym === undefined) throw new Error(`unknown symbol ${occ.symbolId}`);
   return { ...sym, role: occ.role };

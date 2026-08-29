@@ -348,8 +348,9 @@ function commentDocOf(
 
 function trimDoc(lines: string[]): string[] | undefined {
   while (lines.length > 0 && (lines[0] ?? "").trim() === "") lines.shift();
-  while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "")
+  while (lines.length > 0 && (lines[lines.length - 1] ?? "").trim() === "") {
     lines.pop();
+  }
   return lines.length === 0 ? undefined : lines;
 }
 
@@ -357,14 +358,16 @@ function trimDoc(lines: string[]): string[] | undefined {
 function docstringOf(body: Node | null): string[] | undefined {
   if (body === null) return undefined;
   const first = body.namedChildren.find(nonNull);
-  if (first === undefined || first.type !== "expression_statement")
+  if (first === undefined || first.type !== "expression_statement") {
     return undefined;
+  }
   const str = first.namedChildren.find(nonNull);
   if (
     str === undefined ||
     (str.type !== "string" && str.type !== "concatenated_string")
-  )
+  ) {
     return undefined;
+  }
   const raw = str.text
     .replace(/^[rRuUbBfF]*("""|'''|"|')/, "")
     .replace(/("""|'''|"|')$/, "");
@@ -708,8 +711,9 @@ function analyseFile(
         signature = firstLine(node.text);
       } else if (node.type === "function_definition") {
         if (fn !== undefined && cls === undefined) continue; // nested function
-        if (fn !== undefined && fn.startIndex < (cls?.startIndex ?? -1))
+        if (fn !== undefined && fn.startIndex < (cls?.startIndex ?? -1)) {
           continue;
+        }
         if (
           cls !== undefined &&
           (fn === undefined || fn.startIndex > cls.startIndex)
@@ -750,8 +754,9 @@ function analyseFile(
         const first = node.namedChildren
           .filter(nonNull)
           .find((c) => c.type === "identifier");
-        if (first === undefined || first.startIndex !== nameNode.startIndex)
+        if (first === undefined || first.startIndex !== nameNode.startIndex) {
           continue;
+        }
         const fn = localScope(node);
         const value = node.namedChildren
           .filter(nonNull)
@@ -772,12 +777,13 @@ function analyseFile(
             "union_declaration",
             "opaque_declaration",
           ]);
-          if (outer !== undefined)
+          if (outer !== undefined) {
             container =
               field(outer.parent ?? outer, "name")?.text ??
               outer.parent?.namedChildren
                 .filter(nonNull)
                 .find((c) => c.type === "identifier")?.text;
+          }
         }
         exported = node.children.filter(nonNull).some((c) => c.type === "pub");
         doc = commentDocOf(node, spec, false) ?? undefined;
@@ -857,20 +863,24 @@ function analyseFile(
     if (doc !== undefined) def.doc = doc;
     if (scope !== undefined) def.scope = scope;
     if (typeInfo.name !== undefined) def.typeName = typeInfo.name;
-    if (typeInfo.qualifier !== undefined)
+    if (typeInfo.qualifier !== undefined) {
       def.typeQualifier = typeInfo.qualifier;
+    }
     if (alias !== undefined) def.alias = alias;
     if (initCall !== undefined) def.initCall = initCall;
     if (kind === "package") file.packageName = name;
     file.defs.push(def);
     if (isLocal || selfField) {
-      if (selfField && container !== undefined)
+      if (selfField && container !== undefined) {
         push(file.members, `${container}.${name}`, def);
+      }
       continue;
     }
-    if (container !== undefined)
+    if (container !== undefined) {
       push(file.members, `${container}.${name}`, def);
-    else push(file.byName, name, def);
+    } else {
+      push(file.byName, name, def);
+    }
     if (
       [
         "function",
@@ -910,10 +920,12 @@ function initializerType(
   let value: Node | null = null;
   if (key === "go" && node.type === "short_var_declaration") {
     value = field(node, "right")?.namedChildren.find(nonNull) ?? null;
-    if (value?.type === "unary_expression")
+    if (value?.type === "unary_expression") {
       value = value.namedChildren.find(nonNull) ?? null;
-    if (value?.type === "composite_literal")
+    }
+    if (value?.type === "composite_literal") {
       return typeNameOf(field(value, "type"));
+    }
     if (value?.type === "call_expression") {
       const fn = field(value, "function");
       const chain =
@@ -925,19 +937,22 @@ function initializerType(
     return {};
   }
   if (key === "python") {
-    if (node.type === "assignment") value = field(node, "right");
-    else if (node.type === "as_pattern")
+    if (node.type === "assignment") {
+      value = field(node, "right");
+    } else if (node.type === "as_pattern") {
       value = node.namedChildren.find(nonNull) ?? null;
+    }
     if (value?.type === "call") {
       const fn = field(value, "function");
       const chain =
         fn === null ? undefined : chainOf(fn, "object", "attribute");
       const last = chain?.[chain.length - 1];
-      if (chain !== undefined && last !== undefined && /^[A-Z]/.test(last))
+      if (chain !== undefined && last !== undefined && /^[A-Z]/.test(last)) {
         return {
           name: last,
           ...(chain.length > 1 ? { qualifier: chain[chain.length - 2] } : {}),
         };
+      }
       return chain === undefined ? {} : { initCall: chain };
     }
     return {};
@@ -1226,8 +1241,9 @@ function collectRefs(
         continue;
       }
       if (node.type === "type_identifier") {
-        if (parent.type === "type_spec" || parent.type === "type_alias")
+        if (parent.type === "type_spec" || parent.type === "type_alias") {
           continue;
+        }
         const q =
           parent.type === "qualified_type"
             ? field(parent, "package")?.text
@@ -1295,8 +1311,9 @@ function collectRefs(
       continue;
     }
     if (key === "python") {
-      if (parent.type === "keyword_argument" && isField(parent, "name", node))
+      if (parent.type === "keyword_argument" && isField(parent, "name", node)) {
         continue;
+      }
       if (
         parent.type === "dotted_name" ||
         parent.type === "aliased_import" ||
@@ -1401,8 +1418,9 @@ async function parseGoMod(
   if (mod === undefined) return undefined;
   const requires = new Map<string, string>();
   for (const m of text.matchAll(/^\s*(?:require\s+)?(\S+\.\S*)\s+(v\S+)/gm)) {
-    if (m[1] !== undefined && m[2] !== undefined && !m[1].startsWith("//"))
+    if (m[1] !== undefined && m[2] !== undefined && !m[1].startsWith("//")) {
       requires.set(m[1], m[2]);
+    }
   }
   // replace directives pointing at other modules of the same clone are
   // handled by matching every clone module's path; version replaces are rare
@@ -1535,8 +1553,9 @@ class TreesitterExtractor implements IntelExtractor {
     const parts: string[] = [];
     for (const key of keys) {
       const spec = SYMBOL_QUERIES[key];
-      if (spec === undefined)
+      if (spec === undefined) {
         throw new Error(`treesitter: no symbol query for grammar '${key}'`);
+      }
       const v = grammarVersion(key);
       this.grammarVersions.set(key, v);
       parts.push(
@@ -1555,13 +1574,15 @@ class TreesitterExtractor implements IntelExtractor {
       if (
         this.language === k ||
         (this.language === "javascript" && (k === "typescript" || k === "tsx"))
-      )
+      ) {
         keys.add(k);
+      }
     }
-    if (keys.size === 0)
+    if (keys.size === 0) {
       throw new Error(
         `treesitter: language '${this.language}' has no symbol query`,
       );
+    }
     return [...keys];
   }
 
@@ -1733,8 +1754,9 @@ class TreesitterExtractor implements IntelExtractor {
         this.language === "go" &&
         files.length > 0 &&
         pf.packageName !== files[0]?.packageName
-      )
-        continue; // e.g. example_test/main files
+      ) {
+        continue;
+      } // e.g. example_test/main files
       files.push(pf);
     }
     if (files.length === 0) return undefined;
@@ -1949,8 +1971,9 @@ class TreesitterExtractor implements IntelExtractor {
         def = { ...def, id: `${def.id}~c${Math.round(confidence * 100)}` };
       }
       if (!symbols.has(def.id)) symbols.set(def.id, toSymbol(def, 1));
-      if (confidence !== undefined)
+      if (confidence !== undefined) {
         refConf.set(def.id, Math.min(refConf.get(def.id) ?? 1, confidence));
+      }
       return def.id;
     };
     let unresolved = 0;
@@ -2044,22 +2067,25 @@ class TreesitterExtractor implements IntelExtractor {
   ): Promise<{ def: Def; confidence: number } | undefined> {
     const pkg = await this.packageOfImport(pf, imp);
     if (imp.name !== undefined) {
-      if (pkg === undefined)
+      if (pkg === undefined) {
         return this.language === "zig"
           ? undefined
           : {
               def: this.barePackageMember(imp.spec, imp.name, pf.path),
               confidence: 0.6,
             };
+      }
       const hit = await this.memberOfPackage(pkg, imp.name, pf);
-      if (hit !== undefined)
+      if (hit !== undefined) {
         return { def: hit.def, confidence: Math.min(0.9, hit.confidence) };
+      }
       return undefined;
     }
-    if (pkg === undefined)
+    if (pkg === undefined) {
       return this.language === "zig" && imp.spec !== "std"
         ? undefined
         : { def: this.barePackageSymbol(imp.spec, pf.path), confidence: 0.6 };
+    }
     return {
       def: packageSymbol(pkg),
       confidence: pkg.where === "corpus" ? 0.9 : 0.9,
@@ -2124,7 +2150,7 @@ class TreesitterExtractor implements IntelExtractor {
     path: string;
   } {
     if (this.language === "go") {
-      if (isGoStdlibPath(spec))
+      if (isGoStdlibPath(spec)) {
         return {
           where: "stdlib",
           pkg: spec,
@@ -2132,6 +2158,7 @@ class TreesitterExtractor implements IntelExtractor {
           url: `https://pkg.go.dev/${spec}`,
           path: spec,
         };
+      }
       const own = (this.tc.go?.modules ?? []).filter((m) =>
         fromRel.startsWith(m.dir === "" ? "" : `${m.dir}/`),
       );
@@ -2139,7 +2166,7 @@ class TreesitterExtractor implements IntelExtractor {
         const hit = [...m.requires.entries()]
           .filter(([mp]) => spec === mp || spec.startsWith(`${mp}/`))
           .sort((a, b) => b[0].length - a[0].length)[0];
-        if (hit !== undefined)
+        if (hit !== undefined) {
           return {
             where: "external",
             pkg: spec,
@@ -2147,6 +2174,7 @@ class TreesitterExtractor implements IntelExtractor {
             url: `https://pkg.go.dev/${spec}@${hit[1]}`,
             path: `${hit[0]}@${hit[1]}/${spec === hit[0] ? "" : spec.slice(hit[0].length + 1)}`,
           };
+        }
       }
       return {
         where: "external",
@@ -2201,15 +2229,17 @@ class TreesitterExtractor implements IntelExtractor {
     const cands = pkg.byName.get(name);
     if (cands === undefined || cands.length === 0) {
       // python: `from pkg import submodule`
-      if (this.language === "python" && pkg.where !== "corpus")
+      if (this.language === "python" && pkg.where !== "corpus") {
         return undefined;
+      }
       if (this.language === "python") {
         const sub = await this.pythonModule(
           `${pkg.pkg.replace(/\/__init__\.py$|\.py$/, "").replace(/\//g, ".")}.${name}`,
           from.path,
         );
-        if (sub !== undefined)
+        if (sub !== undefined) {
           return { def: packageSymbol(sub), confidence: 0.85 };
+        }
       }
       return undefined;
     }
@@ -2250,8 +2280,9 @@ class TreesitterExtractor implements IntelExtractor {
       chain = def.alias.name === undefined ? [] : [def.alias.name];
     }
     if (target === undefined) return undefined;
-    if (chain.length === 0)
+    if (chain.length === 0) {
       return { def: packageSymbol(target), confidence: 0.9 };
+    }
     return this.walkChain(target, chain, from, depth + 1);
   }
 
@@ -2290,8 +2321,9 @@ class TreesitterExtractor implements IntelExtractor {
       }
       if (def.alias !== undefined && depth < 4) {
         const followed = await this.followAlias(cur, def, depth);
-        if (followed === undefined)
+        if (followed === undefined) {
           return last ? { def, confidence: 0.85 } : undefined;
+        }
         if (last) return followed;
         // continue inside the aliased package/container
         const nextPkg = this.packages.get(
@@ -2328,8 +2360,9 @@ class TreesitterExtractor implements IntelExtractor {
     let best: Def | undefined;
     for (const s of pf.scopes) {
       if (row + 1 < s.line || row + 1 > s.endLine) continue;
-      if (best === undefined || s.endLine - s.line < best.endLine - best.line)
+      if (best === undefined || s.endLine - s.line < best.endLine - best.line) {
         best = s;
+      }
     }
     return best;
   }
@@ -2350,8 +2383,9 @@ class TreesitterExtractor implements IntelExtractor {
         best === undefined ||
         span < bestSpan ||
         (span === bestSpan && d.line > best.line)
-      )
+      ) {
         best = d;
+      }
     }
     return best;
   }
@@ -2417,8 +2451,9 @@ class TreesitterExtractor implements IntelExtractor {
             : await this.followAlias(owner, typeDef, 0);
         const ft =
           followed === undefined ? undefined : this.typeOfDef(followed.def);
-        if (ft !== undefined && ft.file !== t.file)
+        if (ft !== undefined && ft.file !== t.file) {
           return this.memberOfType(ft, name, pf, depth + 1);
+        }
         if (followed !== undefined && followed.def.kind === "module") {
           const pkg = this.packages.get(
             pkgKeyOfDef(followed.def, this.language),
@@ -2460,8 +2495,9 @@ class TreesitterExtractor implements IntelExtractor {
         local?.alias !== undefined ||
         local?.kind === "package" ||
         local?.kind === "module"
-      )
+      ) {
         return undefined;
+      }
       if (local !== undefined) {
         cur = this.typeOfDef(local);
         if (
@@ -2503,11 +2539,13 @@ class TreesitterExtractor implements IntelExtractor {
   private containerAt(pf: ParsedFile, row: number): Def | undefined {
     let best: Def | undefined;
     for (const s of pf.scopes) {
-      if (!["class", "struct", "enum", "type", "interface"].includes(s.kind))
+      if (!["class", "struct", "enum", "type", "interface"].includes(s.kind)) {
         continue;
+      }
       if (row + 1 < s.line || row + 1 > s.endLine) continue;
-      if (best === undefined || s.endLine - s.line < best.endLine - best.line)
+      if (best === undefined || s.endLine - s.line < best.endLine - best.line) {
         best = s;
+      }
     }
     return best;
   }
@@ -2585,14 +2623,16 @@ class TreesitterExtractor implements IntelExtractor {
           d.container === undefined ||
           d.name !== name ||
           d.scope !== undefined
-        )
+        ) {
           continue;
+        }
         if (
           wantCall
             ? d.kind !== "method" && d.kind !== "function" && d.kind !== "field"
             : d.kind === "method"
-        )
+        ) {
           continue;
+        }
         cands.push(d);
       }
     }
@@ -2630,14 +2670,16 @@ class TreesitterExtractor implements IntelExtractor {
       if (
         ["function", "method", "class"].includes(def.kind) &&
         calledAt(pf, ref)
-      )
+      ) {
         return "call";
+      }
       if (def.kind === "field") return "field";
       if (
         ref.isType ||
         ["type", "struct", "interface", "class", "enum"].includes(def.kind)
-      )
+      ) {
         return "type";
+      }
       return "ref";
     };
     const done = (
@@ -2672,8 +2714,9 @@ class TreesitterExtractor implements IntelExtractor {
         if (pkg !== undefined) {
           const r = await this.walkChain(pkg, tail, pf, 0);
           if (r !== undefined) return done(r);
-          if (chain.length === 1 && imp.name === undefined)
+          if (chain.length === 1 && imp.name === undefined) {
             return done({ def: this.bareMemberOf(pkg, name), confidence: 0.5 });
+          }
         } else if (
           chain.length === 1 &&
           imp.name === undefined &&
@@ -2734,18 +2777,20 @@ class TreesitterExtractor implements IntelExtractor {
           name,
           pf,
         );
-        if (r !== undefined)
+        if (r !== undefined) {
           return { def: r.def, confidence: r.confidence, role: "field" };
+        }
       }
       const here = this.containerAt(pf, ref.row);
       if (here !== undefined) {
         const r = this.memberByType(pf, here.name, name);
-        if (r !== undefined)
+        if (r !== undefined) {
           return {
             def: r.def,
             confidence: Math.min(r.confidence, 0.6),
             role: "field",
           };
+        }
       }
       const r = this.memberByName(pf, name, false);
       return r === undefined
@@ -2759,8 +2804,9 @@ class TreesitterExtractor implements IntelExtractor {
 
     // ---- unqualified ----
     const local = this.localAt(pf, name, ref.row);
-    if (local !== undefined)
+    if (local !== undefined) {
       return { def: local, confidence: 0.9, role: "local" };
+    }
     // import alias used bare (`typing`, `fmt` as an operand is handled above; python `Client`)
     const imp = pf.importByAlias.get(name);
     if (imp !== undefined) {
@@ -2778,8 +2824,9 @@ class TreesitterExtractor implements IntelExtractor {
           owner === undefined
             ? undefined
             : await this.followAlias(owner, same, 0);
-        if (followed !== undefined)
+        if (followed !== undefined) {
           return done({ def: followed.def, confidence: 0.85 });
+        }
       }
       return done({ def: same, confidence: 0.85 });
     }
@@ -2813,11 +2860,13 @@ class TreesitterExtractor implements IntelExtractor {
         owner === undefined
           ? undefined
           : await this.followAlias(owner, r.def, 0);
-      if (followed !== undefined)
+      if (followed !== undefined) {
         r = { def: followed.def, confidence: r.confidence };
+      }
     }
-    if (r !== undefined && (this.language !== "go" || r.confidence >= 0.75))
+    if (r !== undefined && (this.language !== "go" || r.confidence >= 0.75)) {
       return done(r);
+    }
     if (r !== undefined && this.language === "go") return done(r);
     return undefined;
   }
@@ -2965,10 +3014,12 @@ function calledAt(pf: ParsedFile, ref: RawRef): boolean {
 }
 
 function pkgKeyOfDef(def: Def, language: LanguageId): string {
-  if (def.where === "corpus")
+  if (def.where === "corpus") {
     return `corpus:${language === "go" ? posix.dirname(def.path) : def.path}`;
-  if (language === "zig")
+  }
+  if (language === "zig") {
     return def.pkg === "std" ? "std:std" : `std:${def.path}`;
+  }
   return `${def.where === "stdlib" ? "std" : "ext"}:${def.pkg ?? ""}`;
 }
 
@@ -3002,8 +3053,9 @@ function orderGoFiles(names: string[]): string[] {
       /_(windows|plan9|js|wasip1|wasm|aix|solaris|illumos|android|ios|dragonfly|freebsd|netbsd|openbsd)(_\w+)?$/.test(
         b,
       )
-    )
+    ) {
       return 3;
+    }
     if (/_(linux|darwin)(_\w+)?$/.test(b)) return 2;
     if (/_(unix|posix|other)(_\w+)?$/.test(b)) return 1;
     return 0;
@@ -3025,10 +3077,12 @@ function buildPackage(
     for (const [n, ds] of f.byName) for (const d of ds) push(byName, n, d);
     for (const [n, ds] of f.members) for (const d of ds) push(members, n, d);
   }
-  for (const ds of byName.values())
+  for (const ds of byName.values()) {
     ds.sort((a, b) => cmp(a.path, b.path) || a.line - b.line);
-  for (const ds of members.values())
+  }
+  for (const ds of members.values()) {
     ds.sort((a, b) => cmp(a.path, b.path) || a.line - b.line);
+  }
   const docFile =
     files.find(
       (f) =>
@@ -3131,8 +3185,9 @@ function toSymbol(def: Def, confidence: number): IntelSymbol {
     tier: "fallback",
     confidence: Math.round(confidence * 100) / 100,
   };
-  if (def.line > 0 && !(def.kind === "package" || def.kind === "module"))
+  if (def.line > 0 && !(def.kind === "package" || def.kind === "module")) {
     sym.def.line = def.line;
+  }
   if (def.qualifiedName !== undefined) sym.qualifiedName = def.qualifiedName;
   if (def.doc !== undefined) sym.doc = def.doc;
   if (def.pkg !== undefined) sym.def.pkg = def.pkg;

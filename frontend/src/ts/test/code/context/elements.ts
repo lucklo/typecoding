@@ -17,7 +17,10 @@ import type {
 } from "@monkeytype/schemas/codebases";
 import type { ChunkContext, ElementRole, LineElement } from "./types";
 
-const IDENT_RE = /^[A-Za-z_$][\w$]*$/;
+/** Identifier-shaped segment text. The optional leading `@` admits Zig
+ *  builtins (`@import`, `@intCast`) and Python decorators (`@property`), whose
+ *  sidecar symbols are named with the `@` included. */
+const IDENT_RE = /^@?[A-Za-z_$][\w$]*$/;
 const SEPARATORS = [".", "->", "::"];
 
 function endsWithSeparator(text: string): boolean {
@@ -95,14 +98,20 @@ const COMMENT_MARKER_RE = /^(\/\/+|#+|\*+\/?|\/\*+|\*\/|--+|;+)\s?/;
 
 /** Strip the comment marker of one comment line ("// x" → "x"). */
 export function stripCommentMarker(text: string): string {
-  return text.trim().replace(COMMENT_MARKER_RE, "").replace(/\s*\*\/$/, "");
+  return text
+    .trim()
+    .replace(COMMENT_MARKER_RE, "")
+    .replace(/\s*\*\/$/, "");
 }
 
 function commentOnly(line: CodeLine): string | undefined {
   if (line.typeable) return undefined;
   const comments = line.segments.filter((s) => s.tokenType === "comment");
   if (comments.length === 0) return undefined;
-  return comments.map((s) => stripCommentMarker(s.text)).join(" ").trim();
+  return comments
+    .map((s) => stripCommentMarker(s.text))
+    .join(" ")
+    .trim();
 }
 
 /**

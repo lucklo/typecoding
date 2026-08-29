@@ -1122,9 +1122,39 @@ export const scipPythonExtractor: IntelExtractor = {
         }
       }
     }
+    // 5. a non-corpus `…/Class#method().` id IS a method whatever the hover or
+    //    the interpreter said (typing aliases / __origin__ fallbacks describe
+    //    `typing.AsyncGenerator.__anext__`-style symbols as plain functions).
+    for (const rec of records.values()) {
+      for (const [id, s] of rec.symbols) {
+        if (
+          s.def.where !== "corpus" &&
+          s.kind === "function" &&
+          isMethodId(id)
+        ) {
+          s.kind = "method";
+        }
+      }
+    }
     return records;
   },
 };
+
+/** `…/Type#name().` (a method descriptor directly under a type descriptor). */
+function isMethodId(id: string): boolean {
+  const raw = id.replace(/ as [A-Za-z_]\w*$/, "");
+  if (raw.startsWith("local")) return false;
+  try {
+    const sym = parseScipSymbol(raw);
+    if (sym.local) return false;
+    const ds = sym.descriptors;
+    const last = ds[ds.length - 1];
+    const prev = ds[ds.length - 2];
+    return last?.kind === "method" && prev?.kind === "type";
+  } catch {
+    return false;
+  }
+}
 
 /** The importer keys locals as `local:<path>:<N>`; SCIP's own form is `local N`. */
 function localForm(id: string): string {
@@ -1197,6 +1227,9 @@ function applyDescribe(s: IntelSymbol, d: PyDescribe): void {
     } else {
       s.def.path = d.file;
     }
+    // the path was just replaced: a line the hover gave for another file must
+    // not survive (pyintel drops `line` when the definition file disagrees)
     if (d.line !== undefined) s.def.line = d.line;
+    else delete s.def.line;
   }
 }

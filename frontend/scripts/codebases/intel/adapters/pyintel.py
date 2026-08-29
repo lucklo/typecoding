@@ -19,6 +19,8 @@ no absolute paths, memory addresses masked.
 
 symbols.json = [{"id", "module", "qualname", "param"?}, ...]
 """
+import ast
+import functools
 import importlib
 import importlib.metadata as md
 import inspect
@@ -118,9 +120,63 @@ def signature_of_routine(obj, name: str) -> str:
     return prefix + name + "(...)"
 
 
-def rel_file(obj, env: dict):
+def own_firstlineno(obj):
+    """The object's OWN first line: `__firstlineno__` from the class's own
+    __dict__ (never the inherited attribute — `getattr` on a subclass that
+    lacks it returns the BASE class's line), else the code object's."""
+    if inspect.isclass(obj):
+        v = vars(obj).get("__firstlineno__")
+        return v if isinstance(v, int) else None
+    code = getattr(obj, "__code__", None)
+    v = getattr(code, "co_firstlineno", None)
+    return v if isinstance(v, int) else None
+
+
+@functools.lru_cache(maxsize=None)
+def _parsed(path: str):
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            return ast.parse(fh.read(), filename=path)
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+        return None
+
+
+def ast_line(path: str, qualname: str):
+    """Exact 1-based line of the `class`/`def` named `qualname` (dotted) in the
+    file at `path`, walking nested bodies; None when absent. Deterministic
+    source lookup, used when inspect cannot name the line itself."""
+    tree = _parsed(path)
+    if tree is None or not qualname:
+        return None
+    body = tree.body
+    parts = qualname.split(".")
+    for i, part in enumerate(parts):
+        node = None
+        for n in body:
+            if isinstance(n, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == part:
+                node = n
+                break
+        if node is None:
+            return None
+        if i == len(parts) - 1:
+            return node.lineno
+        body = node.body
+    return None
+
+
+def abs_source_file(obj):
+    try:
+        f = inspect.getsourcefile(obj) or inspect.getfile(obj)
+    except (TypeError, OSError):
+        return None
+    return os.path.realpath(f) if f else None
+
+
+def rel_file(obj, env: dict, qualname: str = ""):
     """(relative file, line) of obj's definition, relative to the stdlib or
-    site-packages root; (None, None) for C-implemented objects."""
+    site-packages root; (None, None) for C-implemented objects. `qualname`
+    (dotted, relative to the module) enables the exact AST lookup when inspect
+    has no own line for the object."""
     target = obj
     try:
         target = inspect.unwrap(obj)
@@ -140,9 +196,9 @@ def rel_file(obj, env: dict):
         try:
             line = inspect.getsourcelines(target)[1]
         except (OSError, TypeError):
-            line = getattr(target, "__firstlineno__", None) or getattr(
-                getattr(target, "__code__", None), "co_firstlineno", None
-            )
+            line = own_firstlineno(target)
+        if line is None and qualname and (inspect.isclass(target) or inspect.isroutine(target)):
+            line = ast_line(f, qualname)
     for root in (env["sitePackages"], env["stdlibDir"]):
         if f.startswith(root + os.sep):
             return os.path.relpath(f, root).replace(os.sep, "/"), line
@@ -279,7 +335,7 @@ def describe(entry: dict, env: dict) -> dict:
         doc = own_doc(obj)
     out["doc"] = first_paragraphs(doc) if doc else []
     holder = obj if (inspect.ismodule(obj) or inspect.isclass(obj) or isinstance(obj, property) or inspect.isroutine(obj)) else mod
-    f, line = rel_file(holder, env)
+    f, line = rel_file(holder, env, qualname if holder is obj else "")
     if (
         (inspect.isclass(obj) or inspect.isroutine(obj))
         and getattr(obj, "__module__", None) != module_name
@@ -287,14 +343,24 @@ def describe(entry: dict, env: dict) -> dict:
     ):
         # packages that rewrite `__module__` to their public name (httpcore does
         # `Class.__module__ = "httpcore"`) make inspect point at __init__.py; the
-        # indexer's module is where the source really is
+        # indexer's module is where the source really is. A line inspect found
+        # in ANOTHER file (or inherited from a base class) is never carried
+        # over: the line is the exact `class`/`def` position in the module's
+        # own source, or absent.
         mf, _ = rel_file(mod, env)
         if mf:
             f = mf
-            try:
-                line = inspect.getsourcelines(inspect.unwrap(obj))[1]
-            except (OSError, TypeError):
-                line = getattr(obj, "__firstlineno__", None) or getattr(getattr(obj, "__code__", None), "co_firstlineno", None)
+            mod_abs = abs_source_file(mod)
+            obj_abs = abs_source_file(inspect.unwrap(obj))
+            if mod_abs is not None and obj_abs == mod_abs:
+                try:
+                    line = inspect.getsourcelines(inspect.unwrap(obj))[1]
+                except (OSError, TypeError):
+                    line = own_firstlineno(inspect.unwrap(obj))
+            else:
+                line = None
+            if line is None and mod_abs is not None:
+                line = ast_line(mod_abs, qualname)
     if f:
         out["file"] = f
         if line and holder is not mod:

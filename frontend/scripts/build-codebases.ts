@@ -767,6 +767,14 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   const defaultInput = join(repoRoot, "codebase", slug);
 
   const inputDir = resolve(cliArgs[2] ?? defaultInput);
+  // A missing clone silently becomes the inline SAMPLE build; with intel on
+  // that is never what the caller meant (every round-1 prototype hit it with a
+  // relative path resolved against frontend/), so fail loudly instead.
+  if (intelMode !== "off" && !existsSync(inputDir)) {
+    throw new Error(
+      `--intel=${intelMode} needs a populated clone at ${inputDir} (not found; pass an ABSOLUTE clone path — a relative one resolves against ${process.cwd()})`,
+    );
+  }
   const { rels, commit, read, sample } = await resolveSource(
     langId,
     inputDir,
@@ -943,7 +951,8 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         fileIdByPath.set(tf.rel, `${pad4(i + 1)}_${fileSlug(tf.rel)}`);
         chunkDefsByPath.set(
           tf.rel,
-          curation.get(tf.rel) ?? autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]),
+          curation.get(tf.rel) ??
+            autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]),
         );
       });
       intel = {

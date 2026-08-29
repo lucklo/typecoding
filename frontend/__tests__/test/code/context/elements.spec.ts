@@ -164,3 +164,34 @@ describe("chunkContextOf / lineTextOf", () => {
     );
   });
 });
+
+describe("splitLineElements: @-prefixed identifiers", () => {
+  it("lists Zig builtins (and Python decorators) as identifier elements", () => {
+    // http.zig: const std = @import("std");
+    const l = line([
+      ["const", "keyword"],
+      [" ", "whitespace"],
+      ["std", "variable"],
+      [" ", "whitespace"],
+      ["=", "operator"],
+      [" ", "whitespace"],
+      ["@import", "function"],
+      ["(", "punctuation"],
+      ['"std"', "string"],
+      [");", "punctuation"],
+    ]);
+    const els = splitLineElements(l);
+    expect(els.map((e) => [e.text, e.role, e.segmentIndex])).toEqual([
+      ["const", "keyword", 0],
+      ["std", "identifier", 2],
+      ["@import", "identifier", 6],
+      ['"std"', "literal", 8],
+    ]);
+    // a lone `@` or `@@x` is still not an identifier
+    const bad = line([
+      ["@", "punctuation"],
+      ["@@x", "function"],
+    ]);
+    expect(splitLineElements(bad)).toEqual([]);
+  });
+});
