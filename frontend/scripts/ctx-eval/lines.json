@@ -1,0 +1,681 @@
+[
+  {
+    "id": "go/bubbletea/0026_tty/2:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 2,
+    "lineIndex": 1,
+    "text": "if err := p.releaseTerminal(true); err != nil {",
+    "tags": [
+      "method",
+      "xfile",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/2:6",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 2,
+    "lineIndex": 6,
+    "text": "suspendProcess()",
+    "tags": [
+      "call",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/5:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 5,
+    "lineIndex": 1,
+    "text": "if p.ttyInput != nil && p.previousTtyInputState != nil {",
+    "tags": [
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/5:2",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 5,
+    "lineIndex": 2,
+    "text": "if err := term.Restore(p.ttyInput.Fd(), p.previousTtyInputState); err != nil {",
+    "tags": [
+      "ext",
+      "method",
+      "stdlib",
+      "field"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "go/bubbletea/0026_tty/5:3",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 5,
+    "lineIndex": 3,
+    "text": "return fmt.Errorf(\"bubbletea: error restoring console: %w\", err)",
+    "tags": [
+      "stdlib",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/6:13",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 6,
+    "lineIndex": 13,
+    "text": "p.cancelReader, err = uv.NewCancelReader(p.input)",
+    "tags": [
+      "ext",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/6:21",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 6,
+    "lineIndex": 21,
+    "text": "p.readLoopDone = make(chan struct{})",
+    "tags": [
+      "builtin",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/8:3",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 8,
+    "lineIndex": 3,
+    "text": "case <-time.After(500 * time.Millisecond): //nolint:mnd",
+    "tags": [
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/9:6",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 9,
+    "lineIndex": 6,
+    "text": "w, h, err := term.GetSize(p.ttyOutput.Fd())",
+    "tags": [
+      "local",
+      "ext",
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0026_tty/10:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0026_tty",
+    "chunkIndex": 10,
+    "lineIndex": 0,
+    "text": "func OpenTTY() (*os.File, *os.File, error) {",
+    "tags": [
+      "def",
+      "stdlib",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/3:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 3,
+    "lineIndex": 0,
+    "text": "var ErrProgramPanic = errors.New(\"program experienced a panic\")",
+    "tags": [
+      "def",
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/8:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 8,
+    "lineIndex": 0,
+    "text": "func NewView(s string) View {",
+    "tags": [
+      "def",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/22:2",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 22,
+    "lineIndex": 2,
+    "text": "mu       sync.RWMutex",
+    "tags": [
+      "field",
+      "stdlib",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/33:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 33,
+    "lineIndex": 0,
+    "text": "func NewProgram(model Model, opts ...ProgramOption) *Program {",
+    "tags": [
+      "def",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/33:19",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 33,
+    "lineIndex": 19,
+    "text": "p.ctx, p.cancel = context.WithCancel(p.externalCtx)",
+    "tags": [
+      "stdlib",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/33:37",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 33,
+    "lineIndex": 37,
+    "text": "tracePath, traceOk := os.LookupEnv(\"TEA_TRACE\")",
+    "tags": [
+      "local",
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/38:60",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 38,
+    "lineIndex": 60,
+    "text": "p.execute(fmt.Sprint(msg.Msg))",
+    "tags": [
+      "method",
+      "stdlib",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/44:20",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 44,
+    "lineIndex": 20,
+    "text": "if !term.IsTerminal(os.Stdin.Fd()) {",
+    "tags": [
+      "ext",
+      "stdlib",
+      "method"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/44:46",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 44,
+    "lineIndex": 46,
+    "text": "if err := p.initTerminal(); err != nil {",
+    "tags": [
+      "method",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0032_tea/45:5",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0032_tea",
+    "chunkIndex": 45,
+    "lineIndex": 5,
+    "text": "resizeMsg := WindowSizeMsg{Width: p.width, Height: p.height}",
+    "tags": [
+      "type",
+      "xfile",
+      "field",
+      "local"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "go/bubbletea/0016_commands/2:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 2,
+    "lineIndex": 0,
+    "text": "func Batch(cmds ...Cmd) Cmd {",
+    "tags": [
+      "def",
+      "type",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/2:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 2,
+    "lineIndex": 1,
+    "text": "return compactCmds[BatchMsg](cmds)",
+    "tags": [
+      "call",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/6:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 6,
+    "lineIndex": 0,
+    "text": "func compactCmds[T ~[]Cmd](cmds []Cmd) Cmd {",
+    "tags": [
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/6:6",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 6,
+    "lineIndex": 6,
+    "text": "validCmds = append(validCmds, c)",
+    "tags": [
+      "builtin",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/6:8",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 6,
+    "lineIndex": 8,
+    "text": "switch len(validCmds) {",
+    "tags": [
+      "builtin",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/7:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 7,
+    "lineIndex": 0,
+    "text": "func Every(duration time.Duration, fn func(time.Time) Msg) Cmd {",
+    "tags": [
+      "def",
+      "stdlib",
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/7:2",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 7,
+    "lineIndex": 2,
+    "text": "d := n.Truncate(duration).Add(duration).Sub(n)",
+    "tags": [
+      "method",
+      "stdlib",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/7:3",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 7,
+    "lineIndex": 3,
+    "text": "t := time.NewTimer(d)",
+    "tags": [
+      "stdlib",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/7:5",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 7,
+    "lineIndex": 5,
+    "text": "ts := <-t.C",
+    "tags": [
+      "field",
+      "stdlib",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0016_commands/10:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0016_commands",
+    "chunkIndex": 10,
+    "lineIndex": 1,
+    "text": "return windowSizeMsg{}",
+    "tags": [
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/1:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 1,
+    "lineIndex": 0,
+    "text": "import \"github.com/charmbracelet/x/ansi\"",
+    "tags": [
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/2:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 2,
+    "lineIndex": 0,
+    "text": "type WindowSizeMsg struct {",
+    "tags": [
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/2:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 2,
+    "lineIndex": 1,
+    "text": "Width  int",
+    "tags": [
+      "field",
+      "builtin"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/3:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 3,
+    "lineIndex": 0,
+    "text": "func ClearScreen() Msg {",
+    "tags": [
+      "def",
+      "type",
+      "xfile"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/3:1",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 3,
+    "lineIndex": 1,
+    "text": "return clearScreenMsg{}",
+    "tags": [
+      "type"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/4:0",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 4,
+    "lineIndex": 0,
+    "text": "type clearScreenMsg struct{}",
+    "tags": [
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/5:2",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 5,
+    "lineIndex": 2,
+    "text": "Mode ansi.Mode",
+    "tags": [
+      "field",
+      "type",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "go/bubbletea/0019_screen/5:5",
+    "language": "go",
+    "codebase": "bubbletea",
+    "fileId": "0019_screen",
+    "chunkIndex": 5,
+    "lineIndex": 5,
+    "text": "Value ansi.ModeSetting",
+    "tags": [
+      "field",
+      "type",
+      "ext"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/3:0",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 3,
+    "lineIndex": 0,
+    "text": "from ._client import Client",
+    "tags": [
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/7:2",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 7,
+    "lineIndex": 2,
+    "text": "if typing.TYPE_CHECKING:",
+    "tags": [
+      "stdlib",
+      "field"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/8:0",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 0,
+    "text": "def request(",
+    "tags": [
+      "def"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/8:13",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 13,
+    "text": "    timeout: TimeoutTypes = DEFAULT_TIMEOUT_CONFIG,",
+    "tags": [
+      "type",
+      "import",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/8:17",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 17,
+    "text": ") -> Response:",
+    "tags": [
+      "type",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/8:63",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 63,
+    "text": "    with Client(",
+    "tags": [
+      "call",
+      "import"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/8:70",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 70,
+    "text": "        return client.request(",
+    "tags": [
+      "method",
+      "local"
+    ],
+    "canonicalShot": true
+  },
+  {
+    "id": "python/httpx/0005_api/8:84",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 8,
+    "lineIndex": 84,
+    "text": "@contextmanager",
+    "tags": [
+      "import",
+      "stdlib"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/9:35",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 9,
+    "lineIndex": 35,
+    "text": "        with client.stream(",
+    "tags": [
+      "method",
+      "local"
+    ],
+    "canonicalShot": false
+  },
+  {
+    "id": "python/httpx/0005_api/9:47",
+    "language": "python",
+    "codebase": "httpx",
+    "fileId": "0005_api",
+    "chunkIndex": 9,
+    "lineIndex": 47,
+    "text": "            yield response",
+    "tags": [
+      "local"
+    ],
+    "canonicalShot": false
+  }
+]
