@@ -19,6 +19,7 @@
 import type { LanguageId } from "../languages";
 import { scipGoExtractor } from "./adapters/scip-go";
 import { scipPythonExtractor } from "./adapters/scip-python";
+import { createTreesitterExtractor } from "./treesitter";
 import type { IntelExtractor, IntelMode, IntelTools } from "./types";
 
 export const INTEL_TOOLS: IntelTools = {};
@@ -37,6 +38,13 @@ export function registerIntelTool(
 registerIntelTool("go", "precise", scipGoExtractor);
 // P-py: scip-python (precise) for Python — see adapters/scip-python.ts.
 registerIntelTool("python", "precise", scipPythonExtractor);
+
+// P-fb: the tree-sitter fallback tier for the three languages it was built
+// and measured on (go/bubbletea, python/httpx, zig/http.zig). `auto` picks it
+// whenever no precise extractor is registered for the language.
+registerIntelTool("go", "fallback", createTreesitterExtractor("go"));
+registerIntelTool("python", "fallback", createTreesitterExtractor("python"));
+registerIntelTool("zig", "fallback", createTreesitterExtractor("zig"));
 
 export type SelectedExtractor = {
   extractor: IntelExtractor;
