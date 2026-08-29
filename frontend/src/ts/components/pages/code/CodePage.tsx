@@ -166,7 +166,8 @@ export function CodePage(props: CodePageProps): JSXElement {
         // read WHILE typing, so it must not occlude the code's left gutter and
         // must stay visible in focus mode). Reserved width is a pure function
         // of (pinned, ctxOpen) — never of focus. Unpinned + open: the track is
-        // 22rem of panel + the 4rem pl-16 inset that clears the floating rail
+        // 26rem of panel (28rem at 2xl — the v2 signature/member tables need
+        // the width) + the 4rem pl-16 inset that clears the floating rail
         // (the rail overlays the panel's padding exactly as it overlays the
         // section's inset today). Tailwind needs every template as a literal,
         // hence the four enumerated combinations. Floors rise with each track
@@ -175,13 +176,13 @@ export function CodePage(props: CodePageProps): JSXElement {
         !pinned() && !ctxOpen() && "min-w-[50rem] grid-cols-1",
         !pinned() &&
           ctxOpen() &&
-          "min-w-[64rem] grid-cols-[26rem_minmax(0,1fr)] 2xl:grid-cols-[28rem_minmax(0,1fr)]",
+          "min-w-[68rem] grid-cols-[30rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_minmax(0,1fr)]",
         pinned() &&
           !ctxOpen() &&
           "min-w-[50rem] grid-cols-[26rem_minmax(0,1fr)] lg:grid-cols-[28rem_minmax(0,1fr)] xl:grid-cols-[30rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_minmax(0,1fr)]",
         pinned() &&
           ctxOpen() &&
-          "min-w-[80rem] grid-cols-[26rem_22rem_minmax(0,1fr)] lg:grid-cols-[28rem_22rem_minmax(0,1fr)] xl:grid-cols-[30rem_22rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_24rem_minmax(0,1fr)]",
+          "min-w-[84rem] grid-cols-[26rem_26rem_minmax(0,1fr)] lg:grid-cols-[28rem_26rem_minmax(0,1fr)] xl:grid-cols-[30rem_26rem_minmax(0,1fr)] 2xl:grid-cols-[32rem_28rem_minmax(0,1fr)]",
       )}
     >
       <Show

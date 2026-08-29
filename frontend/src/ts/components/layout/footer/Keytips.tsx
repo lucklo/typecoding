@@ -36,7 +36,15 @@ export function Keytips(): JSXElement {
               <Kbd text="alt + ←/→" />
               <span>- element</span>
               <Kbd text="alt + d" />
-              <span>- doc</span>
+              <span>- doc / more</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <Kbd text="alt + ↑/↓" />
+              <span>- select</span>
+              <Kbd text="alt + enter" />
+              <span>- open</span>
+              <Kbd text="alt + ⌫" />
+              <span>- back</span>
             </div>
           </Show>
         </Show>

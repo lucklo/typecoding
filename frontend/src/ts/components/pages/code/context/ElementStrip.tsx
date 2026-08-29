@@ -4,6 +4,7 @@ import { For, JSXElement, Show } from "solid-js";
 import { ElementContext, ElementRole } from "../../../../test/code/context/types";
 import { cn } from "../../../../utils/cn";
 import { tokenColorClass } from "../../../test/code/types";
+import { OriginDot } from "./Origin";
 
 /** Short role glyphs for the chips (title carries the full word). */
 const ROLE_GLYPH: Record<ElementRole, string> = {
@@ -23,7 +24,8 @@ const ROLE_GLYPH: Record<ElementRole, string> = {
 /**
  * One chip per element of the active line, in the editor's token colours.
  * The selected chip follows the caret (ring); hovering overrides the
- * selection; a dot marks chips that HAVE sidecar data, so gaps are visible.
+ * selection; a dot marks chips that HAVE sidecar data, so gaps are visible —
+ * coloured by origin (corpus = accent, stdlib = blue, external = purple).
  * Buttons are tabIndex=-1 + mousedown-prevented so a click never moves the
  * keyboard focus off the page (Enter/Space must keep feeding the engine).
  */
@@ -61,8 +63,8 @@ export function ElementStrip(props: {
             <span class="text-[0.6rem] text-text/50">
               {ROLE_GLYPH[ec.element.role]}
             </span>
-            <Show when={ec.candidates.length > 0}>
-              <span class="h-1.5 w-1.5 rounded-full bg-main" aria-hidden="true"></span>
+            <Show when={ec.candidates[0]}>
+              {(c) => <OriginDot where={c().def.where} />}
             </Show>
           </button>
         )}

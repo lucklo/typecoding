@@ -8,9 +8,11 @@ import {
   CodebaseSpineSchema,
   CodeBundle,
   CodeFile,
-  CodeFileIntel,
+  CodeFileIntelResolved,
   CodeFileIntelSchema,
   CodeFileSchema,
+  CodeIntelShared,
+  CodeIntelSharedSchema,
   CodebaseProgress,
   CodeCatalog,
   CodeCatalogSchema,
@@ -19,6 +21,7 @@ import {
 } from "@monkeytype/schemas/codebases";
 import { envConfig } from "virtual:env-config";
 
+import { materialiseIntel } from "../test/code/context/shared";
 import { memoizeAsync } from "../utils/json-data";
 
 //pin implementation
@@ -48,6 +51,13 @@ function fileIntelUrl(
   fileId: string,
 ): string {
   return `${BASE}/${language}/${codebase}/files/${fileId}.intel.json`;
+}
+function intelSharedUrl(
+  language: string,
+  codebase: string,
+  name: string,
+): string {
+  return `${BASE}/${language}/${codebase}/${name}`;
 }
 /**
  * Fetches + parses JSON from a URL. Mirrors utils/json-data.ts (content-type
@@ -193,10 +203,41 @@ const getFile = memoizeAsync<
  * the index gate is skipped so a hand-authored sidecar can be served without
  * an index pointer (the sample corpus has none). Memoized like getFile.
  */
+/**
+ * v2 shared per-codebase symbol table (`index.intelShared` →
+ * `<hash>.intel-shared.json`). Memoized per codebase; `undefined` silently
+ * when the index has no pointer, or on 404/parse failure.
+ */
+const getIntelShared = memoizeAsync<
+  string,
+  [language: string, codebase: string],
+  CodeIntelShared | undefined
+>(
+  async (language, codebase) => {
+    try {
+      const index = await getIndex(language, codebase);
+      if (index.intelShared === undefined) return undefined;
+      const { data } = await fetchJsonRaw(
+        intelSharedUrl(language, codebase, index.intelShared),
+      );
+      return CodeIntelSharedSchema.parse(data);
+    } catch {
+      return undefined;
+    }
+  },
+  (language, codebase) => `${language}/${codebase}`,
+);
+
+/**
+ * Per-file intel sidecar, with every shared stub materialised (see
+ * test/code/context/shared.ts). Memoized; `undefined` silently on 404/parse
+ * failure. Gated on `index.intel` in production; in DEV a hand-authored
+ * sidecar is served without an index pointer.
+ */
 const getFileIntel = memoizeAsync<
   string,
   [language: string, codebase: string, fileId: string],
-  CodeFileIntel | undefined
+  CodeFileIntelResolved | undefined
 >(
   async (language, codebase, fileId) => {
     try {
@@ -207,7 +248,9 @@ const getFileIntel = memoizeAsync<
       const { data } = await fetchJsonRaw(
         fileIntelUrl(language, codebase, fileId),
       );
-      return CodeFileIntelSchema.parse(data);
+      const intel = CodeFileIntelSchema.parse(data);
+      const shared = await getIntelShared(language, codebase);
+      return materialiseIntel(intel, shared).intel;
     } catch {
       return undefined;
     }
@@ -244,5 +287,6 @@ export {
   getBundles,
   getFile,
   getFileIntel,
+  getIntelShared,
   getNextFile,
 };

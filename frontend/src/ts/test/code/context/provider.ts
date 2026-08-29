@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 import type { CodeFile } from "@monkeytype/schemas/codebases";
 import type {
+  Candidate,
   ContextProviderId,
   LineContext,
   LineRequest,
@@ -48,6 +49,14 @@ export type ContextProvider = {
    * once cached, return synchronously so re-visits never flicker.
    */
   contextFor(req: LineRequest): LineContext | Promise<LineContext>;
+  /**
+   * v2 drill-down: the candidate for a symbol-table index (type-ref chips and
+   * members carry indices). Sync, memoised per index, O(1) after the first
+   * call; undefined when out of range or unresolved.
+   */
+  symbol?(index: number): Candidate | undefined;
+  /** v2 package card: exported function/type counts for a package path */
+  packageCounts?(pkg: string): { functions: number; types: number } | undefined;
   stats(): ProviderStats;
   dispose?(): void;
 };

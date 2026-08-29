@@ -80,7 +80,8 @@ describe("ContextPanel", () => {
     expect(calls()).toBe(1);
     // elements of `\treturn errors.Is(err, ErrNotFound)`: return(1) errors(3) Is(5) err(7) ErrNotFound(10)
     expect(p.getAttribute("data-selected-element")).toBe("1");
-    expect(p.querySelector("[data-symbol-card]")?.textContent).toContain("package errors");
+    expect(p.querySelector("[data-symbol-card]")?.getAttribute("data-card")).toBe("package");
+    expect(p.querySelector("[data-symbol-card] [data-origin-label]")?.textContent).toBe("standard library · go1.27.0 · errors");
     const html = p.innerHTML;
     // three mid-token keystrokes (segment unchanged): nothing re-runs
     setSt("caretCharIndex", 2);

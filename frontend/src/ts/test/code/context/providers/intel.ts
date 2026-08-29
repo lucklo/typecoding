@@ -11,12 +11,13 @@
  */
 import type {
   CodeFile,
-  CodeFileIntel,
+  CodeFileIntelResolved,
   CodeIntelLine,
   CodeIntelRole,
   CodeIntelSymbol,
 } from "@monkeytype/schemas/codebases";
 import { getFileIntel } from "../../../../controllers/codebase-controller";
+import { isUnresolvedSymbol } from "../shared";
 import type { ContextProvider, ProviderMeta, ProviderStats } from "../provider";
 import type {
   Candidate,
@@ -27,6 +28,8 @@ import type {
   LineElement,
   LineRequest,
 } from "../types";
+
+const TYPE_KINDS = new Set(["type", "struct", "interface", "class", "enum"]);
 
 export function roleOf(
   role: CodeIntelRole,
@@ -73,6 +76,7 @@ export function roleOf(
 
 export function candidateOf(sym: CodeIntelSymbol): Candidate {
   const c: Candidate = {
+    id: sym.id,
     kind: sym.kind,
     name: sym.name,
     signature: sym.signature,
@@ -84,6 +88,10 @@ export function candidateOf(sym: CodeIntelSymbol): Candidate {
   if (sym.qualifiedName !== undefined) c.qualifiedName = sym.qualifiedName;
   if (sym.doc !== undefined && sym.doc.length > 0) c.doc = sym.doc.join("\n");
   if (sym.def.url !== undefined) c.url = sym.def.url;
+  if (sym.sig !== undefined) c.sig = sym.sig;
+  if (sym.type !== undefined) c.type = sym.type;
+  if (sym.declaredType !== undefined) c.declaredType = sym.declaredType;
+  if (sym.exported !== undefined) c.exported = sym.exported;
   return c;
 }
 
@@ -115,8 +123,10 @@ export function emptyLineContext(
 export class IntelProvider implements ContextProvider {
   readonly id = "intel" as const;
   readonly label = "intel";
-  private intel: CodeFileIntel | undefined;
+  private intel: CodeFileIntelResolved | undefined;
   private readonly byKey = new Map<string, CodeIntelLine>();
+  private readonly candidates = new Map<number, Candidate | undefined>();
+  private readonly pkgCounts = new Map<string, { functions: number; types: number } | null>();
   private prepareMs = 0;
   private prepareBytes: number | undefined;
 
@@ -130,6 +140,8 @@ export class IntelProvider implements ContextProvider {
     if (signal.aborted) return;
     this.intel = intel;
     this.byKey.clear();
+    this.candidates.clear();
+    this.pkgCounts.clear();
     if (intel !== undefined) {
       for (const line of intel.lines) this.byKey.set(`${line.c}:${line.l}`, line);
       this.prepareBytes = JSON.stringify(intel).length;
@@ -153,18 +165,20 @@ export class IntelProvider implements ContextProvider {
     const elements: ElementContext[] = [];
     for (const element of req.elements) {
       const hit = bySegment.get(element.segmentIndex);
+      const cand = hit === undefined ? undefined : this.symbol(hit[0]);
       const sym = hit === undefined ? undefined : intel.symbols[hit[0]];
-      if (hit === undefined || sym === undefined) {
+      if (hit === undefined || sym === undefined || cand === undefined) {
         elements.push({ element, candidates: [], state: "ready" });
         continue;
       }
       const refined: LineElement = { ...element, role: roleOf(hit[1], sym, element) };
-      elements.push({ element: refined, candidates: [candidateOf(sym)], state: "ready" });
+      elements.push({ element: refined, candidates: [cand], state: "ready" });
     }
     ctx.elements = elements;
     if (rec.enclosing !== undefined) {
       const sym = intel.symbols[rec.enclosing];
-      if (sym !== undefined) {
+      if (sym !== undefined && !isUnresolvedSymbol(sym)) {
+        ctx.enclosingSymbol = rec.enclosing;
         const chunk: ChunkContext = {
           kind: req.chunk.kind,
           name: sym.name,
@@ -177,6 +191,37 @@ export class IntelProvider implements ContextProvider {
       }
     }
     return ctx;
+  }
+
+  /** Candidate for a symbol-table index; memoised. Unresolved shared stubs
+   *  (no record in the shared doc) yield undefined — "no metadata". */
+  symbol(index: number): Candidate | undefined {
+    if (this.candidates.has(index)) return this.candidates.get(index);
+    const sym = this.intel?.symbols[index];
+    const c =
+      sym === undefined || isUnresolvedSymbol(sym) ? undefined : candidateOf(sym);
+    this.candidates.set(index, c);
+    return c;
+  }
+
+  /** Exported functions/types the symbol table (file + materialised shared
+   *  records) knows for a package path; undefined when it knows none. */
+  packageCounts(pkg: string): { functions: number; types: number } | undefined {
+    const cached = this.pkgCounts.get(pkg);
+    if (cached !== undefined) return cached ?? undefined;
+    let functions = 0;
+    let types = 0;
+    let any = false;
+    for (const s of this.intel?.symbols ?? []) {
+      if (s.def.pkg !== pkg || s.kind === "package" || s.kind === "module") continue;
+      any = true;
+      if (s.exported !== true) continue;
+      if (s.kind === "function" || s.kind === "method") functions++;
+      else if (TYPE_KINDS.has(s.kind)) types++;
+    }
+    const out = any ? { functions, types } : undefined;
+    this.pkgCounts.set(pkg, out ?? null);
+    return out;
   }
 
   stats(): ProviderStats {
@@ -194,6 +239,7 @@ export class IntelProvider implements ContextProvider {
   dispose(): void {
     this.intel = undefined;
     this.byKey.clear();
+    this.candidates.clear();
   }
 }
 

@@ -9,7 +9,10 @@ import type {
   CodeChunkKind,
   CodeIntelDef,
   CodeIntelKind,
+  CodeIntelSignature,
   CodeIntelTier,
+  CodeIntelTypeInfo,
+  CodeIntelTypeRef,
   CodeTokenType,
 } from "@monkeytype/schemas/codebases";
 
@@ -51,6 +54,8 @@ export type LineElement = {
 export type SymbolKind = CodeIntelKind;
 
 export type Candidate = {
+  /** canonical symbol id (dedupe key for "also on this line") */
+  id: string;
   kind: SymbolKind;
   name: string;
   /** "strings.ToUpper", "(*Program).releaseTerminal" */
@@ -66,6 +71,13 @@ export type Candidate = {
   /** 1 for the precise tier; the sidecar's confidence for fallback symbols */
   confidence: number;
   source: ContextSource;
+  /** v2: structured signature (function/method/constructor) */
+  sig?: CodeIntelSignature;
+  /** v2: shape + members (type-like symbols) */
+  type?: CodeIntelTypeInfo;
+  /** v2: declared type (variable/constant/parameter/field) */
+  declaredType?: CodeIntelTypeRef;
+  exported?: boolean;
 };
 
 export type AsyncState = "ready" | "loading" | "error";
@@ -91,6 +103,8 @@ export type ChunkContext = {
 export type LineContext = {
   /** `${chunkIndex}:${lineIndex}` — same coordinate system as skippedLineKeys */
   key: string;
+  /** index (into the provider's symbol table) of the enclosing symbol */
+  enclosingSymbol?: number;
   chunkIndex: number;
   lineIndex: number;
   /** all segments joined (typeable + not) */
