@@ -24,7 +24,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INTEL_TOOLS="${INTEL_TOOLS:-/Users/lukasz/Repos/typecoding-ctx-corpus/tools}"
+# the tools root defaults to `<checkout>/../typecoding-ctx-corpus/tools` (the layout of this
+# machine) and carries no user/home path; set INTEL_TOOLS on any other host
+INTEL_TOOLS="${INTEL_TOOLS:-$(cd "$HERE/../../../../../../.." && pwd)/typecoding-ctx-corpus/tools}"
 PY_TOOLS="$INTEL_TOOLS/python"
 
 clone="${1:?abs clone path}"; slug="${2:?slug}"; work="${3:?work dir}"; shift 3
@@ -46,7 +48,16 @@ for f in "$VENV/bin/python" "$TOOLS_PY" "$SCIP_PYTHON" "$PYRIGHT" "$TYPESHED/bui
   [ -e "$f" ] || { echo "extract.sh: missing $f — run deps.sh toolchain / deps.sh clone first" >&2; exit 4; }
 done
 for f in positions.json names.json cdocs-in.json; do
-  [ -f "$work/$f" ] || { echo "extract.sh: missing phase-1 input $work/$f" >&2; exit 4; }
+  [ -f "$work/$f" ] || { cat >&2 <<MSG
+extract.sh: missing phase-1 input $work/$f
+  The phase-1 inputs are written by the adapter, not by this script. Produce them once with a
+  normal host build into the same work dir and copy the three files over:
+    INTEL_WORK_DIR=<work root> pnpm --filter @monkeytype/frontend build-codebases \\
+      python $slug $clone --intel=precise
+    cp <work root>/python/$slug/{positions,names,cdocs-in}.json $work/
+  They are a pure function of the SCIP index, so a copy from any host is valid.
+MSG
+    exit 4; }
 done
 mkdir -p "$work"
 
@@ -58,7 +69,18 @@ t0="$(t)"
 # 2. scip-python with the platform pin (same merge as lang/python/index.ts pinPyrightConfig)
 version="$(git -C "$clone" rev-parse HEAD)"
 cfg="$clone/pyrightconfig.json"
-had_cfg=0; [ -f "$cfg" ] && { had_cfg=1; cp "$cfg" "$work/pyrightconfig.orig.json"; }
+had_cfg=0
+# an UNTRACKED pyrightconfig.json is our own pin left behind by an interrupted run, never a
+# repo setting: drop it, or every later ingest faithfully "restores" the leftover over the
+# repo's own [tool.pyright] (same rule as lang/python/index.ts pinPyrightConfig)
+if [ -f "$cfg" ]; then
+  if git -C "$clone" ls-files --error-unmatch -- pyrightconfig.json >/dev/null 2>&1; then
+    had_cfg=1; cp "$cfg" "$work/pyrightconfig.orig.json"
+  else
+    echo "extract.sh: discarding an untracked pyrightconfig.json (leftover of an interrupted run)" >&2
+    rm -f "$cfg"
+  fi
+fi
 "$TOOLS_PY" - "$clone" <<'EOF'
 import json, os, sys, tomllib
 clone = sys.argv[1]; target = os.path.join(clone, "pyrightconfig.json"); base = {}

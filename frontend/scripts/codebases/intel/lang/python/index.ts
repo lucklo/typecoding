@@ -95,7 +95,20 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 /* Installed by deps.sh under $INTEL_TOOLS/python (never system-wide); every
  * path can be overridden for a one-off run. */
 
-const DEFAULT_TOOLS = "/Users/lukasz/Repos/typecoding-ctx-corpus/tools";
+/* `<checkout>/../typecoding-ctx-corpus/tools` (the layout of this machine), derived from this
+ * file so no user/home path is committed; set INTEL_TOOLS on any other host. */
+const DEFAULT_TOOLS = join(
+  HERE,
+  "..",
+  "..",
+  "..",
+  "..",
+  "..",
+  "..",
+  "..",
+  "typecoding-ctx-corpus",
+  "tools",
+);
 export const PY_VERSION = "3.13.15";
 const DOCSTRING_PARSER: Record<string, string> = {
   httpx: "google",
@@ -594,11 +607,42 @@ async function probeTools(): Promise<string> {
  *  `pythonPlatform: Linux`, `pythonVersion: 3.13`, so scip-python/pyright resolve
  *  `sys.platform` / `sys.version_info` branches identically on every host.
  *  Returns the restore function (deletes the file / puts the original back). */
+function gitTracks(clone: string, rel: string): boolean | undefined {
+  try {
+    execFileSync("git", ["-C", clone, "rev-parse", "--git-dir"], {
+      stdio: "ignore",
+      timeout: 15_000,
+    });
+  } catch {
+    return undefined; // not a git clone: the untracked-leftover rule cannot apply
+  }
+  try {
+    execFileSync(
+      "git",
+      ["-C", clone, "ls-files", "--error-unmatch", "--", rel],
+      { stdio: "ignore", timeout: 15_000 },
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function pinPyrightConfig(clone: string, log: (s: string) => void): () => void {
   const target = join(clone, "pyrightconfig.json");
-  const original = existsSync(target)
-    ? readFileSync(target, "utf8")
-    : undefined;
+  // A pyrightconfig.json the clone does not track is OUR pin, left behind by an interrupted
+  // run — never a repo setting. Reading it as one would make every later ingest faithfully
+  // "restore" the leftover and silently shadow the repo's own [tool.pyright]; drop it instead,
+  // so the pin is idempotent and the clone is left exactly as it was found.
+  const leftover =
+    existsSync(target) && gitTracks(clone, "pyrightconfig.json") === false;
+  if (leftover) {
+    log(
+      "[python] discarding an untracked pyrightconfig.json (leftover of an interrupted run)",
+    );
+  }
+  const original =
+    existsSync(target) && !leftover ? readFileSync(target, "utf8") : undefined;
   let base: Record<string, unknown> = {};
   if (original !== undefined) {
     try {

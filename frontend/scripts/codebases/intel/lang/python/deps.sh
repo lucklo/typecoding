@@ -19,7 +19,9 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-INTEL_TOOLS="${INTEL_TOOLS:-/Users/lukasz/Repos/typecoding-ctx-corpus/tools}"
+# the tools root defaults to `<checkout>/../typecoding-ctx-corpus/tools` (the layout of this
+# machine) and carries no user/home path; set INTEL_TOOLS on any other host
+INTEL_TOOLS="${INTEL_TOOLS:-$(cd "$HERE/../../../../../../.." && pwd)/typecoding-ctx-corpus/tools}"
 PY_TOOLS="$INTEL_TOOLS/python"
 PBS_TAG=20260825
 PY_VERSION=3.13.15

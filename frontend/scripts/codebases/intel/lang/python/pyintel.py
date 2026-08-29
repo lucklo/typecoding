@@ -156,11 +156,48 @@ def cmd_env(_args) -> None:
 
 # ----------------------------------------------------------------------------- structure (griffe)
 
+class StubGriffeLoader:
+    """`griffe.GriffeLoader` for the typeshed bundle: every stub is run through
+    `prune_stub_source()` before griffe visits it, so the `sys.version_info` / `sys.platform`
+    arm that is live for the pinned interpreter wins instead of the textually last one.
+    Built lazily as a subclass so the module imports without griffe on the PATH."""
+
+    _cls = None
+
+    @classmethod
+    def make(cls, griffe, stats: dict, **kwargs):
+        if cls._cls is None:
+            class _Loader(griffe.GriffeLoader):  # noqa: N801
+                prune_stats: dict = {}
+
+                def _visit_module(self, module_name, module_path, parent=None):
+                    code = module_path.read_text(encoding="utf-8-sig")
+                    if self.store_source:
+                        self.lines_collection[module_path] = code.splitlines(keepends=False)
+                    return griffe.visit(
+                        module_name,
+                        filepath=module_path,
+                        code=prune_stub_source(code, self.prune_stats),
+                        extensions=self.extensions,
+                        parent=parent,
+                        docstring_parser=self.docstring_parser,
+                        docstring_options=self.docstring_options,
+                        lines_collection=self.lines_collection,
+                        modules_collection=self.modules_collection,
+                    )
+
+            cls._cls = _Loader
+        loader = cls._cls(**kwargs)
+        loader.prune_stats = stats
+        return loader
+
+
 class Structure:
     def __init__(self, clone: Path, env: dict, typeshed: Path, parser: str, files: list[str]) -> None:
         import griffe
 
         self.g = griffe
+        self.prune_stats: dict = {}
         self.clone = clone.resolve()
         self.env = env
         self.typeshed = typeshed.resolve()
@@ -177,10 +214,13 @@ class Structure:
         search += [str(self.site), str(self.stdlib_dir)]
         dp = griffe.Parser(parser) if parser != "auto" else "auto"
         self.src = griffe.GriffeLoader(search_paths=search, docstring_parser=dp, allow_inspection=False, force_inspection=False)
-        # the same parser for stubs (they carry no docstrings anyway)
-        self.stub = griffe.GriffeLoader(search_paths=[str(self.typeshed)], docstring_parser=dp, allow_inspection=False, force_inspection=False)
+        # the same parser for stubs (they carry no docstrings anyway); the stub loader prunes
+        # dead `sys.version_info` / `sys.platform` arms for the pin before visiting
+        self.stub = StubGriffeLoader.make(griffe, self.prune_stats, search_paths=[str(self.typeshed)],
+                                          docstring_parser=dp, allow_inspection=False, force_inspection=False)
         self.loaded: dict[str, bool] = {}
         self.stub_loaded: dict[str, bool] = {}
+        self.wildcards_done: set[str] = set()
         self._prime_stubs()
         self.out: dict[str, dict] = {}
         self.pending: list[tuple[str, str]] = []
@@ -227,7 +267,7 @@ class Structure:
             if name in self.stub_loaded:
                 continue
             try:
-                mod = self.g.visit(name, filepath=p, code=p.read_text(encoding="utf-8"), lines_collection=self.stub.lines_collection, modules_collection=self.stub.modules_collection)
+                mod = self.g.visit(name, filepath=p, code=prune_stub_source(p.read_text(encoding="utf-8"), self.prune_stats), lines_collection=self.stub.lines_collection, modules_collection=self.stub.modules_collection)
                 self.stub.modules_collection.set_member(name, mod)
                 self.stub_loaded[name] = True
             except Exception:  # noqa: BLE001
@@ -259,7 +299,7 @@ class Structure:
             p = self.typeshed / f"{top}.pyi"
             if p.exists():
                 try:
-                    mod = self.g.visit(top, filepath=p, code=p.read_text(encoding="utf-8"), lines_collection=self.stub.lines_collection, modules_collection=self.stub.modules_collection)
+                    mod = self.g.visit(top, filepath=p, code=prune_stub_source(p.read_text(encoding="utf-8"), self.prune_stats), lines_collection=self.stub.lines_collection, modules_collection=self.stub.modules_collection)
                     self.stub.modules_collection.set_member(top, mod)
                     ok = True
                 except Exception:  # noqa: BLE001
@@ -275,6 +315,14 @@ class Structure:
         try:
             obj = loader.modules_collection[path]
         except Exception:  # noqa: BLE001
+            # a `from x import *` griffe could not expand when the module was loaded because the
+            # target package was not in the collection yet (`_typeshed.wsgi` re-exports
+            # `wsgiref.types` for 3.11+): load the target top, expand, retry once
+            if self._expand_wildcards(loader, module):
+                try:
+                    return self._final(loader.modules_collection[path])
+                except Exception:  # noqa: BLE001
+                    pass
             # overload-only names (`str.lower`, `typing.cast` in stubs) live in the parent's
             # `overloads`, not in `members`: the first overload stands in for the signature
             if "." not in path:
@@ -289,6 +337,36 @@ class Structure:
                 pass
             return None
         return self._final(obj)
+
+    def _expand_wildcards(self, loader, module: str) -> bool:
+        """Expand the `from x import *` members of `module` that griffe left unexpanded, after
+        loading each wildcard target's top-level module into the same collection (griffe expands
+        wildcards only at load time, and only for packages already collected). Returns True when
+        something was expanded, so the caller can retry the lookup. Deterministic: the requested
+        names drive it and each module is expanded at most once."""
+        if module in self.wildcards_done:
+            return False
+        self.wildcards_done.add(module)
+        try:
+            mod = loader.modules_collection[module]
+            targets = sorted({m.wildcard for m in mod.members.values()
+                              if getattr(m, "is_alias", False) and getattr(m, "wildcard", None)})
+        except Exception:  # noqa: BLE001
+            return False
+        if not targets:
+            return False
+        loaded = False
+        for target in targets:
+            top = str(target).split(".")[0]
+            ok = self._load_stub_top(top) if loader is self.stub else self._load_src_top(top)
+            loaded = loaded or ok
+        if not loaded:
+            return False
+        try:
+            loader.expand_wildcards(mod, external=False)
+        except Exception:  # noqa: BLE001
+            return False
+        return True
 
     def _owner(self, obj):
         """The loader whose collection holds `obj` (stub vs source), by file path."""
@@ -965,6 +1043,7 @@ def cmd_structure(args) -> None:
     names = json.load(open(args.names, encoding="utf-8"))
     st = Structure(Path(args.clone), env, Path(args.typeshed), args.parser, names.get("files", []))
     out = st.run(names["names"])
+    st.stats["prune"] = dict(sorted(st.prune_stats.items()))
     with open(args.out, "w", encoding="utf-8") as fh:
         json.dump({"stats": st.stats, "roots": st.corpus_roots, "records": out}, fh, indent=None, sort_keys=True, ensure_ascii=False)
         fh.write("\n")
@@ -1016,6 +1095,132 @@ def _eval_stub_condition(test, platform: str):
             return {ast.GtE: have >= want, ast.Gt: have > want, ast.Lt: have < want, ast.LtE: have <= want,
                     ast.Eq: have == want, ast.NotEq: have != want}.get(type(op))
     return None
+
+
+def _branch_verdict(test) -> bool | None:
+    """True/False only when the test has the same value on EVERY pinned platform at PIN_VERSION;
+    None when it is unknown or platform-dependent (so the pruning below can bail out and stay
+    identical on macOS and Linux)."""
+    verdicts = [_eval_stub_condition(test, pl) for pl in PIN_PLATFORMS]
+    if all(v is True for v in verdicts):
+        return True
+    if all(v is False for v in verdicts):
+        return False
+    return None
+
+
+def _stmt_start(stmt) -> int:
+    """First source line of a statement, decorators included."""
+    return min([stmt.lineno, *[d.lineno for d in getattr(stmt, "decorator_list", None) or []]])
+
+
+def _body_span(body) -> tuple[int, int]:
+    return _stmt_start(body[0]), max(int(getattr(s, "end_lineno", None) or s.lineno) for s in body)
+
+
+def _prune_chain(node, lines: list[str], stats: dict) -> None:
+    """Blank the branches of one `if/elif/else` chain that are false for the pin, keeping line
+    numbers intact (`def.line` and the panel's source links must stay correct)."""
+    import ast
+
+    branches: list[dict] = []
+    cur, prev_end = node, None
+    while True:
+        start, end = _body_span(cur.body)
+        branches.append({"test": cur.test, "header": cur.lineno if prev_end is None else prev_end + 1,
+                         "start": start, "end": end, "body": cur.body})
+        prev_end = end
+        orelse = cur.orelse
+        if len(orelse) == 1 and isinstance(orelse[0], ast.If) and _stmt_start(orelse[0]) > prev_end:
+            cur = orelse[0]  # `elif`, or `else:` + a lone nested `if` — same chain either way
+            continue
+        if orelse:
+            start, end = _body_span(orelse)
+            branches.append({"test": None, "header": prev_end + 1, "start": start, "end": end, "body": orelse})
+            prev_end = end
+        break
+    chain_start, chain_end = node.lineno, prev_end
+    # one-liners (`if x: y`) and any branch whose body shares a line with its header are left alone
+    if any(br["start"] <= br["header"] for br in branches):
+        stats["skipped"] = stats.get("skipped", 0) + 1
+        for br in branches:
+            _prune_body(br["body"], lines, stats)
+        return
+    taken = None
+    for i, br in enumerate(branches):
+        verdict = True if br["test"] is None else _branch_verdict(br["test"])
+        if verdict is None:  # unknown/platform-dependent: keep griffe's default, prune inside
+            stats["unknown"] = stats.get("unknown", 0) + 1
+            for b in branches:
+                _prune_body(b["body"], lines, stats)
+            return
+        if verdict:
+            taken = i
+            break
+    indent = " " * node.col_offset
+    if taken is None:  # every branch is false for the pin — the names simply do not exist
+        for ln in range(chain_start, chain_end + 1):
+            lines[ln - 1] = ""
+        lines[chain_start - 1] = indent + "pass"
+        stats["dropped"] = stats.get("dropped", 0) + 1
+        return
+    keep = branches[taken]
+    if len(branches) > 1:
+        stats["pruned"] = stats.get("pruned", 0) + 1
+    for ln in range(chain_start, chain_end + 1):
+        if keep["start"] <= ln <= keep["end"]:
+            continue
+        lines[ln - 1] = ""
+    lines[chain_start - 1] = indent + "if True:"
+    _prune_body(keep["body"], lines, stats)
+
+
+def _prune_body(body, lines: list[str], stats: dict) -> None:
+    import ast
+
+    for stmt in body:
+        if isinstance(stmt, ast.If):
+            _prune_chain(stmt, lines, stats)
+            continue
+        for attr in ("body", "orelse", "finalbody"):
+            sub = getattr(stmt, attr, None)
+            if isinstance(sub, list) and sub:
+                _prune_body(sub, lines, stats)
+        for handler in getattr(stmt, "handlers", None) or []:
+            _prune_body(handler.body, lines, stats)
+
+
+def prune_stub_source(code: str, stats: dict | None = None) -> str:
+    """Resolve typeshed's `sys.version_info` / `sys.platform` conditionals for the pinned
+    interpreter (PIN_VERSION on every PIN_PLATFORMS) *before* griffe visits the stub.
+
+    griffe's static visitor walks both arms of an `if` and the LAST definition wins, so for
+    `if sys.version_info >= (3, 9): def sha1(string=b"", *, usedforsecurity=True) … else: def
+    sha1(__string=...)` it served the pre-3.8 signature for a 3.13 pin. The rewrite blanks the
+    dead arms and rewrites the chain header to `if True:` / `pass`, **preserving the line count**
+    so every `def.line` still points at the real stub line. A chain whose condition is unknown or
+    differs between linux and darwin is left exactly as griffe found it (determinism first)."""
+    import ast
+
+    stats = stats if stats is not None else {}
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        stats["parseFail"] = stats.get("parseFail", 0) + 1
+        return code
+    lines = code.splitlines()
+    before = list(lines)
+    _prune_body(tree.body, lines, stats)
+    if lines == before:
+        return code
+    out = "\n".join(lines) + ("\n" if code.endswith("\n") else "")
+    try:  # a rewrite that does not parse is a bug in the pruner — never let it reach griffe
+        ast.parse(out)
+    except SyntaxError:
+        stats["rewriteFail"] = stats.get("rewriteFail", 0) + 1
+        return code
+    stats["files"] = stats.get("files", 0) + 1
+    return out
 
 
 def _stub_body_names(body, out: set[str]) -> None:
