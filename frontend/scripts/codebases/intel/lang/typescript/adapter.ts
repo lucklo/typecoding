@@ -30,6 +30,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { intelToolsDir as sharedIntelToolsDir } from "../tools";
 import type {
   CodeIntelKind,
   CodeIntelRole,
@@ -50,7 +51,6 @@ const PROGRAM = join(HERE, "tsintel.mjs");
 const DEPS_SH = join(HERE, "deps.sh");
 const TRUTH_SCRIPT = resolve(HERE, "../../../../ctx-eval/truth-ts.mjs");
 const FRONTEND_ROOT = resolve(HERE, "../../../../..");
-const REPO_ROOT = resolve(FRONTEND_ROOT, "..");
 
 export type ToolLockRow = {
   tool: string;
@@ -67,22 +67,14 @@ export function readToolsLock(): ToolLockRow[] {
   ) as ToolLockRow[];
 }
 
-export function intelToolsDir(): string {
-  const fromEnv = process.env["INTEL_TOOLS"];
-  if (fromEnv !== undefined && fromEnv.length > 0) return resolve(fromEnv);
-  // the shared corpus layout: <corpus>/codebase/<slug> clones, <corpus>/tools
-  const clones = join(REPO_ROOT, "codebase");
-  if (existsSync(clones)) {
-    try {
-      return join(dirname(realpathSync(clones)), "tools");
-    } catch {
-      /* fall through */
-    }
-  }
-  throw new Error(
-    "tsintel: set INTEL_TOOLS to the shared tools dir (deps.sh toolchain installs typescript/ there)",
-  );
-}
+/** v3 (G4): the shared rule. This adapter's private copy resolved
+ *  `<repo>/codebase` -> `dirname(realpath)/tools` and THREW when the symlink
+ *  was absent; the hardening round left it alone because that branch works
+ *  where the shared helper's sibling rule does not. Folding the branch INTO
+ *  {@link sharedIntelToolsDir} (candidate 3) keeps that reach for typescript
+ *  and gives it to the other twelve languages, so there is now exactly one
+ *  rule. On this host both spellings resolve to the same directory. */
+export { sharedIntelToolsDir as intelToolsDir };
 
 function pkgVersion(dir: string, pkg: string): string | undefined {
   const pj = join(dir, "node_modules", ...pkg.split("/"), "package.json");
@@ -114,7 +106,7 @@ export async function probeTs(): Promise<TsProbe> {
   const tsRow = want("typescript");
   const nodeTypesRow = want("@types/node");
   const tsintelRow = want("tsintel");
-  const toolsDir = join(intelToolsDir(), "typescript");
+  const toolsDir = join(sharedIntelToolsDir(), "typescript");
   const tsVersion = pkgVersion(toolsDir, "typescript");
   if (tsVersion !== tsRow.version) {
     throw new Error(

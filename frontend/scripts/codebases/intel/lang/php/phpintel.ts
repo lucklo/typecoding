@@ -42,6 +42,7 @@ import type {
   IntelOccurrence,
   IntelSymbol,
 } from "../../types";
+import { intelToolsDir } from "../tools";
 
 const execFile = promisify(execFileCb);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -88,11 +89,12 @@ export function toolString(): string {
 
 /* ------------------------------ environment ------------------------------ */
 
+/** v3 (G4): {@link intelToolsDir}, the one rule every language uses. This was
+ *  a private copy whose only fallback was a hard-coded relative path with no
+ *  existence check, so on a host without the sibling corpus it returned a
+ *  directory that does not exist instead of `<repo>/.intel-tools`. */
 export function toolsDir(): string {
-  const env = process.env["INTEL_TOOLS"];
-  if (env !== undefined && env !== "") return resolve(env);
-  // default: the shared corpus dir next to the repo (round-1 layout)
-  return resolve(HERE, "../../../../../../../typecoding-ctx-corpus/tools");
+  return intelToolsDir();
 }
 
 function phpBin(): string {

@@ -72,7 +72,11 @@ import {
   type CurationFile,
 } from "./codebases/chunk";
 import { selectExtractor } from "./codebases/intel";
-import { checkIntelDir, formatIntelReport } from "./codebases/intel/check";
+import {
+  checkIntelDir,
+  formatIntelReport,
+  planIntelSweep,
+} from "./codebases/intel/check";
 import {
   joinIntel,
   sharePolicyOf,
@@ -153,6 +157,28 @@ const LEDGER_PATH = join(repoRoot, "curation", "built.json");
  *  in so the catalog can carry whole-codebase scale without the (gitignored)
  *  corpus present locally. Seeded from each built index.json. */
 const TOTALS_PATH = join(repoRoot, "curation", "totals.json");
+/**
+ * v3 (G1): the intel counterpart of {@link LEDGER_PATH} — the codebases this
+ * corpus is supposed to serve context-panel intel for. `--check-intel` with no
+ * arguments requires intel from every entry that is built on this host, so a
+ * codebase whose intel build died with nothing on disk fails the sweep instead
+ * of being silently skipped. Hand-maintained, like `built.json`; a build that
+ * writes sidecars for an unregistered codebase says so.
+ */
+const INTEL_LEDGER_PATH = join(repoRoot, "curation", "intel.json");
+
+/** Set of "lang/slug" that must carry intel (from curation/intel.json). */
+async function loadIntelLedger(): Promise<Set<string>> {
+  if (!existsSync(INTEL_LEDGER_PATH)) return new Set();
+  try {
+    const arr = JSON.parse(
+      await readFile(INTEL_LEDGER_PATH, "utf8"),
+    ) as string[];
+    return new Set(arr);
+  } catch {
+    return new Set();
+  }
+}
 
 type OrderJson = { commit?: string; files: string[] };
 
@@ -1268,6 +1294,15 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       `intel v3: ${s.aliases} import alias binding(s) written, ${s.aliasedRefs} ref(s) spelled with one` +
         `${s.unnamedRefs > 0 ? `; ${s.unnamedRefs} ref(s) name neither the symbol nor a declared alias` : ""}`,
     );
+    // v3 (G1): the sweep requires intel from the codebases the ledger names.
+    // An unregistered one is checked but never REQUIRED, so a later build that
+    // dies leaves no trace — the same silent-drop shape as a codebase missing
+    // from CODE_PROJECTS. Say it at the moment the sidecars are written.
+    if (intel.files > 0 && !(await loadIntelLedger()).has(`${langId}/${slug}`)) {
+      console.warn(
+        `intel: ${langId}/${slug} is NOT in ${INTEL_LEDGER_PATH} — add it, or --check-intel will not require intel for this codebase`,
+      );
+    }
   }
 
   const suffix = sample ? " (SAMPLE input)" : ` @ ${commit}`;
@@ -1552,9 +1587,14 @@ async function checkBundles(): Promise<void> {
  *
  * v3: pointed at ONE codebase, this is the post-ingest gate, so finding no
  * sidecars at all is a problem — pass `--intel-optional` for a codebase that
- * really is built `--intel=off`. The whole-corpus sweep still only visits
- * codebases that have sidecars, but now says so with a non-zero exit when it
- * finds none anywhere (it is only ever run on a corpus that should have them).
+ * really is built `--intel=off`.
+ *
+ * v3 (G1): the whole-corpus sweep no longer enumerates the directories that
+ * HAPPEN to have a sidecar — that made the one codebase whose intel build died
+ * the one codebase it skipped, and the sweep exited 0 on a broken corpus. The
+ * list is now `planIntelSweep()`: the intel ledger `curation/intel.json` plus
+ * anything whose index declares intel or that carries an intel artefact. A
+ * registered codebase that is built and has NO intel is checked, and fails.
  */
 async function checkIntel(
   langId: LanguageId | undefined,
@@ -1567,18 +1607,29 @@ async function checkIntel(
     dirs.push(join(root, langId, slug));
   } else {
     if (!existsSync(root)) throw new Error(`no corpus at ${root}`);
-    for (const lang of (await readdir(root)).sort()) {
-      const langDir = join(root, lang);
-      if (!(await stat(langDir)).isDirectory()) continue;
-      for (const cb of (await readdir(langDir)).sort()) {
-        const filesDir = join(langDir, cb, "files");
-        if (!existsSync(filesDir)) continue;
-        const hasIntel = (await readdir(filesDir)).some((n) =>
-          n.endsWith(".intel.json"),
-        );
-        if (hasIntel) dirs.push(join(langDir, cb));
-      }
+    const expected = await loadIntelLedger();
+    const plan = await planIntelSweep(root, expected);
+    console.log(
+      `--check-intel: ${plan.check.length} codebase(s) to check` +
+        ` (ledger ${INTEL_LEDGER_PATH}: ${expected.size} registered)` +
+        `; ${plan.skipped.length} without intel and unregistered (skipped)`,
+    );
+    if (plan.dead.length > 0) {
+      console.log(
+        `  ${plan.dead.length} REGISTERED codebase(s) are built but carry no intel at all: ${plan.dead.join(" ")}`,
+      );
     }
+    if (plan.notBuilt.length > 0) {
+      console.log(
+        `  ${plan.notBuilt.length} registered codebase(s) are not built on this host (skipped): ${plan.notBuilt.join(" ")}`,
+      );
+    }
+    for (const key of plan.unregistered) {
+      console.log(
+        `  ${key}: has intel but is NOT in ${INTEL_LEDGER_PATH} — register it, or the sweep will not require intel for it`,
+      );
+    }
+    dirs.push(...plan.check.map((k) => join(root, k)));
   }
   if (dirs.length === 0) {
     console.log("--check-intel: no codebase with intel sidecars found");

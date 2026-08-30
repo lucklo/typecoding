@@ -79,6 +79,7 @@ import type {
   IntelFileRecords,
   IntelSymbol,
 } from "../../types";
+import { intelToolsDir } from "../tools";
 import {
   buildStructure,
   type PyDescribeEntry,
@@ -95,20 +96,6 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 /* Installed by deps.sh under $INTEL_TOOLS/python (never system-wide); every
  * path can be overridden for a one-off run. */
 
-/* `<checkout>/../typecoding-ctx-corpus/tools` (the layout of this machine), derived from this
- * file so no user/home path is committed; set INTEL_TOOLS on any other host. */
-const DEFAULT_TOOLS = join(
-  HERE,
-  "..",
-  "..",
-  "..",
-  "..",
-  "..",
-  "..",
-  "..",
-  "typecoding-ctx-corpus",
-  "tools",
-);
 export const PY_VERSION = "3.13.15";
 const DOCSTRING_PARSER: Record<string, string> = {
   httpx: "google",
@@ -124,8 +111,13 @@ const DOCSTRING_PARSER: Record<string, string> = {
   loguru: "sphinx",
 };
 
+/** v3 (G4): the ONE shared rule — this module used to read
+ *  `process.env["INTEL_TOOLS"] ?? DEFAULT_TOOLS` with no existence check and
+ *  no `<repo>/.intel-tools` branch, so `INTEL_TOOLS=""` yielded the relative
+ *  path `python`. Re-exported so the conformance test can compare it. */
+export { intelToolsDir };
 function pyTools(): string {
-  return join(process.env["INTEL_TOOLS"] ?? DEFAULT_TOOLS, "python");
+  return join(intelToolsDir(), "python");
 }
 function firstExisting(...cands: (string | undefined)[]): string | undefined {
   return cands.find((c) => c !== undefined && c !== "" && existsSync(c));

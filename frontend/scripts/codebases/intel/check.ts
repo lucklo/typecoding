@@ -199,18 +199,25 @@ const DECL_KINDS = new Set([
   "parameter",
   "field",
   "unknown",
-  // v3: a CALLABLE may carry a declared type instead of a `sig`. An optional
-  // method property (`componentDidMount?(): void`) types as
-  // `(() => void) | undefined`, which no signature can express, so the ts/js
-  // adapter records the type it does have — correct data, and the mirror of
-  // the rule that made `sig` legal on a value kind (a function-valued
-  // constant). The check still fires on a kind that IS a type
-  // (class/interface/struct/enum/type) or a namespace: python's
-  // `typing.Optional` (kind `class`, with a declaredType) is exactly the shape
-  // this rule exists to surface.
-  "function",
-  "method",
 ]);
+/**
+ * v3, narrowed after G5: a CALLABLE may carry a declared type INSTEAD OF a
+ * `sig`. An optional method property (`componentDidMount?(): void`) types as
+ * `(() => void) | undefined`, which no signature can express, so the ts/js
+ * adapter records the type it does have — correct data, and the mirror of the
+ * rule that made `sig` legal on a value kind (a function-valued constant).
+ *
+ * Putting `function`/`method` into DECL_KINDS outright, as the hardening round
+ * did, was a blanket allow: it also accepted a callable that carries BOTH.
+ * Measured over all 16 built pilots, `sig` AND `declaredType` on one callable
+ * occurs **0** times (preact 49/49, hono 1/1 and every other no-sig callable
+ * carry only the declaredType), so requiring the substitution to be real costs
+ * nothing today and keeps the signal. A kind that IS a type
+ * (class/interface/struct/enum/type) or a namespace is still reported either
+ * way: python's `typing.Optional` (kind `class`, with a declaredType) is
+ * exactly the shape this rule exists to surface.
+ */
+const DECL_SUBSTITUTE_KINDS = new Set(["function", "method"]);
 
 /** Compare members the way the spec orders them: exported first, then name. */
 export function memberOrder(a: CodeIntelMember, b: CodeIntelMember): number {
@@ -427,7 +434,13 @@ export function checkSymbolV2(
   }
   if (sym.declaredType !== undefined) {
     stats.symbolsWithDeclaredType++;
-    if (!DECL_KINDS.has(sym.kind)) {
+    if (DECL_SUBSTITUTE_KINDS.has(sym.kind)) {
+      if (sym.sig !== undefined) {
+        warnings.push(
+          `${where}: ${sym.name} has declaredType but kind ${sym.kind} already has a sig`,
+        );
+      }
+    } else if (!DECL_KINDS.has(sym.kind)) {
       warnings.push(
         `${where}: ${sym.name} has declaredType but kind ${sym.kind}`,
       );
@@ -983,6 +996,153 @@ function checkShard(
  */
 export const INTEL_COVERAGE_FLOOR = 0.5;
 
+/*
+ * v3 gate, SUBSTANCE (adversarial finding G2). Counting sidecar FILES is a
+ * proxy for "the ingest produced usable intel", and the proxy has now failed
+ * twice: once on a missing directory and once on 33/33 schema-valid but EMPTY
+ * sidecars (`symbols: []`, `lines: []`) that passed with 0 warnings and 0
+ * problems while the panel rendered EmptyCard on all 10,709 typeable lines.
+ * The floors below measure the CONTENT the panel actually reads.
+ *
+ * Every floor is derived from the sixteen pilots built on this branch and
+ * leaves a margin far wider than the spread of that population — a gate that
+ * fires on a healthy corpus is worse than the defect it looks for.
+ */
+
+/**
+ * Fraction of TYPEABLE lines that carry at least one ref — the panel's own hit
+ * rate, since a line with no ref renders EmptyCard.
+ *
+ * Measured, 16 pilots: min 55.65 % (typescript/zod, the tree-sitter fallback
+ * tier), max 79.81 % (java/gson). The floor is 10 %: a 45-point margin under
+ * the worst legitimate corpus (5.5× below it), while an ingest that produced
+ * empty or near-empty sidecars sits at 0.0 %.
+ */
+export const INTEL_REF_LINE_FLOOR = 0.1;
+
+/**
+ * Symbols per sidecar-carrying file — the same defect from the other side: a
+ * sidecar with no symbol table can hold no ref, and a corpus whose line
+ * records survived but whose symbol tables did not still renders nothing.
+ *
+ * Measured, 16 pilots: min 52.4 (typescript/zod), max 575.9 (java/gson). The
+ * floor is 2, i.e. 26× below the lowest legitimate corpus.
+ */
+export const INTEL_SYMBOLS_PER_FILE_FLOOR = 2;
+
+/**
+ * Fraction of callable symbols (kind `function`/`method`) that carry a
+ * structured `sig` — the gating signal restored for M1/G5 after `declaredType`
+ * became legal on a callable kind. Without it, no rule in this file required a
+ * callable to describe its parameters at all.
+ *
+ * Measured, 16 pilots (`v2 coverage: functions with sig`): min 66.05 %
+ * (python/sqlalchemy), then 68.88 % (rust/ripgrep) and 78.22 % (c/mimalloc),
+ * with ten corpora at 100 %. The floor is 25 %: a 41-point margin under the
+ * lowest legitimate corpus, and it still fails an adapter that stopped
+ * emitting signatures.
+ */
+export const INTEL_SIG_RATIO_FLOOR = 0.25;
+
+/** …and only once there are enough callables for a ratio to mean anything. The
+ *  smallest callable population of the 16 pilots is 1,011 (typescript/hono by
+ *  this file's accounting), so 200 is never reached by a real corpus. */
+export const INTEL_SIG_RATIO_MIN_CALLABLES = 200;
+
+/**
+ * v3 (adversarial finding G1): what the whole-corpus sweep must visit.
+ *
+ * The sweep used to build its list by filtering to directories that ALREADY
+ * contained a `.intel.json`, so the one codebase whose intel build died was
+ * the one codebase it skipped — and the sweep exited 0. The list now comes
+ * from what the corpus SAYS should have intel:
+ *
+ *  - `expected` — the ledger `curation/intel.json`, the intel counterpart of
+ *    `curation/built.json`: the codebases this corpus serves intel for. An
+ *    entry whose directory exists and serves files but carries no intel at all
+ *    is `dead`; it is checked, and it fails.
+ *  - index metadata — `index.intel` / `index.intelShared` declare intel even
+ *    when no sidecar survived on disk.
+ *  - artefacts on disk — a `.intel.json` sidecar or an `.intel-shared.json`
+ *    document. Present but unregistered is a warning, never a reason to skip.
+ *
+ * A ledger entry with NO output directory is `notBuilt`, not a problem: the
+ * local corpus is routinely deleted after a sync, so failing on it would fire
+ * on a healthy host. "Built, but has no intel" is the defect; "not built here"
+ * is a fact about the host.
+ */
+export type IntelSweepPlan = {
+  /** "lang/slug", sorted — every codebase checkIntelDir must run on */
+  check: string[];
+  /** registered, serves files, carries no intel artefact or declaration */
+  dead: string[];
+  /** registered, no output directory on this host */
+  notBuilt: string[];
+  /** has intel but is absent from the ledger */
+  unregistered: string[];
+  /** neither intel nor a registration — not checked */
+  skipped: string[];
+};
+
+export async function planIntelSweep(
+  root: string,
+  expected: ReadonlySet<string>,
+): Promise<IntelSweepPlan> {
+  const plan: IntelSweepPlan = {
+    check: [],
+    dead: [],
+    notBuilt: [],
+    unregistered: [],
+    skipped: [],
+  };
+  const seen = new Set<string>();
+  if (existsSync(root)) {
+    for (const lang of (await readdir(root)).sort()) {
+      const langDir = join(root, lang);
+      if (!(await stat(langDir)).isDirectory()) continue;
+      for (const cb of (await readdir(langDir)).sort()) {
+        const dir = join(langDir, cb);
+        if (!(await stat(dir)).isDirectory()) continue;
+        const key = `${lang}/${cb}`;
+        seen.add(key);
+        const top = await readdir(dir);
+        const filesDir = join(dir, "files");
+        const inFiles = existsSync(filesDir) ? await readdir(filesDir) : [];
+        const served = inFiles.some(
+          (n) => n.endsWith(".json") && !n.endsWith(".intel.json"),
+        );
+        let declared = false;
+        try {
+          const index = JSON.parse(
+            await readFile(join(dir, "index.json"), "utf8"),
+          ) as { intel?: unknown; intelShared?: unknown };
+          declared =
+            index.intel !== undefined || index.intelShared !== undefined;
+        } catch {
+          /* an unreadable index is the check's business, not the plan's */
+        }
+        const artefact =
+          inFiles.some((n) => n.endsWith(".intel.json")) ||
+          top.some((n) => n.endsWith(".intel-shared.json"));
+        if (declared || artefact) {
+          plan.check.push(key);
+          if (!expected.has(key)) plan.unregistered.push(key);
+        } else if (expected.has(key)) {
+          // registered and built, with nothing to show for it — the G1 case
+          plan.check.push(key);
+          if (served) plan.dead.push(key);
+        } else {
+          plan.skipped.push(key);
+        }
+      }
+    }
+  }
+  for (const key of [...expected].sort()) {
+    if (!seen.has(key)) plan.notBuilt.push(key);
+  }
+  return plan;
+}
+
 /** Check every sidecar under one codebase output dir. */
 export async function checkIntelDir(
   dir: string,
@@ -1196,6 +1356,14 @@ export async function checkIntelDir(
   const capable = s.files - s.filesNoIdentifiers;
   const declared =
     expectedFiles === undefined ? "index.intel absent" : `index.intel.files=${expectedFiles}`;
+  // v3 (G3): `files/` exists and serves nothing. The gate used to print
+  // `files: 0/0 with sidecar`, one warning for the unreadable index, and exit
+  // 0 — a codebase directory that is not a codebase.
+  if (s.files === 0) {
+    report.problems.push(
+      `${dir}: serves no file at all (0 file JSON(s) under files/) — this is not a built codebase`,
+    );
+  }
   if (s.filesWithIntel === 0 && s.files > 0) {
     const msg = `${dir}: 0 intel sidecar(s) for ${s.files} served file(s) (${declared}) — the codebase was never built with --intel, or the intel build failed`;
     if (opts.requireIntel === false) {
@@ -1211,6 +1379,32 @@ export async function checkIntelDir(
     report.problems.push(
       `${dir}: only ${s.filesWithIntel}/${capable} sidecar-capable file(s) have a sidecar (${pct(s.filesWithIntel, capable)}, floor ${(100 * INTEL_COVERAGE_FLOOR).toFixed(0)}%) — the intel build did not finish`,
     );
+  }
+  // v3 (G2): SUBSTANCE. Everything above counts sidecar FILES; 33/33 present
+  // but empty sidecars satisfied all of it with `0.0% of 10709 typeable lines
+  // have ≥1 ref` printed two lines above `problems: 0`. These read the content.
+  if (s.filesWithIntel > 0) {
+    if (
+      s.typeableLines > 0 &&
+      s.linesWithRef / s.typeableLines < INTEL_REF_LINE_FLOOR
+    ) {
+      report.problems.push(
+        `${dir}: only ${s.linesWithRef}/${s.typeableLines} typeable line(s) carry a ref (${pct(s.linesWithRef, s.typeableLines)}, floor ${(100 * INTEL_REF_LINE_FLOOR).toFixed(0)}%) — the sidecars are present but empty; the panel would render EmptyCard on the rest`,
+      );
+    }
+    if (s.symbols / s.filesWithIntel < INTEL_SYMBOLS_PER_FILE_FLOOR) {
+      report.problems.push(
+        `${dir}: ${s.symbols} symbol(s) across ${s.filesWithIntel} sidecar(s) = ${(s.symbols / s.filesWithIntel).toFixed(2)} symbol(s) per sidecar (floor ${INTEL_SYMBOLS_PER_FILE_FLOOR}) — the symbol tables did not survive the build`,
+      );
+    }
+    if (
+      s.functionSymbols >= INTEL_SIG_RATIO_MIN_CALLABLES &&
+      s.functionSymbolsWithSig / s.functionSymbols < INTEL_SIG_RATIO_FLOOR
+    ) {
+      report.problems.push(
+        `${dir}: only ${s.functionSymbolsWithSig}/${s.functionSymbols} callable(s) carry a structured sig (${pct(s.functionSymbolsWithSig, s.functionSymbols)}, floor ${(100 * INTEL_SIG_RATIO_FLOOR).toFixed(0)}%) — the adapter is not emitting signatures`,
+      );
+    }
   }
   return report;
 }

@@ -45,7 +45,7 @@ import {
   readFileSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -61,6 +61,7 @@ import type {
   IntelOccurrence,
   IntelSymbol,
 } from "../../types";
+import { intelToolsDir } from "../tools";
 
 const execFile = promisify(execFileCb);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -93,31 +94,15 @@ function lockRow(tool: string): ToolLockRow {
 
 /* ------------------------------ environment ----------------------------- */
 
-/** Shared tools dir. `INTEL_TOOLS` wins; otherwise the corpus tools dir next to
- *  this checkout, otherwise an OS-neutral cache dir. No host path is baked in:
- *  on a machine that is not this one an unset `INTEL_TOOLS` must not send a
- *  650 MB SDK install to somebody else's home directory. `deps.sh` resolves the
- *  same three candidates in the same order — keep them in sync. */
+/** Shared tools dir — {@link intelToolsDir}, the one rule every language uses.
+ *  No host path is baked in: on a machine that is not this one an unset
+ *  `INTEL_TOOLS` must not send a 650 MB SDK install to somebody else's home
+ *  directory. v3 (G4): this used to be a private copy whose third candidate
+ *  was `$XDG_CACHE_HOME/typecode-intel/tools`, i.e. a directory `deps.sh`
+ *  never installs into. `deps.sh` resolves the same candidates in the same
+ *  order — keep them in sync. */
 export function toolsDir(): string {
-  const fromEnv = process.env["INTEL_TOOLS"];
-  if (fromEnv !== undefined && fromEnv !== "") {
-    return resolve(fromEnv);
-  }
-  const sibling = resolve(
-    HERE,
-    "../../../../../../..",
-    "typecoding-ctx-corpus",
-    "tools",
-  );
-  if (existsSync(sibling)) {
-    return sibling;
-  }
-  const cache =
-    process.env["XDG_CACHE_HOME"] !== undefined &&
-    process.env["XDG_CACHE_HOME"] !== ""
-      ? process.env["XDG_CACHE_HOME"]
-      : join(homedir(), ".cache");
-  return join(cache, "typecode-intel", "tools");
+  return intelToolsDir();
 }
 
 export function csharpToolsDir(): string {
