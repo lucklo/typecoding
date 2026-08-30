@@ -199,6 +199,17 @@ const DECL_KINDS = new Set([
   "parameter",
   "field",
   "unknown",
+  // v3: a CALLABLE may carry a declared type instead of a `sig`. An optional
+  // method property (`componentDidMount?(): void`) types as
+  // `(() => void) | undefined`, which no signature can express, so the ts/js
+  // adapter records the type it does have — correct data, and the mirror of
+  // the rule that made `sig` legal on a value kind (a function-valued
+  // constant). The check still fires on a kind that IS a type
+  // (class/interface/struct/enum/type) or a namespace: python's
+  // `typing.Optional` (kind `class`, with a declaredType) is exactly the shape
+  // this rule exists to surface.
+  "function",
+  "method",
 ]);
 
 /** Compare members the way the spec orders them: exported first, then name. */
@@ -935,8 +946,13 @@ function checkShard(
       `${report.dir}: shard ${name} says ${doc.shard.of} shard(s), manifest has ${shardCount}`,
     );
   }
+  // v3: a PROBLEM, not a warning. The cap is the contract the loader and the
+  // CDN are sized against, and as a warning it could not fail a gate — which
+  // is how python/sqlalchemy shipped a 8,388,908 B shard (300 B over) with
+  // `problems: 0`. It is now unreachable for correct output: `shardSharedDoc`
+  // budgets for the shard descriptor it was silently omitting.
   if (size > CODE_INTEL_SHARED_MAX_BYTES) {
-    report.warnings.push(
+    report.problems.push(
       `${report.dir}: shard ${name} is ${size} B, over the ${CODE_INTEL_SHARED_MAX_BYTES} B cap`,
     );
   }
@@ -951,6 +967,22 @@ function checkShard(
   }
 }
 
+/**
+ * v3: the fraction of sidecar-CAPABLE served files (files with at least one
+ * identifier token) a codebase must actually carry a sidecar for before the
+ * check calls the ingest broken.
+ *
+ * Justified by measurement, not by taste: across the fifteen pilots built on
+ * this branch the lowest legitimate value is kotlin/okhttp at 85.3 %
+ * (481/564 — a repo with a large hand-written test tree the extractor does
+ * not index), and the thirteen shipped pilots are all ≥ 97.8 %. The floor is
+ * not a coverage target; it is the line under which "the extractor ran" stops
+ * being a defensible description of the output. 50 % leaves a 35-point margin
+ * under the worst real corpus and still fails a run that indexed a third of
+ * the repo and stopped.
+ */
+export const INTEL_COVERAGE_FLOOR = 0.5;
+
 /** Check every sidecar under one codebase output dir. */
 export async function checkIntelDir(
   dir: string,
@@ -958,6 +990,14 @@ export async function checkIntelDir(
     /** v3 S2: the clone the corpus was built from, so a corpus `def.path`
      *  outside the served subset can be told apart from a fabricated one */
     cloneDir?: string;
+    /**
+     * v3: `false` accepts a codebase with NO sidecars (built `--intel=off`).
+     * The default is `true`, i.e. checking a codebase for intel and finding
+     * none is a PROBLEM — otherwise the post-ingest gate cannot tell "built
+     * and clean" from "never built" and can never fail (integration finding
+     * F2).
+     */
+    requireIntel?: boolean;
   } = {},
 ): Promise<IntelCheckReport> {
   const report: IntelCheckReport = {
@@ -1006,6 +1046,12 @@ export async function checkIntelDir(
           report.stats.sharedBytes += size;
           if (files.length > 1) {
             checkShard(doc, name, size, files.length, index.intelShared, report);
+          } else if (size > CODE_INTEL_SHARED_MAX_BYTES) {
+            // an UNSHARDED document is over the cap only if the sharder
+            // declined to split it (one oversized record) — still a problem
+            report.problems.push(
+              `${dir}: shared doc ${name} is ${size} B, over the ${CODE_INTEL_SHARED_MAX_BYTES} B cap and unsharded`,
+            );
           }
           Object.assign(merged, doc.symbols);
           meta ??= doc;
@@ -1115,6 +1161,12 @@ export async function checkIntelDir(
       if (report.stats.filesNotCoveredExamples.length < 5) {
         report.stats.filesNotCoveredExamples.push(fileId);
       }
+      // v3: NAME every drop. The counter alone let the tree-sitter tier lose 8
+      // of zod's 399 files with `warnings: 0` (integration finding F5); a
+      // silent drop is the same failure mode as a gate that cannot fail.
+      report.warnings.push(
+        `${fileId}: served file has identifier tokens but no intel sidecar (not covered)`,
+      );
     } else {
       report.stats.filesNoIdentifiers++;
     }
@@ -1133,6 +1185,31 @@ export async function checkIntelDir(
   ) {
     report.problems.push(
       `${dir}: index.intel.files=${expectedFiles} but ${report.stats.filesWithIntel} sidecar(s) on disk`,
+    );
+  }
+  // v3: the gate must be able to FAIL on an ingest that produced nothing.
+  // Without this, `--check-intel` on a codebase whose intel build died printed
+  // `files: 0/96 … problems: 0` and exited 0 (integration finding F2), so a
+  // pipeline that runs build and check as separate steps reported a corpus
+  // that renders EmptyCard on every line as clean.
+  const s = report.stats;
+  const capable = s.files - s.filesNoIdentifiers;
+  const declared =
+    expectedFiles === undefined ? "index.intel absent" : `index.intel.files=${expectedFiles}`;
+  if (s.filesWithIntel === 0 && s.files > 0) {
+    const msg = `${dir}: 0 intel sidecar(s) for ${s.files} served file(s) (${declared}) — the codebase was never built with --intel, or the intel build failed`;
+    if (opts.requireIntel === false) {
+      report.warnings.push(msg);
+    } else {
+      report.problems.push(msg);
+    }
+  } else if (
+    s.filesWithIntel > 0 &&
+    capable > 0 &&
+    s.filesWithIntel / capable < INTEL_COVERAGE_FLOOR
+  ) {
+    report.problems.push(
+      `${dir}: only ${s.filesWithIntel}/${capable} sidecar-capable file(s) have a sidecar (${pct(s.filesWithIntel, capable)}, floor ${(100 * INTEL_COVERAGE_FLOOR).toFixed(0)}%) — the intel build did not finish`,
     );
   }
   return report;

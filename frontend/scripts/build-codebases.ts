@@ -11,7 +11,7 @@
  * Usage (from repo root):
  *   pnpm build-pkg                                  # build runtime schemas first
  *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>] [--intel=precise|fallback|auto|off]
- *   pnpm --filter @monkeytype/frontend build-codebases --check-intel [<lang> <slug>]
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel [<lang> <slug> [<clone>]] [--intel-optional]
  *   pnpm --filter @monkeytype/frontend build-codebases --emit-catalog
  *
  * <lang>/<slug> must exist in curation/sources.json. inputDir defaults to
@@ -21,7 +21,10 @@
  * --intel (default off: every existing artifact is produced exactly as before)
  * additionally runs the language's registered IntelExtractor over the clone
  * once after Pass 1 and writes a per-file `files/<fileId>.intel.json` sidecar
- * (see scripts/codebases/intel/). --check-intel validates written sidecars.
+ * (see scripts/codebases/intel/). --check-intel validates written sidecars and
+ * is the post-ingest gate: a codebase it is pointed at with no sidecars at all
+ * (or under the coverage floor) is a problem, so a failed ingest cannot pass.
+ * --intel-optional opts one out for a codebase built --intel=off.
  */
 import { createHash } from "node:crypto";
 import {
@@ -118,11 +121,22 @@ const repoRoot = resolve(frontendDir, "..");
 let intelMode: IntelMode = "off";
 /** `--check-intel-json <file>`: every warning + problem + the stats, as JSON */
 let checkIntelJson: string | undefined;
+/**
+ * `--intel-optional`: accept a codebase with NO sidecars. `--check-intel` is
+ * the post-ingest gate, so by default a codebase it is pointed at and finds no
+ * intel in is a PROBLEM; this flag is the explicit "this one is built
+ * --intel=off" escape hatch.
+ */
+let intelOptional = false;
 const rawArgs = process.argv.slice(2);
 const cliArgs: string[] = rawArgs.filter((a, i) => {
   const m = /^--intel(?:=(.*))?$/.exec(a);
   if (m !== null) {
     intelMode = parseIntelMode(m[1] ?? "auto");
+    return false;
+  }
+  if (a === "--intel-optional") {
+    intelOptional = true;
     return false;
   }
   if (a === "--check-intel-json") {
@@ -1318,7 +1332,8 @@ async function main(): Promise<void> {
     throw new Error(
       "usage: build-codebases <lang> <slug> [<inputDir>] | " +
         "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog | " +
-        "--check-categories | --check-bundles | --check-intel [<lang> <slug>]",
+        "--check-categories | --check-bundles | " +
+        "--check-intel [<lang> <slug> [<clone>]] [--intel-optional]",
     );
   }
   await build(langId, slug);
@@ -1534,6 +1549,12 @@ async function checkBundles(): Promise<void> {
  * problems. `<cloneDir>` enables the S2 rule that a corpus `def.path` must
  * exist in the clone; `--check-intel-json <file>` dumps every warning and
  * problem so a reported breakdown is reproducible.
+ *
+ * v3: pointed at ONE codebase, this is the post-ingest gate, so finding no
+ * sidecars at all is a problem — pass `--intel-optional` for a codebase that
+ * really is built `--intel=off`. The whole-corpus sweep still only visits
+ * codebases that have sidecars, but now says so with a non-zero exit when it
+ * finds none anywhere (it is only ever run on a corpus that should have them).
  */
 async function checkIntel(
   langId: LanguageId | undefined,
@@ -1561,15 +1582,20 @@ async function checkIntel(
   }
   if (dirs.length === 0) {
     console.log("--check-intel: no codebase with intel sidecars found");
-    return;
+    if (intelOptional) {
+      return;
+    }
+    throw new Error(
+      `--check-intel: no codebase under ${root} has any intel sidecar (pass --intel-optional if that is expected)`,
+    );
   }
   let problems = 0;
   const dump: unknown[] = [];
   for (const dir of dirs) {
-    const report = await checkIntelDir(
-      dir,
-      cloneDir === undefined ? {} : { cloneDir },
-    );
+    const report = await checkIntelDir(dir, {
+      ...(cloneDir === undefined ? {} : { cloneDir }),
+      requireIntel: !intelOptional,
+    });
     console.log(formatIntelReport(report));
     problems += report.problems.length;
     dump.push({

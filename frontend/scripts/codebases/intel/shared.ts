@@ -65,6 +65,10 @@ export function buildSharedDoc(
  * record larger than `maxBytes` gets a shard of its own rather than being
  * split (a shard is always a whole number of records).
  *
+ * The budget subtracts BOTH the envelope and the `shard` descriptor the shard
+ * will carry, and the cut is balanced across the shards it needs, so the
+ * biggest single request is ~`total / shards` rather than the cap.
+ *
  * Returns ONE element (with no `shard` field, byte-identical to the input) when
  * the whole document fits — an unsharded codebase must not change.
  */
@@ -80,7 +84,8 @@ export function shardSharedDoc(
     commit: doc.commit,
     tool: doc.tool,
   };
-  // `{"version":…,"symbols":{}}` plus the shard descriptor we may add.
+  // `{"version":…,"symbols":{}}`, without the shard descriptor: an UNSHARDED
+  // document does not carry one and must stay byte-identical.
   const envelope = Buffer.byteLength(JSON.stringify({ ...meta, symbols: {} }));
   let total = envelope;
   const sizes = new Map<string, number>();
@@ -97,21 +102,67 @@ export function shardSharedDoc(
   if (total <= maxBytes || ids.length <= 1) {
     return [doc];
   }
-  const groups: string[][] = [];
-  let current: string[] = [];
-  let bytes = envelope;
-  for (const id of ids) {
-    const n = sizes.get(id) ?? 0;
-    if (current.length > 0 && bytes + n > maxBytes) {
-      groups.push(current);
-      current = [];
-      bytes = envelope;
+  // A SHARD additionally carries `,"shard":{"index":N,"of":N,"from":…,"to":…}`,
+  // which the first cut of this function budgeted for in a comment but not in
+  // the arithmetic — python/sqlalchemy's first shard came out 8,388,908 B, 300 B
+  // OVER the cap. Reserve the largest descriptor this document could produce
+  // (both bounds are ids of the document) so the budget holds wherever the cut
+  // lands, without a second pass.
+  const longestId = ids.reduce(
+    (m, id) => Math.max(m, Buffer.byteLength(JSON.stringify(id))),
+    0,
+  );
+  const descriptor =
+    Buffer.byteLength(`,"shard":{"index":,"of":,"from":,"to":}`) +
+    2 * String(ids.length).length +
+    2 * longestId;
+  /** bytes of RECORDS one shard may hold */
+  const budget = Math.max(1, maxBytes - envelope - descriptor);
+  const recordBytes = total - envelope;
+  /** greedy prefix fill: cut before the record that would pass `target` */
+  const cut = (target: number): string[][] => {
+    const out: string[][] = [];
+    let current: string[] = [];
+    let bytes = 0;
+    for (const id of ids) {
+      const n = sizes.get(id) ?? 0;
+      if (current.length > 0 && bytes + n > target) {
+        out.push(current);
+        current = [];
+        bytes = 0;
+      }
+      current.push(id);
+      bytes += n;
     }
-    current.push(id);
-    bytes += n;
-  }
-  if (current.length > 0) {
-    groups.push(current);
+    if (current.length > 0) {
+      out.push(current);
+    }
+    return out;
+  };
+  // Filling every shard to the brim leaves the last one holding the remainder:
+  // kotlin/clikt cut 8,380,009 B + 37,386 B, so the first line a learner opens
+  // still costs one ~8 MB request for a 37 KB saving. Cut to the SMALLEST
+  // per-shard target that still needs no more shards than the brim-full cut —
+  // same shard count, same prefix-partition shape, same determinism (the cut
+  // points remain a pure function of the record sizes), but the biggest
+  // request drops to ~total/shards. `cut(t).length` is monotone
+  // non-increasing in `t`, so the smallest feasible target is a binary search
+  // and `t = budget` is always feasible.
+  let groups = cut(budget);
+  const want = groups.length;
+  if (want > 1) {
+    let lo = Math.max(1, Math.ceil(recordBytes / want));
+    let hi = budget;
+    while (lo <= hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      const attempt = cut(mid);
+      if (attempt.length <= want) {
+        groups = attempt;
+        hi = mid - 1;
+      } else {
+        lo = mid + 1;
+      }
+    }
   }
   return groups.map((group, index) => {
     const symbols: Record<string, CodeIntelSymbol> = {};

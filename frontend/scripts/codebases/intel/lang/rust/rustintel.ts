@@ -63,6 +63,7 @@ import type {
   IntelSymbol,
   IntelTypeRef,
 } from "../../types";
+import { intelToolsDir } from "../tools";
 import {
   bareTypeName,
   docsRsBase,
@@ -158,9 +159,15 @@ export function intelCacheDir(): string {
   );
 }
 
-export function intelToolsDir(): string | undefined {
-  return process.env["INTEL_TOOLS"];
-}
+/**
+ * The pinned-toolchain directory. Re-exported from the SHARED helper
+ * (`lang/tools.ts`) so rust resolves it exactly like the other twelve
+ * languages: `$INTEL_TOOLS`, then `<repo>/../typecoding-ctx-corpus/tools` when
+ * that exists, then `<repo>/.intel-tools`. The local copy this replaces only
+ * read `$INTEL_TOOLS`, so a rust build failed out of the box on the documented
+ * dev layout (integration finding F1).
+ */
+export { intelToolsDir };
 
 function rustupBin(): string {
   const cargoHome = process.env["CARGO_HOME"];
@@ -338,9 +345,7 @@ export async function rustToolVersions(): Promise<RustToolVersions> {
     const lock = lockRow("rust-docs-json");
     const tools = intelToolsDir();
     const candidates = [
-      tools === undefined
-        ? undefined
-        : join(tools, "rust", "rust-docs-json", `${lock.version}`),
+      join(tools, "rust", "rust-docs-json", `${lock.version}`),
       host === CANONICAL_TARGET
         ? join(sysroot, "share", "doc", "rust", "json")
         : undefined,
@@ -348,7 +353,7 @@ export async function rustToolVersions(): Promise<RustToolVersions> {
     const stdJsonDir = candidates.find((c) => existsSync(join(c, "std.json")));
     if (stdJsonDir === undefined) {
       throw new Error(
-        `[${RUST_INTEL_ID}] std/core/alloc rustdoc JSON for ${CANONICAL_TARGET} not found (looked in ${candidates.join(", ") || "$INTEL_TOOLS (unset)"}) — run lang/rust/deps.sh toolchain with INTEL_TOOLS set`,
+        `[${RUST_INTEL_ID}] std/core/alloc rustdoc JSON for ${CANONICAL_TARGET} not found (looked in ${candidates.join(", ")}) — run lang/rust/deps.sh toolchain (tools dir ${tools}; override with $INTEL_TOOLS)`,
       );
     }
     const stdFv = (
