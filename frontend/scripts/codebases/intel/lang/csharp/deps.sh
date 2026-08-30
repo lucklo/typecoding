@@ -54,10 +54,28 @@ sha256_stdin() {
   else echo "deps.sh: neither sha256sum nor shasum found" >&2; exit 1; fi
 }
 
+# The ICU runtime package name carries ICU's major version, so it is different on
+# every Ubuntu release: libicu74 on 24.04, libicu78 on 26.04 (the ingest host).
+# Naming the absent one is not a no-op — `apt-get install` fails the WHOLE line
+# with "Unable to locate package", so curl/ca-certificates/git do not get
+# installed either, and the SDK host then runs in invariant globalization (line
+# 41) rather than with ICU. Resolve the name against this host's apt when there
+# is one; otherwise print both known names.
+icu_pkg() {
+  local p=""
+  if command -v apt-cache >/dev/null 2>&1; then
+    p=$( { apt-cache --names-only search '^libicu[0-9]+$' 2>/dev/null || true; } \
+         | awk '{print $1}' | LC_ALL=C sort -V | tail -1 )
+  fi
+  if [ -n "$p" ]; then printf '%s' "$p"; else printf '%s' "libicu78-or-libicu74"; fi
+}
+
 requirements() {
+  local icu; icu=$(icu_pkg)
   cat <<EOF
 optional system pre-steps (documented, NOT run by this script):
-  Linux (Ubuntu/Debian): apt-get install -y curl ca-certificates git libicu74 libssl3t64 zlib1g   # libicu optional (invariant mode is used when absent)
+  Linux (Ubuntu/Debian): apt-get install -y curl ca-certificates git $icu libssl3t64 zlib1g   # libicu optional (invariant mode is used when absent)
+                         ICU package = this host's (26.04 libicu78, 24.04 libicu74); a name from the other release does not exist and fails the whole apt-get line
                          x86_64 and aarch64 both served by dotnet-install.sh
   macOS:                 nothing (Xcode/brew not needed); curl + git ship with the OS
 EOF
