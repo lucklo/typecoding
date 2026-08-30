@@ -189,13 +189,20 @@ clone() {
   [ -f "$dir/pom.xml" ] || { echo "deps.sh: $dir has no pom.xml (only Maven repos are supported by this extractor; Gradle repos → fallback tier)" >&2; exit 2; }
   name="$(basename "$dir")"
   out="$WORK/$name"; mkdir -p "$out"
-  echo "deps: $name — mvn compile(skipped) dependency:build-classpath dependency:sources (compile+test scope)"
-  # 1+2. one reactor run: the `compile` phase is in the lifecycle (so Maven resolves reactor siblings to
-  #      target/classes — MNG-2222 — which the extractor drops in favour of -sourcepath) but compilation itself
-  #      is skipped (-Dmaven.main.skip); generate-sources plugins (templating, protoc, …) run as part of it.
+  echo "deps: $name — mvn generate-test-sources(compile skipped) dependency:build-classpath dependency:sources (compile+test scope)"
+  # 1+2. one reactor run through `generate-test-sources` — the phase AFTER `compile` in the default
+  #      lifecycle. `compile` alone stops before it, so plugins bound to `generate-test-sources`
+  #      (gson's protobuf-maven-plugin, build-helper add-test-source, …) never ran and the generated
+  #      roots were missing from deps.json on any host whose clone had not been test-compiled by hand
+  #      — a silent, host-dependent coverage difference. Compilation itself is still skipped
+  #      (-Dmaven.main.skip; the lifecycle stops BEFORE test-compile, so no -Dmaven.test.skip is
+  #      needed — and it must not be passed: gson's proto/pom.xml wires the protobuf plugin's own
+  #      <skip> to ${maven.test.skip}, so setting it puts protoc back to sleep), but the `compile`
+  #      phase stays in the lifecycle so Maven resolves reactor siblings to target/classes
+  #      (MNG-2222) — which the extractor drops in favour of -sourcepath.
   #      Never packages or installs; -fae keeps going when one module (e.g. a native build) fails.
   mvn_run "$dir" -q -fae -DskipTests -Dmaven.main.skip=true -Dmdep.includeScope=test -Dmdep.outputFile=target/intel-classpath.txt -Dsilent=true \
-      compile dependency:build-classpath dependency:sources > "$out/mvn.log" 2>&1 \
+      generate-test-sources dependency:build-classpath dependency:sources > "$out/mvn.log" 2>&1 \
       || echo "deps: maven reported failures (see $out/mvn.log) — modules without target/intel-classpath.txt get an empty classpath"
   # 3. deps.json: one entry per module dir that has sources; jar paths relative to the m2 repo
   "$JDK_HOME/bin/java" -cp "$JAVAINTEL_DIR/classes" javaintel.Deps "$dir" "$M2" "$out/deps.json"

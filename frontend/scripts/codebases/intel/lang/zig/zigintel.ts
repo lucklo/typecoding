@@ -176,7 +176,7 @@ const MAX_DOC_LINES = 12;
 
 /* ------------------------------- documents ------------------------------- */
 
-type Origin =
+export type Origin =
   | { where: "corpus"; path: string }
   | { where: "stdlib"; path: string; module: string; version: string; fqn: string }
   | { where: "external"; path: string; module: string; version: string; pkg: ZigPackage; rest: string };
@@ -642,6 +642,49 @@ type Built = {
   aliasTarget?: { abs: string; line: number; char: number };
 };
 
+/** `@import("builtin")` is a source file the RUNNING compiler GENERATES for the
+ *  machine it is running on — `zig_backend`, `cpu`, `os`, `target`,
+ *  `link_libc`, `single_threaded`… are properties of that process, not of the
+ *  corpus, and neither is the line they land on. */
+export function isGeneratedBuiltin(origin: Origin): boolean {
+  return origin.where === "stdlib" && origin.module === "builtin";
+}
+
+/** Keep the declaration, never its host-specific value, doc or position. */
+export function neutraliseGeneratedBuiltin(sym: IntelSymbol): void {
+  sym.signature = sym.signature.replace(/\s*=\s*[\s\S]*$/, "");
+  if (sym.declaredType !== undefined) {
+    sym.declaredType = { ...sym.declaredType, text: sym.declaredType.text.replace(/\s*=\s*[\s\S]*$/, "") };
+  }
+  delete sym.doc;
+  delete sym.def.line;
+  delete sym.def.url;
+}
+
+/** An alias declaration shows the ALIASED thing (zls hovers the target's
+ *  declaration there too): copy the structure and origin the alias lacks.
+ *  Returns false when nothing was adopted. */
+export function adoptTargetSymbol(a: IntelSymbol, t: IntelSymbol, origin: Origin): boolean {
+  if (a.id === t.id || a.kind === "module") return false; // file-struct aliases keep their own def; members come from aliasTarget
+  // zls resolves a generated-`builtin` declaration THROUGH to the std
+  // declaration of the value it happens to hold, so adopting the target's
+  // identity records the ingest host's CPU (`CompilerBackend.stage2_llvm` on
+  // aarch64, `.stage2_x86_64` on x86_64). Take the declared TYPE from the
+  // target; never its qualifiedName, its doc or its def.
+  const generated = isGeneratedBuiltin(origin);
+  if (a.sig === undefined && t.sig !== undefined) a.sig = t.sig;
+  if ((a.type === undefined || a.type.members.length === 0) && t.type !== undefined) a.type = t.type;
+  if (a.declaredType === undefined && t.declaredType !== undefined) a.declaredType = t.declaredType;
+  if (!generated) {
+    if (a.doc === undefined && t.doc !== undefined) a.doc = t.doc;
+    if (t.qualifiedName !== undefined) a.qualifiedName = t.qualifiedName;
+    a.def = t.def;
+  }
+  if ((a.kind === "unknown" || a.kind === "constant" || a.kind === "type") && t.kind !== "module") a.kind = t.kind;
+  if (generated) neutraliseGeneratedBuiltin(a);
+  return true;
+}
+
 export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput> {
   const t0 = performance.now();
   const stats: ZigIntelStats = {
@@ -1000,12 +1043,7 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
     }
     // `@import("builtin")` is GENERATED for the host target (os tag, link_libc, line
     // layout…): keep the declaration, never its host-specific value or position
-    if (doc.origin.where === "stdlib" && doc.origin.module === "builtin") {
-      sym.signature = sym.signature.replace(/\s*=\s*[\s\S]*$/, "");
-      if (sym.declaredType !== undefined) sym.declaredType = { text: sym.declaredType.text.replace(/\s*=\s*[\s\S]*$/, "") };
-      delete sym.def.line;
-      delete sym.doc;
-    }
+    if (isGeneratedBuiltin(doc.origin)) neutraliseGeneratedBuiltin(sym);
     const b: Built = { id, sym, doc, line, char, links: hover.links, chain: chain ?? [], containerShape, isContainer, membersDone: false };
     built.set(key, b);
     byId.set(id, b);
@@ -1230,19 +1268,8 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
     return b;
   };
 
-  /** An alias declaration shows the ALIASED thing (zls hovers the target's
-   *  declaration there too): copy the structure and origin the alias lacks. */
   const adoptTarget = (alias: Built, target: Built): void => {
-    const a = alias.sym;
-    const t = target.sym;
-    if (a.id === t.id || a.kind === "module") return; // file-struct aliases keep their own def; members come from aliasTarget
-    if (a.sig === undefined && t.sig !== undefined) a.sig = t.sig;
-    if ((a.type === undefined || a.type.members.length === 0) && t.type !== undefined) a.type = t.type;
-    if (a.declaredType === undefined && t.declaredType !== undefined) a.declaredType = t.declaredType;
-    if (a.doc === undefined && t.doc !== undefined) a.doc = t.doc;
-    if ((a.kind === "unknown" || a.kind === "constant" || a.kind === "type") && t.kind !== "module") a.kind = t.kind;
-    if (t.qualifiedName !== undefined) a.qualifiedName = t.qualifiedName;
-    a.def = t.def;
+    if (!adoptTargetSymbol(alias.sym, target.sym, alias.doc.origin)) return;
     if (alias.links.length === 0) alias.links = target.links;
     alias.membersDone = true;
   };

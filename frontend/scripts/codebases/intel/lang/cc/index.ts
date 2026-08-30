@@ -22,6 +22,24 @@
  * (apt.llvm.org clang-21); corpus/vendored records depend only on the clone
  * and the compile flags. Platform-conditional code (`#if __APPLE__`) still
  * follows the HOST — documented per file in the round's README.
+ *
+ * TARGET (v3 F5, decided): the `cc-stdlib-table` pin is the TARGET a c/cpp
+ * sidecar describes, not the machine that produced it. It stays
+ * `ubuntu-24.04/clang-21/libstdc++-13/glibc-2.39`, because that is what the
+ * committed table contains and what `def.version` of every stdlib record in
+ * every existing c/cpp sidecar already says; moving it means regenerating the
+ * table AND re-ingesting all of c/cpp, which is a deliberate re-pin, not a
+ * side effect of running on a newer box. Consequences, all now enforced here:
+ *   - macOS (libc++/Darwin) is a legal, `foreign` ingest host — the table is
+ *     what makes its output equal the target's — and its miss rate is
+ *     measured and printed on every run (`ccStdlibCoverage`);
+ *   - a LINUX host that is not the target (ubuntu-26.04 = libstdc++ 15 /
+ *     glibc 2.43) is REFUSED (`ccStdlibPinCheck`), because it looks like the
+ *     target and is not: `apply_stdlib_table()` would quietly skeletonise
+ *     every symbol the table lacks. `INTEL_CC_ALLOW_STDLIB_MISMATCH=1`
+ *     downgrades it to a warning for a deliberate experiment;
+ *   - the compile-database producer is pinned too (cmake 3.31.6 tarball into
+ *     $INTEL_TOOLS/cc/cmake), so it is not the distro's cmake 4.x.
  */
 import { execFile as execFileCb } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,6 +67,9 @@ const ONE_HOUR_MS = 60 * 60 * 1000;
 type CcEnv = {
   os: string;
   arch: string;
+  /** this host's own stdlib identity, in the shape of the `cc-stdlib-table` pin
+   *  (`ccintel.py stdlib_host_pin`) */
+  stdlibHost?: string;
   python: string;
   bindings: string;
   clang: string;
@@ -84,7 +105,64 @@ export type CcToolchain = {
   tool: string;
   stdlibTable: string | undefined;
   stdlibVersion: string;
+  /** how this host stands to the target the table names */
+  stdlibPin: CcPinVerdict;
 };
+
+/* ------------------------- stdlib target vs host ------------------------- */
+
+/**
+ * The `cc-stdlib-table` pin names a TARGET, not a host: every c/cpp sidecar
+ * says glibc 2.39 / libstdc++ 13 / clang 21 on ubuntu-24.04 whatever machine
+ * ran the ingest, because the committed table replaces the host's own stdlib
+ * records. A host that is not that target can only supply the symbols the table
+ * already has; `apply_stdlib_table()` turns every miss into a `skeleton()` and
+ * returns the count as `stdlibSkeleton` — which nothing read (v3 F5.i). Both
+ * halves are now loud: the identity comparison below, and the coverage number.
+ *
+ *  - macOS is `foreign` BY DESIGN (libc++/Darwin SDK vs libstdc++/glibc): it is
+ *    the reason the table exists, and it is measured, not refused;
+ *  - a Linux host that is not the target is REFUSED — it looks like the target
+ *    and is not, which is exactly the silent-degradation case.
+ */
+export type CcPinVerdict = { level: "match" | "foreign" | "refuse"; message: string };
+
+export function ccStdlibPinCheck(hostPin: string | undefined, tablePin: string, os: string, allowMismatch: boolean): CcPinVerdict {
+  const host = hostPin ?? "unknown";
+  const pair = `stdlib table target '${tablePin}' vs ingest host '${host}'`;
+  if (host === tablePin) {
+    return { level: "match", message: `ccintel: ${pair} — host IS the target` };
+  }
+  if (os === "darwin") {
+    return {
+      level: "foreign",
+      message: `ccintel: ${pair} — foreign by design (macOS supplies only the symbols the table already has; the rest are recorded as skeletons)`,
+    };
+  }
+  const how =
+    "run the ingest in an ubuntu:24.04 container, or regenerate the table (INTEL_CC_WRITE_STDLIB_TABLE=<out>), re-pin cc-stdlib-table and re-ingest every c/cpp codebase";
+  if (allowMismatch) {
+    return { level: "foreign", message: `ccintel: WARNING ${pair} — MISMATCHED Linux host, allowed by INTEL_CC_ALLOW_STDLIB_MISMATCH=1; sidecars are NOT portable. ${how}` };
+  }
+  return { level: "refuse", message: `ccintel: ${pair} — a Linux ingest host must BE the target. ${how}; or set INTEL_CC_ALLOW_STDLIB_MISMATCH=1 to produce non-portable sidecars anyway` };
+}
+
+/** Fraction of this run's stdlib records the table could NOT supply. */
+export function ccStdlibCoverage(stats: Record<string, number>): { fromTable: number; skeleton: number; total: number; ratio: number } {
+  const fromTable = stats["stdlibFromTable"] ?? 0;
+  const skeleton = stats["stdlibSkeleton"] ?? 0;
+  const total = fromTable + skeleton;
+  return { fromTable, skeleton, total, ratio: total === 0 ? 0 : skeleton / total };
+}
+
+/**
+ * Measured at 96bcc9c51 on macOS arm64 (the corpus ingest host) against the
+ * ubuntu-24.04 table: c/mimalloc 143 from table + 192 skeletons = 0.573,
+ * cpp/fmt 1030 + 500 = 0.327. macOS is the WORST supported case, so the ceiling
+ * sits just above it; it is a backstop for a grossly wrong table, never the
+ * primary gate (`ccStdlibPinCheck` is).
+ */
+export const CC_STDLIB_SKELETON_CEILING = 0.7;
 
 function venvPython(): string {
   const fromEnv = process.env["INTEL_CC_VENV"];
@@ -117,12 +195,19 @@ export async function probeCcToolchain(): Promise<CcToolchain> {
     throw new Error(`ccintel: libclang major must be ${libclang.version} (got ${env.libclangVersion})`);
   }
   const tablePath = join(STDLIB_DIR, `${stdlib.version.replace(/[^\w.+-]+/g, "_")}.json`);
+  const hasTable = existsSync(tablePath);
+  const allow = (process.env["INTEL_CC_ALLOW_STDLIB_MISMATCH"] ?? "") !== "";
+  const stdlibPin = ccStdlibPinCheck(env.stdlibHost, stdlib.version, env.os, allow);
+  if (hasTable && stdlibPin.level === "refuse") {
+    throw new Error(stdlibPin.message);
+  }
   cached = {
     env,
     python,
     tool: `ccintel ${ccintel.version} / libclang ${libclang.version} (clang-python ${bindings.version}) / stdlib ${stdlib.version}`,
-    stdlibTable: existsSync(tablePath) ? tablePath : undefined,
+    stdlibTable: hasTable ? tablePath : undefined,
     stdlibVersion: stdlib.version,
+    stdlibPin,
   };
   return cached;
 }
@@ -225,6 +310,7 @@ export const ccIntelExtractor: IntelExtractor & {  /** the language's `deps.sh c
       args.push("--repo-url", repoUrl, "--commit", commit);
     }
     log(`ccintel: ${tc.env.compilerVersion} (${tc.env.os}/${tc.env.arch}); libclang ${tc.env.libclang}; jobs=${jobs}; stdlib table ${tc.stdlibTable ?? "none"}`);
+    log(tc.stdlibPin.message);
     const t0 = Date.now();
     // INTEL_CC_RECORDS=<records.json>: join records another host produced (the
     // portability gate runs the extractor in a Linux container and the join here)
@@ -240,6 +326,17 @@ export const ccIntelExtractor: IntelExtractor & {  /** the language's `deps.sh c
     }
     const raw = JSON.parse(readFileSync(precomputed !== undefined && precomputed !== "" ? resolve(precomputed) : out, "utf8")) as RawOut;
     log(`ccintel: ${Object.keys(raw.files).length} file record(s), ${Object.keys(raw.symbols).length} symbol(s) in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+    if (tc.stdlibTable !== undefined) {
+      const cov = ccStdlibCoverage(raw.stats);
+      log(
+        `ccintel: stdlib coverage ${cov.fromTable}/${cov.total} from the table, ${cov.skeleton} degraded to skeletons (${(cov.ratio * 100).toFixed(1)}%, ceiling ${(CC_STDLIB_SKELETON_CEILING * 100).toFixed(0)}%) — ${tc.stdlibPin.level}`,
+      );
+      if (cov.total > 0 && cov.ratio > CC_STDLIB_SKELETON_CEILING) {
+        throw new Error(
+          `ccintel: ${cov.skeleton} of ${cov.total} stdlib records (${(cov.ratio * 100).toFixed(1)}%) are skeletons, above the ${(CC_STDLIB_SKELETON_CEILING * 100).toFixed(0)}% ceiling — ${tc.stdlibPin.message}`,
+        );
+      }
+    }
     const bad = raw.perTu.filter((t) => t.errors > 0);
     if (bad.length > 0) {
       log(`ccintel: ${bad.length} TU(s) parsed with errors (records kept): ${bad.slice(0, 6).map((t) => `${t.tu} (${t.errors}: ${t.firstErrors[0] ?? ""})`).join("; ")}`);

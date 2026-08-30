@@ -5,8 +5,10 @@
 #                               allowed system requirement: Xcode on macOS,
 #                               apt.llvm.org clang-21 on Linux)
 #   deps.sh toolchain           create $INTEL_TOOLS/cc/venv with the pinned
-#                               clang python bindings, probe libclang + the
-#                               compiler, write $INTEL_TOOLS/cc/env.json
+#                               clang python bindings, install the pinned cmake
+#                               into $INTEL_TOOLS/cc/cmake (sha256 verified),
+#                               probe libclang + the compiler, write
+#                               $INTEL_TOOLS/cc/env.json
 #   deps.sh clone <dir>         produce the compile database of one clone:
 #                               cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=ON into
 #                               $INTEL_TOOLS/cc/work/<slug>/build (the clone is
@@ -53,25 +55,53 @@ lock_field() { # lock_field <tool> <field>
   ' "$LOCK"
 }
 
+lock_json() { # lock_json <tool> <field> [key]
+  "${INTEL_CC_PYTHON:-python3}" -c '
+import json,sys
+rows=json.load(open(sys.argv[1]))
+r=next((x for x in rows if x["tool"]==sys.argv[2]), None)
+if r is None: sys.exit(3)
+v=r.get(sys.argv[3]) if len(sys.argv)<5 else (r.get(sys.argv[3]) or {}).get(sys.argv[4])
+if v is None: sys.exit(4)
+sys.stdout.write(str(v))
+' "$LOCK" "$@"
+}
+
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+  else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+
 BINDINGS_VERSION="$(lock_field clang-python version)"
+CMAKE_VERSION="$(lock_field cmake version)"
+TARGET="$OS-$ARCH"          # key of the urls/sha256 maps (hostOsArch() naming)
 CC_DIR="$INTEL_TOOLS/cc"
 VENV="$CC_DIR/venv"
 WORK="$CC_DIR/work"
+CMAKE_DIR="$CC_DIR/cmake"
+# the macOS tarball is an app bundle, the Linux one a plain prefix
+if [ "$OS" = darwin ]; then CMAKE_BIN="$CMAKE_DIR/CMake.app/Contents/bin/cmake"; else CMAKE_BIN="$CMAKE_DIR/bin/cmake"; fi
 PY="${INTEL_CC_PYTHON:-python3}"
 
 requirements() {
   cat <<EOF
 C/C++ intel extractor — system requirements (pre-steps; everything else is installed by this script into \$INTEL_TOOLS/cc)
   linux (Ubuntu 24.04 / Debian 12; x86_64 or aarch64):
-    apt-get install -y ca-certificates curl gnupg lsb-release python3 python3-venv cmake make g++-13 libstdc++-13-dev
+    apt-get install -y ca-certificates curl gnupg lsb-release python3 python3-venv make g++-13 libstdc++-13-dev   # NOT cmake: pinned by this script
     curl -fsSL https://apt.llvm.org/llvm.sh -o /tmp/llvm.sh && bash /tmp/llvm.sh 21     # adds the apt.llvm.org repo + clang-21, libclang-21-dev, lld-21 …
     apt-get install -y clang-21 libclang-21-dev clangd-21                                # clangd-21 = truth oracle only
     (libclang: /usr/lib/llvm-21/lib/libclang-21.so.1 — libclang.so.1 on distros that ship the unversioned SONAME; libstdc++ headers: /usr/include/c++/13; glibc 2.39)
   macOS (arm64 or x86_64):
     Xcode 26 (Apple clang 21.0.0, ships libclang.dylib + clangd) or the matching Command Line Tools
-    cmake >= 3.20 (brew install cmake, or cmake.org)
     python3 >= 3.12 (brew install python@3.13, or python.org)
-  network: once, for \`pip install clang==$BINDINGS_VERSION\` (~200 KB); nothing per clone
+  cmake:   NOT a system requirement — \`deps.sh toolchain\` installs the pinned cmake $CMAKE_VERSION into \$INTEL_TOOLS/cc/cmake (sha256 verified)
+  TARGET (read this before running an ingest): a c/cpp sidecar describes the stdlib named by the
+    cc-stdlib-table pin in tools.lock.json — ubuntu-24.04 / clang-21 / libstdc++-13 / glibc-2.39 — on every host.
+    macOS supplies what the table has and reports the rest as skeletons; a LINUX host that is not that target
+    (ubuntu-26.04 = libstdc++-15 / glibc-2.43) REFUSES: run the ingest in an ubuntu:24.04 container, or
+    regenerate the table (INTEL_CC_WRITE_STDLIB_TABLE=…), re-pin it and re-ingest every c/cpp codebase.
+    INTEL_CC_ALLOW_STDLIB_MISMATCH=1 downgrades the refusal to a warning (produces non-portable sidecars).
+  network: once, for \`pip install clang==$BINDINGS_VERSION\` (~200 KB) and the cmake tarball (~50 MB); nothing per clone
   disk:    venv ~15 MB; compile databases < 1 MB per clone (cmake configure only, no build)
   per-repo build tools for the full corpus (README): scons (godot), bear (sqlite/valkey/nginx/tmux/jq), tcl (sqlite), dev headers (curl: libssl-dev zlib1g-dev; raylib: X11/GL; tmux: libevent/ncurses)
 EOF
@@ -82,6 +112,30 @@ find_python() {
     echo "deps.sh: $PY not found (need python3 >= 3.12; set INTEL_CC_PYTHON)" >&2; exit 1
   fi
   "$PY" -c 'import sys; assert sys.version_info >= (3, 12), sys.version' || { echo "deps.sh: python >= 3.12 required" >&2; exit 1; }
+}
+
+# The compile database is an INPUT of the extractor, so its producer is pinned
+# like every other tool: never the distro's cmake (Ubuntu 26.04 = 4.2.3,
+# brew = 4.4.2 — both hard-error on `cmake_minimum_required(VERSION <3.5)`,
+# which corpus repos still declare, and both emit a different database).
+install_cmake() {
+  if [ -x "$CMAKE_BIN" ] && "$CMAKE_BIN" --version 2>/dev/null | head -1 | grep -q "$CMAKE_VERSION"; then
+    echo "cmake: $CMAKE_VERSION already at $CMAKE_BIN"; return
+  fi
+  url="$(lock_json cmake urls "$TARGET")" || { echo "deps.sh: no cmake url for $TARGET" >&2; exit 1; }
+  want="$(lock_json cmake sha256 "$TARGET")" || { echo "deps.sh: no cmake sha256 for $TARGET" >&2; exit 1; }
+  echo "cmake: downloading $url"
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/cmake.XXXXXX")"
+  curl -fsSL "$url" -o "$tmp/cmake.tar.gz"
+  got="$(sha256 "$tmp/cmake.tar.gz")"
+  if [ "$got" != "$want" ]; then
+    echo "deps.sh: sha256 mismatch for $url: got $got want $want" >&2; rm -rf "$tmp"; exit 1
+  fi
+  rm -rf "$CMAKE_DIR"; mkdir -p "$CMAKE_DIR"
+  tar -C "$CMAKE_DIR" --strip-components 1 -xzf "$tmp/cmake.tar.gz"
+  rm -rf "$tmp"
+  [ -x "$CMAKE_BIN" ] || { echo "deps.sh: $CMAKE_BIN missing after extracting $url" >&2; exit 1; }
+  echo "cmake: installed $("$CMAKE_BIN" --version | head -1) at $CMAKE_BIN"
 }
 
 toolchain() {
@@ -95,6 +149,7 @@ toolchain() {
     "$PY" -m venv "$VENV"
     "$VENV/bin/python" -m pip install --quiet --disable-pip-version-check "clang==$BINDINGS_VERSION"
   fi
+  install_cmake
   # probe: resolves libclang / compiler / sysroot / stdlib versions and writes env.json
   "$VENV/bin/python" "$HERE/ccintel.py" probe --write "$CC_DIR/env.json"
   echo "toolchain: $(cat "$CC_DIR/env.json" | "$VENV/bin/python" -c 'import json,sys; e=json.load(sys.stdin); print(e["tool"])')"
@@ -122,6 +177,7 @@ clone() {
   dir="$(cd "$dir" && pwd)"
   slug="$(basename "$dir")"
   [ -x "$VENV/bin/python" ] || { echo "deps.sh: run 'deps.sh toolchain' first" >&2; exit 1; }
+  [ -x "$CMAKE_BIN" ] || { echo "deps.sh: no pinned cmake at $CMAKE_BIN — run 'deps.sh toolchain' first (the host cmake is deliberately NOT used)" >&2; exit 1; }
   build="$WORK/$slug/build"
   if [ ! -f "$dir/CMakeLists.txt" ]; then
     case "$slug" in
@@ -142,15 +198,15 @@ clone() {
     [ -x /usr/bin/clang-21 ] && cc_env=(CC=/usr/bin/clang-21 CXX=/usr/bin/clang++-21)
   fi
   # shellcheck disable=SC2046
-  echo "compdb: cmake -S $src -B $build $(cmake_args_for "$slug") ${INTEL_CC_CMAKE_ARGS:-}"
+  echo "compdb: $CMAKE_BIN -S $src -B $build $(cmake_args_for "$slug") ${INTEL_CC_CMAKE_ARGS:-}"
   # ${cc_env[@]+…}: bash 3.2 (the /bin/bash of a stock macOS ingest host) treats
   # "${empty[@]}" as unbound under `set -u` — the guard keeps the expansion empty.
-  env ${cc_env[@]+"${cc_env[@]}"} cmake -S "$src" -B "$build" -G "Unix Makefiles" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+  env ${cc_env[@]+"${cc_env[@]}"} "$CMAKE_BIN" -S "$src" -B "$build" -G "Unix Makefiles" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
     -DCMAKE_BUILD_TYPE=Debug $(cmake_args_for "$slug") ${INTEL_CC_CMAKE_ARGS:-} > "$build/cmake.log" 2>&1 \
     || { echo "deps.sh: cmake configure failed — see $build/cmake.log" >&2; tail -20 "$build/cmake.log" >&2; exit 1; }
   # provenance: the compile database (hence what ccintel parses) depends on the
-  # host cmake; record which one produced it next to the database.
-  cmake --version | head -1 > "$build/cmake-version.txt"
+  # cmake that produced it; record it next to the database. It is the PINNED one.
+  "$CMAKE_BIN" --version | head -1 > "$build/cmake-version.txt"
   echo "compdb: $(grep -c '"file"' "$build/compile_commands.json") entries in $build/compile_commands.json ($(cat "$build/cmake-version.txt"))"
 }
 

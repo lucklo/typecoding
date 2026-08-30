@@ -69,6 +69,34 @@ def run(cmd: list[str]) -> str:
     return subprocess.check_output(cmd, stderr=subprocess.DEVNULL).decode().strip()
 
 
+def stdlib_host_pin(env: dict) -> str:
+    """This HOST's standard-library identity, in the same shape as the
+    `cc-stdlib-table` pin in tools.lock.json (`<distro>/<clang>/<c++ lib>/<libc>`).
+
+    The pin names the TARGET every c/cpp sidecar describes; this names the machine
+    that would supply the records if the table did not. When they differ the table
+    can only cover the symbols it already has and `apply_stdlib_table()` degrades
+    the rest to skeletons — silently, until `index.ts` compares these two strings."""
+    m = re.search(r"clang version (\d+)", env.get("compilerVersion", ""))
+    clang_major = m.group(1) if m else "?"
+    if env["os"] == "darwin":
+        ver = (run(["sw_vers", "-productVersion"]) or "?").split(".")[0]
+        return f"macos-{ver}/appleclang-{clang_major}/libc++/darwin"
+    distro = "linux"
+    try:
+        rel = dict(
+            (k, v.strip('"'))
+            for k, _, v in (l.partition("=") for l in open("/etc/os-release").read().splitlines() if "=" in l)
+        )
+        distro = f"{rel.get('ID', 'linux')}-{rel.get('VERSION_ID', '?')}"
+    except OSError:
+        pass
+    cxx = env.get("libstdcxx") or []
+    cxx_major = max((int(d) for d in cxx if d.isdigit()), default=0)
+    g = re.search(r"(\d+\.\d+)\s*$", env.get("glibc", "").strip())
+    return f"{distro}/clang-{clang_major}/libstdc++-{cxx_major or '?'}/glibc-{g.group(1) if g else '?'}"
+
+
 def probe_env() -> dict:
     """Resolve libclang + the compiler on this host. Host-specific by nature; only
     used to configure the parser (never written into a sidecar)."""
@@ -111,6 +139,7 @@ def probe_env() -> dict:
     env["libclang"] = lib
     env["compilerVersion"] = run([clang, "--version"]).splitlines()[0]
     env["resourceDir"] = run([clang, "-print-resource-dir"])
+    env["stdlibHost"] = stdlib_host_pin(env)
     ci.Config.set_library_file(lib)
     f = ci.conf.lib.clang_getClangVersion
     f.restype = ci._CXString
