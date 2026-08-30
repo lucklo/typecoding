@@ -701,6 +701,15 @@ export const CodebaseIndexSchema = z.object({
       tool: z.string(),
       tier: CodeIntelTierSchema,
       files: z.number().int().nonnegative(),
+      /**
+       * v3 (C1): the commit of THIS repo that produced the sidecars, with a
+       * `-dirty` suffix when the tree that built them was not clean. `tool`
+       * pins the indexers; this pins the build + extractor code, so "is this
+       * corpus current?" is a string comparison instead of an mtime
+       * archaeology exercise. Optional: a corpus built before the field
+       * existed carries none, and `--check-intel` warns about that.
+       */
+      builtCommit: z.string().optional(),
     })
     .optional(),
   /**

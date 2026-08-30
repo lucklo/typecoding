@@ -1382,6 +1382,108 @@ export function checkIntelToolPortability(
   }
 }
 
+/**
+ * v3 (C1, close round): the corpus must have been built from the revision
+ * `curation/sources.json` PINS.
+ *
+ * `build-codebases.ts` stamps `index.json.commit` — and every served file's
+ * `original.commit` — from `readCommit(clone)`, i.e. the clone's ACTUAL HEAD,
+ * falling back to the pin only when the clone has no `.git`. Nothing compared
+ * the two, and `deploy/ingest-all.sh` reaches the mismatch on its own:
+ *
+ * ```bash
+ * if ! git -C "$clone" fetch -q --depth 1 origin "$sha" 2>/dev/null; then
+ *   warn "fetch-by-sha failed, falling back to default-branch HEAD"   # <- a WARNING
+ * ```
+ *
+ * `fetch --depth 1 origin <sha>` fails routinely (a server with
+ * `uploadpack.allowAnySHA1InWant` off, a force-pushed or GC'd commit, a mirror
+ * behind the pin), and the run then builds the whole codebase from the remote's
+ * default-branch HEAD: measured end to end, `1 ingested, 0 failed`, the served
+ * manifest carrying `abf7018961…` against a pin of `0123456789…`, and every
+ * gate green. That corpus is worse than one that fails to build — every
+ * sidecar, every `def.line` and every permalink in it is wrong but plausible,
+ * because they describe a tree nobody pinned.
+ *
+ * Measured before this rule, on the shipped `c/mimalloc` with `index.json`'s
+ * commit hand-set to `deadbeef…` (pin `fef6b0dd70f9d7fa0750b0d0b9fbb471203b94cd`):
+ * `--check-intel c mimalloc` → `warnings: 1, problems: 0, EXIT=0`.
+ *
+ * The rule fires only for a corpus that HAS intel (declared or on disk):
+ * `--check-intel` is the intel gate, a sample/dev build never carries intel
+ * (`build-codebases` refuses `--intel` without a clone, printing `--intel=…
+ * ignored for the SAMPLE build`), and the 115 unregistered sample directories
+ * are never in the sweep's plan at all. An unpinned catalogue entry
+ * (`"commit": null`, which the schema allows) is a WARNING, not a problem —
+ * there is nothing to compare against, and saying so is the point.
+ */
+export function checkIntelCommitPin(
+  dir: string,
+  report: IntelCheckReport,
+  found: {
+    indexReadable: boolean;
+    hasIntel: boolean;
+    /** `index.json.commit` as served */
+    served: string | undefined;
+    /** `curation/sources.json` pin: a sha, `null` (unpinned), or `undefined`
+     *  (not catalogued / the caller does not know) */
+    pinned: string | null | undefined;
+  },
+): void {
+  if (!found.indexReadable || !found.hasIntel) return;
+  const { served, pinned } = found;
+  if (served === undefined) return; // an unreadable index is already reported
+  if (pinned === undefined) {
+    report.warnings.push(
+      `${dir}: built at commit ${served} but curation/sources.json catalogues no such codebase — ` +
+        `its provenance cannot be verified against a pin`,
+    );
+    return;
+  }
+  if (pinned === null) {
+    report.warnings.push(
+      `${dir}: built at commit ${served} but curation/sources.json pins no commit for it ("commit": null) — ` +
+        `pin the ingestion SHA so a clone at the wrong revision is detectable`,
+    );
+    return;
+  }
+  if (served === pinned) return;
+  const why =
+    served === "SAMPLE"
+      ? ` — "SAMPLE" means the build found no clone and used the inline sample input`
+      : served === "HEAD"
+        ? ` — "HEAD" means the clone had no readable .git and no pin was available at build time`
+        : "";
+  report.problems.push(
+    `${dir}: built from commit ${served} but curation/sources.json pins ${pinned}${why} — ` +
+      `every sidecar, def.line and permalink in this corpus describes a tree nobody pinned ` +
+      `(deploy/ingest-all.sh falls back to the default-branch HEAD when fetch-by-sha fails, and only warns); ` +
+      `re-clone at the pin and rebuild, or update the pin deliberately`,
+  );
+}
+
+/**
+ * v3 (C1, close round): which commit of THIS repo produced the corpus.
+ *
+ * Nothing in a corpus recorded it, so "is this corpus current?" was answered by
+ * comparing `index.json` mtimes against commit timestamps — archaeology, and it
+ * is how the rollout round found that 14 of the 16 pilots predated the commits
+ * that changed their own extractors. `build-codebases` now stamps
+ * `index.intel.builtCommit` next to `index.intel.tool` (the extractor pins);
+ * a corpus with intel and no such field was built by an unknown revision.
+ */
+export function checkIntelBuiltCommit(
+  dir: string,
+  report: IntelCheckReport,
+  found: { hasIntel: boolean; builtCommit: string | undefined },
+): void {
+  if (!found.hasIntel || found.builtCommit !== undefined) return;
+  report.warnings.push(
+    `${dir}: index.intel records no builtCommit — this corpus predates the field, so which revision of ` +
+      `the build/extractor code produced it can only be guessed from mtimes; rebuild it to stamp one`,
+  );
+}
+
 /** Check every sidecar under one codebase output dir. */
 export async function checkIntelDir(
   dir: string,
@@ -1397,6 +1499,13 @@ export async function checkIntelDir(
      * F2).
      */
     requireIntel?: boolean;
+    /**
+     * v3 (C1): the commit `curation/sources.json` pins for this codebase.
+     * `null` = catalogued but unpinned, `undefined` = the caller does not know
+     * (no rule fires, beyond a warning that it could not be checked).
+     * See {@link checkIntelCommitPin}.
+     */
+    pinnedCommit?: string | null;
   } = {},
 ): Promise<IntelCheckReport> {
   const report: IntelCheckReport = {
@@ -1421,6 +1530,9 @@ export async function checkIntelDir(
   let declaresIntel = false;
   let declaresShared = false;
   let indexIntelTool: string | undefined;
+  /** v3 (C1): the revision the corpus claims, and the one that built it. */
+  let indexCommit: string | undefined;
+  let indexBuiltCommit: string | undefined;
   report.stats.sharedTargets = new Set();
   try {
     const index = CodebaseIndexSchema.parse(
@@ -1430,6 +1542,8 @@ export async function checkIntelDir(
     declaresIntel = index.intel !== undefined;
     declaresShared = index.intelShared !== undefined;
     indexIntelTool = index.intel?.tool;
+    indexCommit = index.commit;
+    indexBuiltCommit = index.intel?.builtCommit;
     const spine = CodebaseSpineSchema.parse(
       JSON.parse(await readFile(join(dir, index.spine), "utf8")),
     );
@@ -1614,6 +1728,25 @@ export async function checkIntelDir(
     ).length,
   });
   checkIntelToolPortability(dir, report, indexIntelTool);
+  // v3 (C1): provenance. `hasIntel` keeps both rules off a corpus that carries
+  // no intel at all — a sample/dev build has none, and the sweep never plans
+  // one that is neither registered nor carrying an artefact.
+  const hasIntel = declaresIntel || intelNames.length > 0;
+  checkIntelBuiltCommit(dir, report, {
+    hasIntel,
+    builtCommit: indexBuiltCommit,
+  });
+  // The key is absent when the CALLER does not know the pin (a direct
+  // checkIntelDir call); `undefined` under a present key means "catalogued
+  // nowhere", which is a different statement and gets its own warning.
+  if ("pinnedCommit" in opts) {
+    checkIntelCommitPin(dir, report, {
+      indexReadable,
+      hasIntel,
+      served: indexCommit,
+      pinned: opts.pinnedCommit,
+    });
+  }
   // v3: the gate must be able to FAIL on an ingest that produced nothing.
   // Without this, `--check-intel` on a codebase whose intel build died printed
   // `files: 0/96 … problems: 0` and exited 0 (integration finding F2), so a
