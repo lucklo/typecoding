@@ -58,6 +58,8 @@
     "lint-styles-fix": "stylelint \"**/*.{scss,css}\" --fix",
     "lint-json-assets": "turbo lint-json --filter @monkeytype/frontend",
     "check-assets": "turbo check-assets --filter @monkeytype/frontend",
+    "check-intel": "cd frontend && npm run check-intel",
+    "check-intel-ledger": "cd frontend && npm run check-intel-ledger",
     "check-assets-quotes": "turbo check-assets --filter @monkeytype/frontend  -- quotes",
     "check-assets-languages": "turbo check-assets --filter @monkeytype/frontend  -- languages",
     "check-assets-others": "turbo check-assets --filter @monkeytype/frontend  -- others",

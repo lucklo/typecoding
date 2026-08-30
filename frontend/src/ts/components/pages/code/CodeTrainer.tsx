@@ -40,6 +40,10 @@ import {
   activeBundleIdFor,
   setActiveBundle,
 } from "../../../states/code-bundle";
+import {
+  applyContextUrlParam,
+  handleContextHotkey,
+} from "../../../states/code-context";
 import { project } from "../../../states/code-project";
 import { setCodeSession } from "../../../states/code-session";
 import { codeProgressRevision } from "../../../states/code-sync";
@@ -103,6 +107,7 @@ import {
 } from "./CodeCompletionScreen";
 import { CodePage } from "./CodePage";
 import { CodeProgressBars } from "./CodeProgressBars";
+import { ContextPanel } from "./context/ContextPanel";
 
 /** Empty engine state used to initialise/reset the store between files. */
 function emptyState(): CodeEngineState {
@@ -111,6 +116,7 @@ function emptyState(): CodeEngineState {
     activeLineIndex: 0,
     lineOrdinal: 0,
     caretCharIndex: 0,
+    caretSegmentIndex: -1,
     status: {},
     skippedLineKeys: {},
     completedChunks: [],
@@ -1295,6 +1301,13 @@ export function CodeTrainer(): JSXElement {
       if (!e.repeat) performSkip(true);
       return;
     }
+    // Context panel chords (Alt+I / Alt+←/→ / Alt+D): consumed here, BEFORE
+    // the modifier bail below. No setFocus(), no engine call, no profiler
+    // stamp — the panel reacts to its own signals.
+    if (handleContextHotkey(e)) {
+      e.preventDefault();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (typeof e.key !== "string") return;
     // Only these keys feed the engine; bail before preventDefault/profiling on
@@ -1622,6 +1635,9 @@ export function CodeTrainer(): JSXElement {
   onMount(() => {
     currentLoad = loadProject();
     void currentLoad;
+    // `?ctx=on|off` opens/closes the context panel (persisted, like the rail
+    // button). The code page has no urlParamsSchema, so read it here.
+    applyContextUrlParam();
 
     // Per-keystroke profiling. Splits each keydown into handler stages (User
     // Timing) and folds in the Event Timing processing/presentation split and
@@ -1797,6 +1813,20 @@ export function CodeTrainer(): JSXElement {
             onSelectBundle={handleSelectBundle}
             onTypeBundle={handleTypeBundle}
             onShowBundleDetails={handleShowBundleDetails}
+            // The context panel reads the same store NODE (by reference) and
+            // subscribes only to line-identity leaves + caretSegmentIndex.
+            contextPanel={() => (
+              <ContextPanel
+                file={file()}
+                state={state}
+                meta={{
+                  language: language(),
+                  codebase: codebase(),
+                  fileId: file().fileId,
+                  path: file().original.path,
+                }}
+              />
+            )}
           >
             <CodeView
               file={file()}

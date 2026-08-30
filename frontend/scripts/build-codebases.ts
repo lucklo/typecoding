@@ -10,14 +10,25 @@
  *
  * Usage (from repo root):
  *   pnpm build-pkg                                  # build runtime schemas first
- *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>]
+ *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>] [--intel=precise|fallback|auto|off]
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel [<lang> <slug> [<clone>]] [--intel-optional]
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel <lang> <slug> <clone> --intel-ingest
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel-ledger
  *   pnpm --filter @monkeytype/frontend build-codebases --emit-catalog
  *
  * <lang>/<slug> must exist in curation/sources.json. inputDir defaults to
  * <repo>/codebase/<slug>. When absent, a small inline sample is used so the
  * pipeline always produces valid output, and clone instructions are printed.
  * --emit-catalog only regenerates static/code_catalog.json (no build).
+ * --intel (default off: every existing artifact is produced exactly as before)
+ * additionally runs the language's registered IntelExtractor over the clone
+ * once after Pass 1 and writes a per-file `files/<fileId>.intel.json` sidecar
+ * (see scripts/codebases/intel/). --check-intel validates written sidecars and
+ * is the post-ingest gate: a codebase it is pointed at with no sidecars at all
+ * (or under the coverage floor) is a problem, so a failed ingest cannot pass.
+ * --intel-optional opts one out for a codebase built --intel=off.
  */
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   mkdir,
@@ -31,7 +42,13 @@ import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  CODE_INTEL_SHARED_MAX_BYTES,
   CodeFileSchema,
+  CodeFileIntelSchema,
+  CodeIntelSharedSchema,
+  type CodeIntelSharedRef,
+  type CodeIntelSharedShardRef,
+  type CodeFileIntel,
   CodebaseBundlesSchema,
   CodebaseIndexSchema,
   CodebaseSpineSchema,
@@ -51,7 +68,34 @@ import {
   resolveBundles,
   type BundleMemberFacts,
 } from "./codebases/bundles";
-import { autoChunk, buildChunks, type CurationFile } from "./codebases/chunk";
+import {
+  autoChunk,
+  buildChunks,
+  type CurationChunk,
+  type CurationFile,
+} from "./codebases/chunk";
+import { selectExtractor } from "./codebases/intel";
+import {
+  loadIntelLedger as loadIntelLedgerFrom,
+  runIntelCheck,
+  runIntelLedgerCheck,
+} from "./codebases/intel/gate";
+import {
+  joinIntel,
+  sharePolicyOf,
+  toServedIntel,
+  type JoinStats,
+  type SharePolicy,
+} from "./codebases/intel/join";
+import { buildSharedDoc, shardSharedDoc } from "./codebases/intel/shared";
+import {
+  normalizeExtractResult,
+  parseIntelMode,
+  type IntelFileRecords,
+  type IntelMode,
+  type IntelProvenance,
+  type IntelSymbol,
+} from "./codebases/intel/types";
 import {
   loadCategories,
   resolveCategory,
@@ -80,6 +124,90 @@ const scriptDir = dirname(fileURLToPath(import.meta.url));
 const frontendDir = resolve(scriptDir, "..");
 const repoRoot = resolve(frontendDir, "..");
 
+// `--intel[=mode]` may appear anywhere; every other argument keeps its
+// position (so `<lang> <slug> [<inputDir>]` parsing is unchanged).
+let intelMode: IntelMode = "off";
+/** `--check-intel-json <file>`: every warning + problem + the stats, as JSON */
+let checkIntelJson: string | undefined;
+/**
+ * `--intel-optional`: accept a codebase with NO sidecars. `--check-intel` is
+ * the post-ingest gate, so by default a codebase it is pointed at and finds no
+ * intel in is a PROBLEM; this flag is the explicit "this one is built
+ * --intel=off" escape hatch.
+ *
+ * v3 (trust finding N2): the flag used to turn the ledger gate off wholesale —
+ * `--check-intel --intel-optional` on a corpus with a registered, built, dead
+ * codebase exited 0 with 17 × `problems: 0` while still PRINTING the
+ * `REGISTERED … carry no intel at all` line, so a CI job that passed it
+ * globally restored pre-gate behaviour invisibly. It can no longer exempt a
+ * codebase named in `curation/intel.json`: the opt-out for a registered
+ * codebase is to REMOVE it from that tracked file, where the opt-out is a
+ * reviewable diff instead of an argv nobody keeps. The flag now covers only
+ * unregistered codebases, and every run says which ones it covered.
+ */
+let intelOptional = false;
+/**
+ * `--intel-ingest`: this `--check-intel` run is the hard gate INSIDE an ingest
+ * (deploy/ingest-all.sh, after the build and before the rsync), not a bare
+ * check on a synced host.
+ *
+ * v3 (R3b, rollout round): the two states `planIntelSweep` cannot tell apart
+ * are "synced, then the local corpus was deleted" and "the build produced
+ * nothing and the directory never appeared". Both land in `notBuilt` and both
+ * print `not built on this host (skipped)` with `EXIT=0` — correct for the
+ * first, invisible for the second. Nothing about the corpus distinguishes
+ * them; only the CALLER knows which run it is. This flag is the caller saying
+ * so, and it changes exactly two things:
+ *  - a registered codebase with no output directory is a PROBLEM, not a skip;
+ *  - `<lang> <slug>` takes its "must this carry intel?" answer from the ledger
+ *    (so the ingest never needs `--intel-optional`, which N2 refuses for a
+ *    registered codebase anyway).
+ */
+let intelIngest = false;
+/**
+ * `--intel-expect-built <n>`: the sweep must actually CHECK at least n
+ * codebases. HIGH-3: `rm -rf static/code_sequential/<lang>/<slug>` inside a
+ * gitignored directory takes a codebase out of the gate's field of view with
+ * no diff anywhere; a partial or failed rsync leg does the same by accident.
+ * An operator who knows how many the host serves can say so in one number.
+ */
+let intelExpectBuilt: number | undefined;
+const rawArgs = process.argv.slice(2);
+const cliArgs: string[] = rawArgs.filter((a, i) => {
+  const m = /^--intel(?:=(.*))?$/.exec(a);
+  if (m !== null) {
+    intelMode = parseIntelMode(m[1] ?? "auto");
+    return false;
+  }
+  if (a === "--intel-optional") {
+    intelOptional = true;
+    return false;
+  }
+  if (a === "--intel-ingest") {
+    intelIngest = true;
+    return false;
+  }
+  if (a === "--check-intel-json") {
+    checkIntelJson = rawArgs[i + 1];
+    return false;
+  }
+  if (a === "--intel-expect-built") {
+    const raw = rawArgs[i + 1];
+    const n = Number(raw);
+    if (raw === undefined || !Number.isInteger(n) || n < 0) {
+      throw new Error(
+        `--intel-expect-built expects a non-negative integer, got ${JSON.stringify(raw)}`,
+      );
+    }
+    intelExpectBuilt = n;
+    return false;
+  }
+  return (
+    rawArgs[i - 1] !== "--check-intel-json" &&
+    rawArgs[i - 1] !== "--intel-expect-built"
+  );
+});
+
 const SOURCES_PATH = join(repoRoot, "curation", "sources.json");
 /** Ledger of (lang/slug) built + synced to prod; survives local corpus deletion. */
 const LEDGER_PATH = join(repoRoot, "curation", "built.json");
@@ -87,6 +215,26 @@ const LEDGER_PATH = join(repoRoot, "curation", "built.json");
  *  in so the catalog can carry whole-codebase scale without the (gitignored)
  *  corpus present locally. Seeded from each built index.json. */
 const TOTALS_PATH = join(repoRoot, "curation", "totals.json");
+/**
+ * v3 (G1): the intel counterpart of {@link LEDGER_PATH} — the codebases this
+ * corpus is supposed to serve context-panel intel for. `--check-intel` with no
+ * arguments requires intel from every entry that is built on this host, so a
+ * codebase whose intel build died with nothing on disk fails the sweep instead
+ * of being silently skipped. Hand-maintained, like `built.json`; a build that
+ * writes sidecars for an unregistered codebase says so.
+ */
+const INTEL_LEDGER_PATH = join(repoRoot, "curation", "intel.json");
+
+/**
+ * Set of "lang/slug" that must carry intel (from curation/intel.json).
+ *
+ * The rule (trust finding N1: a missing or malformed ledger is a HARD failure,
+ * never an empty answer) lives in `intel/gate.ts` so the gate's decisions can
+ * be tested; this binds it to this repo's ledger path.
+ */
+async function loadIntelLedger(): Promise<Set<string>> {
+  return loadIntelLedgerFrom(INTEL_LEDGER_PATH);
+}
 
 type OrderJson = { commit?: string; files: string[] };
 
@@ -342,7 +490,7 @@ declare(strict_types=1);
 namespace App;
 
 /** Thrown when a lookup misses. */
-final class NotFoundException extends \RuntimeException
+final class NotFoundException extends RuntimeException
 {
 }
 `,
@@ -484,6 +632,33 @@ async function readCommit(inputDir: string): Promise<string | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * v3 (C1): the commit of THIS repo that is producing the corpus, `-dirty` when
+ * the tracked tree is not clean, `undefined` when git cannot answer.
+ *
+ * Stamped into `index.intel.builtCommit`. `readCommit()` cannot be reused: it
+ * reads `<dir>/.git/HEAD` as a FILE in a directory, and in a linked worktree
+ * (which is how every one of these language branches is checked out) `.git` is
+ * a file pointing elsewhere, so it returns `undefined` for the repo root.
+ */
+function repoBuildCommit(): string | undefined {
+  const git = (args: string[]): string | undefined => {
+    try {
+      return execFileSync("git", args, {
+        cwd: repoRoot,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "ignore"],
+      }).trim();
+    } catch {
+      return undefined;
+    }
+  };
+  const head = git(["rev-parse", "HEAD"]);
+  if (head === undefined || head === "") return undefined;
+  const dirty = git(["status", "--porcelain", "--untracked-files=no"]);
+  return dirty === undefined || dirty === "" ? head : `${head}-dirty`;
 }
 
 async function loadOrder(curationDir: string): Promise<OrderJson> {
@@ -659,7 +834,7 @@ async function emitListing(langId: LanguageId, slug: string): Promise<void> {
   const codebase = resolveCodebase(sources, langId, slug);
   const curationDir = join(repoRoot, "curation", langId, slug);
   const defaultInput = join(repoRoot, "codebase", slug);
-  const inputDir = resolve(process.argv[5] ?? defaultInput);
+  const inputDir = resolve(cliArgs[3] ?? defaultInput);
   if (!existsSync(inputDir)) {
     throw new Error(
       `--emit-listing needs a populated clone at ${inputDir} ` +
@@ -737,7 +912,15 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   );
   const defaultInput = join(repoRoot, "codebase", slug);
 
-  const inputDir = resolve(process.argv[4] ?? defaultInput);
+  const inputDir = resolve(cliArgs[2] ?? defaultInput);
+  // A missing clone silently becomes the inline SAMPLE build; with intel on
+  // that is never what the caller meant (every round-1 prototype hit it with a
+  // relative path resolved against frontend/), so fail loudly instead.
+  if (intelMode !== "off" && !existsSync(inputDir)) {
+    throw new Error(
+      `--intel=${intelMode} needs a populated clone at ${inputDir} (not found; pass an ABSOLUTE clone path — a relative one resolves against ${process.cwd()})`,
+    );
+  }
   const { rels, commit, read, sample } = await resolveSource(
     langId,
     inputDir,
@@ -746,6 +929,28 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   );
   const curation = await loadCuration(curationDir);
   const categoryRules = await loadCategories(curationDir);
+
+  // Intel needs a real clone to index; a SAMPLE build has none. Probe the
+  // extractor BEFORE touching the output dir so a missing tool fails fast and
+  // leaves the previous build intact.
+  const intelOn = intelMode !== "off" && !sample;
+  if (intelMode !== "off" && sample) {
+    console.warn(
+      `intel: --intel=${intelMode} ignored for the SAMPLE build of ${langId}/${slug} (no clone to index)`,
+    );
+  }
+  const selectedIntel = intelOn
+    ? await selectExtractor(langId, intelMode, (m) => console.log(m))
+    : undefined;
+  // N5: whatever this run must confess about the machine that produced it.
+  const intelProvenance = await selectedIntel?.extractor.provenance?.();
+  if (intelProvenance !== undefined) {
+    console.warn(
+      `intel: ${langId}/${slug} is being built ${intelProvenance.portable ? "on a non-target host" : "NON-PORTABLY"}` +
+        `${intelProvenance.overrides.length > 0 ? ` (override ${intelProvenance.overrides.join(", ")})` : ""}` +
+        ` — ${intelProvenance.note}`,
+    );
+  }
 
   const filesDir = join(outputDir, "files");
   if (existsSync(filesDir)) {
@@ -766,7 +971,11 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     lines: CodeLine[];
     tokens: number;
     codeLines: number;
+    /** kept only when intel is on: the join slices identifiers from it
+     *  (kubernetes-scale re-reads from disk instead — noted, not needed here) */
+    source?: string;
   };
+
   const failedGrammars = new Set<GrammarKey>();
   const tokenizedFiles: Tokenized[] = [];
   let skippedCount = 0;
@@ -807,6 +1016,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
         lines,
         tokens,
         codeLines,
+        ...(intelOn ? { source } : {}),
       });
     } catch (e) {
       skippedCount++;
@@ -859,6 +1069,87 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
       (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0),
   );
 
+  // Intel extraction: ONCE per codebase, after Pass 1 (it needs the final
+  // file list) and before Pass 2 (whose coordinates the join consumes).
+  // Chunk boundaries + fileIds are pure functions of the sorted file list, so
+  // they are precomputed here for every file — corpus definitions in file A
+  // need file B's coordinates.
+  let intel:
+    | {
+        tool: string;
+        tier: "precise" | "fallback";
+        records: Map<string, IntelFileRecords>;
+        fileIdByPath: Map<string, string>;
+        chunkDefsByPath: Map<string, CurationChunk[]>;
+        stats: JoinStats;
+        files: number;
+        /** v2: share policy + the records every stub points at */
+        policy: SharePolicy;
+        shared: Map<string, IntelSymbol>;
+        /** every symbol id any sidecar carries */
+        fileSymbolIds: Set<string>;
+      }
+    | undefined;
+  if (selectedIntel !== undefined) {
+    {
+      const { extractor, tool } = selectedIntel;
+      console.log(`intel: ${extractor.id} (${extractor.tier}) — ${tool}`);
+      const t0 = Date.now();
+      const { records, shared: extractorShared } = normalizeExtractResult(
+        await extractor.extract({
+          inputDir,
+          language: langId,
+          slug,
+          files: tokenizedFiles.map((t) => t.rel),
+          log: (m) => console.log(`  ${m}`),
+        }),
+      );
+      console.log(
+        `intel: extracted ${records.size} file record(s) (${extractorShared.size} pre-shared symbol(s)) in ${((Date.now() - t0) / 1000).toFixed(1)}s`,
+      );
+      const fileIdByPath = new Map<string, string>();
+      const chunkDefsByPath = new Map<string, CurationChunk[]>();
+      tokenizedFiles.forEach((tf, i) => {
+        fileIdByPath.set(tf.rel, `${pad4(i + 1)}_${fileSlug(tf.rel)}`);
+        chunkDefsByPath.set(
+          tf.rel,
+          curation.get(tf.rel) ??
+            autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]),
+        );
+      });
+      intel = {
+        tool,
+        tier: extractor.tier,
+        records,
+        fileIdByPath,
+        chunkDefsByPath,
+        stats: {
+          occurrences: 0,
+          refs: 0,
+          lines: 0,
+          symbols: 0,
+          symbolsWithDoc: 0,
+          droppedOutsideChunks: 0,
+          droppedNonTypeable: 0,
+          droppedNoSegment: 0,
+          droppedDuplicate: 0,
+          droppedUnknownSymbol: 0,
+          droppedMultiline: 0,
+          addedSymbols: 0,
+          sharedSymbols: 0,
+          aliases: 0,
+          aliasedRefs: 0,
+          unnamedRefs: 0,
+        },
+        files: 0,
+        policy: sharePolicyOf(process.env["INTEL_SHARED_POLICY"]),
+        shared: new Map(),
+        fileSymbolIds: new Set(),
+      };
+      console.log(`intel: share policy '${intel.policy.id}'`);
+    }
+  }
+
   // Pass 2: assign order/fileId in sequence and write each file's JSON.
   const hashes: Record<string, string> = {};
   const spine: CodeIndexEntry[] = [];
@@ -874,7 +1165,9 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     const fileId = `${pad4(orderNum)}_${fileSlug(tf.rel)}`;
     const curated = curation.get(tf.rel);
     const chunkDefs =
-      curated ?? autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]);
+      intel?.chunkDefsByPath.get(tf.rel) ??
+      curated ??
+      autoChunk(tf.lines, DECL_KEYWORDS[tf.grammarKey]);
     const chunks = buildChunks(fileId, tf.lines, chunkDefs);
 
     const file: CodeFile = {
@@ -892,6 +1185,50 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     const json = jsonDoc(CodeFileSchema.parse(file)); // fail loudly on mismatch
     hashes[`files/${fileId}.json`] = sha256(json);
     await writeFile(join(filesDir, `${fileId}.json`), json);
+
+    // Intel sidecar: joined against THIS file's chunk coordinates, written
+    // next to the file and registered in _hashes like every other artifact.
+    // A file the extractor produced nothing for gets no sidecar (the panel
+    // renders its explicit "no metadata" state) — never an empty guess.
+    if (intel !== undefined && tf.source !== undefined) {
+      const records = intel.records.get(tf.rel);
+      if (records !== undefined) {
+        const {
+          intel: doc,
+          stats,
+          sharedIds,
+          sharedSymbols,
+        } = joinIntel(records, {
+          source: tf.source,
+          lines: tf.lines,
+          chunkDefs,
+          fileId,
+          meta: {
+            language: langId,
+            codebase: slug,
+            commit,
+            tool: intel.tool,
+            tier: intel.tier,
+          },
+          corpus: {
+            fileIdByPath: intel.fileIdByPath,
+            chunkDefsByPath: intel.chunkDefsByPath,
+          },
+          policy: intel.policy,
+        });
+        for (const k of Object.keys(stats) as (keyof JoinStats)[]) {
+          intel.stats[k] += stats[k];
+        }
+        if (doc.lines.length > 0) {
+          const served = toServedIntel(doc, sharedIds);
+          const intelJson = jsonDoc(CodeFileIntelSchema.parse(served));
+          hashes[`files/${fileId}.intel.json`] = sha256(intelJson);
+          await writeFile(join(filesDir, `${fileId}.intel.json`), intelJson);
+          intel.files++;
+          registerShared(intel, served, sharedSymbols);
+        }
+      }
+    }
 
     spine.push({
       order: orderNum,
@@ -950,6 +1287,53 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     }
   }
 
+  // v2: the shared symbol table every stub points at (content-hashed,
+  // immutable like the spine), only when some sidecar wrote a stub.
+  let intelSharedRef: CodeIntelSharedRef | undefined;
+  let intelSharedBytes = 0;
+  let intelSharedShards = 0;
+  if (intel !== undefined && intel.shared.size > 0) {
+    const sharedDoc = buildSharedDoc(
+      {
+        language: langId,
+        codebase: slug,
+        commit,
+        tool: intel.tool,
+        tier: intel.tier,
+      },
+      intel.shared,
+      {
+        fileIdByPath: intel.fileIdByPath,
+        chunkDefsByPath: intel.chunkDefsByPath,
+      },
+      intel.fileSymbolIds,
+    );
+    // v3 (intel-spec-v2 §2): one document while it fits under the cap, a
+    // prefix partition of the sorted ids above it. `index.intelShared` is the
+    // filename in the first case and the shard manifest in the second.
+    const docs = shardSharedDoc(sharedDoc);
+    intelSharedShards = docs.length;
+    const refs: CodeIntelSharedShardRef[] = [];
+    for (const doc of docs) {
+      const sharedJson = jsonDoc(CodeIntelSharedSchema.parse(doc));
+      const name = `${sha256(sharedJson).slice(0, 16)}.intel-shared.json`;
+      hashes[name] = sha256(sharedJson);
+      await writeFile(join(outputDir, name), sharedJson);
+      intelSharedBytes += Buffer.byteLength(sharedJson);
+      refs.push({
+        from: doc.shard?.from ?? "",
+        file: name,
+        symbols: Object.keys(doc.symbols).length,
+      });
+    }
+    const first = refs[0];
+    intelSharedRef =
+      docs.length === 1 && first !== undefined
+        ? first.file
+        : { version: 1, shards: refs };
+  }
+
+  const builtCommit = intel === undefined ? undefined : repoBuildCommit();
   const index: CodebaseIndex = CodebaseIndexSchema.parse({
     version: 1,
     language: langId,
@@ -964,11 +1348,69 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     },
     spine: spineName,
     ...(bundlesName === undefined ? {} : { bundles: bundlesName }),
+    ...(intel === undefined || intel.files === 0
+      ? {}
+      : {
+          intel: {
+            tool: intel.tool,
+            tier: intel.tier,
+            files: intel.files,
+            // v3 (C1): which revision of the build + extractor code wrote
+            // these sidecars. Omitted (not "unknown") when git cannot answer,
+            // so the field is either a real commit or absent.
+            ...(builtCommit === undefined ? {} : { builtCommit }),
+          },
+        }),
+    ...(intelSharedRef === undefined ? {} : { intelShared: intelSharedRef }),
   });
   const indexJson = jsonDoc(index);
   hashes["index.json"] = sha256(indexJson);
   await writeFile(join(outputDir, "index.json"), indexJson);
   await writeFile(join(outputDir, "_hashes.json"), jsonDoc(hashes));
+  await writeIntelBuildRecord(outputDir, intelProvenance);
+
+  if (intel !== undefined) {
+    const s = intel.stats;
+    const dropped =
+      s.droppedOutsideChunks +
+      s.droppedNonTypeable +
+      s.droppedNoSegment +
+      s.droppedDuplicate +
+      s.droppedUnknownSymbol +
+      s.droppedMultiline;
+    console.log(
+      `Wrote ${intel.files} intel sidecar(s) [${intel.tier}]: ${s.lines} line record(s), ${s.refs} ref(s), ` +
+        `${s.symbols} symbol(s) (${s.symbolsWithDoc} with doc); ${dropped} of ${s.occurrences} occurrence(s) dropped ` +
+        `(outside chunks ${s.droppedOutsideChunks}, non-typeable ${s.droppedNonTypeable}, no segment ${s.droppedNoSegment}, ` +
+        `duplicate ${s.droppedDuplicate}, unknown symbol ${s.droppedUnknownSymbol}, multi-line ${s.droppedMultiline})`,
+    );
+    const sharedNote =
+      intelSharedRef === undefined
+        ? ""
+        : typeof intelSharedRef === "string"
+          ? ` in ${intelSharedRef} (${intelSharedBytes} bytes)`
+          : ` in ${intelSharedShards} shard(s) (${intelSharedBytes} bytes total, ` +
+            `cap ${CODE_INTEL_SHARED_MAX_BYTES} B/shard)`;
+    console.log(
+      `intel v2 [${intel.policy.id}]: ${s.addedSymbols} symbol(s) added for drillable type chips, ${s.sharedSymbols} stub(s); shared table ${intel.shared.size} record(s)${sharedNote}`,
+    );
+    console.log(
+      `intel v3: ${s.aliases} import alias binding(s) written, ${s.aliasedRefs} ref(s) spelled with one` +
+        `${s.unnamedRefs > 0 ? `; ${s.unnamedRefs} ref(s) name neither the symbol nor a declared alias` : ""}`,
+    );
+    // v3 (G1): the sweep requires intel from the codebases the ledger names.
+    // An unregistered one is checked but never REQUIRED, so a later build that
+    // dies leaves no trace — the same silent-drop shape as a codebase missing
+    // from CODE_PROJECTS. Say it at the moment the sidecars are written.
+    if (
+      intel.files > 0 &&
+      !(await loadIntelLedger()).has(`${langId}/${slug}`)
+    ) {
+      console.warn(
+        `intel: ${langId}/${slug} is NOT in ${INTEL_LEDGER_PATH} — add it, or --check-intel will not require intel for this codebase`,
+      );
+    }
+  }
 
   const suffix = sample ? " (SAMPLE input)" : ` @ ${commit}`;
   const skipped = skippedCount > 0 ? ` (${skippedCount} skipped)` : "";
@@ -980,14 +1422,14 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const a = process.argv[2];
+  const a = cliArgs[0];
   if (a === "--emit-catalog") {
     await emitCatalog(await loadSources(SOURCES_PATH));
     return;
   }
   if (a === "--emit-listing") {
-    const lang = process.argv[3] as LanguageId | undefined;
-    const cb = process.argv[4];
+    const lang = cliArgs[1] as LanguageId | undefined;
+    const cb = cliArgs[2];
     if (lang === undefined || cb === undefined) {
       throw new Error(
         "usage: build-codebases --emit-listing <lang> <slug> [<inputDir>]",
@@ -1002,6 +1444,21 @@ async function main(): Promise<void> {
   }
   if (a === "--check-bundles") {
     await checkBundles();
+    return;
+  }
+  if (a === "--check-intel-ledger") {
+    await runIntelLedgerCheck({
+      ledgerPath: INTEL_LEDGER_PATH,
+      sourcesPath: SOURCES_PATH,
+    });
+    return;
+  }
+  if (a === "--check-intel") {
+    await checkIntel(
+      cliArgs[1] as LanguageId | undefined,
+      cliArgs[2],
+      cliArgs[3],
+    );
     return;
   }
   if (a === "--all-samples") {
@@ -1019,12 +1476,14 @@ async function main(): Promise<void> {
     return;
   }
   const langId = a as LanguageId | undefined;
-  const slug = process.argv[3];
+  const slug = cliArgs[1];
   if (langId === undefined || slug === undefined) {
     throw new Error(
       "usage: build-codebases <lang> <slug> [<inputDir>] | " +
         "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog | " +
-        "--check-categories | --check-bundles",
+        "--check-categories | --check-bundles | --check-intel-ledger | " +
+        "--check-intel [<lang> <slug> [<clone>]] " +
+        "[--intel-optional] [--intel-ingest] [--intel-expect-built <n>] [--check-intel-json <file>]",
     );
   }
   await build(langId, slug);
@@ -1234,12 +1693,99 @@ async function checkBundles(): Promise<void> {
   );
 }
 
+/**
+ * `--check-intel [<lang> <slug> [<cloneDir>]]` and `--check-intel-ledger`: the
+ * argv layer only. Every decision the gate makes lives in
+ * `scripts/codebases/intel/gate.ts`, which takes the corpus root, the ledger
+ * path and the catalog path as parameters.
+ *
+ * v3 (C2, close round): that split is the fix. The decisions used to be in
+ * this file, which parses `process.argv` and calls `main()` at import, so no
+ * test could import them — `resolveCodebaseKey` (R3e), the `--intel-optional`
+ * empty-corpus refusal (R3d), the `--intel-ingest`/`--intel-optional`
+ * contradiction and `--intel-expect-built` were exercised by nothing while the
+ * 21 tests of the previous round all targeted `check.ts`.
+ */
+async function checkIntel(
+  langId: LanguageId | undefined,
+  slug: string | undefined,
+  cloneDir?: string,
+): Promise<void> {
+  await runIntelCheck({
+    root: join(frontendDir, "static", "code_sequential"),
+    ledgerPath: INTEL_LEDGER_PATH,
+    sourcesPath: SOURCES_PATH,
+    langId,
+    slug,
+    cloneDir,
+    intelOptional,
+    intelIngest,
+    intelExpectBuilt,
+    jsonOut: checkIntelJson,
+  });
+}
+
+/**
+ * v3 (trust finding N5): write `<codebase>/intel-build.json` when — and only
+ * when — this build had something to confess.
+ *
+ * The cc override `INTEL_CC_ALLOW_STDLIB_MISMATCH=1` used to leave the artefact
+ * indistinguishable from a legal one: `index.intel.tool` named only the TARGET
+ * pin, and `--check-intel` on the result exited 0 with 0 problems even though
+ * ~22 of its 94 files differ from the build on a legal host.
+ *
+ * NOT in `index.json`: `deploy/reconcile-manifests.cjs` rebuilds that file from
+ * a literal (`version, language, codebase, repo, commit, license, totals,
+ * spine`, plus `bundles`) on every deploy where a manifest changes, so `intel`
+ * and `intelShared` — and anything else added there — are dropped. A separate
+ * file in the same directory is never read or rewritten by that script.
+ *
+ * Written only for a non-default build, so an ordinary corpus gains no file and
+ * stays byte-identical across ingest hosts (the A1 cross-architecture property).
+ * A stale record from a previous non-default build is removed.
+ */
+async function writeIntelBuildRecord(
+  outputDir: string,
+  prov: IntelProvenance | undefined,
+): Promise<void> {
+  const path = join(outputDir, "intel-build.json");
+  if (prov === undefined) {
+    if (existsSync(path)) await rm(path, { force: true });
+    return;
+  }
+  await writeFile(
+    path,
+    `${JSON.stringify({ version: 1, ...prov }, null, 2)}\n`,
+  );
+  console.warn(
+    `intel: wrote ${path} — this corpus records ${prov.portable ? "a non-target ingest host" : "that it is NOT portable"}` +
+      ` and --check-intel will ${prov.portable ? "report" : "FAIL"} it`,
+  );
+}
+
 /** Delete orphaned content-hashed `<hash>.spine.json` / `<hash>.bundles.json`
  *  files left by previous builds. */
+/** v2: remember the shared records this sidecar's stubs point at and every
+ *  id the sidecar carries (a shared record may only reference those). */
+function registerShared(
+  intel: { shared: Map<string, IntelSymbol>; fileSymbolIds: Set<string> },
+  served: CodeFileIntel,
+  sharedSymbols: Map<string, IntelSymbol>,
+): void {
+  for (const [id, sym] of sharedSymbols) {
+    if (!intel.shared.has(id)) intel.shared.set(id, sym);
+  }
+  for (const s of served.symbols) intel.fileSymbolIds.add(s.id);
+}
+
 async function removeStaleSpines(dir: string): Promise<void> {
   if (!existsSync(dir)) return;
   for (const name of await readdir(dir)) {
-    if (name.endsWith(".spine.json") || name.endsWith(".bundles.json")) {
+    if (
+      name.endsWith(".spine.json") ||
+      name.endsWith(".bundles.json") ||
+      name.endsWith(".intel-shared.json")
+    ) {
       await rm(join(dir, name), { force: true });
     }
   }

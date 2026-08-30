@@ -51,6 +51,10 @@ export function buildChunks(
       order,
       tokenCount,
       lineCount,
+      // 1-based source line of lines[0]: lets consumers (intel sidecar join,
+      // "declared at line N" wording) map served coordinates back to source
+      // lines even for curated, non-contiguous files.
+      startLine: c.startLine,
       lines: slice,
     };
     if (c.docComment !== undefined && c.docComment.length > 0) {

@@ -58,6 +58,7 @@ export function CodeViewDemo(): JSXElement {
       activeChunkIndex,
       activeLineIndex,
       lineOrdinal: 4,
+      caretSegmentIndex: -1,
       caretCharIndex: 7,
       status,
       skippedLineKeys: {},

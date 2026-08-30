@@ -1,0 +1,43 @@
+[
+  {
+    "tool": "jdk",
+    "version": "21.0.12.1+1",
+    "pin": "Eclipse Temurin jdk-21.0.12.1+1 (adoptium API: https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_<arch>_<os>_hotspot_21.0.12.1_1.tar.gz)",
+    "sha256": {
+      "linux-x64": "ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94",
+      "linux-aarch64": "23e37e026f12f3e706f18938ff611db3032d075b09d0879a25d06718c773e223",
+      "mac-x64": "44db0f08196daf19a47f90d13388b0c943b67663cb537f998fe29e836fa842ce",
+      "mac-aarch64": "3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998"
+    },
+    "linux": { "install": "deps.sh toolchain (tarball into $INTEL_TOOLS/java/jdk/21.0.12.1+1/linux-<arch>; lib/src.zip extracted next to it as the stdlib source tree)" },
+    "macos": { "install": "deps.sh toolchain (tarball into $INTEL_TOOLS/java/jdk/21.0.12.1+1/mac-<arch>/Contents/Home; lib/src.zip extracted next to it)" },
+    "role": "javac front end (com.sun.source + javax.lang.model + DocTrees) that javaintel runs in; its src.zip is every stdlib symbol's doc/param/line source; its version is every stdlib symbol's def.version"
+  },
+  {
+    "tool": "maven",
+    "version": "3.9.16",
+    "pin": "https://dlcdn.apache.org/maven/maven-3/3.9.16/binaries/apache-maven-3.9.16-bin.tar.gz",
+    "sha512": "831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6",
+    "linux": { "install": "deps.sh toolchain (tarball into $INTEL_TOOLS/java/maven/apache-maven-3.9.16; local repo $INTEL_TOOLS/java/m2)" },
+    "macos": { "install": "same" },
+    "role": "prints each module's compile+test classpath (dependency:build-classpath), fetches -sources.jars (dependency:sources) and runs generate-sources; never compiles the repo"
+  },
+  {
+    "tool": "javaintel",
+    "version": "0.1.0",
+    "pin": "frontend/scripts/codebases/intel/lang/java/javaintel/*.java (source sha256 recorded in $INTEL_TOOLS/java/javaintel/source.sha256)",
+    "linux": { "install": "deps.sh toolchain (javac of the pinned JDK → $INTEL_TOOLS/java/javaintel/classes)" },
+    "macos": { "install": "same" },
+    "role": "the extractor: one JavacTask per Maven module over the clone with its classpath; occurrences via Trees.getElement, structured signatures/docs/members via javax.lang.model + DocTrees; stdlib/external declaring files attributed from src.zip / -sources.jar"
+  },
+  {
+    "tool": "jdtls",
+    "version": "1.60.0",
+    "pin": "https://download.eclipse.org/jdtls/milestones/1.60.0/jdt-language-server-1.60.0-202606262232.tar.gz",
+    "file": "jdt-language-server-1.60.0-202606262232.tar.gz",
+    "sha256": "e94c303d8198f977930803582738771fd18c52c5492878410bf222b1aa81ef1d",
+    "linux": { "install": "deps.sh truth-tool (tarball into $INTEL_TOOLS/java/jdtls; oracle only, not needed for ingest)" },
+    "macos": { "install": "same" },
+    "role": "truth oracle for the conformance suite (ctx-eval/truth-java.mjs: hover + definition); never an extractor. Runs on the pinned Temurin 21 AND imports the project against it (java.configuration.runtimes + JAVA_HOME), so the oracle never depends on a JDK that happens to be on the host"
+  }
+]

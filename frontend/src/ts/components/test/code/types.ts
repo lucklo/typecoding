@@ -32,6 +32,9 @@ export type CodeEngineState = {
   lineOrdinal: number;
   /** index into the active line's typeable char stream */
   caretCharIndex: number;
+  /** segment index (into the active line's segments) of the char at the caret;
+   *  last segment at EOL; -1 when no active line */
+  caretSegmentIndex: number;
   /** key `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into the line's TYPEABLE char stream) */
   status: Record<string, CharState>;
   /**

@@ -1,0 +1,86 @@
+[
+  {
+    "tool": "libclang",
+    "version": "21",
+    "pin": "macOS: Apple clang 21.0.0 (Xcode 26, clang-2100.x) libclang.dylib; Linux: apt.llvm.org llvm-toolchain-noble-21 (clang-21 + libclang-21-dev, 21.1.x)",
+    "linux": {
+      "install": "system pre-step (deps.sh --requirements): apt.llvm.org llvm.sh 21 \u2192 clang-21 libclang-21-dev; deps.sh toolchain probes /usr/lib/llvm-21/lib/libclang-21.so.1 (falls back to libclang.so.1 / libclang.so)"
+    },
+    "macos": {
+      "install": "system pre-step (deps.sh --requirements): Xcode 26 / Command Line Tools with Apple clang 21; deps.sh toolchain probes `xcrun --find clang` \u2192 ../lib/libclang.dylib"
+    },
+    "role": "the parser: one TranslationUnit per compile command (+ synthesised commands for headers/tests); USRs are the symbol ids"
+  },
+  {
+    "tool": "clang-python",
+    "version": "21.1.7",
+    "pin": "https://pypi.org/project/clang/21.1.7/ (clang.cindex bindings; must match the libclang major)",
+    "linux": {
+      "install": "deps.sh toolchain (python3 -m venv $INTEL_TOOLS/cc/venv && pip install clang==21.1.7)"
+    },
+    "macos": {
+      "install": "deps.sh toolchain (python3 -m venv $INTEL_TOOLS/cc/venv && pip install clang==21.1.7)"
+    },
+    "role": "ccintel.py runs on these bindings (python3 >= 3.12)"
+  },
+  {
+    "tool": "ccintel",
+    "version": "0.1.0",
+    "pin": "frontend/scripts/codebases/intel/lang/cc/ccintel.py (this repo)",
+    "linux": {
+      "install": "nothing (script)"
+    },
+    "macos": {
+      "install": "nothing (script)"
+    },
+    "role": "the extractor: libclang cursor walk \u2192 IntelRecords JSON (occurrences, structured sigs, type members, docs, origin)"
+  },
+  {
+    "tool": "cmake",
+    "version": "3.31.6",
+    "pin": "https://github.com/Kitware/CMake/releases/download/v3.31.6/ \u2014 PINNED, not the host's cmake. The compile database is the extractor's input, so its producer has to be the same program on every ingest host; and cmake >= 4.0 hard-errors on `cmake_minimum_required(VERSION <3.5)`, which several corpus repos still declare (Ubuntu 26.04 ships 4.2.3, macOS brew 4.4.2). 3.31.6 is the last 3.x.",
+    "urls": {
+      "linux-amd64": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-x86_64.tar.gz",
+      "linux-arm64": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-aarch64.tar.gz",
+      "darwin-amd64": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz",
+      "darwin-arm64": "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-macos-universal.tar.gz"
+    },
+    "sha256": {
+      "linux-amd64": "5a1133ff103c71eb5120e2cc3de922733e7d8a26a98ae716397e8676adb367bf",
+      "linux-arm64": "b4cc788d63112b2749b40627e719eb5d3b8ed8f00c36d77189f4019cfe64bc9e",
+      "darwin-amd64": "330b9514f5112e5ed4fb08b8b05803b776fd9b539a6ae12927d14dcc0ee2ba8d",
+      "darwin-arm64": "330b9514f5112e5ed4fb08b8b05803b776fd9b539a6ae12927d14dcc0ee2ba8d"
+    },
+    "linux": {
+      "install": "deps.sh toolchain (tarball \u2192 $INTEL_TOOLS/cc/cmake/bin/cmake, sha256 verified); the distro cmake is never used"
+    },
+    "macos": {
+      "install": "deps.sh toolchain (tarball \u2192 $INTEL_TOOLS/cc/cmake/CMake.app/Contents/bin/cmake, sha256 verified); brew's cmake is never used"
+    },
+    "role": "compile-database producer for the CMake repos (deps.sh clone <dir>); its version IS part of the extractor's input, so it is pinned like every other tool"
+  },
+  {
+    "tool": "cc-stdlib-table",
+    "version": "ubuntu-24.04/clang-21/libstdc++-13/glibc-2.39",
+    "pin": "frontend/scripts/codebases/intel/lang/cc/stdlib/<version>.json, produced ONCE by `ccintel.py extract --write-stdlib-table` on the pinned Linux toolchain. THIS VERSION IS A TARGET, NOT A HOST: every c/cpp sidecar in the corpus describes glibc 2.39 / libstdc++ 13 / clang 21 on ubuntu-24.04, whatever machine ran the ingest, and `def.version` of every stdlib record carries it. A host whose own stdlib differs (macOS always; ubuntu-26.04 = glibc 2.43 / libstdc++ 15) can only supply the symbols the table already has \u2014 the rest degrade to skeletons \u2014 so the host identity is compared against this pin on every run (index.ts `ccStdlibPinCheck`): a Linux host that does not match REFUSES unless INTEL_CC_ALLOW_STDLIB_MISMATCH=1, and macOS is measured and reported. Changing the target means regenerating the table AND re-ingesting every c/cpp codebase.",
+    "linux": {
+      "install": "committed data file; a Linux ingest host must BE the target (ubuntu-24.04) or run the ingest in an ubuntu:24.04 container"
+    },
+    "macos": {
+      "install": "committed data file"
+    },
+    "role": "single pinned source of stdlib signatures/members/def paths (libc, libstdc++, clang builtin headers)"
+  },
+  {
+    "tool": "clangd",
+    "version": "21",
+    "pin": "macOS: Apple clangd 21.0.0 (Xcode); Linux: clangd-21 from apt.llvm.org (oracle only)",
+    "linux": {
+      "install": "system pre-step: apt-get install clangd-21 (oracle only, not needed for ingest)"
+    },
+    "macos": {
+      "install": "ships with Xcode (xcrun --find clangd)"
+    },
+    "role": "truth oracle for the conformance suite (ctx-eval/truth-cc.mjs); never an extractor"
+  }
+]

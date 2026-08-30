@@ -1,0 +1,248 @@
+[
+  {
+    "tool": "tree-sitter-c",
+    "version": "0.24.1",
+    "pin": "npm:tree-sitter-c@0.24.1",
+    "use": "grammar wasm + queries/tags.scm for c",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-cpp",
+    "version": "0.23.4",
+    "pin": "npm:tree-sitter-cpp@0.23.4",
+    "use": "grammar wasm + queries/tags.scm for cpp",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-c-sharp",
+    "version": "0.23.5",
+    "pin": "npm:tree-sitter-c-sharp@0.23.5",
+    "use": "grammar wasm + queries/tags.scm for csharp",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-go",
+    "version": "0.25.0",
+    "pin": "npm:tree-sitter-go@0.25.0",
+    "use": "grammar wasm + queries/tags.scm for go",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-java",
+    "version": "0.23.5",
+    "pin": "npm:tree-sitter-java@0.23.5",
+    "use": "grammar wasm + queries/tags.scm for java",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-javascript",
+    "version": "0.25.0",
+    "pin": "npm:tree-sitter-javascript@0.25.0",
+    "use": "grammar wasm + queries/tags.scm for javascript",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-typescript",
+    "version": "0.23.2",
+    "pin": "npm:tree-sitter-typescript@0.23.2",
+    "use": "grammar wasm + queries/tags.scm for typescript/tsx",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-php",
+    "version": "0.24.2",
+    "pin": "npm:tree-sitter-php@0.24.2",
+    "use": "grammar wasm + queries/tags.scm for php",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-python",
+    "version": "0.25.0",
+    "pin": "npm:tree-sitter-python@0.25.0",
+    "use": "grammar wasm + queries/tags.scm for python",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-rust",
+    "version": "0.24.0",
+    "pin": "npm:tree-sitter-rust@0.24.0",
+    "use": "grammar wasm + queries/tags.scm for rust",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-kotlin",
+    "version": "0.3.8",
+    "pin": "npm:tree-sitter-kotlin@0.3.8",
+    "use": "grammar wasm + queries/tags.scm for kotlin (highlights only; wasm vendored)",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-swift",
+    "version": "0.7.1",
+    "pin": "npm:tree-sitter-swift@0.7.1",
+    "use": "grammar wasm + queries/tags.scm for swift (highlights only; wasm vendored)",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile (pnpm-lock.yaml pins the exact tarball)"
+    }
+  },
+  {
+    "tool": "web-tree-sitter",
+    "version": "0.25.10",
+    "pin": "npm:web-tree-sitter@0.25.10",
+    "use": "WASM parser runtime (no native bindings)",
+    "linux": {
+      "install": "pnpm install --frozen-lockfile"
+    },
+    "macos": {
+      "install": "pnpm install --frozen-lockfile"
+    }
+  },
+  {
+    "tool": "node",
+    "version": "24.16.0",
+    "pin": ".nvmrc",
+    "use": "the extractor and the shared join are plain Node ESM",
+    "linux": {
+      "install": "https://nodejs.org/dist/v24.16.0/node-v24.16.0-linux-<arch>.tar.xz (x64 | arm64)"
+    },
+    "macos": {
+      "install": "nvm install 24.16.0 (or the darwin-<arch> tarball)"
+    }
+  },
+  {
+    "tool": "tree-sitter-swift (vendored wasm)",
+    "version": "built from the pinned npm grammar with tree-sitter-cli 0.25.10",
+    "pin": "frontend/scripts/codebases/wasm/swift.wasm",
+    "use": "grammar wasm for swift (no npm wasm upstream)",
+    "sha256": "3df761e7f8e7065ba0d535895495b9aee19001e23fd44060269fc71f31e09dfb",
+    "linux": {
+      "install": "checked in \u2014 nothing to install"
+    },
+    "macos": {
+      "install": "checked in \u2014 nothing to install"
+    }
+  },
+  {
+    "tool": "tree-sitter-kotlin (vendored wasm)",
+    "version": "built from the pinned npm grammar with tree-sitter-cli 0.25.10",
+    "pin": "frontend/scripts/codebases/wasm/kotlin.wasm",
+    "use": "grammar wasm for kotlin (no npm wasm upstream)",
+    "sha256": "edcd80a2e9199134cb4c984db51c151cdabce96e3374e2f19ec2fc40b5534d5b",
+    "linux": {
+      "install": "checked in \u2014 nothing to install"
+    },
+    "macos": {
+      "install": "checked in \u2014 nothing to install"
+    }
+  },
+  {
+    "tool": "tree-sitter-zig (vendored wasm)",
+    "version": "1.1.2 (6479aa1)",
+    "pin": "frontend/scripts/codebases/wasm/zig.wasm",
+    "use": "grammar wasm for zig (no npm wasm upstream)",
+    "sha256": "3c49ec177961315b1d50e967df3dab56063d93213e0bc0e23c55b36155b2a1e9",
+    "linux": {
+      "install": "checked in \u2014 nothing to install"
+    },
+    "macos": {
+      "install": "checked in \u2014 nothing to install"
+    }
+  },
+  {
+    "tool": "go (host toolchain, OPTIONAL)",
+    "version": "go1.27.0",
+    "pin": "whatever `go env GOROOT` resolves to on the ingest host",
+    "use": "go ONLY: indexes GOROOT + GOMODCACHE SOURCE so stdlib/external symbols get a real signature and doc. Read via `go env GOROOT`, `go env GOMODCACHE`, `go version`.",
+    "coupling": "sidecar bytes depend on this version, so the lookup is OFF by default (hermetic). INTEL_FALLBACK_COUPLED=1 turns it on and stamps the version into the sidecar `tool` string (measured gain: go truth coverage 0.953 -> 0.980, kindMatch 0.818 -> 1.000).",
+    "linux": {
+      "install": "not installed by deps.sh; absent is a supported state (the tier degrades to occurrence-only stdlib refs)"
+    },
+    "macos": {
+      "install": "not installed by deps.sh; absent is a supported state"
+    }
+  },
+  {
+    "tool": "python (host interpreter, OPTIONAL)",
+    "version": "3.13.15",
+    "pin": "$INTEL_PYTHON, else <clone>/.venv/bin/python, else python3",
+    "use": "python ONLY: indexes the interpreter's stdlib + site-packages SOURCE and reads distribution versions via importlib.metadata.",
+    "coupling": "sidecar bytes depend on this interpreter and on which packages are installed in it, so the lookup is OFF by default (hermetic). INTEL_FALLBACK_COUPLED=1 turns it on and stamps the version into the sidecar `tool` string (measured gain: python kindMatch 0.696 -> 0.804, coverage unchanged at 0.885).",
+    "linux": {
+      "install": "not installed by deps.sh; absent is a supported state"
+    },
+    "macos": {
+      "install": "not installed by deps.sh; absent is a supported state"
+    }
+  },
+  {
+    "tool": "zig (host toolchain, OPTIONAL)",
+    "version": "0.16.0",
+    "pin": "$INTEL_ZIG, else `zig` on PATH; lib dir + version read from `zig env`",
+    "use": "zig ONLY: indexes the std lib SOURCE from `zig env`'s lib_dir.",
+    "coupling": "sidecar bytes depend on this version, so the lookup is OFF by default (hermetic). INTEL_FALLBACK_COUPLED=1 turns it on and stamps the version into the sidecar `tool` string (measured gain: zig truth coverage 0.822 -> 1.000, precision 0.919 -> 1.000).",
+    "linux": {
+      "install": "not installed by deps.sh; absent is a supported state"
+    },
+    "macos": {
+      "install": "not installed by deps.sh; absent is a supported state"
+    }
+  }
+]

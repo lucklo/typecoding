@@ -1,0 +1,108 @@
+# P-py — python/httpx with scip-python + deterministic dependency reprocessing
+
+Worktree `/Users/lukasz/Repos/typecoding-ctx-py`, branch `feat/context-panel-py` (forked from `feat/context-panel-base` @ `69aa7471a`), author `radiant.sh`. Dev server `http://localhost:3103` (PID in `results/py/logs/vite.pid`). Nothing pushed, nothing deployed, main checkout and base worktree untouched; the shared corpus dir was used read-only (index.scip and helper i/o go to `INTEL_WORK_DIR`, never into the clone).
+
+## What was built
+
+`frontend/scripts/codebases/intel/adapters/scip-python.ts` (+ `pyintel.py`) — the `precise` tier for Python, registered as `INTEL_TOOLS.python.precise` (so `--intel=auto` picks it when `scip-python`, `scip` and the venv are present):
+
+1. **scip-python 0.6.6** (pyright-based) over the clone, run with the venv's `bin` first on `PATH` (`INTEL_PY_VENV`, else `<clone>/.venv`) so site-packages resolve: `scip-python index . --project-name httpx --project-version <sha> --output <work>/index.scip --quiet` (4.4–4.8 s, 536 MB peak RSS for the whole build process). `scip print --json` → the base importer.
+2. **Generic import** (`importScipIndex`, base) with a Python adapter: `python-stdlib` head → `stdlib` (`pkg` = dotted module, `version` = `python3.13.15`, `url` = deterministic `docs.python.org/3/library/<module>.html#<module>.<qualname>` incl. builtins → `functions/stdtypes/exceptions/constants.html`); other heads → `external` `<dist>@<version>/<module path>` with the version read from the venv (`importlib.metadata`) and a pypi.org url; the project head → `corpus`. Two scip-python quirks are handled by the module name, not the head: site-packages classes reached through a re-export carry the PROJECT head (`httpx <sha> \`httpcore._models\`/Request#`), and stdlib modules imported at runtime carry it too (`httpx <sha> re/Match#`) — top-level module ∉ corpus packages → `sys.stdlib_module_names` / installed dists decide.
+3. **Post-processing per file** (all deterministic, source-driven):
+   - relative / dotted module symbols (`_client/__init__:`, `` `urllib.parse`/__init__: ``) → the corpus file (`resolveModuleFile`: absolute, then relative to the importing file's package walking up) and re-keyed onto that file's own module symbol; the occurrence range shrinks to the component that names the symbol (`from ._client import` → `_client`);
+   - plain decorators (`@property`, `@contextmanager`, `@contextlib.contextmanager`, `@x.setter`) are ONE tokenizer segment starting at `@` → the callee's range grows to cover it (the check's "segment ends with the name" rule);
+   - **the segment must name the symbol**: import aliases (`import zstandard as zstd`, `from json import dumps as json_dumps`) get a per-name variant `<scip symbol> as <name>`; `pkg.Name` references that scip-python binds to the wrong re-exported symbol (it resolves `httpx.WSGITransport` to `ASGITransport#`, `httpx.Response` to `Request#` — 712 occurrences in httpx) are **re-bound to the unique top-level corpus definition of that name inside that package**; anything else is dropped (5 occurrences: locals of uninstalled optional modules) — never served as a wrong answer;
+   - roles: import lines (`from … import (` continuations included) → `import`; `(` lookahead → `call` vs `ref` for functions/methods/classes (the base's AST-less "every function ref is a call" is refined);
+   - kinds from pyright's hover prefix (`(class)`, `(variable)`, `@property` → `field`, `(constant)`, `(type alias)`), `#` → `class`, `__init__:` → `module`, parameter descriptors → `parameter`; keyword-argument locals (`request(method=…)`, pyright hovers them `(function) method: str` with no definition) → `parameter`;
+   - signatures: the fenced hover block, one line (`def request(method: str, url: URL | str, *, …) -> Response`, `class Client(BaseClient)`, `DEFAULT_TIMEOUT_CONFIG: httpx._config.Timeout`, `headers: list[tuple[bytes, bytes]]`); parameters without a hover take their line from the parent's `def` block (`timeout: TimeoutTypes = DEFAULT_TIMEOUT_CONFIG`); docstrings dedented, first paragraph first, ≤12 lines / ≤900 chars, pyright's `---` separators stripped.
+4. **Dependency reprocessing** (`pyintel.py inspect`, run once per build under the pinned venv interpreter with the list of every stdlib/site-packages symbol the corpus references — 824 for httpx, 0.2 s): `importlib.import_module` + `getattr_static` walk → `inspect.signature` (`def dumps(obj, *, skipkeys=False, …)`, `class ConnectionPool(RequestInterface)`, `def lower(self, /)` from `__text_signature__` for C builtins), the object's OWN docstring (`inspect.cleandoc`, first paragraph, never `object`'s inherited one), and the defining file + line relative to the stdlib / site-packages root (`json/__init__.py:185`, `httpcore@1.0.9/httpcore/_sync/connection_pool.py:20` — the SCIP module wins over a rewritten `__module__`). Memory addresses in reprs are masked; output is sorted. The typeshed hover signature is kept when it is a real `def`/`class` (it is typed); inspect fills docs, file/line and everything typeshed had no SymbolInformation for (every stdlib/pypi FUNCTION, methods of builtins, `certifi.where`, `idna.encode`, …). Definition-less locals that scip-python leaves for `from urllib.parse import urlencode` or unbound builtins (`chr`, `setattr`) are resolved the same way (`from`-import map + `dir(builtins)`).
+
+`tool` string recorded in every sidecar: `scip-python 0.6.6 (typeshed python-stdlib 3.11) / python 3.13.15 / scip v0.9.0-dev / pyintel inspect`.
+
+## How to run
+
+```bash
+export PATH=$HOME/.nvm/versions/node/v24.16.0/bin:/Users/lukasz/Repos/typecoding-ctx-corpus/tools/node_modules/.bin:/Users/lukasz/Repos/typecoding-ctx-corpus/tools/bin:$PATH
+export INTEL_PY_VENV=/Users/lukasz/Repos/typecoding-ctx-corpus/tools/venv-httpx     # venv with `pip install -e <clone>`
+export INTEL_WORK_DIR=/tmp/intel-work                                                # index.scip + helper i/o (optional; default: mkdtemp)
+cd /Users/lukasz/Repos/typecoding-ctx-py
+pnpm --filter @monkeytype/frontend build-codebases python httpx $PWD/codebase/httpx --intel=precise   # ABSOLUTE clone path (pnpm --filter cwd is frontend/; a relative path silently becomes the SAMPLE build)
+pnpm --filter @monkeytype/frontend build-codebases --check-intel python httpx
+cd frontend && SERVER_OPEN=false pnpm exec vite dev --port 3103 --strictPort
+node scripts/ctx-eval/parity.mjs --base=http://localhost:3103
+node scripts/ctx-eval/capture.mjs --base=http://localhost:3103 --proto=py --out=$RESULTS/py --only=python/
+node scripts/ctx-eval/score.mjs --proto=py --truth=$RESULTS/truth.json --capture=$RESULTS/py --out=$RESULTS/py.json
+```
+
+## Results (results/py.json, results/py/)
+
+| gate | result |
+|---|---|
+| build | 53/53 files get a sidecar; 11 931 line records, 24 905 refs, 8 077 symbols (23.0 % with doc); 636/25 541 occurrences dropped by the join, all "no segment" = identifiers inside strings/f-strings/comments and parenthesised decorators (one segment for the whole line) |
+| `--check-intel python httpx` | **0 problems**, 333 warnings (all `corpus symbol X has no fileId ()`: keyword-argument locals at call sites, kind `parameter`, and 6 optional modules not installed — `socksio`, `brotli`, `brotlicffi`, `zstandard`); 77.0 % of typeable lines have ≥1 ref, 93.2 % an enclosing symbol; **92.4 % of identifier segments referenced**; def.where corpus 6 593 · stdlib 1 353 · external 131 |
+| determinism | built 4× (incl. after every formatting pass): `diff -r` of the whole codebase dir (sidecars, `_hashes.json`, `index.json`) **empty**; index.scip byte-identical too (`results/py/determinism-diff.txt`) |
+| parity (`parity.mjs --base=:3103`, incl. prod) | **ok** — all 6 python eval files + the 4 bubbletea files identical to production (`results/py/parity.json`); spine `f3f88b498394a1af` unchanged |
+| vitest | 57 files / **1004 passed** (base 996 + 8 new in `scip-python.spec.ts`: names/urls/hovers/signatures/docs/imports/module resolution/snake_case+per-document locals) |
+| tsc | clean |
+| `pnpm lint-fe` | **0 errors in every intel/adapter/spec file**; the 46 remaining are pre-existing on the base branch (code-typing-check 15, truth-lsp 15, truth-ts 4, code-typing-profile 4, targets 3, truth 2, score 1, Logo 1, Theme.spec 1) |
+| smoke `:3103 /code` | the single console error is the backend-less `Auth failed to initialize … Failed to fetch`, identical to base/release; 0 errors attributable to the branch |
+| code-typing-check | every typing/caret/latency assertion PASS (avg 1.34 ms, max 4 ms); FAILs = the same environment-only ones as base (console clean = 8 auth errors; the resume phase's ">80-line file" search, identical on base) |
+| code-typing-profile (600 keys, python/httpx) | sync JS p50 1.1 ms / p95 2.4 ms / p99 100.7 ms; the p99 is the pre-existing Enter/line-transition re-render (~100 ms, see memory `keystroke-profiling`), not the panel |
+| capture | 19/19 python lines landed, 0 timeouts; cold p50 116–187 ms (sidecar fetch+index), warm p50 0.1 ms |
+| **score (python, 52 targets on 19 lines)** | **coverage 1.000 · precision 1.000 · recall 1.000 · kindMatch 0.981**; per tag: import 7/7, stdlib 25/25, ext 20/20, builtin 10/10, field 5/5, def 6/6, type 12/12, local 35/35, call 30/30, method 14/14, xfile 3/3 (one `field` kindMatch miss: `self._pool` — sidecar `field`, truth `variable`) |
+
+Screenshots (`results/py/shots/`): `python_httpx_0008_default_18_20{,-focus}.png` — typing `self._pool = httpcore.ConnectionPool(` in focus mode: enclosing `__init__` signature card, chips `self param · _pool def · httpcore pkg · ConnectionPool ()`, the `HTTPTransport._pool` field card "declared in this file, line 156"; `python_httpx_0005_api_8_70{,-focus}.png` — `return client.request(` (canonical line). The captured element data (`results/py/ctx/*.json`) shows the dependency cards the panel renders, e.g. `json.dumps` → `def dumps(obj, *, skipkeys=False, ensure_ascii=True, …)` + "Serialize ``obj`` to a JSON formatted ``str``." + `stdlib json/__init__.py:185 · python3.13.15 · docs.python.org/…#json.dumps`; `ssl.create_default_context` (signature + doc + `ssl.py:682`); `certifi.where` → `def where() -> str` (`certifi@2026.7.22/certifi/core.py:21`); `idna.encode` (typed signature + doc); `str.lower` → `def lower(self, /)` + doc; `ConnectionPool` → `class ConnectionPool(RequestInterface)` + "A connection pool for making HTTP requests." + `httpcore@1.0.9/httpcore/_sync/connection_pool.py:20`.
+
+### Coverage by construct (whole httpx corpus, measured on the served segments)
+
+| construct | covered |
+|---|---|
+| keyword arguments at call sites (`name=` after `(`/`,`) | **960 / 960 (100 %)** — the callee's parameter (corpus: with served def coordinates; stdlib/external: `json.dumps.indent` → `indent=None`) |
+| method calls `.name(` | 2 383 / 2 690 (88.6 %) — misses are calls on values pyright cannot type (`Any`), mostly in tests |
+| module-level function calls `name(` | 2 566 / 2 587 (99.2 %) |
+| decorator lines | 59 / 188 — every plain decorator (`@property` 54, `@contextmanager`, `@x.setter`, `@pytest.mark.anyio`); the 129 parenthesised ones (`@pytest.mark.parametrize(…)`, `@click.option(`) are one tokenizer segment for the whole line and cannot be named by a symbol (join drops them) |
+| class methods | 766 method symbols, every corpus method with the hover `def` signature (+ docstring when present); enclosing symbol on 93.2 % of typeable lines (class → method innermost) |
+| dependency symbols (distinct, non-corpus) | 780: stdlib functions **414/414 with signature, 413 with doc**; stdlib classes 95 (94 sig, 67 doc); stdlib methods 70 (65 sig, 59 doc); stdlib modules 39 (37 doc); external classes 25 (23 sig, 7 doc — httpcore's classes mostly have no docstring); external parameters 67 (51 sig); 26 symbols unresolved by the interpreter (18 = `httpcore.*SOCKSProxy` needing the uninstalled optional `socksio`; 7 typeshed-only private names `hashlib._Hash`, `zlib._Compress/_Decompress`; 1 C-function parameter `_warnings.warn(stacklevel)`) — listed in `results/py/work/python/httpx/pyintel-out.json`, kept as occurrence-only with the typeshed hover where one exists |
+
+## Manual block (also in results/py.json)
+
+- **buildTimeCost**: whole `build-codebases … --intel=precise` for httpx (53 files, 12 127 lines): 6.1–6.6 s wall (scip-python 4.4–4.8 s; `scip print --json` + import + post-processing ≈ 0.4 s; pyintel 0.2–0.4 s), 536 MB peak RSS (scip-python dominates; the base build alone is ~95 MB). Extrapolation: scip-python is roughly linear in files (pyright semantic analysis), so ~0.1 s/file + ~2 s fixed; a 500-file Python project ≈ 1 min / ≤1 GB. pyintel is negligible (imports the referenced modules once per build).
+- **dependencySetup** (network + toolchain, once per clone): `python3.13 -m venv <clone>/.venv && <clone>/.venv/bin/pip install -e <clone>` (6 s for httpx; extras such as `.[socks,brotli,zstd,http2,cli]` would remove the 6 "not installed" warnings and add pygments/rich/click/socksio symbols) — pins: python 3.13.15, pip 26.2; tools: `npm install @sourcegraph/scip-python@0.6.6` (bundles typeshed `python-stdlib 3.11`) and the `scip` CLI v0.9.0 (built from source, see env-README). Projects without `pyproject.toml`/`setup.py` need `pip install -r requirements.txt` instead; `[tool.pyright]` in pyproject is optional (scip-python only warns).
+- **sidecarBytes**: 4 023 243 B total for 53 files (75.9 KB/file mean; p50 54 483 B, p95 187 821 B, max 451 986 B for `_client.py`); gzip 518 394 B total (p50 7.6 KB, p95 22.4 KB). For comparison the served `files/*.json` are 8.68 MB, so the sidecars add 46 % raw / ≈13 % gzipped. Symbols with docs dominate; the per-file symbol table repeats stdlib symbols across files (a shared per-codebase symbol table would cut ~40 %).
+- **determinism**: ok — 4 builds byte-identical. Normalised: nothing was needed for scip-python itself (index.scip byte-identical, positions UTF-16); the adapter sorts the pyintel input/output by symbol, masks `at 0x…` addresses in default-value reprs, drops absolute paths (files relative to stdlib / site-packages roots, `project_root` ignored), and the join's fixed ordering does the rest. The only machine-specific input is the venv's package set (pinned by the setup step).
+- **languagesSupported**: python (this adapter). The `pyintel` idea (inspect under the pinned toolchain keyed by the SCIP symbol) is Python-specific; the snake_case/locals fixes in `scip.ts` benefit every SCIP language.
+- **limitations**: (1) scip-python 0.6.6 mis-binds `pkg.Name` through package re-exports (712 occurrences here) — repaired only when the name has ONE top-level definition in that package (the 5 unrepairable ones are dropped); (2) parenthesised decorator lines are a single tokenizer segment → no ref (129 lines); (3) identifiers inside f-strings/comments are dropped by design (one string segment); (4) `__module__`-rewriting packages need the SCIP module for file/line (handled) but their `inspect.signature` strings quote annotations (`'ssl.SSLContext | None'`) because of `from __future__ import annotations`; (5) typeshed's private synthetic names (`hashlib._Hash`) and C-function parameters have no runtime object → occurrence-only; (6) stdlib symbols are versioned by the venv interpreter (3.13.15) while the hover signatures come from the bundled typeshed 3.11 stubs — recorded in `tool`; (7) uninstalled optional dependencies stay definition-less locals (warned, never wrong); (8) `def.url` for external symbols is the pypi project page (no per-symbol deterministic docs URL exists for arbitrary packages).
+- **blockedOn**: nothing. (Not done for time: indexing site-packages with a second scip-python run per dist — pyintel already yields signature+doc+file for 798/824 dependency symbols, so the second index would only add typed hovers for the 26 unresolved ones.)
+- **timeSpentH**: 3.6.
+
+## Precision caveats
+
+- The truth for builtins/C modules comes from jedi's bundled typeshed (`jedi/third_party/typeshed/stdlib/builtins.pyi`); `truth-python.py` used to classify those as `external`/`pkg: "jedi"` (a script artifact, not a language fact). Fixed in the script (`/typeshed/stdlib/` → `stdlib`, `_hashlib` → `hashlib`) and the python truth regenerated via the base script (`truth.mjs --only=python`, 19 lines, 52/52 targets, `warmup` handled as documented) — `results/truth.json` now has 87 lines; the 9 added python lines are listed below. Nothing else in the truth changed (only python keys are rewritten by that run).
+- Added eval lines (`frontend/scripts/ctx-eval/lines.json`, ids `python/httpx/…`): `0008_default/11:5` (`httpcore.ConnectTimeout: ConnectTimeout,` ext·xfile·type), `18:2` (`verify: ssl.SSLContext | str | bool = True,` stdlib·type·def·builtin), `18:20` (`self._pool = httpcore.ConnectionPool(` ext·field·call·local, canonicalShot), `22:7` (`req = httpcore.Request(`), `0003_config/7:17` (`ssl.create_default_context(cafile=certifi.where())`), `0011_urlparse/16:42` (`idna.encode(host.lower()).decode("ascii")`), `0004_auth/32:6` (`hashlib.sha1(s).hexdigest()[:16].encode()`), `0010_main/24:7` (`json.dumps(data, indent=4)`), `0010_main/19:5` (`typing.cast(`). All verified against prod by `parity.mjs`.
+- `kindMatch` 0.981: `self._pool` is a `field` in the sidecar (pyright: instance attribute) while jedi reports the assignment statement (`variable`); the score's KIND_TABLE does not map field↔variable.
+- The rebinding rule (unique top-level definition in the package) is a deterministic repair of an indexer bug; if a package had two top-level definitions of the same exported name in different modules the occurrence is dropped rather than guessed.
+
+## What shipping needs
+
+1. **`deploy/ingest-all.sh` — per-language dependency step for python** (before `build-codebases … --intel=auto`): `python3.13 -m venv "$clone/.venv" && "$clone/.venv/bin/pip" install --quiet -e "$clone"` (fallback `pip install -r requirements*.txt`, then `pip install .` without `-e` when the project has no build backend); export `INTEL_PY_VENV="$clone/.venv"` (or rely on the `<clone>/.venv` convention), `INTEL_WORK_DIR` on the build disk. Tool pins on the ingest host: python 3.13.15, `@sourcegraph/scip-python@0.6.6`, `scip` CLI v0.9.0 (built from `sourcegraph/scip` tag), Node 24. The venv is deleted with the clone (`ingest-all.sh:207`), which is fine — nothing at runtime needs it.
+2. `deploy/reconcile-manifests.cjs:194-224` must carry `index.intel` (and `files/<id>.intel.json` in `_hashes.json`) through the literal it rebuilds, or the pointer is stripped on the next deploy; nginx: the `.json$` catch-all (`typecode.sh.conf:139`, `s-maxage 1y / max-age 300`) already covers `*.intel.json`; purge CF after the first ingest.
+3. Schema: nothing beyond base (`CodeFileIntelSchema`, `CodebaseIndexSchema.intel`, `CodeChunkSchema.startLine`) — `pnpm build-pkg` after merging base.
+4. Build the clone with an ABSOLUTE path (see "How to run"): `build-codebases` treats a relative path that does not exist from `frontend/` as the SAMPLE build and silently ignores `--intel` — worth a hard error in the base (a missing clone dir with `--intel` on should fail).
+5. Optional: install extras (`pip install -e ".[all]"`-style) per project for fuller dependency coverage; a shared per-codebase symbol table if the ~46 % raw size increase matters (gzip already brings it to ~13 %).
+
+## Base changes needed (minimal patches made here, in `frontend/scripts/codebases/intel/scip.ts`)
+
+1. **`scip print --json` (v0.9.0) emits snake_case Go-struct JSON** (`relative_path`, `symbol_roles`, `enclosing_range`, `external_symbols`, `tool_info`, plus `TypedRange: null` noise), not the lowerCamelCase protobuf-JSON the base importer expected — with the real printer the base imported nothing. Added `normalizeScipPrintJson()` (accepts both spellings) and call it at the top of `importScipIndex`; every SCIP prototype needs this.
+2. **`local N` symbols are per document** (SCIP spec), but the base keyed `infos` and `defs` globally by the raw symbol string → every file's `local 0` got the first file's hover and definition line (and scip-python even lists stray `local N` entries under `external_symbols`). Fixed: locals are looked up per document (`docInfos`) and definitions keyed `<path> local N`; unit-tested in `scip-python.spec.ts`.
+3. `truth-python.py`: jedi's bundled typeshed classified as `external` (see caveats) — fixed in the script, truth regenerated.
+4. Suggested, not done: `build-codebases` should fail instead of falling back to SAMPLE when `--intel` is on and the clone dir is missing; `scipRole`'s call-vs-ref lookahead could move into the base (the adapter does it from the source here).
+
+## Files
+
+- `frontend/scripts/codebases/intel/adapters/scip-python.ts` — adapter + extractor + post-processing (exports used by the spec: `pyNameOf`, `stdlibUrl`, `parseHover`, `signatureFromHover`, `docLines`, `importLines`, `resolveModuleFile`, `readPyEnv`, `scipPythonExtractor`).
+- `frontend/scripts/codebases/intel/adapters/pyintel.py` — `env` / `inspect` helper run under the venv interpreter.
+- `frontend/scripts/codebases/intel/index.ts` — `registerIntelTool("python", "precise", scipPythonExtractor)`.
+- `frontend/scripts/codebases/intel/scip.ts` — base patches 1–2.
+- `frontend/__tests__/scripts/intel/scip-python.spec.ts` — 8 tests.
+- `frontend/scripts/ctx-eval/lines.json` (+9 python lines), `frontend/scripts/ctx-eval/truth-python.py` (typeshed classification).
+- Results: `results/py.json` (score + manual), `results/py/{capture.json,parity.json,determinism-diff.txt,truth-after-py-extension.json,ctx/,shots/,perf/,logs/,work/}`.

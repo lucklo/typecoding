@@ -62,6 +62,21 @@ function buildLineView(
   };
 }
 
+/**
+ * Segment index (into the active line's segments) of the char at the caret:
+ * the NEXT char to type. At end of line → the last typed segment; -1 when
+ * there is no active line (done). Never undefined, so reconcile always has a
+ * leaf to diff. Exported for the unit test.
+ */
+export function caretSegmentOf(
+  chars: readonly { segmentIndex: number }[],
+  caret: number,
+): number {
+  if (chars.length === 0) return -1;
+  const c = chars[caret] ?? chars[chars.length - 1];
+  return c === undefined ? -1 : c.segmentIndex;
+}
+
 export class CodeEngine {
   private readonly file: CodeFile;
   /** flattened, ordered list of typeable lines (skips blank/comment-only lines) */
@@ -774,11 +789,15 @@ export class CodeEngine {
     // O(|skipped|) per keystroke — a handful of entries at most.
     const skippedLineKeys: Record<string, true> = {};
     for (const key of this.skipped.keys()) skippedLineKeys[key] = true;
+    // The caret getter is an O(line) scan — compute it once for both leaves.
+    const caret = this.caretCharIndex;
     return {
       activeChunkIndex: lv?.chunkIndex ?? this.lastChunkIndex(),
       activeLineIndex: lv?.lineIndex ?? this.lastLineIndex(),
       lineOrdinal: this.activeIndex,
-      caretCharIndex: this.caretCharIndex,
+      caretCharIndex: caret,
+      caretSegmentIndex:
+        lv === undefined || this.done ? -1 : caretSegmentOf(lv.chars, caret),
       status: this.buildStatus(),
       skippedLineKeys,
       completedChunks: [...this.completedChunks],

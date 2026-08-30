@@ -4,6 +4,7 @@ import { CodeFile } from "@monkeytype/schemas/codebases";
 import {
   CODE_IDLE_TIMEOUT_MS,
   CodeEngine,
+  caretSegmentOf,
 } from "../../../src/ts/test/code/engine";
 
 // Trimmed fixture derived from
@@ -115,6 +116,33 @@ describe("CodeEngine", () => {
     expect(s.caretCharIndex).toBe(0);
     expect(s.done).toBe(false);
     expect(engine.getActiveLineText()).toBe("package greeter");
+  });
+
+  describe("caretSegmentIndex", () => {
+    it("is the segment of the next char to type; last segment at EOL; -1 when done", () => {
+      expect(engine.getState().caretSegmentIndex).toBe(0); // "package"
+      for (const ch of "package") engine.handleChar(ch);
+      expect(engine.getState().caretSegmentIndex).toBe(1); // the space
+      engine.handleChar(" ");
+      expect(engine.getState().caretSegmentIndex).toBe(2); // "greeter"
+      for (const ch of "greeter") engine.handleChar(ch);
+      expect(engine.getState().caretSegmentIndex).toBe(2); // EOL → last typed segment
+      engine.handleEnter();
+      expect(engine.getState().caretSegmentIndex).toBe(0); // next line: "import"
+      type(engine, 'import "fmt"');
+      type(engine, "func Greet() {");
+      type(engine, "}");
+      const s = engine.getState();
+      expect(s.done).toBe(true);
+      expect(s.caretSegmentIndex).toBe(-1);
+    });
+    it("caretSegmentOf helper", () => {
+      const chars = [{ segmentIndex: 0 }, { segmentIndex: 0 }, { segmentIndex: 2 }];
+      expect(caretSegmentOf(chars, 0)).toBe(0);
+      expect(caretSegmentOf(chars, 2)).toBe(2);
+      expect(caretSegmentOf(chars, 3)).toBe(2);
+      expect(caretSegmentOf([], 0)).toBe(-1);
+    });
   });
 
   it("computes totals (only typeable, token-bearing); skips comment segments", () => {

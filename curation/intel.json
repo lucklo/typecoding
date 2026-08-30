@@ -1,0 +1,18 @@
+[
+  "c/mimalloc",
+  "cpp/fmt",
+  "csharp/serilog",
+  "go/bubbletea",
+  "java/gson",
+  "javascript/preact",
+  "kotlin/clikt",
+  "kotlin/okhttp",
+  "php/slim",
+  "python/httpx",
+  "python/sqlalchemy",
+  "rust/ripgrep",
+  "swift/swift-algorithms",
+  "typescript/hono",
+  "typescript/zod",
+  "zig/http.zig"
+]

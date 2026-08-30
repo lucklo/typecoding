@@ -1,0 +1,72 @@
+[
+  {
+    "tool": "typescript",
+    "version": "6.0.3",
+    "pin": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+    "linux": { "install": "npm ci --prefix $INTEL_TOOLS/typescript --ignore-scripts (toolchain/package-lock.json)" },
+    "macos": { "install": "npm ci --prefix $INTEL_TOOLS/typescript --ignore-scripts (toolchain/package-lock.json)" },
+    "sha256": "npm integrity in toolchain/package-lock.json"
+  },
+  {
+    "tool": "@types/node",
+    "version": "24.3.0",
+    "pin": "https://registry.npmjs.org/@types/node/-/node-24.3.0.tgz",
+    "linux": { "install": "same npm ci as typescript" },
+    "macos": { "install": "same npm ci as typescript" },
+    "sha256": "npm integrity in toolchain/package-lock.json"
+  },
+  {
+    "tool": "tsintel",
+    "version": "3",
+    "pin": "frontend/scripts/codebases/intel/lang/typescript/tsintel.mjs (this branch)",
+    "linux": { "install": "none (node 24 host script)" },
+    "macos": { "install": "none (node 24 host script)" }
+  },
+  {
+    "tool": "node",
+    "version": "24.16.0",
+    "pin": "https://nodejs.org/dist/v24.16.0/",
+    "linux": { "install": "official tarball node-v24.16.0-linux-{x64,arm64}.tar.xz (deps.sh --requirements)" },
+    "macos": { "install": "nvm / official pkg v24.16.0 (deps.sh --requirements)" }
+  },
+  {
+    "tool": "bun",
+    "version": "1.2.20",
+    "pin": "https://github.com/oven-sh/bun/releases/download/bun-v1.2.20/",
+    "linux": { "install": "deps.sh toolchain → $INTEL_TOOLS/typescript/bun/bin/bun (x86_64: bun-linux-x64, or bun-linux-x64-baseline when /proc/cpuinfo has no avx2; aarch64: bun-linux-aarch64; musl libc: the -musl variant)" },
+    "macos": { "install": "deps.sh toolchain → $INTEL_TOOLS/typescript/bun/bin/bun (arm64: bun-darwin-aarch64; x86_64: bun-darwin-x64, or bun-darwin-x64-baseline without AVX2)" },
+    "sha256": {
+      "bun-darwin-aarch64.zip": "404f5a6dd1f604b40eb3b156d4197bb8d398bb26e0ae4c8ac8e7aa490f7e235f",
+      "bun-darwin-x64.zip": "e1cc2f4b8e4d4172dde107982db42a22f8c5c8d8bb26078c23285704a4b72cd6",
+      "bun-darwin-x64-baseline.zip": "962d597801e42e3c62fbf6f63bff1e76aa1a471a5896ebd8319782f10ce08961",
+      "bun-linux-aarch64.zip": "98d2e0b2c09421569172b4d46b6f81378c2dbdd77480ebb27f3989dd4e72e18b",
+      "bun-linux-aarch64-musl.zip": "f0e9f74ee6cf04febd379eac5d55448cb243cf31acc5bddf6b2ec443ccea667c",
+      "bun-linux-x64.zip": "4e9edc4cba0c7c1623a288be01e53bbde11a4d073f2cf339cab026627858b548",
+      "bun-linux-x64-baseline.zip": "b3e5fac252490d98bd7cd4f209c60608d373576d7e1970661b9d5027833b22ec",
+      "bun-linux-x64-musl.zip": "09326b572708b549c6cf0706734100f13a7189fe1efd8db59a2b5615d84eb4e9",
+      "bun-linux-x64-musl-baseline.zip": "44b31365a87c114e268f825b2c59478d04fd1559dea5fb4d5cd5ea3aa431b6a8"
+    },
+    "sha256Source": "SHASUMS256.txt of the release (fetched 2026-08-29); deps.sh verifies the downloaded zip against this table and refuses an unpinned asset name"
+  },
+  {
+    "tool": "pnpm",
+    "version": "10.28.1",
+    "pin": "https://registry.npmjs.org/pnpm/-/pnpm-10.28.1.tgz",
+    "linux": { "install": "deps.sh toolchain → npm install --prefix $INTEL_TOOLS/typescript/pm pnpm@10.28.1 (pnpm 11 repos: pnpm@11.5.0 alongside)" },
+    "macos": { "install": "same" }
+  },
+  {
+    "tool": "pnpm11",
+    "version": "11.5.0",
+    "pin": "https://registry.npmjs.org/pnpm/-/pnpm-11.5.0.tgz",
+    "linux": { "install": "deps.sh toolchain → $INTEL_TOOLS/typescript/pm11" },
+    "macos": { "install": "same" }
+  },
+  {
+    "tool": "yarn",
+    "version": "1.22.22",
+    "pin": "https://registry.npmjs.org/yarn/-/yarn-1.22.22.tgz",
+    "linux": { "install": "deps.sh toolchain → npm install --prefix $INTEL_TOOLS/typescript/pm yarn@1.22.22" },
+    "macos": { "install": "same" }
+  }
+]

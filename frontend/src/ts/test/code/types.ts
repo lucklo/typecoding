@@ -34,6 +34,13 @@ export type CodeEngineState = {
   lineOrdinal: number;
   /** index into the active line's typeable char stream */
   caretCharIndex: number;
+  /**
+   * Segment index (into the active line's segments) of the char at the caret
+   * (the next char to type); the last segment at end of line; -1 when there is
+   * no active line. Changes only when the caret crosses a token boundary — the
+   * one per-keystroke leaf the context panel may subscribe to.
+   */
+  caretSegmentIndex: number;
   /** keyed by `${chunkIndex}:${lineIndex}:${charIndex}` (charIndex into typeable stream) */
   status: Record<string, CharState>;
   /**

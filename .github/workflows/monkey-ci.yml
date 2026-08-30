@@ -50,6 +50,10 @@ jobs:
             fe-src:
               - 'frontend/**/*.{ts,scss,html}'
               - 'frontend/package.json'
+              # the intel gate reads these two tracked files; a PR that edits
+              # only the ledger must still run ci-fe (see "Check intel ledger")
+              - 'curation/intel.json'
+              - 'curation/sources.json'
             pkg-src:
               - 'packages/**/*'
             anti-cheat:
@@ -172,6 +176,7 @@ jobs:
           sparse-checkout: |
             frontend
             packages
+            curation
 
       - name: Set up Node.js
         uses: actions/setup-node@v6
@@ -199,6 +204,16 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install
+
+      # The context-panel intel gate. The corpus (frontend/static/code_sequential)
+      # is gitignored and never present in a CI checkout, so the SWEEP
+      # (`npm run check-intel`, run on the ingest host and after a sync) cannot
+      # run here — but the half of the gate that reads only tracked files can:
+      # curation/intel.json must parse, hold no duplicate, and name only
+      # codebases curation/sources.json catalogues. That is what catches the
+      # one-character typo which silently un-registers a codebase.
+      - name: Check intel ledger
+        run: npm run check-intel-ledger
 
       - name: Check lint
         run: npm run lint-fast-fe && npm run lint-fe

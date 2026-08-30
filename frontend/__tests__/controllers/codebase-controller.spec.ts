@@ -207,6 +207,137 @@ describe("CodebaseController", () => {
     });
   });
 
+  describe("getFileIntel — v2 shared table and v3 shards", () => {
+    const sym = (id: string, name: string, extra = {}) => ({
+      id,
+      kind: "class",
+      name,
+      signature: `class ${name}`,
+      def: { where: "external", path: "p" },
+      tier: "precise",
+      ...extra,
+    });
+    // three shards of a prefix partition: ids "a…", "m…", "z…"
+    const shardDoc = (from: string, index: number, symbols: unknown[]) => ({
+      version: 1,
+      language: "go",
+      codebase: "kubernetes",
+      commit: "MOCK",
+      tool: "t",
+      symbols: Object.fromEntries(
+        (symbols as { id: string }[]).map((x) => [x.id, x]),
+      ),
+      shard: { index, of: 3, from, to: from },
+    });
+    const manifestIndex = {
+      ...index,
+      intel: { tool: "t", tier: "precise", files: 1 },
+      intelShared: {
+        version: 1,
+        shards: [
+          { from: "a1", file: "sa.intel-shared.json", symbols: 1 },
+          { from: "m1", file: "sm.intel-shared.json", symbols: 1 },
+          { from: "z1", file: "sz.intel-shared.json", symbols: 1 },
+        ],
+      },
+    };
+    // the sidecar stubs `m1`; `m1`'s declaredType points at `z1`, which lives
+    // in ANOTHER shard — the loader must go back for it
+    const sidecar = {
+      version: 1,
+      fileId: "0001_greeter",
+      language: "go",
+      codebase: "kubernetes",
+      commit: "MOCK",
+      tool: "t",
+      tier: "precise",
+      symbols: [{ id: "m1", shared: true }],
+      lines: [],
+    };
+    const routes = (): Record<string, unknown> => ({
+      "/code_sequential/go/kubernetes/index.json": manifestIndex,
+      "/code_sequential/go/kubernetes/files/0001_greeter.intel.json": sidecar,
+      "/code_sequential/go/kubernetes/sa.intel-shared.json": shardDoc("a1", 0, [
+        sym("a1", "A"),
+      ]),
+      "/code_sequential/go/kubernetes/sm.intel-shared.json": shardDoc("m1", 1, [
+        sym("m1", "M", { declaredType: { text: "Z", symbolId: "z1" } }),
+      ]),
+      "/code_sequential/go/kubernetes/sz.intel-shared.json": shardDoc("z1", 2, [
+        sym("z1", "Z"),
+      ]),
+    });
+
+    it("fetches ONLY the shards a sidecar needs, transitively", async () => {
+      const table = routes();
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          table[url] === undefined ? notFound() : jsonResponse(table[url]),
+        ),
+      );
+      const { getFileIntel } = await loadController();
+
+      const out = await getFileIntel("go", "kubernetes", "0001_greeter");
+
+      expect(out?.symbols.map((s) => s.id)).toEqual(["m1", "z1"]);
+      expect(out?.symbols[0]?.declaredType?.symbol).toBe(1);
+      const urls = fetchMock.mock.calls.map((c) => c[0] as string);
+      // the shard holding `m1`, then the one holding its type ref — never `sa`
+      expect(urls).toContain("/code_sequential/go/kubernetes/sm.intel-shared.json");
+      expect(urls).toContain("/code_sequential/go/kubernetes/sz.intel-shared.json");
+      expect(urls).not.toContain(
+        "/code_sequential/go/kubernetes/sa.intel-shared.json",
+      );
+    });
+
+    it("still fetches ONE document when the codebase is not sharded", async () => {
+      const table = routes();
+      table["/code_sequential/go/kubernetes/index.json"] = {
+        ...index,
+        intel: { tool: "t", tier: "precise", files: 1 },
+        intelShared: "sm.intel-shared.json",
+      };
+      table["/code_sequential/go/kubernetes/sm.intel-shared.json"] = {
+        ...(shardDoc("m1", 1, [sym("m1", "M")]) as Record<string, unknown>),
+        shard: undefined,
+      };
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          table[url] === undefined ? notFound() : jsonResponse(table[url]),
+        ),
+      );
+      const { getFileIntel } = await loadController();
+
+      const out = await getFileIntel("go", "kubernetes", "0001_greeter");
+
+      expect(out?.symbols.map((s) => s.id)).toEqual(["m1"]);
+      const shardFetches = fetchMock.mock.calls.filter((c) =>
+        String(c[0]).endsWith(".intel-shared.json"),
+      );
+      expect(shardFetches).toHaveLength(1);
+    });
+
+    it("a stub no shard holds stays an unresolved placeholder, never a guess", async () => {
+      const table = routes();
+      table["/code_sequential/go/kubernetes/files/0001_greeter.intel.json"] = {
+        ...sidecar,
+        symbols: [{ id: "m9", shared: true }],
+      };
+      fetchMock.mockImplementation((url: string) =>
+        Promise.resolve(
+          table[url] === undefined ? notFound() : jsonResponse(table[url]),
+        ),
+      );
+      const { getFileIntel } = await loadController();
+
+      const out = await getFileIntel("go", "kubernetes", "0001_greeter");
+
+      expect(out?.symbols).toHaveLength(1);
+      expect(out?.symbols[0]?.name).toBe("");
+      expect(out?.symbols[0]?.kind).toBe("unknown");
+    });
+  });
+
   describe("getNextFile", () => {
     it("returns the first file (by order) when no progress", async () => {
       const { getNextFile } = await loadController();

@@ -1,0 +1,3 @@
+# .NET build artefacts never live in the worktree (deps.sh builds into $INTEL_TOOLS/csharp)
+bin/
+obj/
