@@ -16,12 +16,16 @@
 # CLI release binary, scip-python + pyright from npm (host node ≥ 20 on PATH), and a
 # tools venv with griffe (structure) + jedi (truth). Idempotent: every step checks
 # its marker before downloading. Pins live in tools.lock.json next to this file.
+# $INTEL_TOOLS is resolved by lang/tools-dir.sh — the ONE rule this script and lang/tools.ts
+# share; it used to default to an unchecked <checkout>/../typecoding-ctx-corpus/tools.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# the tools root defaults to `<checkout>/../typecoding-ctx-corpus/tools` (the layout of this
-# machine) and carries no user/home path; set INTEL_TOOLS on any other host
-INTEL_TOOLS="${INTEL_TOOLS:-$(cd "$HERE/../../../../../../.." && pwd)/typecoding-ctx-corpus/tools}"
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$(cd "$HERE/../../../../../.." && pwd)")"
+export INTEL_TOOLS
 PY_TOOLS="$INTEL_TOOLS/python"
 PBS_TAG=20260825
 PY_VERSION=3.13.15

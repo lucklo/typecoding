@@ -18,8 +18,10 @@
 # Idempotent; Linux (x86_64 + aarch64) and macOS (arm64 + x86_64); no brew/apt
 # inside (they are documented pre-steps only). Pins: tools.lock.json next to
 # this script. Env overrides:
-#   INTEL_TOOLS      tools dir (default: <repo>/../typecoding-ctx-corpus/tools if it
-#                    exists, else <repo>/.intel-tools — same rule as lang/tools.ts)
+#   INTEL_TOOLS      tools dir. Resolved by lang/tools-dir.sh, the ONE rule this and
+#                    lang/tools.ts share: $INTEL_TOOLS, else <repo>/../typecoding-ctx-corpus/tools
+#                    if it exists, else the tools dir next to the corpus <repo>/codebase points
+#                    at, else <repo>/.intel-tools
 #   INTEL_CC_PYTHON  interpreter used to create the venv (default: python3)
 #   INTEL_CC_CMAKE_ARGS  extra cmake arguments for `deps.sh clone`
 set -euo pipefail
@@ -28,13 +30,10 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$HERE/../../../../../.." && pwd)"
 LOCK="$HERE/tools.lock.json"
 
-if [ -z "${INTEL_TOOLS:-}" ]; then
-  if [ -d "$REPO/../typecoding-ctx-corpus/tools" ]; then
-    INTEL_TOOLS="$(cd "$REPO/../typecoding-ctx-corpus/tools" && pwd)"
-  else
-    INTEL_TOOLS="$REPO/.intel-tools"
-  fi
-fi
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO")"
 export INTEL_TOOLS
 
 case "$(uname -s)" in

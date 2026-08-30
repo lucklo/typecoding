@@ -159,6 +159,28 @@ export type IntelExtractInput = {
   log: (s: string) => void;
 };
 
+/**
+ * v3 (trust finding N5): the record an escape hatch leaves in the artefact it
+ * applies to. Written to `<codebase>/intel-build.json` — NOT to `index.json`,
+ * whose keys `deploy/reconcile-manifests.cjs` rebuilds from a literal
+ * (`version, language, codebase, repo, commit, license, totals, spine` + an
+ * optional `bundles`), silently dropping `intel` and `intelShared` on any
+ * deploy where a manifest changes.
+ */
+export type IntelProvenance = {
+  /** false when the output must not be published (an override was used) */
+  portable: boolean;
+  /** the env vars that produced a non-default build, e.g.
+   *  ["INTEL_CC_ALLOW_STDLIB_MISMATCH"] */
+  overrides: string[];
+  /** the ingest host's own identity, when it is not the target the pins name */
+  host?: string;
+  /** what the pins say the output describes */
+  target?: string;
+  /** one line a human reads in the check output */
+  note: string;
+};
+
 export type IntelExtractor = {
   /** "scip-go" | "scip-typescript" | "scip-python" | "rust-analyzer-scip" | "treesitter" */
   id: string;
@@ -166,6 +188,25 @@ export type IntelExtractor = {
   /** verify tools exist, return the exact version string recorded in `tool`;
    *  throw with a clear message if missing */
   probe(): Promise<string>;
+  /**
+   * v3 (trust finding N5): what this run's OUTPUT must carry about the machine
+   * that produced it, when that is not the default. Called after `probe()`.
+   *
+   * An adapter with an escape hatch — an env var that lets a build proceed
+   * where the pins say it should not — must report it here. `build-codebases`
+   * writes a non-portable answer to `<out>/intel-build.json`, a file no deploy
+   * step rewrites, and `--check-intel` FAILS a corpus that carries one. The
+   * cc override (`INTEL_CC_ALLOW_STDLIB_MISMATCH=1`) used to leave no trace at
+   * all: it recorded only the target pin, and the gate passed the result.
+   *
+   * Return `undefined` (or omit the method) when the build is the ordinary,
+   * portable one — nothing is then written, so an artefact stays byte-identical
+   * across ingest hosts.
+   */
+  provenance?():
+    | Promise<IntelProvenance | undefined>
+    | IntelProvenance
+    | undefined;
   /** run once per codebase over the whole clone (deps already installed);
    *  returns records keyed by repo-relative path (v1 form) or
    *  `{ records, shared }` (v2 §2: plus the extractor's own shared symbol

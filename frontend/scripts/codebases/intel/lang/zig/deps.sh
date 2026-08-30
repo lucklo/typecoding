@@ -23,8 +23,9 @@
 # Idempotent; Linux (x86_64 + aarch64) and macOS (arm64 + x86_64); no brew/apt.
 # Pins come from tools.lock.json + repos.json next to this script (read with node,
 # which the extractor needs anyway). Env overrides:
-#   INTEL_TOOLS       tools dir (default: <repo>/../typecoding-ctx-corpus/tools if it
-#                     exists, else <repo>/.intel-tools — same rule as lang/tools.ts)
+#   INTEL_TOOLS       tools dir — resolved by lang/tools-dir.sh, the ONE rule shared with
+#                     lang/tools.ts (env, else the sibling corpus tools dir, else the tools
+#                     dir next to <repo>/codebase's target, else <repo>/.intel-tools)
 #   INTEL_ZIG_VERSION force a zig version for `clone`/`env` (must be in the lock)
 #   ZIG_GLOBAL_CACHE_DIR / ZIG_LOCAL_CACHE_DIR / INTEL_ZLS_CACHE
 #                     caches (default: $INTEL_TOOLS/zig/cache/<os>-<arch>/… —
@@ -36,13 +37,10 @@ REPO="$(cd "$HERE/../../../../../.." && pwd)"
 LOCK="$HERE/tools.lock.json"
 REPOS="$HERE/repos.json"
 
-if [ -z "${INTEL_TOOLS:-}" ]; then
-  if [ -d "$REPO/../typecoding-ctx-corpus/tools" ]; then
-    INTEL_TOOLS="$(cd "$REPO/../typecoding-ctx-corpus/tools" && pwd)"
-  else
-    INTEL_TOOLS="$REPO/.intel-tools"
-  fi
-fi
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO")"
 export INTEL_TOOLS
 
 case "$(uname -s)" in

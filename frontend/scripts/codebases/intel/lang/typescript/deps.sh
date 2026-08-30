@@ -10,19 +10,20 @@
 #                                   lock-less repos get a generated lock stored under
 #                                   curation/<lang>/<slug>/package-lock.json (needs lang+slug)
 #
-# Env: INTEL_TOOLS (default: <repo>/codebase/../tools, the shared corpus tools dir),
+# Env: INTEL_TOOLS — resolved by lang/tools-dir.sh, the ONE rule shared with lang/tools.ts
+#      (env, else <repo>/../typecoding-ctx-corpus/tools when it exists, else the tools dir next
+#      to the corpus <repo>/codebase points at, else <repo>/.intel-tools; this script used to
+#      resolve ONLY through the codebase symlink and exit 2 without one),
 #      INTEL_CURATION (default: <repo>/curation). Never brew/apt; never system-wide.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$HERE/../../../../../.." && pwd)"
-if [ -z "${INTEL_TOOLS:-}" ]; then
-  if [ -e "$REPO_ROOT/codebase" ]; then
-    INTEL_TOOLS="$(cd "$(dirname "$(cd "$REPO_ROOT/codebase" && pwd -P)")" && pwd)/tools"
-  else
-    echo "deps.sh: set INTEL_TOOLS (shared tools dir)" >&2; exit 2
-  fi
-fi
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO_ROOT")"
+export INTEL_TOOLS
 INTEL_CURATION="${INTEL_CURATION:-$REPO_ROOT/curation}"
 TS_TOOLS="$INTEL_TOOLS/typescript"
 PM_DIR="$TS_TOOLS/pm"

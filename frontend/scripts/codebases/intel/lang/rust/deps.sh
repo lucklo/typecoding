@@ -11,7 +11,8 @@
 # analysis target is ALWAYS x86_64-unknown-linux-gnu (its rust-std is added on
 # other hosts so `cargo check/doc --target` works without linking).
 #
-# Env: INTEL_TOOLS (shared tools dir, REQUIRED),
+# Env: INTEL_TOOLS (shared tools dir; no longer REQUIRED — lang/tools-dir.sh resolves it by the
+#      ONE rule this script and lang/tools.ts share),
 #      RUSTUP_HOME / CARGO_HOME (default $INTEL_TOOLS/rust/{rustup,cargo}; set both
 #      to reuse a host rustup), INTEL_CACHE_DIR (work copies, default
 #      <repo>/frontend/.cache/intel).
@@ -19,6 +20,11 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$HERE/../../../../../.." && pwd)
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO_ROOT")"
+export INTEL_TOOLS
 LOCK="$HERE/tools.lock.json"
 NODE=${NODE:-node}
 

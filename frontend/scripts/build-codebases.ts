@@ -75,6 +75,7 @@ import { selectExtractor } from "./codebases/intel";
 import {
   checkIntelDir,
   formatIntelReport,
+  parseIntelLedger,
   planIntelSweep,
 } from "./codebases/intel/check";
 import {
@@ -90,6 +91,7 @@ import {
   parseIntelMode,
   type IntelFileRecords,
   type IntelMode,
+  type IntelProvenance,
   type IntelSymbol,
 } from "./codebases/intel/types";
 import {
@@ -130,6 +132,16 @@ let checkIntelJson: string | undefined;
  * the post-ingest gate, so by default a codebase it is pointed at and finds no
  * intel in is a PROBLEM; this flag is the explicit "this one is built
  * --intel=off" escape hatch.
+ *
+ * v3 (trust finding N2): the flag used to turn the ledger gate off wholesale —
+ * `--check-intel --intel-optional` on a corpus with a registered, built, dead
+ * codebase exited 0 with 17 × `problems: 0` while still PRINTING the
+ * `REGISTERED … carry no intel at all` line, so a CI job that passed it
+ * globally restored pre-gate behaviour invisibly. It can no longer exempt a
+ * codebase named in `curation/intel.json`: the opt-out for a registered
+ * codebase is to REMOVE it from that tracked file, where the opt-out is a
+ * reviewable diff instead of an argv nobody keeps. The flag now covers only
+ * unregistered codebases, and every run says which ones it covered.
  */
 let intelOptional = false;
 const rawArgs = process.argv.slice(2);
@@ -167,17 +179,29 @@ const TOTALS_PATH = join(repoRoot, "curation", "totals.json");
  */
 const INTEL_LEDGER_PATH = join(repoRoot, "curation", "intel.json");
 
-/** Set of "lang/slug" that must carry intel (from curation/intel.json). */
+/**
+ * Set of "lang/slug" that must carry intel (from curation/intel.json).
+ *
+ * v3 (trust finding N1): a missing or malformed ledger is a HARD failure of
+ * whatever is asking, never an empty answer. Answering `new Set()` for both
+ * ENOENT and a parse error — silently — meant one deleted tracked file turned
+ * the entire `--check-intel` sweep back into its pre-gate form (measured:
+ * `EXIT=0` on a corpus with a registered, built, intel-less codebase). An
+ * intentionally empty ledger is the two bytes `[]`.
+ */
 async function loadIntelLedger(): Promise<Set<string>> {
-  if (!existsSync(INTEL_LEDGER_PATH)) return new Set();
+  let text: string;
   try {
-    const arr = JSON.parse(
-      await readFile(INTEL_LEDGER_PATH, "utf8"),
-    ) as string[];
-    return new Set(arr);
-  } catch {
-    return new Set();
+    text = await readFile(INTEL_LEDGER_PATH, "utf8");
+  } catch (e) {
+    throw new Error(
+      `intel ledger ${INTEL_LEDGER_PATH} is missing or unreadable (${(e as Error).message}) — ` +
+        `it is a TRACKED file and the whole --check-intel gate rests on it: without it the sweep ` +
+        `requires intel of nothing and exits 0 on a dead corpus. Restore it ` +
+        `(git checkout curation/intel.json); an intentionally empty ledger is written as [].`,
+    );
   }
+  return parseIntelLedger(text, INTEL_LEDGER_PATH);
 }
 
 type OrderJson = { commit?: string; files: string[] };
@@ -859,6 +883,15 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   const selectedIntel = intelOn
     ? await selectExtractor(langId, intelMode, (m) => console.log(m))
     : undefined;
+  // N5: whatever this run must confess about the machine that produced it.
+  const intelProvenance = await selectedIntel?.extractor.provenance?.();
+  if (intelProvenance !== undefined) {
+    console.warn(
+      `intel: ${langId}/${slug} is being built ${intelProvenance.portable ? "on a non-target host" : "NON-PORTABLY"}` +
+        `${intelProvenance.overrides.length > 0 ? ` (override ${intelProvenance.overrides.join(", ")})` : ""}` +
+        ` — ${intelProvenance.note}`,
+    );
+  }
 
   const filesDir = join(outputDir, "files");
   if (existsSync(filesDir)) {
@@ -1264,6 +1297,7 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
   hashes["index.json"] = sha256(indexJson);
   await writeFile(join(outputDir, "index.json"), indexJson);
   await writeFile(join(outputDir, "_hashes.json"), jsonDoc(hashes));
+  await writeIntelBuildRecord(outputDir, intelProvenance);
 
   if (intel !== undefined) {
     const s = intel.stats;
@@ -1298,7 +1332,10 @@ async function build(langId: LanguageId, slug: string): Promise<void> {
     // An unregistered one is checked but never REQUIRED, so a later build that
     // dies leaves no trace — the same silent-drop shape as a codebase missing
     // from CODE_PROJECTS. Say it at the moment the sidecars are written.
-    if (intel.files > 0 && !(await loadIntelLedger()).has(`${langId}/${slug}`)) {
+    if (
+      intel.files > 0 &&
+      !(await loadIntelLedger()).has(`${langId}/${slug}`)
+    ) {
       console.warn(
         `intel: ${langId}/${slug} is NOT in ${INTEL_LEDGER_PATH} — add it, or --check-intel will not require intel for this codebase`,
       );
@@ -1595,6 +1632,16 @@ async function checkBundles(): Promise<void> {
  * list is now `planIntelSweep()`: the intel ledger `curation/intel.json` plus
  * anything whose index declares intel or that carries an intel artefact. A
  * registered codebase that is built and has NO intel is checked, and fails.
+ *
+ * v3 (trust findings N1/N2): the gate must be impossible to switch off by
+ * accident and impossible to switch off invisibly.
+ *  - the ledger is read with {@link loadIntelLedger}, which THROWS on a missing
+ *    or malformed file instead of answering "nothing is registered";
+ *  - `--intel-optional` can no longer exempt a REGISTERED codebase, in either
+ *    form. De-registering is the opt-out, and it is a diff in a tracked file;
+ *  - every run states, on stdout and in `--check-intel-json`, which ledger it
+ *    read, how many entries it had, and exactly which codebases the flag
+ *    exempted — so an artefact from a run that was waved through says so.
  */
 async function checkIntel(
   langId: LanguageId | undefined,
@@ -1602,16 +1649,27 @@ async function checkIntel(
   cloneDir?: string,
 ): Promise<void> {
   const root = join(frontendDir, "static", "code_sequential");
-  const dirs: string[] = [];
+  const registered = await loadIntelLedger();
+  const targets: { key: string; dir: string }[] = [];
+  let exempt: string[] = [];
   if (langId !== undefined && slug !== undefined) {
-    dirs.push(join(root, langId, slug));
+    const key = `${langId}/${slug}`;
+    if (intelOptional && registered.has(key)) {
+      throw new Error(
+        `--check-intel: --intel-optional cannot exempt ${key} — it is REGISTERED in ` +
+          `${INTEL_LEDGER_PATH}, which is this corpus stating that it serves intel for it. ` +
+          `To build it --intel=off, REMOVE it from the ledger: the opt-out then lives in a ` +
+          `tracked file as a reviewable diff, instead of in an argv nobody keeps.`,
+      );
+    }
+    if (intelOptional) exempt = [key];
+    targets.push({ key, dir: join(root, langId, slug) });
   } else {
     if (!existsSync(root)) throw new Error(`no corpus at ${root}`);
-    const expected = await loadIntelLedger();
-    const plan = await planIntelSweep(root, expected);
+    const plan = await planIntelSweep(root, registered);
     console.log(
       `--check-intel: ${plan.check.length} codebase(s) to check` +
-        ` (ledger ${INTEL_LEDGER_PATH}: ${expected.size} registered)` +
+        ` (ledger ${INTEL_LEDGER_PATH}: ${registered.size} registered)` +
         `; ${plan.skipped.length} without intel and unregistered (skipped)`,
     );
     if (plan.dead.length > 0) {
@@ -1629,9 +1687,17 @@ async function checkIntel(
         `  ${key}: has intel but is NOT in ${INTEL_LEDGER_PATH} — register it, or the sweep will not require intel for it`,
       );
     }
-    dirs.push(...plan.check.map((k) => join(root, k)));
+    exempt = intelOptional ? plan.check.filter((k) => !registered.has(k)) : [];
+    if (intelOptional) {
+      console.log(
+        `  --intel-optional: ${exempt.length} UNREGISTERED codebase(s) exempt from "built but no intel"` +
+          `${exempt.length > 0 ? `: ${exempt.join(" ")}` : ""}; the ${registered.size} registered ` +
+          `codebase(s) are NOT exempt (de-register one in ${INTEL_LEDGER_PATH} to opt it out)`,
+      );
+    }
+    targets.push(...plan.check.map((k) => ({ key: k, dir: join(root, k) })));
   }
-  if (dirs.length === 0) {
+  if (targets.length === 0) {
     console.log("--check-intel: no codebase with intel sidecars found");
     if (intelOptional) {
       return;
@@ -1642,27 +1708,77 @@ async function checkIntel(
   }
   let problems = 0;
   const dump: unknown[] = [];
-  for (const dir of dirs) {
+  for (const { key, dir } of targets) {
     const report = await checkIntelDir(dir, {
       ...(cloneDir === undefined ? {} : { cloneDir }),
-      requireIntel: !intelOptional,
+      // N2: the flag relaxes only what the ledger does not claim.
+      requireIntel: !intelOptional || registered.has(key),
     });
     console.log(formatIntelReport(report));
     problems += report.problems.length;
     dump.push({
       dir: report.dir,
+      key,
+      registered: registered.has(key),
+      intelRequired: !intelOptional || registered.has(key),
       problems: report.problems,
       warnings: report.warnings,
       stats: report.stats,
     });
   }
   if (checkIntelJson !== undefined) {
-    await writeFile(checkIntelJson, `${JSON.stringify(dump, null, 2)}\n`);
+    // N2: the run's own settings travel with the numbers, so a CI artefact from
+    // a run that passed --intel-optional cannot be mistaken for a clean gate.
+    const doc = {
+      ledger: { path: INTEL_LEDGER_PATH, registered: [...registered].sort() },
+      intelOptional,
+      exempt,
+      codebases: dump,
+    };
+    await writeFile(checkIntelJson, `${JSON.stringify(doc, null, 2)}\n`);
     console.log(`--check-intel-json: wrote ${checkIntelJson}`);
   }
   if (problems > 0) {
     throw new Error(`--check-intel: ${problems} problem(s)`);
   }
+}
+
+/**
+ * v3 (trust finding N5): write `<codebase>/intel-build.json` when — and only
+ * when — this build had something to confess.
+ *
+ * The cc override `INTEL_CC_ALLOW_STDLIB_MISMATCH=1` used to leave the artefact
+ * indistinguishable from a legal one: `index.intel.tool` named only the TARGET
+ * pin, and `--check-intel` on the result exited 0 with 0 problems even though
+ * ~22 of its 94 files differ from the build on a legal host.
+ *
+ * NOT in `index.json`: `deploy/reconcile-manifests.cjs` rebuilds that file from
+ * a literal (`version, language, codebase, repo, commit, license, totals,
+ * spine`, plus `bundles`) on every deploy where a manifest changes, so `intel`
+ * and `intelShared` — and anything else added there — are dropped. A separate
+ * file in the same directory is never read or rewritten by that script.
+ *
+ * Written only for a non-default build, so an ordinary corpus gains no file and
+ * stays byte-identical across ingest hosts (the A1 cross-architecture property).
+ * A stale record from a previous non-default build is removed.
+ */
+async function writeIntelBuildRecord(
+  outputDir: string,
+  prov: IntelProvenance | undefined,
+): Promise<void> {
+  const path = join(outputDir, "intel-build.json");
+  if (prov === undefined) {
+    if (existsSync(path)) await rm(path, { force: true });
+    return;
+  }
+  await writeFile(
+    path,
+    `${JSON.stringify({ version: 1, ...prov }, null, 2)}\n`,
+  );
+  console.warn(
+    `intel: wrote ${path} — this corpus records ${prov.portable ? "a non-target ingest host" : "that it is NOT portable"}` +
+      ` and --check-intel will ${prov.portable ? "report" : "FAIL"} it`,
+  );
 }
 
 /** Delete orphaned content-hashed `<hash>.spine.json` / `<hash>.bundles.json`

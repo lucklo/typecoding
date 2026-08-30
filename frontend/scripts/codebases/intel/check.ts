@@ -21,7 +21,7 @@
  * Returns problems (hard, exit 1) + stats; never throws on a bad sidecar.
  */
 import { readdir, readFile, stat } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CODE_INTEL_MEMBER_CAP,
@@ -794,7 +794,9 @@ export function checkFileIntel(
     }
     prevAlias = entry;
     if (intel.symbols[index] === undefined) {
-      problems.push(`${tag}: alias ${JSON.stringify(alias)} symbol #${index} out of range`);
+      problems.push(
+        `${tag}: alias ${JSON.stringify(alias)} symbol #${index} out of range`,
+      );
       continue;
     }
     if (!IDENT_RE.test(alias)) {
@@ -1050,6 +1052,57 @@ export const INTEL_SIG_RATIO_FLOOR = 0.25;
 export const INTEL_SIG_RATIO_MIN_CALLABLES = 200;
 
 /**
+ * v3 (trust finding N1): the ledger is the gate's only authority, so reading it
+ * must never fail quietly.
+ *
+ * `loadIntelLedger()` used to answer `new Set()` for a missing file AND for a
+ * parse error, printing nothing — so deleting or corrupting one tracked file
+ * turned the sweep back into its pre-G1 form: the dead codebase drops out of
+ * `check`, `dead` is empty, and the sweep exits 0 on exactly the corpus the
+ * gate exists to fail. Measured on a registered pilot stripped of its intel:
+ * real ledger → `EXIT=1`, `1 REGISTERED codebase(s) … zig/n1-dead`; ledger
+ * deleted → `EXIT=0`, the codebase never named; ledger replaced by
+ * `{ this is not json` → `EXIT=0`, likewise.
+ *
+ * This parser therefore THROWS on every shape that is not a ledger. An empty
+ * ledger is spelled `[]` — a deliberate, diffable, tracked statement that this
+ * corpus requires intel of nothing, which is not something a missing file can
+ * say by accident.
+ */
+export function parseIntelLedger(text: string, path: string): Set<string> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch (e) {
+    throw new Error(
+      `intel ledger ${path}: not valid JSON (${(e as Error).message}) — every ` +
+        `--check-intel run reads this file to decide which codebases MUST carry intel, ` +
+        `so an unreadable ledger disables the gate. Restore it ` +
+        `(git checkout curation/intel.json); an intentionally empty ledger is written as [].`,
+    );
+  }
+  if (!Array.isArray(parsed)) {
+    throw new Error(
+      `intel ledger ${path}: expected a JSON array of "<lang>/<slug>" strings, got ` +
+        `${parsed === null ? "null" : typeof parsed} — an intentionally empty ledger is written as [].`,
+    );
+  }
+  const bad = parsed.filter(
+    (e) => typeof e !== "string" || !/^[a-z0-9_+-]+\/[A-Za-z0-9._-]+$/.test(e),
+  );
+  if (bad.length > 0) {
+    const names = bad
+      .slice(0, 5)
+      .map((e) => JSON.stringify(e))
+      .join(", ");
+    throw new Error(
+      `intel ledger ${path}: ${bad.length} entry/entries are not "<lang>/<slug>": ${names}`,
+    );
+  }
+  return new Set(parsed as string[]);
+}
+
+/**
  * v3 (adversarial finding G1): what the whole-corpus sweep must visit.
  *
  * The sweep used to build its list by filtering to directories that ALREADY
@@ -1143,6 +1196,60 @@ export async function planIntelSweep(
   return plan;
 }
 
+/** The escape-hatch record `build-codebases` writes for a non-default build. */
+export const INTEL_BUILD_RECORD = "intel-build.json";
+
+/**
+ * v3 (trust finding N5): a corpus built with an escape hatch must not pass.
+ *
+ * `INTEL_CC_ALLOW_STDLIB_MISMATCH=1` let a Linux host that is NOT the target
+ * write sidecars claiming the target's stdlib; the output recorded only the
+ * TARGET pin, `--check-intel` exited 0 with 0 problems, and ~22 of its 94 files
+ * differ from the legal build. The build now writes `intel-build.json` (a file
+ * `deploy/reconcile-manifests.cjs` never rewrites — it rebuilds `index.json`
+ * from a literal and drops every key it does not know, `intel` included), and
+ * this rule fails the corpus that carries a non-portable one.
+ *
+ * The record is written ONLY for a non-default build, so its absence is the
+ * normal case and never a problem; a malformed one is, because a record that
+ * cannot be read is the silent-disable shape all over again.
+ */
+function checkIntelBuildRecord(dir: string, report: IntelCheckReport): void {
+  const path = join(dir, INTEL_BUILD_RECORD);
+  if (!existsSync(path)) return;
+  let rec: {
+    portable?: unknown;
+    overrides?: unknown;
+    host?: unknown;
+    note?: unknown;
+  };
+  try {
+    rec = JSON.parse(readFileSync(path, "utf8")) as typeof rec;
+  } catch (e) {
+    report.problems.push(
+      `${dir}: ${INTEL_BUILD_RECORD} is unreadable (${String(e).slice(0, 200)}) — it records how this corpus was built; a record that cannot be read cannot clear it`,
+    );
+    return;
+  }
+  const overrides = Array.isArray(rec.overrides)
+    ? rec.overrides.map(String)
+    : [];
+  if (rec.portable === false) {
+    report.problems.push(
+      `${dir}: built NON-PORTABLY${overrides.length > 0 ? ` with ${overrides.join(", ")}` : ""}` +
+        ` (${INTEL_BUILD_RECORD}: ${typeof rec.note === "string" ? rec.note.slice(0, 300) : "no note"})` +
+        ` — these sidecars must not be published; re-ingest on the host the pins name`,
+    );
+    return;
+  }
+  if (overrides.length > 0 || typeof rec.host === "string") {
+    report.warnings.push(
+      `${dir}: built on a non-target ingest host${typeof rec.host === "string" ? ` (${rec.host})` : ""}` +
+        `${overrides.length > 0 ? `, overrides ${overrides.join(", ")}` : ""} — see ${INTEL_BUILD_RECORD}`,
+    );
+  }
+}
+
 /** Check every sidecar under one codebase output dir. */
 export async function checkIntelDir(
   dir: string,
@@ -1205,7 +1312,14 @@ export async function checkIntelDir(
           const size = (await stat(sharedPath)).size;
           report.stats.sharedBytes += size;
           if (files.length > 1) {
-            checkShard(doc, name, size, files.length, index.intelShared, report);
+            checkShard(
+              doc,
+              name,
+              size,
+              files.length,
+              index.intelShared,
+              report,
+            );
           } else if (size > CODE_INTEL_SHARED_MAX_BYTES) {
             // an UNSHARDED document is over the cap only if the sharder
             // declined to split it (one oversized record) — still a problem
@@ -1229,6 +1343,7 @@ export async function checkIntelDir(
   } catch (e) {
     report.warnings.push(`${dir}: index/spine unreadable (${String(e)})`);
   }
+  checkIntelBuildRecord(dir, report);
   const cloneDir = opts.cloneDir;
   const inClone =
     cloneDir === undefined
@@ -1355,7 +1470,9 @@ export async function checkIntelDir(
   const s = report.stats;
   const capable = s.files - s.filesNoIdentifiers;
   const declared =
-    expectedFiles === undefined ? "index.intel absent" : `index.intel.files=${expectedFiles}`;
+    expectedFiles === undefined
+      ? "index.intel absent"
+      : `index.intel.files=${expectedFiles}`;
   // v3 (G3): `files/` exists and serves nothing. The gate used to print
   // `files: 0/0 with sidecar`, one warning for the unreadable index, and exit
   // 0 — a codebase directory that is not a codebase.
@@ -1389,7 +1506,7 @@ export async function checkIntelDir(
       s.linesWithRef / s.typeableLines < INTEL_REF_LINE_FLOOR
     ) {
       report.problems.push(
-        `${dir}: only ${s.linesWithRef}/${s.typeableLines} typeable line(s) carry a ref (${pct(s.linesWithRef, s.typeableLines)}, floor ${(100 * INTEL_REF_LINE_FLOOR).toFixed(0)}%) — the sidecars are present but empty; the panel would render EmptyCard on the rest`,
+        `${dir}: only ${s.linesWithRef}/${s.typeableLines} typeable line(s) carry a ref (${pctFloor(s.linesWithRef, s.typeableLines)}, floor ${(100 * INTEL_REF_LINE_FLOOR).toFixed(0)}%) — the sidecars are present but empty; the panel would render EmptyCard on the rest`,
       );
     }
     if (s.symbols / s.filesWithIntel < INTEL_SYMBOLS_PER_FILE_FLOOR) {
@@ -1402,7 +1519,17 @@ export async function checkIntelDir(
       s.functionSymbolsWithSig / s.functionSymbols < INTEL_SIG_RATIO_FLOOR
     ) {
       report.problems.push(
-        `${dir}: only ${s.functionSymbolsWithSig}/${s.functionSymbols} callable(s) carry a structured sig (${pct(s.functionSymbolsWithSig, s.functionSymbols)}, floor ${(100 * INTEL_SIG_RATIO_FLOOR).toFixed(0)}%) — the adapter is not emitting signatures`,
+        `${dir}: only ${s.functionSymbolsWithSig}/${s.functionSymbols} callable(s) carry a structured sig (${pctFloor(s.functionSymbolsWithSig, s.functionSymbols)}, floor ${(100 * INTEL_SIG_RATIO_FLOOR).toFixed(0)}%) — the adapter is not emitting signatures`,
+      );
+    }
+    // v3 (trust finding N6): the >= 200 guard above exists so a RATIO means
+    // something, but it also let a corpus with 199 callables and ZERO
+    // signatures exit 0 with 0 problems (measured: 199 -> exit 0, 200 ->
+    // exit 1). No ratio is needed to read "not one callable in this corpus
+    // describes its parameters" — the lowest of the sixteen pilots is 66.05 %.
+    if (s.functionSymbols > 0 && s.functionSymbolsWithSig === 0) {
+      report.problems.push(
+        `${dir}: 0 of ${s.functionSymbols} callable(s) carry a structured sig — the adapter emitted no signature at all`,
       );
     }
   }
@@ -1411,6 +1538,17 @@ export async function checkIntelDir(
 
 function pct(n: number, d: number): string {
   return d === 0 ? "n/a" : `${((100 * n) / d).toFixed(1)}%`;
+}
+
+/**
+ * v3 (trust finding N8): a floor message printed the SAME rounded number on
+ * both sides of its own boundary — 1070/10709 = 9.9916 % and 1071/10709 =
+ * 10.0009 % both read `10.0%, floor 10%`, one failing and one passing, so the
+ * message could not be used to tell which side of the rule a corpus was on.
+ * Floor messages carry two more digits than `pct`.
+ */
+function pctFloor(n: number, d: number): string {
+  return d === 0 ? "n/a" : `${((100 * n) / d).toFixed(3)}%`;
 }
 
 /**
@@ -1436,7 +1574,9 @@ export function messageHistogram(msgs: readonly string[]): [string, number][] {
     const k = messageClass(m);
     by.set(k, (by.get(k) ?? 0) + 1);
   }
-  return [...by.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  return [...by.entries()].sort(
+    (a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1),
+  );
 }
 
 export function formatIntelReport(r: IntelCheckReport): string {

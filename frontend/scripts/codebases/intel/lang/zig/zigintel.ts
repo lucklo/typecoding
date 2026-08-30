@@ -661,10 +661,55 @@ export function neutraliseGeneratedBuiltin(sym: IntelSymbol): void {
   delete sym.def.url;
 }
 
-/** An alias declaration shows the ALIASED thing (zls hovers the target's
- *  declaration there too): copy the structure and origin the alias lacks.
- *  Returns false when nothing was adopted. */
-export function adoptTargetSymbol(a: IntelSymbol, t: IntelSymbol, origin: Origin): boolean {
+/** Names this file binds to the compiler-generated `builtin` module —
+ *  `const builtin = @import("builtin");` under any local name. `std.builtin` is
+ *  NOT one of them: that is an ordinary std source file, the same on every host. */
+export function generatedBuiltinBindings(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/(?:^|\n)[ \t]*(?:pub[ \t]+)?const[ \t]+([A-Za-z_]\w*)[ \t]*=[ \t]*@import\s*\(\s*"builtin"\s*\)/g)) {
+    out.add(m[1] as string);
+  }
+  return out;
+}
+
+/**
+ * Does this declaration take its VALUE from the compiler-generated `builtin`?
+ *
+ *   const be = builtin.zig_backend;              (with `builtin` bound above)
+ *   const os = @import("builtin").os.tag;
+ *
+ * v3 (trust finding N4): such a declaration is host-dependent even though it
+ * lives in the corpus and even though zls resolves it through to an ordinary
+ * std record. Its RESOLUTION is the ingest host's answer — `stage2_llvm` on
+ * aarch64, `stage2_x86_64` on x86_64 — so its identity must not be adopted.
+ */
+export function initialisedFromGeneratedBuiltin(signature: string, bindings: ReadonlySet<string>): boolean {
+  const eq = signature.indexOf("=");
+  if (eq < 0) return false;
+  const rhs = signature.slice(eq + 1);
+  if (/@import\s*\(\s*"builtin"\s*\)/.test(rhs)) return true;
+  for (const b of bindings) {
+    if (new RegExp(`(^|[^\\w.])${b}\\s*\\.`).test(rhs)) return true;
+  }
+  return false;
+}
+
+/**
+ * An alias declaration shows the ALIASED thing (zls hovers the target's
+ * declaration there too): copy the structure and origin the alias lacks.
+ * Returns false when nothing was adopted.
+ *
+ * `hostDependent` (v3 trust finding N4) says the RESOLUTION is a property of
+ * the machine that ran the ingest, so the target's identity must not be
+ * adopted even though the declaration itself is ordinary corpus code. The
+ * previous rule keyed only on the DECLARING origin, so a generated-builtin
+ * declaration was neutralised while `const be = builtin.zig_backend;` in a
+ * corpus file adopted `std.builtin.CompilerBackend.stage2_llvm`, `def.line
+ * 1176` and the LLVM doc — measured, and different on x86_64 (`stage2_x86_64`,
+ * line 1190). No codebase in the pilot set writes that form, which is why the
+ * acceptance round's whole-build comparison did not catch it.
+ */
+export function adoptTargetSymbol(a: IntelSymbol, t: IntelSymbol, origin: Origin, hostDependent = false): boolean {
   if (a.id === t.id || a.kind === "module") return false; // file-struct aliases keep their own def; members come from aliasTarget
   // zls resolves a generated-`builtin` declaration THROUGH to the std
   // declaration of the value it happens to hold, so adopting the target's
@@ -675,12 +720,15 @@ export function adoptTargetSymbol(a: IntelSymbol, t: IntelSymbol, origin: Origin
   if (a.sig === undefined && t.sig !== undefined) a.sig = t.sig;
   if ((a.type === undefined || a.type.members.length === 0) && t.type !== undefined) a.type = t.type;
   if (a.declaredType === undefined && t.declaredType !== undefined) a.declaredType = t.declaredType;
-  if (!generated) {
+  if (!generated && !hostDependent) {
     if (a.doc === undefined && t.doc !== undefined) a.doc = t.doc;
     if (t.qualifiedName !== undefined) a.qualifiedName = t.qualifiedName;
     a.def = t.def;
   }
   if ((a.kind === "unknown" || a.kind === "constant" || a.kind === "type") && t.kind !== "module") a.kind = t.kind;
+  // The generated file's own declaration also loses its value, doc and line;
+  // a CORPUS declaration keeps its own def — that position is the corpus's,
+  // and is the same on every host.
   if (generated) neutraliseGeneratedBuiltin(a);
   return true;
 }
@@ -1268,8 +1316,29 @@ export async function runZigIntel(opts: ZigIntelOptions): Promise<ZigIntelOutput
     return b;
   };
 
+  /** generated-`builtin` bindings per file, scanned once (N4) */
+  const builtinBindings = new Map<string, Set<string>>();
+  const bindingsOf = (doc: Doc): Set<string> => {
+    let s = builtinBindings.get(doc.abs);
+    if (s === undefined) {
+      s = generatedBuiltinBindings(doc.text);
+      builtinBindings.set(doc.abs, s);
+    }
+    return s;
+  };
+
   const adoptTarget = (alias: Built, target: Built): void => {
-    if (!adoptTargetSymbol(alias.sym, target.sym, alias.doc.origin)) return;
+    // N4: the resolution is the ingest host's answer when this declaration's own
+    // value comes from the compiler-generated `builtin`. (A target that IS in
+    // that file needs no guard: `build()` neutralises every generated-builtin
+    // symbol as it is created, so adopting one carries no host answer — and
+    // guarding it anyway changed 30 of the 33 shipped zig sidecars and dropped
+    // 67 shared records, measured, for nothing.)
+    const hostDependent = initialisedFromGeneratedBuiltin(
+      alias.sym.signature,
+      bindingsOf(alias.doc),
+    );
+    if (!adoptTargetSymbol(alias.sym, target.sym, alias.doc.origin, hostDependent)) return;
     if (alias.links.length === 0) alias.links = target.links;
     alias.membersDone = true;
   };

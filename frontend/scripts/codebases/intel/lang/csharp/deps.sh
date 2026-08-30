@@ -9,9 +9,11 @@
 #   deps.sh clean <path>              undo what `clone` wrote INTO the clone (the curated packages.lock.json copies
 #                                     that git does not track + the obj/ dirs the restore created) — clones are shared
 #
-# Everything is installed under $INTEL_TOOLS/csharp. $INTEL_TOOLS defaults to the corpus tools dir next to this
-# checkout (<repo>/../typecoding-ctx-corpus/tools) when that exists, else ${XDG_CACHE_HOME:-$HOME/.cache}/typecode-intel/tools
-# — no host path is baked in (lang/csharp/index.ts resolves the same candidates in the same order):
+# Everything is installed under $INTEL_TOOLS/csharp. $INTEL_TOOLS is resolved by lang/tools-dir.sh — the ONE rule
+# this script and lang/tools.ts share (env, else <repo>/../typecoding-ctx-corpus/tools when it exists, else the tools
+# dir next to the corpus <repo>/codebase points at, else <repo>/.intel-tools). It used to fall back to
+# ${XDG_CACHE_HOME:-$HOME/.cache}/typecode-intel/tools, which lang/csharp/index.ts stopped doing at 96bcc9c51 — the
+# two halves then disagreed on any host without the sibling corpus (trust finding N3):
 #   dotnet/   the SDK (dotnet-install.sh, ~650 MB)      nuget/  NUGET_PACKAGES cache        home/  DOTNET_CLI_HOME
 #   csintel/{src,bin}  the extractor built from frontend/scripts/codebases/intel/lang/csharp/csintel
 # No brew / apt inside; nothing touches ~/.nuget, ~/.dotnet or the system dotnet.
@@ -19,13 +21,11 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$HERE/../../../../../.." && pwd)
-if [ -z "${INTEL_TOOLS:-}" ]; then
-  if [ -d "$REPO_ROOT/../typecoding-ctx-corpus/tools" ]; then
-    INTEL_TOOLS=$(cd "$REPO_ROOT/../typecoding-ctx-corpus/tools" && pwd)
-  else
-    INTEL_TOOLS=${XDG_CACHE_HOME:-$HOME/.cache}/typecode-intel/tools
-  fi
-fi
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO_ROOT")"
+export INTEL_TOOLS
 CS=$INTEL_TOOLS/csharp
 SDK_VERSION=$(grep -A1 '"tool": "dotnet-sdk"' "$HERE/tools.lock.json" | sed -n 's/.*"version": "\([^"]*\)".*/\1/p' | head -1)
 [ -n "$SDK_VERSION" ] || { echo "deps.sh: cannot read the dotnet-sdk version from tools.lock.json" >&2; exit 1; }

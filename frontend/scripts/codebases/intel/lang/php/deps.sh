@@ -17,7 +17,11 @@ set -euo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO=$(cd "$HERE/../../../../../.." && pwd)
-INTEL_TOOLS=${INTEL_TOOLS:-$(cd "$REPO/.." && pwd)/typecoding-ctx-corpus/tools}
+# THE resolution rule, shared with lang/tools.ts (trust finding N3): one file,
+# sourced here, so `deps.sh toolchain` installs where the extractor looks.
+. "$HERE/../tools-dir.sh"
+INTEL_TOOLS="$(intel_tools_dir "$REPO")"
+export INTEL_TOOLS
 INTEL_CURATION=${INTEL_CURATION:-$REPO/curation}
 PHP=${INTEL_PHP_BIN:-php}
 TOOLS=$INTEL_TOOLS/php

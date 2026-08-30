@@ -22,11 +22,16 @@
  *
  * Environment (all optional; defaults match lang/csharp/deps.sh):
  *   INTEL_TOOLS       shared tools dir holding csharp/{dotnet,nuget,home,csintel};
- *                     when unset: the sibling corpus tools dir of this checkout
+ *                     when unset it is resolved by `intelToolsDir()` — the ONE
+ *                     rule, whose shell half `lang/tools-dir.sh` this language's
+ *                     `deps.sh` now sources: the sibling corpus tools dir
  *                     (`<repo>/../typecoding-ctx-corpus/tools`) if it exists,
- *                     else `$XDG_CACHE_HOME|~/.cache/typecode-intel/tools`
- *                     — never a hard-coded host path (deps.sh resolves the
- *                     same candidates in the same order)
+ *                     else the tools dir next to the corpus `<repo>/codebase`
+ *                     points at, else `<repo>/.intel-tools`. It is NOT
+ *                     `$XDG_CACHE_HOME/typecode-intel/tools` any more: this file
+ *                     stopped using that at 96bcc9c51 while `deps.sh` kept it,
+ *                     and the two halves then disagreed on any host without the
+ *                     sibling corpus (trust finding N3)
  *   INTEL_WORK_DIR    where csintel writes symbols.json/files.json (else tmp)
  *   INTEL_CS_RAW      reuse a previous csintel output dir instead of running
  *                     it (portability leg: Linux output → macOS join)

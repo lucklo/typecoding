@@ -125,26 +125,79 @@ export type CcToolchain = {
  *  - a Linux host that is not the target is REFUSED — it looks like the target
  *    and is not, which is exactly the silent-degradation case.
  */
-export type CcPinVerdict = { level: "match" | "foreign" | "refuse"; message: string };
+export type CcPinVerdict = {
+  level: "match" | "foreign" | "refuse";
+  message: string;
+  /** the ingest host's own stdlib identity, in the same shape as the pin */
+  host: string;
+  /**
+   * v3 (trust finding N5): FALSE when the sidecars this run writes must not be
+   * published — today only the `INTEL_CC_ALLOW_STDLIB_MISMATCH=1` override,
+   * which lets a Linux host that is NOT the target write records claiming to be
+   * the target's. macOS is `foreign` and portable: it is the designed ingest
+   * path (it cannot impersonate the target — every symbol the table lacks
+   * becomes a skeleton, 57.3 % of them on mimalloc, and is measured on stdout).
+   */
+  portable: boolean;
+  /** env vars whose presence produced this verdict, recorded in the artefact */
+  overrides: string[];
+};
 
 export function ccStdlibPinCheck(hostPin: string | undefined, tablePin: string, os: string, allowMismatch: boolean): CcPinVerdict {
   const host = hostPin ?? "unknown";
   const pair = `stdlib table target '${tablePin}' vs ingest host '${host}'`;
   if (host === tablePin) {
-    return { level: "match", message: `ccintel: ${pair} — host IS the target` };
+    return { level: "match", message: `ccintel: ${pair} — host IS the target`, host, portable: true, overrides: [] };
   }
   if (os === "darwin") {
     return {
       level: "foreign",
       message: `ccintel: ${pair} — foreign by design (macOS supplies only the symbols the table already has; the rest are recorded as skeletons)`,
+      host,
+      portable: true,
+      overrides: [],
     };
   }
   const how =
     "run the ingest in an ubuntu:24.04 container, or regenerate the table (INTEL_CC_WRITE_STDLIB_TABLE=<out>), re-pin cc-stdlib-table and re-ingest every c/cpp codebase";
   if (allowMismatch) {
-    return { level: "foreign", message: `ccintel: WARNING ${pair} — MISMATCHED Linux host, allowed by INTEL_CC_ALLOW_STDLIB_MISMATCH=1; sidecars are NOT portable. ${how}` };
+    return {
+      level: "foreign",
+      message: `ccintel: WARNING ${pair} — MISMATCHED Linux host, allowed by INTEL_CC_ALLOW_STDLIB_MISMATCH=1; sidecars are NOT portable. ${how}`,
+      host,
+      portable: false,
+      overrides: ["INTEL_CC_ALLOW_STDLIB_MISMATCH"],
+    };
   }
-  return { level: "refuse", message: `ccintel: ${pair} — a Linux ingest host must BE the target. ${how}; or set INTEL_CC_ALLOW_STDLIB_MISMATCH=1 to produce non-portable sidecars anyway` };
+  return {
+    level: "refuse",
+    message: `ccintel: ${pair} — a Linux ingest host must BE the target. ${how}; or set INTEL_CC_ALLOW_STDLIB_MISMATCH=1 to produce non-portable sidecars anyway`,
+    host,
+    portable: false,
+    overrides: [],
+  };
+}
+
+/**
+ * v3 (trust finding N5): the escape hatch used to leave NO trace. With
+ * `INTEL_CC_ALLOW_STDLIB_MISMATCH=1` the build recorded only the TARGET pin
+ * (`index.intel.tool: "… stdlib ubuntu-24.04/clang-21/libstdc++-13/glibc-2.39"`)
+ * — the same string a legal ingest writes — and `--check-intel` on the result
+ * exited 0, although ~22 of its 94 files differ from the legal macOS build. A
+ * non-portable corpus was indistinguishable from a portable one afterwards.
+ *
+ * The tool string now names the ingest host whenever the host is not the
+ * target, and names the override when there is one. (Measured on this Mac at
+ * `9ba099962`: verdict `foreign`, host `macos-26/appleclang-21/libc++/darwin`,
+ * recorded tool string ended at `… stdlib ubuntu-24.04/…` and said neither.)
+ */
+export function ccToolString(base: string, pin: CcPinVerdict): string {
+  if (pin.level === "match") return base;
+  const why =
+    pin.overrides.length > 0
+      ? `MISMATCH allowed by ${pin.overrides.map((o) => `${o}=1`).join(", ")} — NOT portable`
+      : `${pin.level} by design`;
+  return `${base} (ingest host ${pin.host}, ${why})`;
 }
 
 /** Fraction of this run's stdlib records the table could NOT supply. */
@@ -161,6 +214,19 @@ export function ccStdlibCoverage(stats: Record<string, number>): { fromTable: nu
  * cpp/fmt 1030 + 500 = 0.327. macOS is the WORST supported case, so the ceiling
  * sits just above it; it is a backstop for a grossly wrong table, never the
  * primary gate (`ccStdlibPinCheck` is).
+ *
+ * v3 (trust finding N7), stated rather than silently trusted: this number has
+ * the thinnest evidence of any gate on this branch. Its population is **two**
+ * corpora and its margin over the worst LEGAL case is **12.7 points** (57.3 %
+ * vs 70 %), where the intel floors in `check.ts` keep 26×–45 points over a
+ * population of sixteen. It also THROWS, so a heavier-stdlib C++ pilot that
+ * lands above 70 % on macOS kills a legitimate ingest rather than flagging it.
+ *
+ * It is deliberately NOT re-tuned here: there is no third measurement to tune
+ * it with, and inventing a wider number from the same two data points would
+ * only move the guess. The cheap correct fix is a third and fourth c/cpp pilot
+ * measured on macOS before Phase 2 widens the corpus; until then, an ingest it
+ * kills is a signal to take that measurement, not to raise the constant.
  */
 export const CC_STDLIB_SKELETON_CEILING = 0.7;
 
@@ -204,7 +270,10 @@ export async function probeCcToolchain(): Promise<CcToolchain> {
   cached = {
     env,
     python,
-    tool: `ccintel ${ccintel.version} / libclang ${libclang.version} (clang-python ${bindings.version}) / stdlib ${stdlib.version}`,
+    tool: ccToolString(
+      `ccintel ${ccintel.version} / libclang ${libclang.version} (clang-python ${bindings.version}) / stdlib ${stdlib.version}`,
+      stdlibPin,
+    ),
     stdlibTable: hasTable ? tablePath : undefined,
     stdlibVersion: stdlib.version,
     stdlibPin,
@@ -254,6 +323,19 @@ export const ccIntelExtractor: IntelExtractor & {  /** the language's `deps.sh c
   truth: { script: "ctx-eval/truth-cc.mjs", languages: ["c", "cpp"] },
   async probe() {
     return (await probeCcToolchain()).tool;
+  },
+  // N5: the override must be recorded in the corpus it produced.
+  async provenance() {
+    const tc = await probeCcToolchain();
+    const pin = tc.stdlibPin;
+    if (pin.portable && pin.overrides.length === 0) return undefined;
+    return {
+      portable: pin.portable,
+      overrides: pin.overrides,
+      host: pin.host,
+      target: tc.stdlibVersion,
+      note: pin.message,
+    };
   },
   async extract(input: IntelExtractInput) {
     const { inputDir, slug, files, language, log } = input;
