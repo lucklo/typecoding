@@ -1099,7 +1099,51 @@ export function parseIntelLedger(text: string, path: string): Set<string> {
       `intel ledger ${path}: ${bad.length} entry/entries are not "<lang>/<slug>": ${names}`,
     );
   }
-  return new Set(parsed as string[]);
+  // A duplicate is always a hand-edit gone wrong: `new Set()` would swallow it
+  // and the printed "N registered" would then disagree with the file.
+  const entries = parsed as string[];
+  const dupes = [
+    ...new Set(entries.filter((e, i) => entries.indexOf(e) !== i)),
+  ];
+  if (dupes.length > 0) {
+    throw new Error(
+      `intel ledger ${path}: ${dupes.length} duplicate entry/entries (${dupes.slice(0, 5).join(", ")}) — ` +
+        `the ledger is a set; a duplicate means the file was edited by hand and not re-read`,
+    );
+  }
+  return new Set(entries);
+}
+
+/**
+ * v3 (R3a, rollout round): a ledger entry that names NOTHING must be loud.
+ *
+ * `planIntelSweep` puts a registered codebase with no output directory in
+ * `notBuilt` and merely prints `not built on this host (skipped)` — deliberate,
+ * because the local corpus is routinely deleted after a sync. But that made a
+ * one-character typo in the tracked ledger a silent de-registration: with
+ * `["zig/gtp_b", …]` for `zig/gtp-b`, the dead directory landed in `skipped`,
+ * the phantom entry in `notBuilt`, and the sweep printed `problems: 0` and
+ * exited 0 on a corpus with a registered, built, intel-less codebase
+ * (measured).
+ *
+ * The catalog is the fix, and it is host-independent: `curation/sources.json`
+ * lists every codebase this corpus can ever serve, so an entry that is not in
+ * it can never be built, on any host, and is a typo or a stale removal — never
+ * "not built here". This runs with no corpus on disk, which is what makes the
+ * gate CI-callable (`--check-intel-ledger`).
+ */
+export function checkIntelLedgerRegistry(
+  registered: ReadonlySet<string>,
+  catalogued: ReadonlySet<string>,
+  ledgerPath: string,
+): string[] {
+  const unknown = [...registered].filter((k) => !catalogued.has(k)).sort();
+  if (unknown.length === 0) return [];
+  return [
+    `intel ledger ${ledgerPath}: ${unknown.length} entry/entries name no catalogued codebase: ${unknown.join(", ")} — ` +
+      `every entry must be a "<lang>/<slug>" in curation/sources.json. An entry that matches nothing can never be built, ` +
+      `so the sweep would file it under "not built on this host" forever and require intel of nothing`,
+  ];
 }
 
 /**
@@ -1250,6 +1294,94 @@ function checkIntelBuildRecord(dir: string, report: IntelCheckReport): void {
   }
 }
 
+/**
+ * v3 (R2, rollout round): the served manifest must still POINT at the intel
+ * that is on disk.
+ *
+ * `deploy/reconcile-manifests.cjs` rebuilds every served `index.json` from a
+ * literal (`version, language, codebase, repo, commit, license, totals,
+ * spine`, plus `bundles`), so on the first deploy after an intel ingest it
+ * would silently strip `intel` and `intelShared` from all 16 manifests — the
+ * same class of bug that blanked the corpus totals in round 1 (memory:
+ * corpus-manifest-clobber). The frontend gates the whole layer on the pointer:
+ * `codebase-controller.ts` returns `undefined` for every sidecar when
+ * `index.intel === undefined` in a production build, so the panel would render
+ * "no metadata" on a corpus whose sidecars are all present and correct.
+ *
+ * Measured on `zig/gtp-b` (a copy of the shipped zig pilot) before this rule:
+ * `index.intel` deleted, 33 sidecars and the shared doc untouched →
+ * `files: 33/33 with sidecar`, `problems: 0`, `EXIT=0`. Deleting BOTH pointers
+ * failed (10,300 problems) only because 10,298 shared STUBS were then
+ * unresolvable — a codebase with no shared table would have passed either way.
+ *
+ * The rule is symmetric on purpose: artefacts with no pointer is the deploy
+ * clobber; a pointer with no artefacts is a half-synced corpus.
+ */
+export function checkIntelPointers(
+  dir: string,
+  report: IntelCheckReport,
+  found: {
+    indexReadable: boolean;
+    declaresIntel: boolean;
+    declaresShared: boolean;
+    intelSidecars: number;
+    sharedDocs: number;
+  },
+): void {
+  if (!found.indexReadable) return; // an unreadable index is already reported
+  if (found.intelSidecars > 0 && !found.declaresIntel) {
+    report.problems.push(
+      `${dir}: ${found.intelSidecars} intel sidecar(s) on disk but index.json has no "intel" pointer — ` +
+        `the panel gates every sidecar fetch on it, so this corpus serves intel that production would never ask for ` +
+        `(a manifest rebuilt from a literal — deploy/reconcile-manifests.cjs — drops the key)`,
+    );
+  }
+  if (found.sharedDocs > 0 && !found.declaresShared) {
+    report.problems.push(
+      `${dir}: ${found.sharedDocs} *.intel-shared.json on disk but index.json has no "intelShared" pointer — ` +
+        `every shared stub would resolve to nothing`,
+    );
+  }
+  if (found.declaresIntel && found.intelSidecars === 0) {
+    report.problems.push(
+      `${dir}: index.json declares "intel" but no *.intel.json is on disk — the sidecars did not survive the build or the sync`,
+    );
+  }
+  if (found.declaresShared && found.sharedDocs === 0) {
+    report.problems.push(
+      `${dir}: index.json declares "intelShared" but no *.intel-shared.json is on disk — the shared table did not survive the build or the sync`,
+    );
+  }
+}
+
+/**
+ * v3 (R3f, rollout round): the non-portability mark that TRAVELS with the
+ * corpus is the one that is checked.
+ *
+ * N5 made `build-codebases` write `intel-build.json` next to the manifest and
+ * failed the corpus that carries `{"portable": false}`. But that file is
+ * untracked, gitignored and never synced by anything but a whole-directory
+ * rsync: `rm -f <cb>/intel-build.json` restored `problems: 0`, `EXIT=0`
+ * (measured) while `index.intel.tool` still ended in
+ * `MISMATCH allowed by INTEL_CC_ALLOW_STDLIB_MISMATCH=1 — NOT portable`, and
+ * `"portable": true` in a hand-edited record did the same. The manifest string
+ * is what reaches production, so the manifest string is now the rule; the
+ * record remains a second, independent statement of the same fact.
+ */
+export function checkIntelToolPortability(
+  dir: string,
+  report: IntelCheckReport,
+  tool: string | undefined,
+): void {
+  if (tool === undefined) return;
+  if (/NOT portable/i.test(tool)) {
+    report.problems.push(
+      `${dir}: index.intel.tool records a NON-PORTABLE build (${tool.slice(0, 300)}) — ` +
+        `this string is what ships with the corpus; these sidecars must not be published, re-ingest on the host the pins name`,
+    );
+  }
+}
+
 /** Check every sidecar under one codebase output dir. */
 export async function checkIntelDir(
   dir: string,
@@ -1283,11 +1415,21 @@ export async function checkIntelDir(
   let language: string | undefined;
   let expectedFiles: number | undefined;
   let shared: CodeIntelShared | undefined;
+  /** v3 (R2): what the SERVED manifest declares, so a manifest that lost its
+   *  intel pointers can be told apart from a codebase that never had any. */
+  let indexReadable = false;
+  let declaresIntel = false;
+  let declaresShared = false;
+  let indexIntelTool: string | undefined;
   report.stats.sharedTargets = new Set();
   try {
     const index = CodebaseIndexSchema.parse(
       JSON.parse(await readFile(join(dir, "index.json"), "utf8")),
     );
+    indexReadable = true;
+    declaresIntel = index.intel !== undefined;
+    declaresShared = index.intelShared !== undefined;
+    indexIntelTool = index.intel?.tool;
     const spine = CodebaseSpineSchema.parse(
       JSON.parse(await readFile(join(dir, index.spine), "utf8")),
     );
@@ -1462,6 +1604,16 @@ export async function checkIntelDir(
       `${dir}: index.intel.files=${expectedFiles} but ${report.stats.filesWithIntel} sidecar(s) on disk`,
     );
   }
+  checkIntelPointers(dir, report, {
+    indexReadable,
+    declaresIntel,
+    declaresShared,
+    intelSidecars: intelNames.length,
+    sharedDocs: (await readdir(dir)).filter((n) =>
+      n.endsWith(".intel-shared.json"),
+    ).length,
+  });
+  checkIntelToolPortability(dir, report, indexIntelTool);
   // v3: the gate must be able to FAIL on an ingest that produced nothing.
   // Without this, `--check-intel` on a codebase whose intel build died printed
   // `files: 0/96 … problems: 0` and exited 0 (integration finding F2), so a
@@ -1501,6 +1653,18 @@ export async function checkIntelDir(
   // but empty sidecars satisfied all of it with `0.0% of 10709 typeable lines
   // have ≥1 ref` printed two lines above `problems: 0`. These read the content.
   if (s.filesWithIntel > 0) {
+    // v3 (R3c, rollout round): every substance floor below is a RATIO, and
+    // each one is guarded against a zero denominator — so a corpus with zero
+    // typeable lines skipped all of them and printed `lines: n/a of 0 typeable
+    // lines have ≥1 ref` two lines above `problems: 0` (measured: 33 sidecars,
+    // 10,709 lines flipped to `typeable: false`, EXIT=0). A codebase nobody can
+    // type a single line of is not a healthy corpus whatever its ratios say.
+    if (s.typeableLines === 0) {
+      report.problems.push(
+        `${dir}: 0 typeable line(s) across ${s.files} served file(s) — nothing in this codebase can be typed, ` +
+          `so every ratio below is vacuous; the tokenizer or the served files are broken`,
+      );
+    }
     if (
       s.typeableLines > 0 &&
       s.linesWithRef / s.typeableLines < INTEL_REF_LINE_FLOOR

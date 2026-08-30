@@ -669,6 +669,24 @@ export function generatedBuiltinBindings(text: string): Set<string> {
   for (const m of text.matchAll(/(?:^|\n)[ \t]*(?:pub[ \t]+)?const[ \t]+([A-Za-z_]\w*)[ \t]*=[ \t]*@import\s*\(\s*"builtin"\s*\)/g)) {
     out.add(m[1] as string);
   }
+  // v3 (MEDIUM-8, rollout round): a binding re-bound under a second name is the
+  // same module. `const builtin = @import("builtin"); const bi = builtin;` then
+  // `pub const be = bi.zig_backend` measured `hostDependent = false` and leaked
+  // the ingest host's backend, because only the direct `@import` spelling was
+  // recognised. Transitive closure; each pass either adds a name or stops, so
+  // it terminates in at most (number of plain `const a = b;` decls) passes.
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const m of text.matchAll(/(?:^|\n)[ \t]*(?:pub[ \t]+)?const[ \t]+([A-Za-z_]\w*)[ \t]*=[ \t]*([A-Za-z_]\w*)[ \t]*;/g)) {
+      const name = m[1] as string;
+      const from = m[2] as string;
+      if (out.has(from) && !out.has(name)) {
+        out.add(name);
+        grew = true;
+      }
+    }
+  }
   return out;
 }
 

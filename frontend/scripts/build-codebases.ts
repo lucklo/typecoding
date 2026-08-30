@@ -12,6 +12,8 @@
  *   pnpm build-pkg                                  # build runtime schemas first
  *   pnpm --filter @monkeytype/frontend build-codebases <lang> <slug> [<inputDir>] [--intel=precise|fallback|auto|off]
  *   pnpm --filter @monkeytype/frontend build-codebases --check-intel [<lang> <slug> [<clone>]] [--intel-optional]
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel <lang> <slug> <clone> --intel-ingest
+ *   pnpm --filter @monkeytype/frontend build-codebases --check-intel-ledger
  *   pnpm --filter @monkeytype/frontend build-codebases --emit-catalog
  *
  * <lang>/<slug> must exist in curation/sources.json. inputDir defaults to
@@ -35,8 +37,8 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { existsSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   CODE_INTEL_SHARED_MAX_BYTES,
@@ -74,6 +76,7 @@ import {
 import { selectExtractor } from "./codebases/intel";
 import {
   checkIntelDir,
+  checkIntelLedgerRegistry,
   formatIntelReport,
   parseIntelLedger,
   planIntelSweep,
@@ -144,6 +147,32 @@ let checkIntelJson: string | undefined;
  * unregistered codebases, and every run says which ones it covered.
  */
 let intelOptional = false;
+/**
+ * `--intel-ingest`: this `--check-intel` run is the hard gate INSIDE an ingest
+ * (deploy/ingest-all.sh, after the build and before the rsync), not a bare
+ * check on a synced host.
+ *
+ * v3 (R3b, rollout round): the two states `planIntelSweep` cannot tell apart
+ * are "synced, then the local corpus was deleted" and "the build produced
+ * nothing and the directory never appeared". Both land in `notBuilt` and both
+ * print `not built on this host (skipped)` with `EXIT=0` — correct for the
+ * first, invisible for the second. Nothing about the corpus distinguishes
+ * them; only the CALLER knows which run it is. This flag is the caller saying
+ * so, and it changes exactly two things:
+ *  - a registered codebase with no output directory is a PROBLEM, not a skip;
+ *  - `<lang> <slug>` takes its "must this carry intel?" answer from the ledger
+ *    (so the ingest never needs `--intel-optional`, which N2 refuses for a
+ *    registered codebase anyway).
+ */
+let intelIngest = false;
+/**
+ * `--intel-expect-built <n>`: the sweep must actually CHECK at least n
+ * codebases. HIGH-3: `rm -rf static/code_sequential/<lang>/<slug>` inside a
+ * gitignored directory takes a codebase out of the gate's field of view with
+ * no diff anywhere; a partial or failed rsync leg does the same by accident.
+ * An operator who knows how many the host serves can say so in one number.
+ */
+let intelExpectBuilt: number | undefined;
 const rawArgs = process.argv.slice(2);
 const cliArgs: string[] = rawArgs.filter((a, i) => {
   const m = /^--intel(?:=(.*))?$/.exec(a);
@@ -155,11 +184,29 @@ const cliArgs: string[] = rawArgs.filter((a, i) => {
     intelOptional = true;
     return false;
   }
+  if (a === "--intel-ingest") {
+    intelIngest = true;
+    return false;
+  }
   if (a === "--check-intel-json") {
     checkIntelJson = rawArgs[i + 1];
     return false;
   }
-  return rawArgs[i - 1] !== "--check-intel-json";
+  if (a === "--intel-expect-built") {
+    const raw = rawArgs[i + 1];
+    const n = Number(raw);
+    if (raw === undefined || !Number.isInteger(n) || n < 0) {
+      throw new Error(
+        `--intel-expect-built expects a non-negative integer, got ${JSON.stringify(raw)}`,
+      );
+    }
+    intelExpectBuilt = n;
+    return false;
+  }
+  return (
+    rawArgs[i - 1] !== "--check-intel-json" &&
+    rawArgs[i - 1] !== "--intel-expect-built"
+  );
 });
 
 const SOURCES_PATH = join(repoRoot, "curation", "sources.json");
@@ -1376,6 +1423,10 @@ async function main(): Promise<void> {
     await checkBundles();
     return;
   }
+  if (a === "--check-intel-ledger") {
+    await checkIntelLedger();
+    return;
+  }
   if (a === "--check-intel") {
     await checkIntel(
       cliArgs[1] as LanguageId | undefined,
@@ -1404,8 +1455,9 @@ async function main(): Promise<void> {
     throw new Error(
       "usage: build-codebases <lang> <slug> [<inputDir>] | " +
         "--emit-listing <lang> <slug> [<inputDir>] | --emit-catalog | " +
-        "--check-categories | --check-bundles | " +
-        "--check-intel [<lang> <slug> [<clone>]] [--intel-optional]",
+        "--check-categories | --check-bundles | --check-intel-ledger | " +
+        "--check-intel [<lang> <slug> [<clone>]] " +
+        "[--intel-optional] [--intel-ingest] [--intel-expect-built <n>] [--check-intel-json <file>]",
     );
   }
   await build(langId, slug);
@@ -1643,6 +1695,97 @@ async function checkBundles(): Promise<void> {
  *    read, how many entries it had, and exactly which codebases the flag
  *    exempted — so an artefact from a run that was waved through says so.
  */
+/** Every "<lang>/<slug>" `curation/sources.json` catalogues. */
+async function cataloguedCodebases(): Promise<Set<string>> {
+  const sources = await loadSources(SOURCES_PATH);
+  const out = new Set<string>();
+  for (const [code, lang] of Object.entries(sources.languages)) {
+    for (const cb of lang.codebases) out.add(`${code}/${cb.slug}`);
+  }
+  return out;
+}
+
+/**
+ * v3 (R3e, rollout round): the ledger key and the checked directory, derived
+ * from the SAME resolution.
+ *
+ * `checkIntel` refused `--intel-optional` on a RAW `<lang>/<slug>` string and
+ * then checked `join(root, lang, slug)`, which normalises. So `zig gtp-b` was
+ * refused (`EXIT=1`) while `zig ./gtp-b`, `zig gtp-b/`, `zig GTP-B` (APFS) and
+ * `zig ../zig/gtp-b` all reached the identical REGISTERED, dead directory with
+ * `EXIT=0, problems: 0`, and the `--check-intel-json` artefact then asserted
+ * `registered: false` for a codebase the ledger it printed two lines below did
+ * list. Resolving first — `realpathSync.native` so a case-insensitive
+ * filesystem folds too — makes those five spellings one key, and anything that
+ * is not a codebase directly under the corpus root an error instead of a fresh
+ * key.
+ */
+export function resolveCodebaseKey(
+  root: string,
+  langId: string,
+  slug: string,
+): { key: string; dir: string } {
+  const real = (p: string): string => {
+    try {
+      return realpathSync.native(p);
+    } catch {
+      return resolve(p); // not built yet: the lexical path is all there is
+    }
+  };
+  const dir = real(resolve(root, langId, slug));
+  const rel = relative(real(root), dir);
+  const parts = rel.split(sep);
+  if (
+    rel === "" ||
+    rel.startsWith("..") ||
+    parts.length !== 2 ||
+    parts.some((p) => p === "")
+  ) {
+    throw new Error(
+      `--check-intel: "${langId}" "${slug}" resolves to ${dir}, which is not one codebase ` +
+        `directly under the corpus root ${root} (relative: "${rel}"). Pass the plain <lang> <slug> ` +
+        `as they appear in curation/intel.json — a path-shaped argument would be checked under one ` +
+        `name and looked up in the ledger under another.`,
+    );
+  }
+  return { key: `${parts[0]}/${parts[1]}`, dir };
+}
+
+/**
+ * `--check-intel-ledger`: validate `curation/intel.json` alone — it parses, it
+ * has no duplicates, and every entry names a codebase `curation/sources.json`
+ * catalogues.
+ *
+ * v3 (R1/R3a, rollout round): this is the half of the gate that needs NO
+ * corpus on disk, which is what makes it CI-callable. The corpus is gitignored
+ * and is never present in a CI checkout, so before this there was nothing
+ * about intel that CI could run at all — `grep -rn build-codebases
+ * .github/workflows/` had no hits, `frontend/package.json` exposed no
+ * check-intel script, and the deploy called neither. A typo in the tracked
+ * ledger (`zig/gtp_b` for `zig/gtp-b`) silently un-registers a codebase; this
+ * catches it on the pull request that introduces it rather than on the ingest
+ * host months later.
+ */
+async function checkIntelLedger(): Promise<void> {
+  const registered = await loadIntelLedger();
+  const catalogued = await cataloguedCodebases();
+  console.log(
+    `--check-intel-ledger: ${INTEL_LEDGER_PATH} registers ${registered.size} codebase(s); ` +
+      `${SOURCES_PATH} catalogues ${catalogued.size}`,
+  );
+  for (const key of [...registered].sort()) console.log(`  ${key}`);
+  const problems = checkIntelLedgerRegistry(
+    registered,
+    catalogued,
+    INTEL_LEDGER_PATH,
+  );
+  for (const p of problems) console.log(`  ${p}`);
+  if (problems.length > 0) {
+    throw new Error(`--check-intel-ledger: ${problems.length} problem(s)`);
+  }
+  console.log("--check-intel-ledger: OK — every entry names a catalogued codebase");
+}
+
 async function checkIntel(
   langId: LanguageId | undefined,
   slug: string | undefined,
@@ -1650,10 +1793,30 @@ async function checkIntel(
 ): Promise<void> {
   const root = join(frontendDir, "static", "code_sequential");
   const registered = await loadIntelLedger();
+  if (intelIngest && intelOptional) {
+    throw new Error(
+      `--check-intel: --intel-ingest and --intel-optional contradict each other. ` +
+        `Inside an ingest the ledger decides which codebases must carry intel, and a codebase ` +
+        `that must not is de-registered in ${INTEL_LEDGER_PATH} — not waved through in an argv.`,
+    );
+  }
+  // R3a: an entry naming no catalogued codebase can never be built, so the
+  // sweep would file it under "not built on this host" on every host forever.
+  const sweepProblems: string[] = checkIntelLedgerRegistry(
+    registered,
+    await cataloguedCodebases(),
+    INTEL_LEDGER_PATH,
+  );
   const targets: { key: string; dir: string }[] = [];
   let exempt: string[] = [];
   if (langId !== undefined && slug !== undefined) {
-    const key = `${langId}/${slug}`;
+    // R3e: N2's refusal compared the RAW `<lang>/<slug>` against the ledger but
+    // then resolved a normalised path, so `./gtp-b`, `gtp-b/`, `GTP-B` and
+    // `../zig/gtp-b` all reached the same REGISTERED, dead directory with
+    // `--intel-optional` and `EXIT=0` (measured, four spellings). The key now
+    // comes from the resolved directory, so the string the ledger is asked
+    // about and the directory that is checked can no longer disagree.
+    const { key, dir } = resolveCodebaseKey(root, langId, slug);
     if (intelOptional && registered.has(key)) {
       throw new Error(
         `--check-intel: --intel-optional cannot exempt ${key} — it is REGISTERED in ` +
@@ -1662,8 +1825,21 @@ async function checkIntel(
           `tracked file as a reviewable diff, instead of in an argv nobody keeps.`,
       );
     }
+    if (intelIngest && !existsSync(dir)) {
+      throw new Error(
+        `--check-intel --intel-ingest: ${key} has no output directory at ${dir}. ` +
+          `Inside an ingest that cannot mean "synced and deleted" — nothing has been synced yet — ` +
+          `so the build produced nothing.`,
+      );
+    }
+    if (intelIngest) {
+      console.log(
+        `--check-intel: INGEST gate for ${key} — intel is ${registered.has(key) ? "REQUIRED" : "not required"} ` +
+          `by ${INTEL_LEDGER_PATH} (${registered.size} registered)`,
+      );
+    }
     if (intelOptional) exempt = [key];
-    targets.push({ key, dir: join(root, langId, slug) });
+    targets.push({ key, dir });
   } else {
     if (!existsSync(root)) throw new Error(`no corpus at ${root}`);
     const plan = await planIntelSweep(root, registered);
@@ -1679,7 +1855,7 @@ async function checkIntel(
     }
     if (plan.notBuilt.length > 0) {
       console.log(
-        `  ${plan.notBuilt.length} registered codebase(s) are not built on this host (skipped): ${plan.notBuilt.join(" ")}`,
+        `  ${plan.notBuilt.length} registered codebase(s) are not built on this host (${intelIngest ? "PROBLEM under --intel-ingest" : "skipped"}): ${plan.notBuilt.join(" ")}`,
       );
     }
     for (const key of plan.unregistered) {
@@ -1696,23 +1872,52 @@ async function checkIntel(
       );
     }
     targets.push(...plan.check.map((k) => ({ key: k, dir: join(root, k) })));
+    if (intelIngest && plan.notBuilt.length > 0) {
+      // R3b: inside an ingest "the directory is not here" cannot mean "synced
+      // and deleted" — nothing has been synced yet.
+      sweepProblems.push(
+        `--check-intel --intel-ingest: ${plan.notBuilt.length} registered codebase(s) have no output directory: ` +
+          `${plan.notBuilt.join(" ")} — inside an ingest that is a build that produced nothing, not a synced host`,
+      );
+    }
+    if (intelExpectBuilt !== undefined && plan.check.length < intelExpectBuilt) {
+      sweepProblems.push(
+        `--check-intel --intel-expect-built ${intelExpectBuilt}: only ${plan.check.length} codebase(s) to check under ${root} — ` +
+          `${intelExpectBuilt - plan.check.length} fewer than this host is declared to serve (a deleted directory or a half-finished rsync leaves no diff anywhere)`,
+      );
+    }
   }
   if (targets.length === 0) {
     console.log("--check-intel: no codebase with intel sidecars found");
-    if (intelOptional) {
+    // R3d: `--intel-optional` used to exit 0 here whatever the ledger said, so
+    // a corpus whose every directory had gone (measured: 3 registered, all
+    // deleted) reported success. The flag exempts UNREGISTERED codebases; it
+    // cannot answer for a ledger that names codebases and finds none of them.
+    if (intelOptional && registered.size === 0) {
       return;
     }
     throw new Error(
-      `--check-intel: no codebase under ${root} has any intel sidecar (pass --intel-optional if that is expected)`,
+      intelOptional
+        ? `--check-intel --intel-optional: no codebase under ${root} has any intel sidecar, but ` +
+          `${INTEL_LEDGER_PATH} registers ${registered.size} (${[...registered].sort().slice(0, 5).join(", ")}${registered.size > 5 ? ", …" : ""}). ` +
+          `--intel-optional exempts UNREGISTERED codebases; it cannot stand in for an empty corpus. ` +
+          `An intentionally intel-free corpus is spelled by an empty ledger ([]).`
+        : `--check-intel: no codebase under ${root} has any intel sidecar (pass --intel-optional if that is expected)`,
     );
   }
-  let problems = 0;
+  let problems = sweepProblems.length;
+  for (const p of sweepProblems) console.log(`  ${p}`);
   const dump: unknown[] = [];
   for (const { key, dir } of targets) {
     const report = await checkIntelDir(dir, {
       ...(cloneDir === undefined ? {} : { cloneDir }),
       // N2: the flag relaxes only what the ledger does not claim.
-      requireIntel: !intelOptional || registered.has(key),
+      // R3b: inside an ingest the LEDGER is the sole authority — the ingest
+      // never passes --intel-optional (they are refused together), so a
+      // codebase that must not carry intel is de-registered, in a tracked file.
+      requireIntel: intelIngest
+        ? registered.has(key)
+        : !intelOptional || registered.has(key),
     });
     console.log(formatIntelReport(report));
     problems += report.problems.length;
@@ -1720,7 +1925,9 @@ async function checkIntel(
       dir: report.dir,
       key,
       registered: registered.has(key),
-      intelRequired: !intelOptional || registered.has(key),
+      intelRequired: intelIngest
+        ? registered.has(key)
+        : !intelOptional || registered.has(key),
       problems: report.problems,
       warnings: report.warnings,
       stats: report.stats,
@@ -1732,7 +1939,15 @@ async function checkIntel(
     const doc = {
       ledger: { path: INTEL_LEDGER_PATH, registered: [...registered].sort() },
       intelOptional,
+      intelIngest,
+      ...(intelExpectBuilt === undefined ? {} : { intelExpectBuilt }),
       exempt,
+      // R3a/R3b/HIGH-3: problems that belong to the RUN, not to one codebase
+      // (a ledger entry naming nothing, a registered codebase missing during an
+      // ingest, fewer codebases than the host declares). They count towards the
+      // exit code, so an artefact whose `codebases` are all clean can still be
+      // a failed run — this field says why.
+      sweepProblems,
       codebases: dump,
     };
     await writeFile(checkIntelJson, `${JSON.stringify(doc, null, 2)}\n`);

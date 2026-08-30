@@ -26,6 +26,8 @@
     "storybook": "cd storybook && pnpm run storybook",
     "import-tree": "tsx ./scripts/import-tree.ts",
     "build-codebases": "tsx ./scripts/build-codebases.ts",
+    "check-intel": "tsx ./scripts/build-codebases.ts --check-intel",
+    "check-intel-ledger": "tsx ./scripts/build-codebases.ts --check-intel-ledger",
     "generate-bundles": "tsx ./scripts/generate-bundles.ts",
     "dev-data": "tsx ./scripts/build-codebases.ts --all-samples",
     "profile-code": "node ./scripts/code-typing-profile.mjs",
